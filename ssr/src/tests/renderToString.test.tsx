@@ -225,3 +225,108 @@ describe('browser parsing and hydration', () => {
     expect(clicks).toBe(1);
   });
 });
+
+describe('restoring SSR child nodes and values', () => {
+  it.each(['only', 'first', 'last'])(
+    'restores an empty %s text node for later updates',
+    async position => {
+      let value = '';
+      let update = () => {};
+      const Widget = mount(renew => {
+        update = renew;
+        return () => {
+          const children =
+            position === 'only'
+              ? [value]
+              : position === 'first'
+                ? [value, h('b', {}, '!')]
+                : [h('b', {}, '!'), value];
+          return h('p', {}, ...children);
+        };
+      });
+      const host = document.createElement('div');
+      host.innerHTML = render(Widget);
+      const sibling = host.querySelector('b');
+      hydration(h(Widget, {}), host);
+      const parent = host.firstElementChild!;
+      const text = position === 'last' ? parent.lastChild : parent.firstChild;
+      expect(text?.nodeType).toBe(Node.TEXT_NODE);
+      for (const next of ['ready', '', 'again']) {
+        value = next;
+        update();
+        await nextTick();
+        expect(text?.textContent).toBe(next);
+        expect(parent.contains(text)).toBe(true);
+        expect(host.querySelector('b')).toBe(sibling);
+      }
+    }
+  );
+
+  it.each([true, false])(
+    'preserves columns and the following button (explicit group %s)',
+    explicit => {
+      let clicks = 0;
+      const make = () =>
+        h(
+          'table',
+          {},
+          explicit
+            ? h('colgroup', {}, h('col', {}), h('col', {}))
+            : [h('col', {}), h('col', {})],
+          h(
+            'tbody',
+            {},
+            h(
+              'tr',
+              {},
+              h('td', {}, h('button', { onClick: () => clicks++ }, 'ok'))
+            )
+          )
+        );
+      const host = document.createElement('div');
+      host.innerHTML = renderToString(make());
+      const columns = [...host.querySelectorAll('col')];
+      const group = host.querySelector('colgroup');
+      const button = host.querySelector('button')!;
+      hydration(make(), host);
+      expect(host.querySelector('colgroup')).toBe(explicit ? group : null);
+      columns.forEach((column, index) =>
+        expect(host.querySelectorAll('col')[index]).toBe(column)
+      );
+      expect(host.querySelector('button')).toBe(button);
+      button.click();
+      expect(clicks).toBe(1);
+    }
+  );
+
+  it.each([
+    ['B', 'B'],
+    ['  B &amp;  C  ', 'B & C'],
+    ['<b>B</b><!-- omit --> C', 'B C'],
+  ])('matches option innerHTML %s on the first paint', (innerHTML, value) => {
+    const host = document.createElement('div');
+    const make = () =>
+      h(
+        'select',
+        { value },
+        h('option', {}, 'A'),
+        h('option', { innerHTML }),
+        h('option', { value }, 'duplicate')
+      );
+    host.innerHTML = renderToString(make());
+    const select = host.querySelector('select')!;
+    expect(select.value).toBe(value);
+    expect(select.selectedIndex).toBe(1);
+    hydration(make(), host);
+    expect(select.selectedIndex).toBe(1);
+  });
+
+  it.each(['\r', '\r\n', '\n', 'A\rB\nC'])('round-trips pre text %j', value => {
+    const host = document.createElement('div');
+    const make = () => h('pre', {}, value, h('b', {}, value));
+    host.innerHTML = renderToString(make());
+    expect(host.textContent).toBe(value + value);
+    hydration(make(), host);
+    expect(host.textContent).toBe(value + value);
+  });
+});

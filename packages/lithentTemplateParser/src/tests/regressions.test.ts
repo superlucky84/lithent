@@ -489,3 +489,81 @@ describe('JavaScript bindings and operand boundaries', () => {
     }
   );
 });
+
+describe('class boundaries, lexical scope and expression diagnostics', () => {
+  it.each([
+    'class Card {}',
+    'class Card extends (class {}) {}',
+    'class Card extends mixin({}) {}',
+    'class Card<T extends { id: number }> {}',
+    'export default class {}',
+  ])('leaves regular expressions after %s intact', declaration => {
+    const source = declaration + '\n/[<p/>]/.test("h");';
+    const result = transformDocument(source);
+    expect(result.code).toBe(source);
+    expect(result.matches).toEqual([]);
+  });
+
+  it('preserves division after a class expression before a template', () => {
+    const prefix = 'const x = class extends (class {}) {} / 2; ';
+    expect(transformDocument(prefix + 'const v = <p/>').code).toBe(
+      prefix + "const v = h('p', null)"
+    );
+  });
+
+  it.each([
+    ['((h) => <b>{h}</b>)(7)', '<b>7</b>'],
+    ['[7].map(false ? h => <i>{h}</i> : h => <b>{h}</b>)[0]', '<b>7</b>'],
+    [
+      '[0].map(() => { try { throw {n: 7} } catch ({n: h}) { return <b>{h}</b> } })[0]',
+      '<b>7</b>',
+    ],
+  ])('executes both entry points for %s', (expr, expected) => {
+    expect(render('<main>{' + expr + '}</main>')).toBe(
+      '<main>' + expected + '</main>'
+    );
+    const result = transformDocument('function view(h) {return ' + expr + '}');
+    expect(result.errors).toEqual([]);
+    expect(
+      renderToString(new Function(result.code + ';return view')()(h))
+    ).toBe(expected);
+  });
+
+  it('keeps the function return and finally around a shadowing catch', () => {
+    const doc = transformDocument(
+      'function view(h, log){try {throw 7} catch(h){return <b>{h}</b>} finally {log.push(1)}}'
+    );
+    const log: number[] = [];
+    expect(
+      renderToString(new Function(doc.code + ';return view')()(h, log))
+    ).toBe('<b>7</b>');
+    expect(log).toEqual([1]);
+  });
+
+  it.each([
+    ['<i l-for={default in list}/>', 'default'],
+    ['<i l-for={(row, arguments) in list}/>', 'arguments'],
+    ['<p>{/* label */}</p>', '/*'],
+    ['<p title={// title\n}/>', '//'],
+    ['<i l-if={/* condition */}/>', '/*'],
+    ['<i l-for={item in /* list */}/>', '/*'],
+  ])('rejects %s at its source position', (input, marker) => {
+    const column = input.indexOf(marker) + 1;
+    const diagnostic = compile(input);
+    expect(diagnostic.code).toBe('');
+    expect(diagnostic.errors).toMatchObject([{ line: 1, column }]);
+    expect(
+      transformDocument('const good = <p/>;\nconst bad = ' + input).errors.map(
+        e => e.error
+      )
+    ).toMatchObject([{ line: 2, column: column + 'const bad = '.length }]);
+  });
+
+  it('accepts comments with real operands and a contextual binding name', () => {
+    expect(
+      render(
+        '<p><i l-for={of in /* rows */ [7]} title={/* title */ of}>{/* label */ of}</i></p>'
+      )
+    ).toBe('<p><i title="7">7</i></p>');
+  });
+});

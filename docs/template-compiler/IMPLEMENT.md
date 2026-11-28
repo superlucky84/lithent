@@ -167,7 +167,14 @@ Files:
 
 Refs: RQ-11, RQ-12, RQ-13, RQ-14, M-10, M-11, M-12, M-13
 
-- 구현 뒤 [ ] 정상 대조군, 오류 좌표, 기존 DOM 재사용과 갱신을 저장소 회귀 테스트에 추가하고 패키지 검사를 통과한다.
+- 구현 뒤 [x] 정상 대조군, 오류 좌표, 기존 DOM 재사용과 갱신을 저장소 회귀 테스트에 추가하고 패키지 검사를 통과한다.
+
+- 결과 — 파서 191/191 통과. 기본·concurrent 코어에서 각각 SSR 31/31 통과. 보간식의 첫 위치와 마지막 위치, 같은 DOM 버튼·열의 재사용, 중첩 옵션·엔티티 및 CRLF를 검증했다.
+
+Files:
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
+- `ssr/src/tests/renderToString.test.tsx` (modified)
 
 ## Phase 10 — Integration Test
 
