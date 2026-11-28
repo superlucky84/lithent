@@ -13,3 +13,10 @@
 커밋 `21b4e2e`에서 전체 검증표를 통과했다. M-1과 M-2는 공개 컴파일 API와 문서 변환으로 확인했다. M-3과 M-4는 실제 SSR 결과, 컴파일 오류 유무와 원본 좌표를 검사했다. M-5는 플러그인 경고가 원본 3행 16열을 가리키는지, 프로덕션 빌드 맵이 `afterMarkup`의 원본 줄과 열 및 원문 전체를 복원하는지 확인했다.
 
 재실행 대상은 파서의 `src/tests/regressions.test.ts`와 플러그인의 `src/tests/plugin.test.ts`다. 각 패키지에서 `pnpm test`를 실행한다. 사용 버전과 통과 건수는 [단계별 기록](IMPLEMENT.md)에 있다.
+
+## 후속 검증
+
+- M-6 — for-of 안의 정규식은 변환 전후 바이트와 반복 횟수가 일치한다. total! / 2와 spread 뒤의 실제 요소가 실행된다.
+- M-7 — hours.map(h => …)와 일반 이름 대조군은 같은 HTML을 낸다. 중복 이름 오류가 원본의 두 번째 위치를 가리킨다.
+- M-8 — 표의 기존 버튼에 클릭 1회가 전달되고 명시한 tbody가 유지된다. SVG 그래디언트와 foreignObject의 HTML 버튼은 올바른 이름·네임스페이스를 가지며 갱신 후에도 동작한다.
+- M-9 — Chromium에서 textarea와 select 값, pre와 textarea의 첫 LF를 직접 렌더·SSR 첫 화면·hydration 뒤에 비교한다.

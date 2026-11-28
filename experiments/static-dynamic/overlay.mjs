@@ -86,13 +86,8 @@ export function overlay(target) {
   );
   replace(
     'render.ts',
-    'const setAttr = (k: string, el: HTMLElement, v: string) =>\n  xmlnsRef.value',
-    'const setAttr = (k: string, el: HTMLElement, v: string) =>\n  (__STATIC_DIAGNOSTIC__ && sdMetrics.attrWrites++, xmlnsRef.value'
-  );
-  replace(
-    'render.ts',
-    '    : el.setAttribute(k, v);',
-    '    : el.setAttribute(k, v));'
+    '  el.setAttribute(k, v);',
+    '  (__STATIC_DIAGNOSTIC__ && sdMetrics.attrWrites++, el.setAttribute(k, v));'
   );
   replace(
     'render.ts',

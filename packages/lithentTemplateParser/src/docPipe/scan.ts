@@ -79,16 +79,20 @@ const skipTemplateLiteral = (
 };
 
 interface JsContext {
-  controlParentheses: boolean[];
-  controlKeyword: boolean;
+  parentheses: { control: string; functionExpression: boolean }[];
+  controlKeyword: string;
+  functionExpression: boolean;
+  afterFunctionParameters: boolean;
   blocks: boolean[];
   previous: string;
   statementStart: boolean;
 }
 
 const createContext = (statementStart: boolean): JsContext => ({
-  controlParentheses: [],
-  controlKeyword: false,
+  parentheses: [],
+  controlKeyword: '',
+  functionExpression: false,
+  afterFunctionParameters: false,
   blocks: [],
   previous: '',
   statementStart,
@@ -134,14 +138,34 @@ const nextJsToken = (
     const end = jsIdentifier.lastIndex;
     const property = context.previous === '.';
     const defaultExport = context.previous === 'export' && word === 'default';
+    const header = context.parentheses[context.parentheses.length - 1];
+    const forOf =
+      word === 'of' &&
+      !expressionAllowed &&
+      header?.control === 'for' &&
+      !['const', 'let', 'var'].includes(context.previous);
+    if (word === 'function' && !property) {
+      context.functionExpression =
+        !context.statementStart &&
+        context.previous !== 'export' &&
+        context.previous !== 'default';
+    }
     context.controlKeyword =
-      !property && /^(if|while|for|with|switch|catch)$/.test(word);
+      word === 'await' && context.controlKeyword === 'for'
+        ? 'for'
+        : !property && /^(if|while|for|with|switch|catch)$/.test(word)
+          ? word
+          : '';
+    context.statementStart =
+      /^(else|do|try|finally)$/.test(word) ||
+      (word === 'async' &&
+        (context.statementStart ||
+          ['export', 'default'].includes(context.previous)));
     context.previous = word;
-    context.statementStart = /^(else|do|try|finally)$/.test(word);
     return {
       end,
       expressionAllowed:
-        defaultExport || (!property && expressionKeywords.has(word)),
+        defaultExport || (!property && (forOf || expressionKeywords.has(word))),
     };
   }
   if (/[0-9]/.test(char)) {
@@ -150,14 +174,20 @@ const nextJsToken = (
     return { end, expressionAllowed: false };
   }
   if (char === '(') {
-    context.controlParentheses.push(context.controlKeyword);
-    context.controlKeyword = false;
+    context.parentheses.push({
+      control: context.controlKeyword,
+      functionExpression: context.functionExpression,
+    });
+    context.functionExpression = false;
+    context.controlKeyword = '';
     context.previous = char;
     context.statementStart = false;
     return { end: index + 1, expressionAllowed: true };
   }
   if (char === ')') {
-    const control = context.controlParentheses.pop() ?? false;
+    const header = context.parentheses.pop();
+    const control = Boolean(header?.control);
+    context.afterFunctionParameters = Boolean(header?.functionExpression);
     context.previous = char;
     context.statementStart = control;
     return { end: index + 1, expressionAllowed: control };
@@ -167,7 +197,9 @@ const nextJsToken = (
       context.statementStart ||
       context.previous === ')' ||
       context.previous === '>';
-    context.blocks.push(block);
+    context.blocks.push(
+      block && !(context.previous === ')' && context.afterFunctionParameters)
+    );
     context.previous = char;
     context.statementStart = block;
     return { end: index + 1, expressionAllowed: true };
@@ -178,8 +210,17 @@ const nextJsToken = (
     context.statementStart = block;
     return { end: index + 1, expressionAllowed: block };
   }
+  if (source.startsWith('...', index)) {
+    context.previous = '...';
+    context.statementStart = false;
+    return { end: index + 3, expressionAllowed: true };
+  }
   context.previous = char;
   context.statementStart = char === ';';
+  if (char === '!' && source[index + 1] !== '=') {
+    // Prefix negation expects an operand; TypeScript's postfix assertion ends one.
+    return { end: index + 1, expressionAllowed };
+  }
   if ((char === '+' || char === '-') && source[index + 1] === char) {
     return { end: index + 2, expressionAllowed };
   }
@@ -275,7 +316,7 @@ function startsTypeParameters(source: string, start: number): boolean {
     const token = nextJsToken(source, pos, expressionAllowed, context);
     pos = token.end;
     expressionAllowed = token.expressionAllowed;
-  } while (pos < source.length && context.controlParentheses.length);
+  } while (pos < source.length && context.parentheses.length);
   pos = skipTrivia(source, pos);
   return source.startsWith('=>', pos) || source[pos] === ':';
 }

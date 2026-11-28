@@ -1,3 +1,8 @@
+import {
+  createDomElement,
+  namespaceForChildren,
+  parentNamespace,
+} from '@/utils/domNamespace';
 import { WDom, Props } from '@/types';
 import {
   checkStyleData,
@@ -10,7 +15,7 @@ import {
   checkPortalElement,
 } from '@/utils/predicator';
 
-import { componentMap, xmlnsRef } from '@/utils/universalRef';
+import { componentMap } from '@/utils/universalRef';
 import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
 import { execMountedQueue, addMountedQueue } from '@/hook/mountCallback';
 import { runWDomCallbacksFromWDom } from '@/hook/mountReadyCallback';
@@ -37,7 +42,6 @@ const insertRoot = (
     : wrapElement.tagName === 'HTML'
       ? wrapElement.replaceWith(element)
       : wrapElement.appendChild(element);
-const CE = (t: string) => document.createElement(t);
 
 export const render = (
   wDom: WDom,
@@ -622,20 +626,18 @@ const updateProps = (
 };
 
 const setAttr = (k: string, el: HTMLElement, v: string) =>
-  xmlnsRef.value && k !== 'xmlns'
-    ? el.setAttributeNS(null, k, v)
-    : el.setAttribute(k, v);
+  el.setAttribute(k, v);
 
-const wDomToDom = (wDom: WDom, isHydration?: boolean): HTMLElement => {
+const wDomToDom = (
+  wDom: WDom,
+  isHydration?: boolean,
+  namespace = parentNamespace(wDom)
+): HTMLElement => {
   let element;
   const { type, tag, text, props, children = [] } = wDom;
   const isVirtualType = checkVirtualType(type);
 
   runWDomCallbacksFromWDom(wDom);
-
-  if (tag === 'svg') {
-    xmlnsRef.value = String(props && props.xmlns);
-  }
 
   if (!isHydration) {
     if (!type || isVirtualType) {
@@ -645,9 +647,7 @@ const wDomToDom = (wDom: WDom, isHydration?: boolean): HTMLElement => {
       if (tag === 'portal' && props && props.portal) {
         element = props.portal as HTMLElement;
       } else {
-        element = xmlnsRef.value
-          ? document.createElementNS(xmlnsRef.value, tag)
-          : CE(tag);
+        element = createDomElement(tag, namespace);
       }
     } else if (type === 't' && checkExisty(text)) {
       // text node
@@ -661,15 +661,17 @@ const wDomToDom = (wDom: WDom, isHydration?: boolean): HTMLElement => {
     element = wDom.el;
   }
 
-  wDomChildrenToDom(wDom, children, element, isHydration);
+  wDomChildrenToDom(
+    wDom,
+    children,
+    element,
+    isHydration,
+    namespaceForChildren(element, namespace)
+  );
 
   updateProps(props, element, null, tag);
 
   addMountedQueue(wDom);
-
-  if (tag === 'svg') {
-    xmlnsRef.value = '';
-  }
 
   return element as HTMLElement;
 };
@@ -677,8 +679,9 @@ const wDomToDom = (wDom: WDom, isHydration?: boolean): HTMLElement => {
 const wDomChildrenToDom = (
   wDom: WDom,
   children: WDom[],
-  parentElement?: HTMLElement | Element | DocumentFragment | Text,
-  isHydration?: boolean
+  parentElement: HTMLElement | Element | DocumentFragment | Text | undefined,
+  isHydration: boolean | undefined,
+  namespace: string | null
 ) => {
   // The parent is not attached to the document yet, so children can be
   // appended directly (no intermediate fragment allocation).
@@ -697,7 +700,7 @@ const wDomChildrenToDom = (
     childItem.getParent = getParent;
     childItem.nr = 'N';
     if (childItem.type) {
-      const childElement = wDomToDom(childItem, isHydration);
+      const childElement = wDomToDom(childItem, isHydration, namespace);
       if (childItem.tag !== 'portal' && !isHydration && parentElement) {
         parentElement.appendChild(childElement);
       }

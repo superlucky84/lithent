@@ -76,9 +76,52 @@ Files:
 - `packages/lithentTemplateVite/src/tests/fixtures/compiler-boundaries.ltsx` (added)
 - `packages/lithentTemplateVite/src/tests/fixtures/nested-error.ltsx` (added)
 
+## Phase 5 — 호환성 수정
+
+Refs: RQ-7, RQ-8, RQ-9, RQ-10, DC-6, DC-7, DC-8, DC-9, M-6, M-7, M-8, M-9
+
+- 진입 — f1f6e2a의 Vite·Chromium 재현 결과와 이전 163개 파서·플러그인 검사.
+- [x] 스캐너, 코드 생성, DOM 및 SSR을 수정한다. 기본 검사는 파서와 SSR 테스트이며 종료 기준은 재현 사례의 해소다.
+결과 — 파서 156개와 SSR 15개 통과. 실제 브라우저에서 직접 행과 명시적 행 그룹의 클릭, SVG 이름과 폼 초기값을 확인했다.
+
+Files:
+- `docs/template-compiler/DESIGN.md` (modified)
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `docs/template-compiler/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/template-compiler/REQUIREMENTS.md` (modified)
+- `experiments/static-dynamic/overlay.mjs` (modified)
+- `lithentConcurrent/src/render.ts` (modified)
+- `lithentDocs/src/pages/Example17.tsx` (modified)
+- `lithentDocs/src/pages/Example17_ko.tsx` (modified)
+- `packages/lithentTemplateParser/GRAMMAR.md` (modified)
+- `packages/lithentTemplateParser/package.json` (modified)
+- `packages/lithentTemplateParser/src/codegen/callbacks.ts` (added)
+- `packages/lithentTemplateParser/src/codegen/createElement.ts` (modified)
+- `packages/lithentTemplateParser/src/docPipe/index.ts` (modified)
+- `packages/lithentTemplateParser/src/docPipe/scan.ts` (modified)
+- `packages/lithentTemplateParser/src/parser/parser.ts` (modified)
+- `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
+- `pnpm-lock.yaml` (modified)
+- `src/render.ts` (modified)
+- `src/utils/domNamespace.ts` (added)
+- `src/utils/universalRef.ts` (modified)
+- `ssr/src/hydration.ts` (modified)
+- `ssr/src/renderToString.ts` (modified)
+
+## Phase 6 — Test Hardening
+
+Refs: RQ-7, RQ-8, RQ-9, RQ-10, M-6, M-7, M-8, M-9
+
+- 진입 — 구현 완료. [ ] 정상 대조군, 중첩, 이벤트 및 폼 이스케이프 회귀 검사를 추가한다. 종료 기준은 파서·SSR·코어 테스트 통과다.
+
+## Phase 7 — Integration Test
+
+Refs: RQ-7, RQ-8, RQ-9, RQ-10, M-6, M-7, M-8, M-9
+
+- 진입 — 회귀 검사 완료. [ ] Vite 변환과 Chromium의 실제 HTML 파싱, hydration 전후 값 및 클릭을 검사한다. 종료 기준은 검증표 완료다.
+
 ## 현재 인계
 
-- 완료 — Phase 1부터 Phase 4까지 구현 및 M-1부터 M-5까지 검증.
-- 다음 — 구현·테스트 완료. 브랜치 `fix/templates`에서 변경사항을 리뷰할 수 있다.
-- 차단 사항 — 없음.
-- 커밋 참조 — 기준 `7e5185f`, 스캔 `8fb9528`, 코드 생성·진단 `7c97ba3`, 회귀 검사 `223965c`, 통합 검사 및 최종 검증 대상 `21b4e2e`.
+- 완료 — 후속 요구사항과 설계 작성.
+- 다음 — Phase 5 구현. 차단 사항 없음.
+- 기준 커밋 — `f1f6e2a`.

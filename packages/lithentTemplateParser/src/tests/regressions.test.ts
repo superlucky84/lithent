@@ -89,9 +89,9 @@ describe('executable template regressions', () => {
   });
 
   it('preserves preformatted content and explicitly disabled whitespace trimming', () => {
-    expect(render('<pre>\n  Hello {name}\n</pre>', { name: 'Ada' })).toBe(
-      '<pre>\n  Hello Ada\n</pre>'
-    );
+    const host = document.createElement('div');
+    host.innerHTML = render('<pre>\n  Hello {name}\n</pre>', { name: 'Ada' });
+    expect(host.firstElementChild?.textContent).toBe('\n  Hello Ada\n');
     expect(
       render(
         '<p>  Hello  </p>',

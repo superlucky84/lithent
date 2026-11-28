@@ -220,7 +220,8 @@ The parser emits descriptive errors with line and column numbers for:
 - mismatched or unclosed tags,
 - invalid directive ordering,
 - unterminated interpolations,
-- malformed `l-for` expressions,
+- malformed `l-for` expressions or repeated item/index names,
+- repeated attribute names on one element,
 - unexpected end-of-input.
 
 ---

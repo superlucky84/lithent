@@ -44,70 +44,58 @@ function addElement(wDomOrig: WDom, wrapElement: HTMLElement) {
  */
 function addElementProcessChildren(wDomList: WDom[], realDomList: ChildNode[]) {
   let index = 0;
-  realDomList
-    .filter((item: any) => filteredEmptyTextNode(item))
-    .forEach(realDomItem => {
-      let wDomItem = wDomList[index];
-      const nodeType = realDomItem.nodeType;
-      let pass = false;
-
-      if (
-        wDomItem?.type === null ||
-        (wDomItem?.type === 't' && wDomItem?.text === '\n') ||
-        (wDomItem?.type === 't' && nodeType === 1)
-      ) {
-        index += 1;
-        wDomItem = wDomList[index];
+  function attach(realDomItem: ChildNode): void {
+    while (index < wDomList.length && !wDomList[index].type) index++;
+    const node = wDomList[index];
+    if (!node) return;
+    if (realDomItem.nodeType === 3) {
+      if (node.type === 't') {
+        const { tFragment, nIndex } = processConsecutiveTextNodes(
+          wDomList,
+          index
+        );
+        realDomItem.replaceWith(tFragment);
+        index = nIndex + 1;
       }
-
-      if (
-        realDomItem &&
-        wDomItem &&
-        wDomItem.type &&
-        ['t', 'e'].includes(wDomItem.type)
-      ) {
-        if (wDomItem.type === 't' && nodeType === 3) {
-          const { tFragment, nIndex } = processConsecutiveTextNodes(
-            wDomList,
-            index
-          );
-          index = nIndex;
-          realDomItem!.parentElement!.replaceChild(tFragment, realDomItem);
-        } else if (wDomItem.type === 'e' && nodeType === 1) {
-          if (
-            ((realDomItem as HTMLElement).tagName || '').toLowerCase() !==
-            wDomItem.tag
-          ) {
-            // throw new Error('Hydration Error - not matched tagname');
-            pass = true;
-          } else {
-            wDomItem.el = realDomItem as HTMLElement;
-          }
-        }
-
-        if (!pass) {
-          addElementProcessChildren(
-            flatFlagmentFromList(wDomItem.children || []),
-            Array.from(realDomItem.childNodes)
-          );
-        }
+      return;
+    }
+    if (realDomItem.nodeType !== 1) return;
+    const element = realDomItem as Element;
+    if (node.type === 't' && !String(node.text ?? '').trim()) {
+      // Empty text children may have no serialized DOM counterpart.
+      index++;
+      attach(realDomItem);
+      return;
+    }
+    if (node.type !== 'e') return;
+    if (
+      node.tag === 'tr' &&
+      element.localName === 'tbody' &&
+      element.parentElement?.localName === 'table'
+    ) {
+      // Align DOM parentage with the virtual tree so later row moves and
+      // removals use the same parent as client rendering. Reuse existing rows.
+      const rows = Array.from(element.childNodes);
+      for (const row of rows) {
+        element.before(row);
+        attach(row);
       }
-
-      if (!pass) {
-        index += 1;
-      }
-    });
-}
-
-/**
- * Whitespace or text nodes are ignored.
- */
-function filteredEmptyTextNode(item: HTMLElement | Text) {
-  if (item.nodeType === 3 && !(item as Text).data.replace(/\s*/g, '')) {
-    return false;
+      element.remove();
+      return;
+    }
+    const expected =
+      element.namespaceURI === 'http://www.w3.org/1999/xhtml'
+        ? node.tag?.toLowerCase()
+        : node.tag;
+    if (element.localName !== expected) return;
+    node.el = element as HTMLElement;
+    index++;
+    addElementProcessChildren(
+      flatFlagmentFromList(node.children || []),
+      Array.from(element.childNodes)
+    );
   }
-
-  return true;
+  realDomList.forEach(attach);
 }
 
 /**
@@ -118,7 +106,7 @@ function flatFlagmentFromList(wDomlist: WDom[]) {
     if (item.type && ['f', 'l'].includes(item.type)) {
       item.el = new DocumentFragment();
       acc.push(...flatFlagmentFromList(item?.children || []));
-    } else {
+    } else if (item.type) {
       acc.push(item);
     }
     return acc;
@@ -129,32 +117,13 @@ function flatFlagmentFromList(wDomlist: WDom[]) {
  * Hydration is applied to consecutively rendered text node objects.
  */
 function processConsecutiveTextNodes(wDomList: WDom[], cIndex: number) {
-  const textWDomList: WDom[] = collectAdjacentTextNode(wDomList, cIndex, []);
   const tFragment = new DocumentFragment();
-  textWDomList.forEach(item => {
+  let index = cIndex;
+  while (wDomList[index]?.type === 't') {
+    const item = wDomList[index++];
     const textNode = document.createTextNode(String(item.text));
     item.el = textNode;
     tFragment.appendChild(textNode);
-  });
-
-  return {
-    tFragment,
-    nIndex: cIndex + (textWDomList.length - 1),
-  };
-}
-
-/**
- * Collect consecutive text nodes.
- */
-function collectAdjacentTextNode(
-  wDomList: WDom[],
-  cIndex: number,
-  acc: WDom[]
-): WDom[] {
-  if (wDomList[cIndex] && wDomList[cIndex].type === 't') {
-    acc.push(wDomList[cIndex]);
-
-    return collectAdjacentTextNode(wDomList, cIndex + 1, [...acc]);
   }
-  return acc;
+  return { tFragment, nIndex: index - 1 };
 }

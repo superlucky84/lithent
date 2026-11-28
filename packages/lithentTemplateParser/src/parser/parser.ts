@@ -269,6 +269,8 @@ export class Parser {
       ) {
         const attribute = this.parseAttribute();
         if (attribute) {
+          if (attributes.some(previous => previous.name === attribute.name))
+            throw this.error(`Duplicate attribute ${attribute.name}`, token);
           attributes.push(attribute);
         }
       } else {
@@ -427,6 +429,16 @@ export class Parser {
     // Match pattern: "(item, index) in list" or "item in list"
     const withParenMatch = expression.match(withParenRegex);
     if (withParenMatch) {
+      if (withParenMatch[1] === withParenMatch[2]) {
+        const offset = token.value.indexOf(',', token.value.indexOf('(')) + 1;
+        const start = positionAfter(
+          token.start,
+          token.value,
+          0,
+          token.value.indexOf(withParenMatch[2], offset)
+        );
+        throw this.error('Duplicate l-for binding', { ...token, start });
+      }
       return {
         item: withParenMatch[1],
         index: withParenMatch[2],

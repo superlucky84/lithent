@@ -351,15 +351,8 @@ const TrafficLight = mount(renew => {
         </h3>
         <ul class="text-sm text-yellow-800 dark:text-yellow-200 space-y-2">
           <li>
-            <strong class="text-red-700 dark:text-red-300">
-              xmlns 속성 필수:
-            </strong>{' '}
-            <code class="px-1.5 py-0.5 bg-yellow-200 dark:bg-yellow-900 rounded text-xs font-mono">
-              xmlns="http://www.w3.org/2000/svg"
-            </code>{' '}
-            속성이 반드시 있어야 SVG가 올바르게 렌더링됩니다. 이 속성이 없으면
-            브라우저가 SVG 요소를 일반 HTML 요소로 인식하여 제대로 표시되지
-            않습니다.
+            Lithent는 인라인 SVG 요소를 SVG 네임스페이스에 생성합니다.
+            <code>foreignObject</code>의 자식은 HTML 네임스페이스를 사용합니다.
           </li>
           <li>
             <strong>속성 이름:</strong> SVG 속성은 kebab-case를 사용합니다

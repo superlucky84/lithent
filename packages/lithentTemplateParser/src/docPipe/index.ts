@@ -1,4 +1,5 @@
-import MagicString, { type SourceMap } from 'magic-string';
+import { rewriteTemplates } from '../codegen/callbacks';
+import type { SourceMap } from 'magic-string';
 import { compile, type CompileError, type CompileOptions } from '../compiler';
 import { createPosition, positionAfter } from '../parser/tokens';
 import { scanTemplates, type TemplateMatch } from './scan';
@@ -56,24 +57,38 @@ export const transformDocument = (
     };
   }
 
-  const ms = new MagicString(source);
   const errors: DocumentTransformError[] = [];
   let transformed = false;
 
   let origin = createPosition(1, 1, 0);
-  for (const match of matches) {
-    origin = positionAfter(origin, source, origin.offset, match.start);
-    const result = compile(match.snippet, options.compileOptions, origin);
-    if (result.errors.length > 0 || !result.code) {
-      for (const error of result.errors) {
-        errors.push({ match, error });
+  const factories = {
+    templateFactory: 'h',
+    templateFragmentFactory: 'Fragment',
+    ...options.compileOptions?.generate,
+  };
+  const ms = rewriteTemplates(
+    source,
+    matches,
+    factories,
+    'document',
+    (match, generate) => {
+      origin = positionAfter(origin, source, origin.offset, match.start);
+      const result = compile(
+        match.snippet,
+        { ...options.compileOptions, generate },
+        origin
+      );
+      if (result.errors.length > 0 || !result.code) {
+        for (const error of result.errors) {
+          errors.push({ match, error });
+        }
+        return null;
       }
-      continue;
-    }
 
-    ms.overwrite(match.start, match.end, result.code);
-    transformed = true;
-  }
+      transformed = true;
+      return result.code;
+    }
+  );
 
   if (!transformed) {
     return {

@@ -1,3 +1,4 @@
+import { captureFactories, rewriteTemplates } from './callbacks';
 import {
   RootNode,
   TemplateNode,
@@ -264,25 +265,8 @@ function generateForLoop(
     return `(${listCode}).map(${callback(options)})`;
   }
 
-  // Capture factory access outside the loop binding. Thunks retain method
-  // receivers and only read Fragment when a fragment is actually rendered.
-  const scope = JSON.stringify(node) + factories.join(' ');
-  const identifiers = scope.replace(
-    /\\+u(?:\{([0-9a-f]+)\}|([0-9a-f]{4}))/gi,
-    (raw, long, short) => {
-      const point = parseInt(long ?? short, 16);
-      return point <= 0x10ffff ? String.fromCodePoint(point) : raw;
-    }
-  );
-  let binding = '$factory';
-  while (identifiers.includes(binding)) binding += '$';
-  const nested = callback({
-    ...options,
-    templateFactory: `${binding}.render`,
-    templateFragmentFactory: `${binding}.fragment()`,
-  });
-  const render = `(...${binding}) => ${options.templateFactory}(...${binding})`;
-  return `(${listCode}).map((${binding} => ${nested})({ render: ${render}, fragment: () => ${options.templateFragmentFactory} }))`;
+  const capture = captureFactories(options, JSON.stringify(node));
+  return `(${listCode}).map(${capture.open}${callback(capture.options)}${capture.close})`;
 }
 
 /**
@@ -371,20 +355,23 @@ function transformExpression(
 ): string {
   if (!expression.includes('<')) return expression;
   const matches = scanTemplates(expression);
-  let result = '';
-  let lastEnd = 0;
-  let lastStart = 0;
+  if (!matches.length) return expression;
   let position = origin;
-  for (const match of matches) {
-    if (position)
-      position = positionAfter(position, expression, lastStart, match.start);
-    const tokens = tokenize(match.snippet, position);
-    const ast = transform(parse(tokens, true), options.transformOptions);
-    result +=
-      expression.slice(lastEnd, match.start) +
-      generateChildren(ast.children, options);
-    lastStart = match.start;
-    lastEnd = match.end;
-  }
-  return result + expression.slice(lastEnd);
+  let previous = 0;
+  return rewriteTemplates(
+    expression,
+    matches,
+    options,
+    'expression',
+    (match, scoped) => {
+      if (position)
+        position = positionAfter(position, expression, previous, match.start);
+      previous = match.start;
+      const ast = transform(
+        parse(tokenize(match.snippet, position), true),
+        options.transformOptions
+      );
+      return generateChildren(ast.children, scoped);
+    }
+  ).toString();
 }

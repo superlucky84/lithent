@@ -369,15 +369,8 @@ const TrafficLight = mount(renew => {
         </h3>
         <ul class="text-sm text-yellow-800 dark:text-yellow-200 space-y-2">
           <li>
-            <strong class="text-red-700 dark:text-red-300">
-              xmlns attribute required:
-            </strong>{' '}
-            <code class="px-1.5 py-0.5 bg-yellow-200 dark:bg-yellow-900 rounded text-xs font-mono">
-              xmlns="http://www.w3.org/2000/svg"
-            </code>{' '}
-            attribute is required for SVG to render correctly. Without this
-            attribute, browsers treat SVG elements as regular HTML elements and
-            they won't display properly.
+            Lithent creates inline SVG elements in the SVG namespace automatically.
+            Children of <code>foreignObject</code> use the HTML namespace.
           </li>
           <li>
             <strong>Attribute Names:</strong> SVG attributes use kebab-case
