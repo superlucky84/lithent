@@ -12,23 +12,27 @@ interface Range {
   end: number;
 }
 
-// Parse the host language only. Parenthesized placeholders keep offsets and
-// line breaks intact, including when markup ends a concise arrow body.
-function enclosingCallbacks(
+interface CaptureRange extends Range {
+  tryStatement?: Range;
+}
+
+// An array literal occupies exactly the markup range, including line breaks.
+// Its brackets cannot be parsed as typed arrow parameters before a colon.
+function captureRanges(
   expression: string,
   matches: TemplateMatch[],
   factories: Factories,
   mode: Mode
-): Range[] {
+): CaptureRange[] {
   if (!matches.length) return [];
   let host = '';
   let end = 0;
   for (const match of matches) {
     host +=
       expression.slice(end, match.start) +
-      '(_' +
+      '[0' +
       match.snippet.slice(2, -1).replace(/[^\r\n\u2028\u2029]/g, ' ') +
-      ')';
+      ']';
     end = match.end;
   }
   host += expression.slice(end);
@@ -40,8 +44,7 @@ function enclosingCallbacks(
   const hasName = (source: string) =>
     source.includes('\\u') ||
     (source.match(identifier) ?? []).some(word => names.has(word));
-  if (!(host.includes('=>') || host.includes('function')) || !hasName(host))
-    return [];
+  if (!/=>|function|catch/.test(host) || !hasName(host)) return [];
 
   // The synthetic generator lets an expression retain outer await/yield.
   const prefix = mode === 'expression' ? 'async function*(){ return (' : '';
@@ -62,19 +65,32 @@ function enclosingCallbacks(
     // A partial or invalid host still needs the regular template diagnostics.
     return [];
   }
-  const ranges: Range[] = [];
+  const ranges: CaptureRange[] = [];
   type HostNode = Range & {
     type: string;
     params?: HostNode[];
+    param?: HostNode;
     body?: HostNode;
+    handler?: HostNode;
     id?: HostNode;
   };
 
+  const mentionsFactory = (binding: HostNode) =>
+    hasName(
+      host.slice(binding.start - prefix.length, binding.end - prefix.length)
+    );
+  const containsMarkup = (node: HostNode) =>
+    matches.some(
+      match =>
+        node.start <= prefix.length + match.start &&
+        prefix.length + match.end <= node.end
+    );
+  const rangeOf = (node: HostNode): Range => ({
+    start: node.start - prefix.length,
+    end: node.end - prefix.length,
+  });
+
   function captures(node: HostNode): boolean {
-    const mentionsFactory = (binding: HostNode) =>
-      hasName(
-        host.slice(binding.start - prefix.length, binding.end - prefix.length)
-      );
     if (
       node.params?.some(mentionsFactory) ||
       (node.id && mentionsFactory(node.id))
@@ -106,20 +122,37 @@ function enclosingCallbacks(
       (node.type === 'ArrowFunctionExpression' ||
         node.type === 'FunctionExpression') &&
       captures(node) &&
-      matches.some(
-        match =>
-          node.start <= prefix.length + match.start &&
-          prefix.length + match.end <= node.end
-      )
+      containsMarkup(node)
     ) {
-      ranges.push({
-        start: node.start - prefix.length,
-        end: node.end - prefix.length,
-      });
+      ranges.push(rangeOf(node));
       return;
     }
+    const handler = node.handler;
+    const captureCatch =
+      node.type === 'TryStatement' &&
+      handler?.param &&
+      mentionsFactory(handler.param) &&
+      containsMarkup(handler);
+    if (captureCatch)
+      ranges.push({ ...rangeOf(handler), tryStatement: rangeOf(node) });
+    const call =
+      node.type === 'CallExpression' || node.type === 'OptionalCallExpression';
     for (const [key, child] of Object.entries(node)) {
-      visit(child, key === 'arguments');
+      if (captureCatch && key === 'handler') continue;
+      const forwarded =
+        argument &&
+        ((node.type === 'ConditionalExpression' &&
+          (key === 'consequent' || key === 'alternate')) ||
+          (node.type === 'LogicalExpression' &&
+            (key === 'left' || key === 'right')) ||
+          ((node.type.startsWith('TS') ||
+            node.type === 'ParenthesizedExpression') &&
+            key === 'expression') ||
+          (node.type === 'SequenceExpression' && key === 'expressions'));
+      visit(
+        child,
+        key === 'arguments' || (call && key === 'callee') || forwarded
+      );
     }
   }
   visit(root.type === 'FunctionExpression' ? root.body : root);
@@ -141,14 +174,16 @@ export function captureFactories<T extends Factories>(
   );
   let binding = '$factory';
   while (identifiers.includes(binding)) binding += '$';
+  const factories = `{ render: (...${binding}) => ${options.templateFactory}(...${binding}), fragment: () => ${options.templateFragmentFactory} }`;
   return {
+    declaration: `const ${binding} = ${factories};`,
     options: {
       ...options,
       templateFactory: `${binding}.render`,
       templateFragmentFactory: `${binding}.fragment()`,
     },
     open: `(${binding} => `,
-    close: `)({ render: (...${binding}) => ${options.templateFactory}(...${binding}), fragment: () => ${options.templateFragmentFactory} })`,
+    close: `)(${factories})`,
   };
 }
 
@@ -160,10 +195,10 @@ export function rewriteTemplates<T extends Factories>(
   compileMatch: (match: TemplateMatch, scoped: T) => string | null
 ): MagicString {
   const result = new MagicString(source);
-  const ranges = enclosingCallbacks(source, matches, options, mode);
+  const ranges = captureRanges(source, matches, options, mode);
   const capture = ranges.length ? captureFactories(options, source) : undefined;
   let index = 0;
-  const used = new Set<Range>();
+  const used = new Set<CaptureRange>();
   for (const match of matches) {
     while (ranges[index]?.end <= match.start) index++;
     const range = ranges[index];
@@ -176,8 +211,15 @@ export function rewriteTemplates<T extends Factories>(
   }
   if (capture)
     for (const range of used) {
-      result.appendRight(range.start, capture.open);
-      result.appendLeft(range.end, capture.close);
+      if (range.tryStatement) {
+        // Keep return, await and yield in the original function while capturing
+        // the factories outside the catch parameter's lexical scope.
+        result.appendRight(range.tryStatement.start, '{' + capture.declaration);
+        result.appendLeft(range.tryStatement.end, '}');
+      } else {
+        result.appendRight(range.start, capture.open);
+        result.appendLeft(range.end, capture.close);
+      }
     }
   return result;
 }

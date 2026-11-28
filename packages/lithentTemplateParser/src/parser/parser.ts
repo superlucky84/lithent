@@ -1,3 +1,4 @@
+import { skipTrivia } from '../docPipe/scan';
 import { Token, TokenType, positionAfter } from './tokens';
 import {
   RootNode,
@@ -18,8 +19,19 @@ import {
   createFragmentNode,
 } from './ast';
 
+// BindingIdentifier in strict ECMAScript modules also excludes eval and arguments.
+const invalidBinding = new Set(
+  (
+    'arguments await break case catch class const continue debugger default delete do else enum eval ' +
+    'export extends false finally for function if implements import in instanceof interface let new ' +
+    'null package private protected public return static super switch this throw true try typeof var ' +
+    'void while with yield'
+  ).split(' ')
+);
+
 // Keep a terminating newline when trimming would extend a JS line comment.
 function expressionText(value: string): string {
+  if (skipTrivia(value, 0) === value.length) return '';
   const trimmed = value.trim();
   if (
     trimmed.includes('//') &&
@@ -315,6 +327,11 @@ export class Parser {
       const exprToken = this.peek();
       if (exprToken.type === TokenType.EXPRESSION_CONTENT) {
         value = { expression: expressionText(exprToken.value) };
+        if (!value.expression)
+          throw this.error(
+            'Expected a non-empty attribute expression',
+            exprToken
+          );
         origin = expressionStart(exprToken, value.expression);
         isDynamic = true;
         this.advance();
@@ -426,38 +443,43 @@ export class Parser {
       `^\\s*(${identifier})\\s+in\\s+([\\s\\S]+)$`
     );
 
-    // Match pattern: "(item, index) in list" or "item in list"
-    const withParenMatch = expression.match(withParenRegex);
-    if (withParenMatch) {
-      if (withParenMatch[1] === withParenMatch[2]) {
-        const offset = token.value.indexOf(',', token.value.indexOf('(')) + 1;
-        const start = positionAfter(
-          token.start,
-          token.value,
-          0,
-          token.value.indexOf(withParenMatch[2], offset)
-        );
-        throw this.error('Duplicate l-for binding', { ...token, start });
-      }
-      return {
-        item: withParenMatch[1],
-        index: withParenMatch[2],
-        list: expressionText(withParenMatch[3]),
-      };
+    const pair = withParenRegex.exec(expression);
+    const match = pair ?? simpleRegex.exec(expression);
+    if (!match) {
+      throw this.error(
+        'Invalid l-for: expected item in list or (item, index) in list',
+        token
+      );
     }
 
-    const simpleMatch = expression.match(simpleRegex);
-    if (simpleMatch) {
-      return {
-        item: simpleMatch[1],
-        list: expressionText(simpleMatch[2]),
-      };
+    const item = match[1];
+    const index = pair?.[2];
+    const bindingError = (message: string, offset: number): never => {
+      throw this.error(message, {
+        ...token,
+        start: positionAfter(token.start, token.value, 0, offset),
+      });
+    };
+    const itemOffset = token.value.indexOf(item);
+    if (invalidBinding.has(item))
+      bindingError('Invalid l-for binding ' + item, itemOffset);
+    if (index) {
+      const indexOffset = token.value.indexOf(
+        index,
+        token.value.indexOf(',') + 1
+      );
+      if (index === item) bindingError('Duplicate l-for binding', indexOffset);
+      if (invalidBinding.has(index))
+        bindingError('Invalid l-for binding ' + index, indexOffset);
     }
-
-    throw this.error(
-      'Invalid l-for: expected item in list or (item, index) in list',
-      token
-    );
+    const rawList = match[match.length - 1];
+    const list = expressionText(rawList);
+    if (!list)
+      bindingError(
+        'Expected a non-empty l-for list',
+        token.value.indexOf(rawList, itemOffset + item.length)
+      );
+    return { item, index, list };
   }
 
   /**

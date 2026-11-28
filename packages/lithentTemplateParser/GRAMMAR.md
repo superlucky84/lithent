@@ -58,7 +58,7 @@ Wrap the value in `{}` to bind a JavaScript expression.
 
 ## 3. Text Interpolation
 
-Use `{}` anywhere inside element content to inject expressions.
+Use `{}` anywhere inside element content to inject expressions. A comment may accompany an expression. A comment alone inside braces produces a compile error.
 ```html
 <div>{message}</div>
 <span>Count: {count + 1}</span>
@@ -117,7 +117,7 @@ Rules:
 
 Rules:
 - Syntax: `l-for={item in list}` or `l-for={(item, index) in list}`.
-- `item` receives each element, `index` is optional.
+- `item` receives each element, `index` is optional. Both must be valid parameter names in a strict-mode JavaScript module.
 - `list` can be any JavaScript expression that yields an array.
 - When `l-for` and `l-if` share an element, the loop runs first, so the condition can reference `item` and `index`. A following conditional chain is evaluated within that loop.
 

@@ -57,3 +57,10 @@ class Card {}
 ```
 
 Vue 3.5.13도 서버 HTML에 빈 텍스트 노드가 없다는 점을 처리한다. 다음 형제 앞이나 부모의 끝에 빈 Text 노드를 생성하고 이를 가상 노드에 연결한다. [Vue hydration.ts의 형제 처리](https://github.com/vuejs/core/blob/v3.5.13/packages/runtime-core/src/hydration.ts#L172-L181) · [마지막 자식 처리](https://github.com/vuejs/core/blob/v3.5.13/packages/runtime-core/src/hydration.ts#L596-L599)
+
+### 수정 합격 기준
+
+- M-10 — 클래스 정규식의 원문·실행값을 보존하며 catch, 즉시 호출, 조건부 콜백에서 지역값 7을 렌더링한다.
+- M-11 — default 등 예약어와 주석만 있는 식에서 유효하지 않은 JS 출력 없이 원본 좌표를 반환한다. 주석과 실제 식의 조합은 실행된다.
+- M-12 — 빈 문자열에서 ready로 갱신되고, 암시적·명시적 colgroup 뒤 기존 버튼에 클릭이 한 번 전달된다.
+- M-13 — innerHTML 옵션 B와 pre 안의 원본 줄바꿈이 직접 렌더, SSR 파싱 직후, hydration 뒤에 일치한다.

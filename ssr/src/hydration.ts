@@ -35,17 +35,31 @@ function addElement(wDomOrig: WDom, wrapElement: HTMLElement) {
       : Array.from(wrapElement.childNodes);
 
   if (wDomList) {
-    addElementProcessChildren(wDomList, realDomList);
+    addElementProcessChildren(wDomList, wrapElement, realDomList);
   }
 }
 
 /**
  * Attach the el property to wDom recursively.
  */
-function addElementProcessChildren(wDomList: WDom[], realDomList: ChildNode[]) {
+function addElementProcessChildren(
+  wDomList: WDom[],
+  parent: Element,
+  realDomList = Array.from(parent.childNodes)
+) {
   let index = 0;
+  // Empty text has no representation in server HTML. Keep a real Text for
+  // later updates, including when it is the only or final child.
+  function restoreEmptyText(before: ChildNode | null) {
+    while (wDomList[index]?.type === 't' && wDomList[index].text === '') {
+      wDomList[index++].el = parent.insertBefore(
+        document.createTextNode(''),
+        before
+      );
+    }
+  }
   function attach(realDomItem: ChildNode): void {
-    while (index < wDomList.length && !wDomList[index].type) index++;
+    if (realDomItem.nodeType !== 3) restoreEmptyText(realDomItem);
     const node = wDomList[index];
     if (!node) return;
     if (realDomItem.nodeType === 3) {
@@ -69,16 +83,15 @@ function addElementProcessChildren(wDomList: WDom[], realDomList: ChildNode[]) {
     }
     if (node.type !== 'e') return;
     if (
-      node.tag === 'tr' &&
-      element.localName === 'tbody' &&
+      ((node.tag === 'tr' && element.localName === 'tbody') ||
+        (node.tag === 'col' && element.localName === 'colgroup')) &&
       element.parentElement?.localName === 'table'
     ) {
-      // Align DOM parentage with the virtual tree so later row moves and
-      // removals use the same parent as client rendering. Reuse existing rows.
-      const rows = Array.from(element.childNodes);
-      for (const row of rows) {
-        element.before(row);
-        attach(row);
+      // Unwrap the implicit table section so updates move the existing rows
+      // or columns under the same parent as in a client-only render.
+      for (const child of Array.from(element.childNodes)) {
+        element.before(child);
+        attach(child);
       }
       element.remove();
       return;
@@ -92,10 +105,11 @@ function addElementProcessChildren(wDomList: WDom[], realDomList: ChildNode[]) {
     index++;
     addElementProcessChildren(
       flatFlagmentFromList(node.children || []),
-      Array.from(element.childNodes)
+      element
     );
   }
   realDomList.forEach(attach);
+  restoreEmptyText(null);
 }
 
 /**

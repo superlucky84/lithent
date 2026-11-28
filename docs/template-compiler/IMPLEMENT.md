@@ -141,6 +141,40 @@ Files:
 - `packages/lithentTemplateVite/src/tests/fixtures/compiler-boundaries.ltsx` (modified)
 - `packages/lithentTemplateVite/src/tests/plugin.test.ts` (modified)
 
+## Phase 8 — 컴파일 및 SSR 수정
+
+Refs: RQ-11, RQ-12, RQ-13, RQ-14, DC-10, DC-11, DC-12, DC-13
+
+- 진입은 c66a85c에서 확인한 7개 유형이다. [x] 두 컴파일 진입점과 SSR 경로를 수정하고 기존 재현 스크립트로 동작을 확인한다.
+
+- 결과 — 기존 파서 174개 통과. 이전 재현 스크립트에서 클래스 정규식, 콜백 3종, 두 진단, SSR 텍스트·표·폼·CR을 재실행해 기대값을 확인했다.
+
+Files:
+- `docs/template-compiler/DESIGN.md` (modified)
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `docs/template-compiler/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/template-compiler/REQUIREMENTS.md` (modified)
+- `packages/lithentTemplateParser/GRAMMAR.md` (modified)
+- `packages/lithentTemplateParser/src/codegen/callbacks.ts` (modified)
+- `packages/lithentTemplateParser/src/docPipe/scan.ts` (modified)
+- `packages/lithentTemplateParser/src/parser/parser.ts` (modified)
+- `pnpm-lock.yaml` (modified)
+- `ssr/package.json` (modified)
+- `ssr/src/hydration.ts` (modified)
+- `ssr/src/renderToString.ts` (modified)
+
+## Phase 9 — Test Hardening
+
+Refs: RQ-11, RQ-12, RQ-13, RQ-14, M-10, M-11, M-12, M-13
+
+- 구현 뒤 [ ] 정상 대조군, 오류 좌표, 기존 DOM 재사용과 갱신을 저장소 회귀 테스트에 추가하고 패키지 검사를 통과한다.
+
+## Phase 10 — Integration Test
+
+Refs: RQ-11, RQ-12, RQ-13, RQ-14, M-10, M-11, M-12, M-13
+
+- 회귀 검사 뒤 [ ] Vite 빌드 및 두 코어의 실제 Chromium 결과를 검증표에 기록한다.
+
 ## 현재 인계
 
 - 완료 — Phase 1–7. RQ-1부터 RQ-10까지의 구현 및 검증 결과는 위 단계 기록과 검증표에 있다.

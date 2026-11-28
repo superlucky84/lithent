@@ -24,6 +24,9 @@
   "keywords": [
     "lithent"
   ],
+  "dependencies": {
+    "parse5": "^7.1.2"
+  },
   "peerDependencies": {
     "lithent": "^1.21.3"
   },

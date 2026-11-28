@@ -80,6 +80,14 @@ const skipTemplateLiteral = (
 
 interface JsContext {
   parentheses: { control: string; functionExpression: boolean }[];
+  brackets: number;
+  classHeads: {
+    parens: number;
+    braces: number;
+    brackets: number;
+    angles: number;
+    declaration: boolean;
+  }[];
   controlKeyword: string;
   functionExpression: boolean;
   afterFunctionParameters: boolean;
@@ -90,6 +98,8 @@ interface JsContext {
 
 const createContext = (statementStart: boolean): JsContext => ({
   parentheses: [],
+  brackets: 0,
+  classHeads: [],
   controlKeyword: '',
   functionExpression: false,
   afterFunctionParameters: false,
@@ -144,6 +154,23 @@ const nextJsToken = (
       !expressionAllowed &&
       header?.control === 'for' &&
       !['const', 'let', 'var'].includes(context.previous);
+    if (
+      word === 'class' &&
+      !property &&
+      /[{$_\p{ID_Start}]/u.test(source[skipTrivia(source, end)] ?? '')
+    ) {
+      context.classHeads.push({
+        parens: context.parentheses.length,
+        braces: context.blocks.length,
+        brackets: context.brackets,
+        angles: 0,
+        declaration:
+          context.statementStart ||
+          !expressionAllowed ||
+          context.previous === 'export' ||
+          context.previous === 'default',
+      });
+    }
     if (word === 'function' && !property) {
       context.functionExpression =
         !context.statementStart &&
@@ -192,13 +219,29 @@ const nextJsToken = (
     context.statementStart = control;
     return { end: index + 1, expressionAllowed: control };
   }
+  const head = context.classHeads[context.classHeads.length - 1];
+  const inClassHead =
+    head &&
+    head.parens === context.parentheses.length &&
+    head.braces === context.blocks.length &&
+    head.brackets === context.brackets;
+  if (inClassHead && char === '<') head.angles++;
+  if (inClassHead && char === '>' && source[index - 1] !== '=' && head.angles)
+    head.angles--;
+  if (char === '[') context.brackets++;
+  if (char === ']') context.brackets--;
   if (char === '{') {
+    const classBody = inClassHead && head.angles === 0;
+    if (classBody) context.classHeads.pop();
     const block =
       context.statementStart ||
       context.previous === ')' ||
       context.previous === '>';
     context.blocks.push(
-      block && !(context.previous === ')' && context.afterFunctionParameters)
+      classBody
+        ? head.declaration
+        : block &&
+            !(context.previous === ')' && context.afterFunctionParameters)
     );
     context.previous = char;
     context.statementStart = block;
@@ -274,7 +317,7 @@ const skipTag = (source: string, index: number): number | null => {
   return null;
 };
 
-function skipTrivia(source: string, index: number): number {
+export function skipTrivia(source: string, index: number): number {
   while (index < source.length) {
     if (/\s/.test(source[index])) index++;
     else if (source.startsWith('/*', index))
