@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { SourceMap } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resolveConfig } from 'vite';
+import { build, resolveConfig } from 'vite';
 import type { ConfigEnv, Plugin, PluginOption, ResolvedConfig } from 'vite';
 import { lithentTemplateVite } from '../plugin';
 import { h } from 'lithent';
@@ -248,6 +249,71 @@ describe('lithentTemplateVite plugin', () => {
     expect(html).toBe(
       '<main data-id="regression" aria-label="Status" title="true"><p>Hello Ada!</p><p>https://example.com</p><ul><li>0: first</li></ul><span>yes</span></main>'
     );
+  });
+
+  it('builds executable templates and maps code after multiline markup to the original file', async () => {
+    const file = path.resolve(__dirname, './fixtures/compiler-boundaries.ltsx');
+    const source = await readFile(file, 'utf8');
+    const output = await build({
+      configFile: false,
+      logLevel: 'silent',
+      plugins: createPlugins(),
+      build: {
+        write: false,
+        sourcemap: true,
+        minify: false,
+        lib: { entry: file, formats: ['cjs'] },
+      },
+    });
+    const bundle = Array.isArray(output) ? output[0] : output;
+    if (!('output' in bundle)) throw Error('Expected a completed build');
+    const chunk = bundle.output.find(entry => entry.type === 'chunk');
+    if (!chunk || !chunk.map) throw Error('Expected a chunk with a source map');
+
+    const exports = {};
+    const { View } = new Function('exports', chunk.code + '\nreturn exports')(
+      exports
+    );
+    expect(renderToString(View(h, 'cached'))).toBe(
+      '<main><p>1 &lt; 2 and 3 &lt; 4</p>cached<i>9</i><i>10</i></main>'
+    );
+    expect(renderToString(View(h, null))).toBe(
+      '<main><p>1 &lt; 2 and 3 &lt; 4</p><b>new</b><i>9</i><i>10</i></main>'
+    );
+
+    expect(chunk.map.sourcesContent).toContain(source);
+    const generated = chunk.code.split('\n');
+    const original = source.split('\n');
+    const declaration = /(?:const|var|let) afterMarkup\s*=/;
+    const line = generated.findIndex(text => declaration.test(text));
+    const sourceLine = original.findIndex(text => declaration.test(text));
+    expect(line).toBeGreaterThanOrEqual(0);
+    const map = new SourceMap(JSON.parse(chunk.map.toString()));
+    expect(
+      map.findEntry(line, generated[line].indexOf('afterMarkup'))
+    ).toMatchObject({
+      originalLine: sourceLine,
+      originalColumn: original[sourceLine].indexOf('afterMarkup'),
+    });
+  });
+
+  it('warns at the original file position of a nested directive', async () => {
+    const file = path.resolve(__dirname, './fixtures/nested-error.ltsx');
+    const warnings: string[] = [];
+    await expect(
+      runHook(
+        plugins[0],
+        'load',
+        {
+          ...createPluginContext(),
+          warn: (message: string) => warnings.push(message),
+        },
+        file
+      )
+    ).rejects.toThrow();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(file + ' (line 3, column 16)');
+    expect(warnings[0]).toContain('must follow');
   });
 
   it('skips transformation for non-matching files', async () => {

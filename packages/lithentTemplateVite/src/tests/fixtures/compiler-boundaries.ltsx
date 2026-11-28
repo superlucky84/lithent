@@ -1,0 +1,9 @@
+export function View(h: typeof import('lithent').h, cached: string | null) {
+  return <main>
+    <p>1 < 2 and 3 < 4</p>
+    {cached ?? <b l-if={true}>new</b>}
+    <i l-for={h in [9, 10]}>{h // hour
+    }</i>
+  </main>;
+}
+export const afterMarkup = 'done';
