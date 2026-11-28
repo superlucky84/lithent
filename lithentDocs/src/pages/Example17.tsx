@@ -369,8 +369,9 @@ const TrafficLight = mount(renew => {
         </h3>
         <ul class="text-sm text-yellow-800 dark:text-yellow-200 space-y-2">
           <li>
-            Lithent creates inline SVG elements in the SVG namespace automatically.
-            Children of <code>foreignObject</code> use the HTML namespace.
+            Lithent creates inline SVG elements in the SVG namespace
+            automatically. Children of <code>foreignObject</code> use the HTML
+            namespace.
           </li>
           <li>
             <strong>Attribute Names:</strong> SVG attributes use kebab-case

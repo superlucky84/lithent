@@ -112,7 +112,15 @@ Files:
 
 Refs: RQ-7, RQ-8, RQ-9, RQ-10, M-6, M-7, M-8, M-9
 
-- 진입 — 구현 완료. [ ] 정상 대조군, 중첩, 이벤트 및 폼 이스케이프 회귀 검사를 추가한다. 종료 기준은 파서·SSR·코어 테스트 통과다.
+- 진입 — 구현 완료. [x] 정상 대조군, 중첩, 이벤트 및 폼 이스케이프 회귀 검사를 추가한다. 종료 기준은 파서·SSR·코어 테스트 통과다.
+결과 — 파서 173/173, 기본 코어 283/283, concurrent 코어 377/377, 각 코어에서 SSR 19/19 통과. 기본 코어 행렬 검사 두 건은 동시 실행 시 5초 제한을 넘겨 단독 재실행에서 20초 제한으로 전체를 검증했다.
+
+Files:
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `lithentDocs/src/pages/Example17.tsx` (modified)
+- `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
+- `src/tests/core-edgeRegressions.test.tsx` (modified)
+- `ssr/src/tests/renderToString.test.tsx` (modified)
 
 ## Phase 7 — Integration Test
 

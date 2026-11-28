@@ -384,3 +384,96 @@ describe('expression generation and diagnostics', () => {
     }
   );
 });
+
+describe('JavaScript bindings and operand boundaries', () => {
+  it.each([
+    'for (const item of /[<p/>]/.exec("h") ?? []) count++',
+    'for (const of of /[<p/>]/.exec("h") ?? []) count++',
+    'async function f() {} /[<p/>]/.test("h") && count++',
+  ])('preserves the bytes and result of %s', statement => {
+    const source = 'let count = 0; ' + statement;
+    const result = transformDocument(source);
+    expect(result.matches).toEqual([]);
+    expect(result.code).toBe(source);
+    expect(new Function(result.code + '; return count')()).toBe(0);
+  });
+
+  it.each([
+    'async function read(){ for await (const of of /[<p/>]/.exec("h") ?? []) {} }',
+    'const value = total! / 2;',
+    'const value = function named() {} / 2;',
+    'const of = 8; const value = of / 2;',
+    'const ok = !/[<p/>]/.test("h");',
+  ])('finds the real template after %s', source => {
+    expect(transformDocument(source + ' const view = <b/>').code).toBe(
+      source + " const view = h('b', null)"
+    );
+  });
+
+  it('preserves spreading the results of a template loop', () => {
+    const result = transformDocument(
+      'const rows = [...<i l-for={x in [1,2]}>{x}</i>, <b/>]'
+    );
+    expect(result.errors).toEqual([]);
+    expect(
+      new Function('h', result.code + '; return rows.map(x => x.tag)')(h)
+    ).toEqual(['i', 'i', 'b']);
+  });
+
+  it.each([
+    'hours.map(h => <li>{h}</li>)',
+    'hours.map(hour => <li>{hour}</li>)',
+    'hours.map(function(h = 0) { return <li>{h}</li> })',
+    'hours.map(hour => { const h = hour; return <li>{h}</li> })',
+    'hours.map(hour => ({value: hour})).map(({value: h}) => <li>{h}</li>)',
+  ])('uses the enclosing factory in both APIs for %s', expression => {
+    const expected = '<ul><li>9</li><li>10</li></ul>';
+    const hours = [9, 10];
+    expect(render('<ul>{' + expression + '}</ul>', { hours })).toBe(expected);
+    const document = transformDocument(
+      'function View(h, hours) { const rows = ' +
+        expression +
+        '; return <ul>{rows}</ul>; }'
+    );
+    expect(document.errors).toEqual([]);
+    expect(
+      renderToString(new Function(document.code + '; return View')()(h, hours))
+    ).toBe(expected);
+  });
+
+  it('leaves await and yield in the enclosing function', async () => {
+    const expression = '<p>{(VALUE).map(h => <i>{h}</i>)}</p>';
+    const run = (signature: string, operand: string) => {
+      const result = transformDocument(
+        signature + '{ return ' + expression.replace('VALUE', operand) + ' }'
+      );
+      expect(result.errors).toEqual([]);
+      return new Function('h', result.code + '; return view')(h);
+    };
+    expect(
+      renderToString(
+        await run('async function view()', 'await Promise.resolve([1])')()
+      )
+    ).toBe('<p><i>1</i></p>');
+    const generator = run('function* view()', 'yield 1')();
+    expect(generator.next().value).toBe(1);
+    expect(renderToString(generator.next([2]).value)).toBe('<p><i>2</i></p>');
+  });
+
+  it.each([
+    ['<i id="a"\n  id="b"/>', 'id="b"'],
+    ['<i l-for={(item,\n  item) in list}/>', 'item)'],
+  ])(
+    'reports the repeated name on the original line for %s',
+    (input, token) => {
+      const column = input.split('\n')[1].indexOf(token) + 1;
+      expect(compile(input).errors).toMatchObject([{ line: 2, column }]);
+      const document = transformDocument(
+        'const ok = <p/>;\nconst bad = ' + input
+      );
+      expect(document.errors.map(entry => entry.error)).toMatchObject([
+        { line: 3, column },
+      ]);
+    }
+  );
+});
