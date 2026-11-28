@@ -1,3 +1,4 @@
+import { startsMarkup } from './markup';
 import { skipJsExpression } from '../docPipe/scan';
 import {
   Token,
@@ -105,7 +106,7 @@ export class Lexer {
     }
 
     // Check for tags
-    if (char === '<') {
+    if (startsMarkup(this.input, this.position)) {
       if (this.peek(1) === '/') {
         this.readCloseTag();
       } else {
@@ -443,7 +444,7 @@ export class Lexer {
       const char = this.peek();
 
       // Stop at tag or expression start
-      if (char === '<' || char === '{') {
+      if (char === '{' || startsMarkup(this.input, this.position)) {
         break;
       }
 

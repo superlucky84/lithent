@@ -65,6 +65,8 @@ Use `{}` anywhere inside element content to inject expressions.
 <p>{user.name} — {user.email}</p>
 ```
 
+A literal less-than sign in body text is preserved unless it opens a tag, fragment, or HTML comment. For example, `<p>1 < 2</p>` renders the text `1 < 2`.
+
 Plain text and interpolations can mix freely:
 ```html
 <p>Hello {name}, you have {count} notifications.</p>
@@ -196,7 +198,7 @@ ForExpression   ::= Identifier 'in' Expression
 
 Children        ::= (Element | Fragment | Text | Interpolation | Comment)*
 
-Text            ::= [^<{]+
+Text            ::= (Character except "{" and the start of markup)+
 Interpolation   ::= '{' Expression '}'
 Comment         ::= '<!--' .* '-->'
 

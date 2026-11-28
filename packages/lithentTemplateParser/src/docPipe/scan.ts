@@ -1,11 +1,13 @@
+import { startsMarkup } from '../parser/markup';
+
 export interface TemplateMatch {
   start: number;
   end: number;
   snippet: string;
 }
 
-const identifierStart = (char: string): boolean => /[A-Za-z_$]/.test(char);
-const identifierPart = (char: string): boolean => /[\w$]/.test(char);
+// Sticky matching keeps offsets in UTF-16 while recognizing full Unicode identifiers.
+const jsIdentifier = /[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/uy;
 const expressionKeywords = new Set([
   'return',
   'throw',
@@ -33,7 +35,7 @@ const skipQuoted = (source: string, index: number, quote: string): number => {
 
 const skipLineComment = (source: string, index: number): number => {
   let i = index;
-  while (i < source.length && !/[\r\n]/.test(source[i])) i++;
+  while (i < source.length && !/[\r\n\u2028\u2029]/.test(source[i])) i++;
   return i;
 };
 
@@ -58,13 +60,17 @@ const skipRegex = (source: string, index: number): number => {
   return i;
 };
 
-const skipTemplateLiteral = (source: string, index: number): number => {
+const skipTemplateLiteral = (
+  source: string,
+  index: number,
+  matches?: TemplateMatch[]
+): number => {
   let i = index + 1;
   while (i < source.length) {
     if (source[i] === '\\') i += 2;
     else if (source[i] === '`') return i + 1;
     else if (source[i] === '$' && source[i + 1] === '{') {
-      const end = skipJsExpression(source, i + 2);
+      const end = skipJsExpression(source, i + 2, matches);
       if (end === null) return source.length;
       i = end;
     } else i++;
@@ -98,7 +104,8 @@ const nextJsToken = (
   source: string,
   index: number,
   expressionAllowed: boolean,
-  context: JsContext
+  context: JsContext,
+  matches?: TemplateMatch[]
 ): JsToken => {
   const char = source[index];
   if (/\s/.test(char)) return { end: index + 1, expressionAllowed };
@@ -115,19 +122,27 @@ const nextJsToken = (
   }
   if (char === '`')
     return {
-      end: skipTemplateLiteral(source, index),
+      end: skipTemplateLiteral(source, index, matches),
       expressionAllowed: false,
     };
   if (char === '/' && expressionAllowed)
     return { end: skipRegex(source, index), expressionAllowed: false };
-  if (identifierStart(char)) {
-    let end = index + 1;
-    while (end < source.length && identifierPart(source[end])) end++;
-    const word = source.slice(index, end);
-    context.controlKeyword = /^(if|while|for|with|switch|catch)$/.test(word);
+  jsIdentifier.lastIndex = index;
+  const identifier = jsIdentifier.exec(source);
+  if (identifier) {
+    const word = identifier[0];
+    const end = jsIdentifier.lastIndex;
+    const property = context.previous === '.';
+    const defaultExport = context.previous === 'export' && word === 'default';
+    context.controlKeyword =
+      !property && /^(if|while|for|with|switch|catch)$/.test(word);
     context.previous = word;
     context.statementStart = /^(else|do|try|finally)$/.test(word);
-    return { end, expressionAllowed: expressionKeywords.has(word) };
+    return {
+      end,
+      expressionAllowed:
+        defaultExport || (!property && expressionKeywords.has(word)),
+    };
   }
   if (/[0-9]/.test(char)) {
     let end = index + 1;
@@ -174,7 +189,8 @@ const nextJsToken = (
 /** Return the offset after a matching }, starting immediately after the opening {. */
 export const skipJsExpression = (
   source: string,
-  index: number
+  index: number,
+  matches?: TemplateMatch[]
 ): number | null => {
   let depth = 1;
   let i = index;
@@ -185,6 +201,7 @@ export const skipJsExpression = (
     if (char === '<' && expressionAllowed) {
       const match = extractTemplate(source, i);
       if (match) {
+        matches?.push(match);
         i = match.end;
         expressionAllowed = false;
         context.previous = 'template';
@@ -194,7 +211,7 @@ export const skipJsExpression = (
     }
     if (char === '{') depth++;
     else if (char === '}' && --depth === 0) return i + 1;
-    const token = nextJsToken(source, i, expressionAllowed, context);
+    const token = nextJsToken(source, i, expressionAllowed, context, matches);
     i = token.end;
     expressionAllowed = token.expressionAllowed;
   }
@@ -216,12 +233,59 @@ const skipTag = (source: string, index: number): number | null => {
   return null;
 };
 
+function skipTrivia(source: string, index: number): number {
+  while (index < source.length) {
+    if (/\s/.test(source[index])) index++;
+    else if (source.startsWith('/*', index))
+      index = skipBlockComment(source, index);
+    else if (source.startsWith('//', index))
+      index = skipLineComment(source, index + 2);
+    else break;
+  }
+  return index;
+}
+
+// TSX uses a trailing comma, default, modifier, or constraint to distinguish
+// generic arrows. A constraint can resemble boolean props: verify the arrow.
+function startsTypeParameters(source: string, start: number): boolean {
+  jsIdentifier.lastIndex = start + 1;
+  const first = jsIdentifier.exec(source);
+  if (!first) return false;
+  let pos = skipTrivia(source, jsIdentifier.lastIndex);
+  if (first[0] === 'const') {
+    jsIdentifier.lastIndex = pos;
+    if (!jsIdentifier.test(source)) return false;
+    pos = skipTrivia(source, jsIdentifier.lastIndex);
+  }
+  if (source[pos] === ',' || source[pos] === '=') return true;
+  if (first[0] !== 'const' && !source.startsWith('extends', pos)) return false;
+  let depth = 1;
+  while (pos < source.length) {
+    pos = skipTrivia(source, pos);
+    const char = source[pos++];
+    if (char === '"' || char === "'") pos = skipQuoted(source, pos - 1, char);
+    else if (char === '<') depth++;
+    else if (char === '>' && source[pos - 2] !== '=' && --depth === 0) break;
+  }
+  pos = skipTrivia(source, pos);
+  if (depth || source[pos] !== '(') return false;
+  const context = createContext(false);
+  let expressionAllowed = true;
+  do {
+    const token = nextJsToken(source, pos, expressionAllowed, context);
+    pos = token.end;
+    expressionAllowed = token.expressionAllowed;
+  } while (pos < source.length && context.controlParentheses.length);
+  pos = skipTrivia(source, pos);
+  return source.startsWith('=>', pos) || source[pos] === ':';
+}
+
 const extractTemplate = (
   source: string,
   start: number
 ): TemplateMatch | null => {
-  if (source[start] !== '<' || !/[A-Za-z_$>!]/.test(source[start + 1] ?? ''))
-    return null;
+  if (!startsMarkup(source, start) || source[start + 1] === '/') return null;
+  if (startsTypeParameters(source, start)) return null;
   let pos = start;
   let depth = 0;
   while (pos < source.length) {
@@ -239,7 +303,7 @@ const extractTemplate = (
       }
       // Still extract a malformed template when possible so compile can diagnose it.
     }
-    if (source[pos] === '<') {
+    if (startsMarkup(source, pos)) {
       const closing = source[pos + 1] === '/';
       const end = skipTag(source, pos + (closing ? 2 : 1));
       if (end === null) return null;
@@ -273,7 +337,7 @@ export const scanTemplates = (code: string): TemplateMatch[] => {
         continue;
       }
     }
-    const token = nextJsToken(code, index, expressionAllowed, context);
+    const token = nextJsToken(code, index, expressionAllowed, context, matches);
     index = token.end;
     expressionAllowed = token.expressionAllowed;
   }

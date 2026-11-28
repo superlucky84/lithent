@@ -198,3 +198,66 @@ const less = a < b; const identity = <T>(value: T) => value;`;
     expect(renderToString(view)).toBe('<p>4</p>');
   });
 });
+
+describe('template and JavaScript boundaries', () => {
+  it.each([
+    ['<p>1 < 2 and 3 < 4</p>', '<p>1 &lt; 2 and 3 &lt; 4</p>'],
+    ['<p>< 2{n}<!-- note --><i>x</i><</p>', '<p>&lt; 27<i>x</i>&lt;</p>'],
+    ['<><p><</p><p>{1 < 2 ? "yes" : "no"}</p></>', '<p>&lt;</p><p>yes</p>'],
+  ])(
+    'preserves literal less-than signs in both entry points: %s',
+    (template, html) => {
+      expect(render(template, { n: 7 })).toBe(html);
+      const result = transformDocument('const view = ' + template);
+      expect(result.errors).toEqual([]);
+      expect(result.matches.map(match => match.snippet)).toEqual([template]);
+      const view = new Function(
+        'h',
+        'Fragment',
+        'n',
+        result.code + '; return view'
+      )(h, Fragment, 7);
+      expect(renderToString(view)).toBe(html);
+    }
+  );
+
+  it('distinguishes default-exported markup from a regular expression', () => {
+    expect(transformDocument('export default <p />').code).toBe(
+      "export default h('p', null)"
+    );
+    const regex = String.raw`export default /<br\/>/`;
+    expect(transformDocument(regex).code).toBe(regex);
+  });
+
+  it('preserves division after a Unicode identifier or keyword property', () => {
+    const prefix = 'const 평균 = 합계 / 2; const ratio = 𠮷.return / 2; ';
+    expect(transformDocument(prefix + 'const v = <p />').code).toBe(
+      prefix + "const v = h('p', null)"
+    );
+  });
+
+  it.each([
+    'const label = <T,>(value: T) => "</T>"; ',
+    'const label = <const T>(value: T) => "</T>"; ',
+    'const label = <T /* generic */,>(value: T) => "</T>"; ',
+    'const label = <T = string>(value: T) => "</T>"; ',
+    'const label = <T extends Box<string>>(value: T) => "</T>"; ',
+  ])('preserves generic declarations next to templates', prefix => {
+    expect(transformDocument(prefix + 'const v = <p />').code).toBe(
+      prefix + "const v = h('p', null)"
+    );
+  });
+
+  it('visits substitutions in nested template literals without changing raw text', () => {
+    const source =
+      'const s = `<raw /> ${`<raw /> ${(<i />).tag}`} ${(<b />).tag}`';
+    const result = transformDocument(source);
+    expect(result.matches.map(m => m.snippet)).toEqual(['<i />', '<b />']);
+    expect(new Function('h', result.code + '; return s')(h)).toBe(
+      '<raw /> <raw /> i b'
+    );
+    expect(render('<p>{`<raw /> ${(<i />).tag}`}</p>')).toBe(
+      '<p>&lt;raw /&gt; i</p>'
+    );
+  });
+});
