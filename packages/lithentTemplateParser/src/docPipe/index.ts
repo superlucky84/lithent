@@ -1,5 +1,6 @@
 import MagicString, { type SourceMap } from 'magic-string';
 import { compile, type CompileError, type CompileOptions } from '../compiler';
+import { createPosition, positionAfter } from '../parser/tokens';
 import { scanTemplates, type TemplateMatch } from './scan';
 
 export interface DocumentTransformOptions {
@@ -19,6 +20,7 @@ export interface DocumentTransformOptions {
 
 export interface DocumentTransformError {
   match: TemplateMatch;
+  /** One-based line and column in the original document. */
   error: CompileError;
 }
 
@@ -58,8 +60,10 @@ export const transformDocument = (
   const errors: DocumentTransformError[] = [];
   let transformed = false;
 
+  let origin = createPosition(1, 1, 0);
   for (const match of matches) {
-    const result = compile(match.snippet, options.compileOptions);
+    origin = positionAfter(origin, source, origin.offset, match.start);
+    const result = compile(match.snippet, options.compileOptions, origin);
     if (result.errors.length > 0 || !result.code) {
       for (const error of result.errors) {
         errors.push({ match, error });
@@ -85,10 +89,11 @@ export const transformDocument = (
   let map: SourceMap | null = null;
 
   if (options.generateSourceMap) {
-    const mapConfig = options.source
-      ? { source: options.source, hires: true }
-      : { hires: true };
-    map = ms.generateMap(mapConfig);
+    map = ms.generateMap({
+      source: options.source,
+      hires: true,
+      includeContent: true,
+    });
   }
 
   return {

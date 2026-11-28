@@ -21,13 +21,29 @@ Files:
 - `packages/lithentTemplateParser/src/parser/markup.ts` (added)
 - `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
 
-## Phase 2 — 코드 생성과 진단
+사용자는 1단계 이후 남은 구현을 계속 진행하도록 선택했다. Phase 2부터 Phase 4까지 순서대로 검증한다.
+
+## Phase 2 — 코드 생성과 진단 완료
 
 Refs: RQ-3, RQ-4, RQ-5, RQ-6, DC-3, DC-4, DC-5, M-3, M-4, M-5
 
 - 진입 기준은 Phase 1의 범위 탐색 검증 완료다.
-- [ ] 식 생성, 반복 바인딩, 중첩 옵션, 파서 오류, Vite 위치와 맵을 수정한다.
+- [x] 식 생성, 반복 바인딩, 중첩 옵션, 파서 오류, Vite 위치와 맵을 수정한다.
 - 기본 검사는 파서와 플러그인 테스트다. 종료 기준은 M-3부터 M-5까지의 재현 해소다.
+
+- 결과 — 파서 137개, 파서 타입 검사, Vite 8 플러그인 5개 통과. M-3·M-4의 재현 입력을 다시 실행했다. 여러 줄 템플릿 뒤의 식별자는 빌드 맵에서 원본 7행 14열로 역매핑됐다.
+
+Files:
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `packages/lithentTemplateParser/GRAMMAR.md` (modified)
+- `packages/lithentTemplateParser/src/codegen/createElement.ts` (modified)
+- `packages/lithentTemplateParser/src/compiler.ts` (modified)
+- `packages/lithentTemplateParser/src/docPipe/index.ts` (modified)
+- `packages/lithentTemplateParser/src/parser/ast.ts` (modified)
+- `packages/lithentTemplateParser/src/parser/lexer.ts` (modified)
+- `packages/lithentTemplateParser/src/parser/parser.ts` (modified)
+- `packages/lithentTemplateParser/src/parser/tokens.ts` (modified)
+- `packages/lithentTemplateVite/src/plugin.ts` (modified)
 
 ## Phase 3 — Test Hardening
 
@@ -48,6 +64,6 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, M-1, M-2, M-3, M-4, M-5
 ## 현재 인계
 
 - 완료 — 설계 문서 4개, Phase 1 구현과 M-1·M-2 검증.
-- 다음 — doc-driven-designer-v1 단계 종료 규칙에 따라 리뷰 또는 Phase 2 진행을 선택한다.
+- 다음 — Phase 3에서 회귀 검사를 보강하고 Vite 통합 검증을 진행한다.
 - 차단 사항 — 없음.
 - 커밋 참조 — 기준 `7e5185f`, Phase 1은 `fix/templates`의 `Fix template text and document scanning boundaries` 커밋.

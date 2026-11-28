@@ -94,6 +94,7 @@ All Lithent directives use the `l-` prefix.
 Rules:
 - `l-else-if` and `l-else` must immediately follow a sibling `l-if` / `l-else-if`.
 - Whitespace or comments between siblings are allowed.
+- Each element accepts one conditional directive. `l-else` has no value.
 - Expressions always appear inside `{}`.
 
 ### 4.2 `l-for`
@@ -223,6 +224,8 @@ The parser emits descriptive errors with line and column numbers for:
 - unexpected end-of-input.
 
 ---
+
+Unknown punctuation in an attribute name is a compile error. Errors from embedded templates use the coordinates of the enclosing input. Document transforms report one-based positions in the original file.
 
 This specification mirrors the behaviour implemented in the parser source
 (`packages/lithentTemplateParser/src`). Use it as a reference when extending the

@@ -5,6 +5,7 @@ import {
   TokenType,
   Position,
   createPosition,
+  isLineTerminator,
   createToken,
 } from './tokens';
 
@@ -19,8 +20,13 @@ export class Lexer {
   private column: number = 1;
   private tokens: Token[] = [];
 
-  constructor(input: string) {
+  constructor(
+    input: string,
+    private origin = createPosition(1, 1, 0)
+  ) {
     this.input = input;
+    this.line = origin.line;
+    this.column = origin.column;
   }
 
   /**
@@ -42,7 +48,11 @@ export class Lexer {
    * Get current position
    */
   private getCurrentPosition(): Position {
-    return createPosition(this.line, this.column, this.position);
+    return createPosition(
+      this.line,
+      this.column,
+      this.origin.offset + this.position
+    );
   }
 
   /**
@@ -59,7 +69,8 @@ export class Lexer {
     const char = this.input[this.position];
     this.position++;
 
-    if (char === '\n') {
+    if (char === '\n' && this.input[this.position - 2] === '\r') return char;
+    if (isLineTerminator(char)) {
       this.line++;
       this.column = 1;
     } else {
@@ -506,7 +517,7 @@ export class Lexer {
 /**
  * Tokenize a template string
  */
-export function tokenize(input: string): Token[] {
-  const lexer = new Lexer(input);
+export function tokenize(input: string, origin?: Position): Token[] {
+  const lexer = new Lexer(input, origin);
   return lexer.tokenize();
 }

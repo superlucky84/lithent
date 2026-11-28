@@ -1,9 +1,10 @@
-import { Token, TokenType } from './tokens';
+import { Token, TokenType, positionAfter } from './tokens';
 import {
   RootNode,
   TemplateNode,
   AttributeNode,
   DirectiveNode,
+  NodeType,
   createRootNode,
   createElementNode,
   createTextNode,
@@ -16,6 +17,23 @@ import {
   createDirectiveForNode,
   createFragmentNode,
 } from './ast';
+
+// Keep a terminating newline when trimming would extend a JS line comment.
+function expressionText(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.includes('//') &&
+    /[\r\n\u2028\u2029]/.test(value.slice(value.trimEnd().length))
+  )
+    return trimmed + '\n';
+  return trimmed;
+}
+
+// All embedded expressions, including the list part of l-for, end at the closing brace.
+function expressionStart(token: Token, expression: string) {
+  const leading = token.value.trimEnd().length - expression.trimEnd().length;
+  return positionAfter(token.start, token.value, 0, leading);
+}
 
 /**
  * Parser for Lithent templates
@@ -126,9 +144,7 @@ export class Parser {
     // Get tag name
     const tagToken = this.peek();
     if (tagToken.type !== TokenType.IDENTIFIER) {
-      throw new Error(
-        `Expected tag name at line ${tagToken.start.line}, column ${tagToken.start.column}`
-      );
+      throw this.error('Expected tag name', tagToken);
     }
 
     const tag = tagToken.value;
@@ -234,6 +250,17 @@ export class Parser {
       ) {
         const directive = this.parseDirective();
         if (directive) {
+          const loop = directive.type === NodeType.DIRECTIVE_FOR;
+          if (
+            directives.some(
+              previous => (previous.type === NodeType.DIRECTIVE_FOR) === loop
+            )
+          ) {
+            throw this.error(
+              loop ? 'Duplicate l-for' : 'Conflicting conditional directives',
+              token
+            );
+          }
           directives.push(directive);
         }
       } else if (
@@ -245,8 +272,7 @@ export class Parser {
           attributes.push(attribute);
         }
       } else {
-        // Unexpected token, skip it
-        this.advance();
+        throw this.error('Unexpected token in attributes', token);
       }
     }
 
@@ -274,6 +300,7 @@ export class Parser {
     let value: string | { expression: string };
     let isDynamic = false;
     let end = valueToken.end;
+    let origin;
 
     if (valueToken.type === TokenType.STRING_LITERAL) {
       // Static string value
@@ -285,7 +312,8 @@ export class Parser {
 
       const exprToken = this.peek();
       if (exprToken.type === TokenType.EXPRESSION_CONTENT) {
-        value = { expression: exprToken.value.trim() };
+        value = { expression: expressionText(exprToken.value) };
+        origin = expressionStart(exprToken, value.expression);
         isDynamic = true;
         this.advance();
       } else {
@@ -299,7 +327,9 @@ export class Parser {
       throw this.error('Expected a quoted attribute or expression', valueToken);
     }
 
-    return createAttributeNode(name, value, isDynamic, start, end);
+    const attr = createAttributeNode(name, value, isDynamic, start, end);
+    if (origin) attr.expressionStart = origin;
+    return attr;
   }
 
   /**
@@ -319,7 +349,7 @@ export class Parser {
         let condition = '';
 
         if (exprToken.type === TokenType.EXPRESSION_CONTENT) {
-          condition = exprToken.value.trim();
+          condition = expressionText(exprToken.value);
           this.advance();
         }
 
@@ -328,12 +358,17 @@ export class Parser {
         const end = this.peek().end;
         this.expect(TokenType.EXPRESSION_END);
 
-        return directiveToken.type === TokenType.DIRECTIVE_IF
-          ? createDirectiveIfNode(condition, start, end)
-          : createDirectiveElseIfNode(condition, start, end);
+        const directive =
+          directiveToken.type === TokenType.DIRECTIVE_IF
+            ? createDirectiveIfNode(condition, start, end)
+            : createDirectiveElseIfNode(condition, start, end);
+        directive.expressionStart = expressionStart(exprToken, condition);
+        return directive;
       }
 
       case TokenType.DIRECTIVE_ELSE: {
+        if (this.check(TokenType.ATTRIBUTE_EQUALS))
+          throw this.error('l-else does not accept a value', this.peek());
         const end = directiveToken.end;
         return createDirectiveElseNode(start, end);
       }
@@ -346,7 +381,7 @@ export class Parser {
         let expression = '';
 
         if (exprToken.type === TokenType.EXPRESSION_CONTENT) {
-          expression = exprToken.value.trim();
+          expression = expressionText(exprToken.value);
           this.advance();
         }
 
@@ -359,7 +394,10 @@ export class Parser {
           exprToken
         );
 
-        return createDirectiveForNode(item, list, index, start, end);
+        return {
+          ...createDirectiveForNode(item, list, index, start, end),
+          expressionStart: expressionStart(exprToken, list),
+        };
       }
 
       default:
@@ -392,7 +430,7 @@ export class Parser {
       return {
         item: withParenMatch[1],
         index: withParenMatch[2],
-        list: withParenMatch[3].trim(),
+        list: expressionText(withParenMatch[3]),
       };
     }
 
@@ -400,7 +438,7 @@ export class Parser {
     if (simpleMatch) {
       return {
         item: simpleMatch[1],
-        list: simpleMatch[2].trim(),
+        list: expressionText(simpleMatch[2]),
       };
     }
 
@@ -430,7 +468,7 @@ export class Parser {
     let expression = '';
 
     if (exprToken.type === TokenType.EXPRESSION_CONTENT) {
-      expression = exprToken.value.trim();
+      expression = expressionText(exprToken.value);
       this.advance();
     }
 
@@ -439,7 +477,10 @@ export class Parser {
     const end = this.peek().end;
     this.expect(TokenType.EXPRESSION_END);
 
-    return createInterpolationNode(expression, start, end);
+    return {
+      ...createInterpolationNode(expression, start, end),
+      expressionStart: expressionStart(exprToken, expression),
+    };
   }
 
   /**
