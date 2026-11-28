@@ -59,17 +59,26 @@ Files:
 - `docs/template-compiler/IMPLEMENT.md` (modified)
 - `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
 
-## Phase 4 — Integration Test
+## Phase 4 — Integration Test 완료
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, M-1, M-2, M-3, M-4, M-5
 
 - 진입 기준은 파서 회귀 테스트 통과다.
-- [ ] Vite 8의 .ltsx 로드 결과 및 SSR 출력과 빌드 맵을 검사한다.
+- [x] Vite 8의 .ltsx 로드 결과 및 SSR 출력과 빌드 맵을 검사한다.
 - 기본 검사는 두 패키지 테스트다. 종료 기준은 검증표 결과와 작업 트리 기록이다.
+
+- 결과 — Vitest 4.1.12와 Vite 8.3.6 환경에서 파서 156/156, 플러그인 7/7 통과. 플러그인 테스트에는 실제 프로덕션 빌드, 출력 번들의 SSR 실행, 빌드 맵 역조회, 중첩 지시자 경고 위치 검사가 포함된다. 두 패키지 TypeScript 검사와 변경된 구현 및 테스트 ESLint 검사도 통과했다. 작업 공간의 기본 Vite가 5.4.8이어서 지정 버전 검증은 임시 디렉터리에 현재 소스를 복사해 진행했다.
+
+Files:
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `docs/template-compiler/MANUAL_TEST_CHECKLIST.md` (modified)
+- `packages/lithentTemplateVite/src/tests/plugin.test.ts` (modified)
+- `packages/lithentTemplateVite/src/tests/fixtures/compiler-boundaries.ltsx` (added)
+- `packages/lithentTemplateVite/src/tests/fixtures/nested-error.ltsx` (added)
 
 ## 현재 인계
 
-- 완료 — 설계 문서 4개, Phase 1 구현과 M-1·M-2 검증.
-- 다음 — Phase 4에서 Vite 빌드 및 SSR 통합 검증을 진행한다.
+- 완료 — Phase 1부터 Phase 4까지 구현 및 M-1부터 M-5까지 검증.
+- 다음 — 구현·테스트 완료. 브랜치 `fix/templates`에서 변경사항을 리뷰할 수 있다.
 - 차단 사항 — 없음.
-- 커밋 참조 — 기준 `7e5185f`, Phase 1은 `fix/templates`의 `Fix template text and document scanning boundaries` 커밋.
+- 커밋 참조 — 기준 `7e5185f`, 스캔 `8fb9528`, 코드 생성·진단 `7c97ba3`, 회귀 검사 `223965c`, 통합 검사 및 최종 검증 대상 `21b4e2e`.
