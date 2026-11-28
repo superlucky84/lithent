@@ -261,3 +261,126 @@ describe('template and JavaScript boundaries', () => {
     );
   });
 });
+
+describe('expression generation and diagnostics', () => {
+  it('preserves the enclosing expression and its short circuit in documents and children', () => {
+    const src = 'const view = cached ?? <b l-if={show()}>new</b>';
+    const result = transformDocument(src);
+    expect(result.errors).toEqual([]);
+    const view = new Function(
+      'cached',
+      'show',
+      'h',
+      result.code + '; return view'
+    );
+    const unexpected = () => {
+      throw Error('unexpected condition evaluation');
+    };
+    expect(view('cached', unexpected, h)).toBe('cached');
+    expect(renderToString(view(null, () => true, h))).toBe('<b>new</b>');
+    expect(
+      render('<p>{cached ?? <i l-if={show()} />}</p>', {
+        cached: 'saved',
+        show: unexpected,
+      })
+    ).toBe('<p>saved</p>');
+  });
+
+  it.each(['\n', '\r\n', '\r', '\u2028', '\u2029'])(
+    'keeps the end of a line comment at each expression boundary',
+    newline => {
+      const template =
+        '<i l-for={item in items // list' +
+        newline +
+        '} l-if={item // condition' +
+        newline +
+        '} title={item // title' +
+        newline +
+        '}>{item // child' +
+        newline +
+        '}</i>';
+      expect(render(`<>${template}</>`, { items: [0, 2] })).toBe(
+        '<i title="2">2</i>'
+      );
+    }
+  );
+
+  it('separates item and index bindings from element and fragment factories', () => {
+    expect(
+      render(
+        '<ul><li l-for={(h, Fragment) in hours}><>{h}:{Fragment}</></li></ul>',
+        { hours: [9, 10] }
+      )
+    ).toBe('<ul><li>9:0</li><li>10:1</li></ul>');
+  });
+
+  it('keeps the factory receiver, nested bindings, and caller variables', () => {
+    const runtime = {
+      create: function (this: unknown, ...args: Parameters<typeof h>) {
+        expect(this).toBe(runtime);
+        return h(...args);
+      },
+    };
+    const t = String.raw`<><div l-for={runtime in rows}>{runtime.name}<i l-for={h in runtime.hours}>{true && <b>{h}{ $\u0066actory }</b>}</i></div></>`;
+    expect(
+      render(
+        t,
+        { runtime, rows: [{ name: 'A', hours: [9] }], $factory: '!' },
+        { generate: { templateFactory: 'runtime.create' } }
+      )
+    ).toBe('<div>A<i><b>9!</b></i></div>');
+  });
+
+  it('passes whitespace options through multiple embedded template levels', () => {
+    const t = '<p>{true && <i>{true && <b> x </b>}</i>}</p>';
+    expect(render(t)).toBe('<p><i><b>x</b></i></p>');
+    for (const transform of [
+      { optimize: false },
+      { optimizeOptions: { trimText: false } },
+    ]) {
+      expect(render(t, {}, { transform })).toBe('<p><i><b> x </b></i></p>');
+    }
+  });
+
+  it.each([
+    ['<p @click={fn} />', '@'],
+    ['<p a?="v" />', '?'],
+    ['<i l-if={a} l-if={b} />', 'l-if={b}'],
+    ['<i l-if={a} l-else />', 'l-else'],
+    ['<i l-if={a} /><b l-else={false} />', '={false}'],
+  ])(
+    'reports the invalid attribute or directive at its token: %s',
+    (input, token) => {
+      const result = compile(input);
+      expect(result.code).toBe('');
+      expect(result.errors).toMatchObject([
+        { line: 1, column: input.indexOf(token) + 1 },
+      ]);
+    }
+  );
+
+  it.each([
+    '<div>{ ok && <i l-else /> }</div>',
+    '<div title={ true && <i l-else /> } />',
+    '<div l-if={ true && <i l-else /> } />',
+    '<div l-for={ (item, index) in [<i l-else />] } />',
+    '<div>{ true && <b>{ true && <i l-else /> }</b> }</div>',
+  ])(
+    'reports an embedded diagnostic relative to its original file: %s',
+    input => {
+      const prefix = 'const good = <p />;\r\nconst v = ';
+      const result = transformDocument(prefix + input);
+      expect(result.transformed).toBe(true);
+      expect(result.errors.map(entry => entry.error)).toMatchObject([
+        {
+          line: 2,
+          column: 'const v = '.length + input.indexOf('l-else') + 1,
+          message: expect.stringContaining('must follow'),
+        },
+      ]);
+      expect(compile(input).errors).toMatchObject([
+        { line: 1, column: input.indexOf('l-else') + 1 },
+      ]);
+    }
+  );
+});

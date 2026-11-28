@@ -45,13 +45,19 @@ Files:
 - `packages/lithentTemplateParser/src/parser/tokens.ts` (modified)
 - `packages/lithentTemplateVite/src/plugin.ts` (modified)
 
-## Phase 3 — Test Hardening
+## Phase 3 — Test Hardening 완료
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, M-1, M-2, M-3, M-4, M-5
 
 - 진입 기준은 두 구현 단계 완료다.
-- [ ] 표현식과 본문의 유사 입력, 중첩과 기본 옵션, 올바른 형제 분기를 대조한다.
+- [x] 표현식과 본문의 유사 입력, 중첩과 기본 옵션, 올바른 형제 분기를 대조한다.
 - 기본 검사는 전체 파서 테스트다. 종료 기준은 정상 입력과 오류 입력의 회귀 사례 통과다.
+
+- 결과 — 파서 156/156. 5종 줄바꿈, 중첩 진단의 원본 열, 옵션 전달, 팩토리 수신 객체와 사용자 변수 바인딩, 단락 평가를 검증했다.
+
+Files:
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
 
 ## Phase 4 — Integration Test
 
@@ -64,6 +70,6 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, M-1, M-2, M-3, M-4, M-5
 ## 현재 인계
 
 - 완료 — 설계 문서 4개, Phase 1 구현과 M-1·M-2 검증.
-- 다음 — Phase 3에서 회귀 검사를 보강하고 Vite 통합 검증을 진행한다.
+- 다음 — Phase 4에서 Vite 빌드 및 SSR 통합 검증을 진행한다.
 - 차단 사항 — 없음.
 - 커밋 참조 — 기준 `7e5185f`, Phase 1은 `fix/templates`의 `Fix template text and document scanning boundaries` 커밋.
