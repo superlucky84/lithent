@@ -76,13 +76,14 @@ Files:
 - `packages/lithentTemplateVite/src/tests/fixtures/compiler-boundaries.ltsx` (added)
 - `packages/lithentTemplateVite/src/tests/fixtures/nested-error.ltsx` (added)
 
-## Phase 5 — 호환성 수정
+## Phase 5 — 호환성 수정 완료
 
 Refs: RQ-7, RQ-8, RQ-9, RQ-10, DC-6, DC-7, DC-8, DC-9, M-6, M-7, M-8, M-9
 
 - 진입 — f1f6e2a의 Vite·Chromium 재현 결과와 이전 163개 파서·플러그인 검사.
 - [x] 스캐너, 코드 생성, DOM 및 SSR을 수정한다. 기본 검사는 파서와 SSR 테스트이며 종료 기준은 재현 사례의 해소다.
-결과 — 파서 156개와 SSR 15개 통과. 실제 브라우저에서 직접 행과 명시적 행 그룹의 클릭, SVG 이름과 폼 초기값을 확인했다.
+
+- 결과 — 파서 156개와 SSR 15개 통과. 실제 브라우저에서 직접 행과 명시적 행 그룹의 클릭, SVG 이름과 폼 초기값을 확인했다.
 
 Files:
 - `docs/template-compiler/DESIGN.md` (modified)
@@ -108,12 +109,13 @@ Files:
 - `ssr/src/hydration.ts` (modified)
 - `ssr/src/renderToString.ts` (modified)
 
-## Phase 6 — Test Hardening
+## Phase 6 — Test Hardening 완료
 
 Refs: RQ-7, RQ-8, RQ-9, RQ-10, M-6, M-7, M-8, M-9
 
 - 진입 — 구현 완료. [x] 정상 대조군, 중첩, 이벤트 및 폼 이스케이프 회귀 검사를 추가한다. 종료 기준은 파서·SSR·코어 테스트 통과다.
-결과 — 파서 173/173, 기본 코어 283/283, concurrent 코어 377/377, 각 코어에서 SSR 19/19 통과. 기본 코어 행렬 검사 두 건은 동시 실행 시 5초 제한을 넘겨 단독 재실행에서 20초 제한으로 전체를 검증했다.
+
+- 결과 — 파서 173/173, 기본 코어 283/283, concurrent 코어 377/377, 각 코어에서 SSR 19/19 통과. 기본 코어 행렬 검사 두 건은 동시 실행 시 5초 제한을 넘겨 단독 재실행에서 20초 제한으로 전체를 검증했다.
 
 Files:
 - `docs/template-compiler/IMPLEMENT.md` (modified)
@@ -122,14 +124,25 @@ Files:
 - `src/tests/core-edgeRegressions.test.tsx` (modified)
 - `ssr/src/tests/renderToString.test.tsx` (modified)
 
-## Phase 7 — Integration Test
+## Phase 7 — Integration Test 완료
 
 Refs: RQ-7, RQ-8, RQ-9, RQ-10, M-6, M-7, M-8, M-9
 
-- 진입 — 회귀 검사 완료. [ ] Vite 변환과 Chromium의 실제 HTML 파싱, hydration 전후 값 및 클릭을 검사한다. 종료 기준은 검증표 완료다.
+- 진입 — 회귀 검사 완료. [x] Vite 변환과 Chromium의 실제 HTML 파싱, hydration 전후 값 및 클릭을 검사한다. 종료 기준은 검증표 완료다.
+
+- 결과 — 파서 174/174, Vite 플러그인 7/7과 빌드 맵 역조회 통과. Chromium 151에서 두 코어 각각 10개 시나리오를 확인했다. 파서·플러그인·두 코어·SSR TypeScript 검사 및 변경 소스 ESLint 통과. Node 24.19.0에서 지정된 Vite 8.3.6 및 Vitest 4.1.12를 임시 디렉터리에 설치해 현재 소스를 검사했다.
+- 콜백의 JS/TS 바인딩 판정에 추가한 @babel/parser는 컴파일 단계의 의존성이다. 동일한 esbuild 설정으로 파서 단독 ESM을 minify·gzip한 크기는 기준 커밋 약 13 KB에서 약 90 KB로 증가했다.
+
+Files:
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `docs/template-compiler/MANUAL_TEST_CHECKLIST.md` (modified)
+- `packages/lithentTemplateParser/src/codegen/callbacks.ts` (modified)
+- `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
+- `packages/lithentTemplateVite/src/tests/fixtures/compiler-boundaries.ltsx` (modified)
+- `packages/lithentTemplateVite/src/tests/plugin.test.ts` (modified)
 
 ## 현재 인계
 
-- 완료 — 후속 요구사항과 설계 작성.
-- 다음 — Phase 5 구현. 차단 사항 없음.
-- 기준 커밋 — `f1f6e2a`.
+- 완료 — Phase 1–7. RQ-1부터 RQ-10까지의 구현 및 검증 결과는 위 단계 기록과 검증표에 있다.
+- 다음 — 계획된 구현 없음. 일치 항목이 없는 select의 SSR 표시와 비동기 l-for 본문의 제약은 검증표에 기록했다.
+- 차단 사항 없음. 구현 커밋 `8a9e68b`, 회귀 검사 커밋 `8da8a34`.

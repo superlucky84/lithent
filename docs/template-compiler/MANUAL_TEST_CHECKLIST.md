@@ -20,3 +20,16 @@
 - M-7 — hours.map(h => …)와 일반 이름 대조군은 같은 HTML을 낸다. 중복 이름 오류가 원본의 두 번째 위치를 가리킨다.
 - M-8 — 표의 기존 버튼에 클릭 1회가 전달되고 명시한 tbody가 유지된다. SVG 그래디언트와 foreignObject의 HTML 버튼은 올바른 이름·네임스페이스를 가지며 갱신 후에도 동작한다.
 - M-9 — Chromium에서 textarea와 select 값, pre와 textarea의 첫 LF를 직접 렌더·SSR 첫 화면·hydration 뒤에 비교한다.
+
+### 후속 검증 결과
+
+| ID | 확인 결과 |
+| --- | --- |
+| M-6 | Vite 8.3.6 프로덕션 번들에서 태그 모양 정규식을 포함한 루프가 0번 실행됐다. TypeScript 단언 뒤 나눗셈은 4였고 spread 뒤 반복 요소까지 순서대로 렌더링됐다. |
+| M-7 | 두 컴파일 진입점에서 화살표·함수식·구조 분해 콜백을 실행했다. 사용자 지정 한글 팩토리도 검증했다. 여러 줄 속성 및 반복 바인딩의 오류 위치가 두 번째 이름과 일치했다. |
+| M-8 | 기본 및 concurrent 코어에서 실제 Chromium 151로 검사했다. 직접 행과 명시적 tbody의 버튼 모두 hydration 뒤 클릭 1회를 받았다. SVG 안의 linearGradient 대소문자, foreignObject 안 HTML 버튼의 네임스페이스와 클릭을 확인했다. 행 추가·삭제와 SVG 자식 갱신은 두 코어의 저장소 테스트로 검증했다. |
+| M-9 | 두 코어의 Chromium 검사에서 textarea 값, 선택값 b, pre와 textarea의 첫 LF가 직접 렌더링·SSR 첫 화면·hydration 뒤에 일치했다. jsdom에서는 특수문자와 여러 option이 같은 값을 가진 경우도 확인했다. |
+
+단일 select에 일치하는 option이 하나도 없으면 HTML 파서는 첫 옵션을 표시한다. 예를 들어 옵션이 a 하나이고 지정값이 missing이면 SSR 첫 화면은 a이고 hydration 뒤에는 빈 값이다. 첫 화면에도 빈 선택을 표시하려면 빈 값의 option을 두고 select의 초기값도 빈 문자열로 맞춘다.
+
+l-for의 반복 본문은 동기 map 콜백으로 실행된다. 비동기 데이터는 먼저 await한 뒤 배열을 전달한다. 바깥 함수의 await와 yield를 사용하는 일반 보간식은 회귀 검사에 포함된다.

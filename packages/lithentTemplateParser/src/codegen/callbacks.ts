@@ -2,6 +2,8 @@ import MagicString from 'magic-string';
 import { parse, parseExpression, type ParserOptions } from '@babel/parser';
 import type { TemplateMatch } from '../docPipe/scan';
 
+const identifier = /[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/gu;
+
 type Mode = 'expression' | 'document';
 type Factories = { templateFactory: string; templateFragmentFactory: string };
 
@@ -32,12 +34,12 @@ function enclosingCallbacks(
   host += expression.slice(end);
   const names = new Set(
     (factories.templateFactory + ' ' + factories.templateFragmentFactory).match(
-      /[\w$]+/g
+      identifier
     )
   );
   const hasName = (source: string) =>
     source.includes('\\u') ||
-    (source.match(/[\w$]+/g) ?? []).some(word => names.has(word));
+    (source.match(identifier) ?? []).some(word => names.has(word));
   if (!(host.includes('=>') || host.includes('function')) || !hasName(host))
     return [];
 

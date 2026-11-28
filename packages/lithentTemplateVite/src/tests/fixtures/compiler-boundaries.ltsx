@@ -6,4 +6,12 @@ export function View(h: typeof import('lithent').h, cached: string | null) {
     }</i>
   </main>;
 }
+export function Compatibility(h: typeof import('lithent').h, total: number | null) {
+  let count = 0;
+  for (const _match of /[<p/>]/.exec('h') ?? []) count++;
+  const hours = [total! / 2, ...[6]];
+  const rows = hours.map((h: number) => <li>{h}</li>);
+  return <main>{count}<ul>{rows}{[...<li l-for={hour in [8]}>{hour}</li>]}</ul></main>;
+}
+
 export const afterMarkup = 'done';

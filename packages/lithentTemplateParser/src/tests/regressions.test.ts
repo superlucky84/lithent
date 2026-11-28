@@ -441,6 +441,18 @@ describe('JavaScript bindings and operand boundaries', () => {
     ).toBe(expected);
   });
 
+  it('captures a configured Unicode factory in a callback', () => {
+    expect(
+      render(
+        '<p>{[1].map(생성 => <i>{생성}</i>)}</p>',
+        { 생성: h },
+        {
+          generate: { templateFactory: '생성' },
+        }
+      )
+    ).toBe('<p><i>1</i></p>');
+  });
+
   it('leaves await and yield in the enclosing function', async () => {
     const expression = '<p>{(VALUE).map(h => <i>{h}</i>)}</p>';
     const run = (signature: string, operand: string) => {
