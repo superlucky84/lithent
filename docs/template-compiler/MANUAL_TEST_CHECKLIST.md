@@ -33,3 +33,27 @@
 단일 select에 일치하는 option이 하나도 없으면 HTML 파서는 첫 옵션을 표시한다. 예를 들어 옵션이 a 하나이고 지정값이 missing이면 SSR 첫 화면은 a이고 hydration 뒤에는 빈 값이다. 첫 화면에도 빈 선택을 표시하려면 빈 값의 option을 두고 select의 초기값도 빈 문자열로 맞춘다.
 
 l-for의 반복 본문은 동기 map 콜백으로 실행된다. 비동기 데이터는 먼저 await한 뒤 배열을 전달한다. 바깥 함수의 await와 yield를 사용하는 일반 보간식은 회귀 검사에 포함된다.
+
+## da18399에서 추가로 재현한 사례
+
+아래 항목은 후속 조사에서 관측한 결과다. JS 사례는 현재 파서 소스의 `compile`과 `transformDocument`로 확인했다. 문서 변환 결과는 Vite 8.3.6의 Oxc로 TypeScript를 제거한 뒤 실행했다. 브라우저 사례는 템플릿을 컴파일하고 동일한 컴포넌트를 직접 렌더링한 경우와 SSR 문자열을 HTML로 파싱해 hydration한 경우를 비교했다. Chromium 151.0.7922.173에서 기본 및 concurrent 코어의 관측값이 같았다.
+
+| 사례 | 재현 입력 또는 절차 | 관측값 및 대조군 |
+| --- | --- | --- |
+| 빈 보간식의 첫 갱신 | `<p>{value}</p>`에서 `value`를 빈 문자열로 시작한다. hydration 뒤 `ready`를 대입하고 컴포넌트를 갱신한다. | 직접 렌더링하면 `ready`가 보이고, hydration을 거치면 빈 채로 남는다. 보간식 다음에 버튼을 둬도 재현된다. 초기값이 공백 한 칸이면 양쪽 다 갱신된다. |
+| 클래스 선언 뒤 정규식 | 아래의 순수 JS를 원문과 문서 변환 결과로 각각 실행한다. | 원문은 0, 변환본은 1이다. 클래스 뒤에 세미콜론을 추가하면 양쪽 다 0이다. 렌더 함수 호출 코드가 정규식 문자 클래스 안에 들어간다. |
+| 콜백의 지역 이름과 렌더 함수 충돌 | `[0].map(() => { try { throw 7 } catch (h) { return <b>{h}</b> } })`를 문서 또는 보간식에 넣는다. | 오류 진단 없이 생성된 코드가 숫자 7을 함수처럼 호출한다. 변수명을 n으로 바꾸면 7을 렌더링한다. 문서에서 즉시 호출한 `((h) => <b>{h}</b>)(7)` 및 삼항식으로 선택한 map 콜백도 실패한다. 즉시 호출식을 템플릿 보간 안으로 옮기면 성공한다. |
+| 생략된 colgroup 뒤의 이벤트 | `<table><col/><tbody><tr><td><button onClick={click}>ok</button></td></tr></tbody></table>`을 hydration한다. | 브라우저가 colgroup을 삽입한다. 이벤트를 붙이면서 예외가 발생한다. 직접 렌더링하거나 colgroup을 명시하면 클릭이 1회 전달된다. |
+| 옵션 값의 텍스트 대체 | `<select value="B"><option>A</option><option innerHTML="B"/></select>`의 선택값을 읽는다. | 직접 렌더링은 B, SSR 첫 화면은 A, hydration 뒤는 B다. 두 번째 옵션의 본문을 일반 텍스트 B로 쓰면 세 경로 모두 B다. |
+| 생성 코드의 문법 오류 누락 | `<i l-for={default in [1]}/>` 또는 `<span>{/* label */}</span>`을 단독 컴파일하고 생성된 코드를 JS로 파싱한다. | 두 입력 모두 컴파일 오류 배열이 비어 있고 생성 코드는 SyntaxError를 낸다. 첫 입력은 예약어를 화살표 함수 매개변수로 쓰고, 둘째 입력은 괄호 안에 주석만 남긴다. |
+| pre의 CR 왕복 | `<pre>{value}</pre>`에 U+000D와 A를 차례로 담은 문자열을 넘기고 textContent의 코드 포인트를 비교한다. | 직접 렌더링과 hydration 뒤에는 CR, SSR HTML 파싱 직후에는 LF다. LF로 시작하면 세 경로 모두 일치한다. |
+
+정규식 사례는 Lithent 마크업을 전혀 사용하지 않는 유효한 JavaScript다.
+
+```js
+let hits = 0;
+class Card {}
+/[<p/>]/.test('h') && hits++;
+```
+
+Vue 3.5.13도 서버 HTML에 빈 텍스트 노드가 없다는 점을 처리한다. 다음 형제 앞이나 부모의 끝에 빈 Text 노드를 생성하고 이를 가상 노드에 연결한다. [Vue hydration.ts의 형제 처리](https://github.com/vuejs/core/blob/v3.5.13/packages/runtime-core/src/hydration.ts#L172-L181) · [마지막 자식 처리](https://github.com/vuejs/core/blob/v3.5.13/packages/runtime-core/src/hydration.ts#L596-L599)
