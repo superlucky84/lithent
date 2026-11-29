@@ -28,10 +28,11 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12,
 - [x] RR 8.5.3 문서 확인: 세 가지 mode, `routes.ts` 헬퍼, `flatRoutes()` 폴더 규칙(폴더 = 라우트 하나)
 - [x] 문서 4개 초안, `docatlas check` 오류 0 (docatlas 0.10.0)
 - [x] DC-3·DC-4·DC-5·DC-6·DC-7 확정 (사용자, 2026-11-26). DC-7은 설계자 제안과 다르게 "RR처럼 유지"
-- [ ] 남은 결정: DC-8~DC-16, DC-18 (DC-15는 Phase 3, DC-19는 Phase 1에서 측정·스파이크로 확정해도 된다)
+- [x] DC-8 확정 (사용자, 2026-11-29): 이동 대기 중 이전 화면 유지
+- [ ] 남은 결정: DC-9~DC-16, DC-18 (DC-15는 Phase 3, DC-19는 Phase 1에서 측정·스파이크로 확정해도 된다)
 
 진입 기준: 사용자 요청(2026-11-26).
-완료 기준: Phase 1을 막는 남은 결정(DC-8·DC-10)이 확정되고 네 문서가 서로 맞는다.
+완료 기준: Phase 1을 막는 남은 결정(DC-10)이 확정되고 네 문서가 서로 맞는다.
 
 ## Phase 1 — 스파이크: 위험한 가정 확인: todo
 
@@ -67,7 +68,7 @@ Refs: RQ-1, RQ-2, RQ-15, DC-1, DC-3
 
 Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19
 
-진입 기준: Phase 2 완료, DC-8·DC-9·DC-11·DC-18 확정.
+진입 기준: Phase 2 완료, DC-9·DC-11·DC-18 확정.
 
 - [ ] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
 - [ ] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse`
@@ -199,8 +200,8 @@ Refs: RQ-13, RQ-15, DC-17
 
 ## Handoff
 
-- 완료: Phase 0 문서 초안 4개 (`docs/router/`), DC-3~DC-7 확정. 원격 ctxbin의 `doc-driven-designer-v1` 스킬·에이전트 룰이
+- 완료: Phase 0 문서 초안 4개 (`docs/router/`), DC-3~DC-8 확정. 원격 ctxbin의 `doc-driven-designer-v1` 스킬·에이전트 룰이
   로컬 설치본과 같음을 확인했다(2026-11-26).
-- 다음: 남은 결정 확정. Phase 1을 막는 것은 DC-8(대기 UI)·DC-10(SSR 요청별 context). 그 뒤 DC-9·DC-11~DC-16·DC-18.
+- 다음: 남은 결정 확정. Phase 1을 막는 것은 DC-10(SSR 요청별 context). 그 뒤 DC-9·DC-11~DC-16·DC-18.
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `72222f3` (이 문서를 넣는 커밋은 브랜치 `claude/laughing-cray-axwyfr`의 다음 커밋)

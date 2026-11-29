@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **초안** — 확정: DC-1~DC-7, DC-17. 나머지는 제안이며 §15에서 `TBD`로 관리한다
+- 상태: **초안** — 확정: DC-1~DC-8, DC-17. 나머지는 제안이며 §15에서 `TBD`로 관리한다
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
 
@@ -129,7 +129,7 @@ type Router = {
 };
 ```
 
-### 5.2 이동 순서 (DC-8 제안: RR과 같음)
+### 5.2 이동 순서 (DC-8 확정: RR과 같음)
 
 ```
 navigate(to) / popstate:
@@ -150,6 +150,9 @@ navigate(to) / popstate:
 ```
 
 - 커밋 전까지 이전 화면이 그대로 있다. 표시기는 `useNavigation()`으로 그린다(RQ-6).
+- 대기 중 로딩 화면으로 바꾸고 싶은 앱은 직접 만든다:
+  `{navigation.value.state === 'loading' ? <Loading /> : <Outlet />}`. 반대(교체가 기본일 때 이전 화면 유지)는 만들 수 없어서
+  유지를 기본으로 둔다(DC-8).
 - 커밋 때 그대로 남는 라우트의 `loaderData`는 이전 값을 유지한다.
 
 ## 6. 컴포넌트 API
@@ -399,7 +402,9 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   RR과 같은 동작이라 DC-1과 맞는다. 결과: setup에서 읽어 둔 값이 낡을 수 있으므로 문서·템플릿은 render props에서 읽는 형태만
   보여 주고, 주소마다 초기화할 상태는 keyed 자식 패턴(§6.1)을 쓴다. 템플릿의 페이지별 키 초기화(create-lithent-templates DC-6)는
   이 패턴으로 옮긴다(§13.1). 버린 대안: 그 라우트의 params가 바뀌면 다시 마운트.
-- [ ] **DC-8 대기 UI는 RR과 같게** — `TBD`. 제안: 커밋 전까지 이전 화면 유지, push URL은 커밋 때 변경, `useNavigation()` 표시기(§5.2).
+- [x] **DC-8 대기 UI는 RR과 같다: 커밋 전까지 이전 화면을 유지한다.** (사용자, 2026-11-29) push URL은 커밋 때 바뀌고 표시기는
+  `useNavigation()`으로 그린다(§5.2). 근거: 유지가 기본이면 교체 화면은 사용자가 만들 수 있지만 반대는 안 된다. loader가 빠르면
+  깜빡임이 없다. RR과 같아 DC-1과 맞는다. 템플릿은 상단 표시기를 쓴다(§13.1). 버린 대안: 지금 템플릿처럼 즉시 로딩 화면으로 교체.
 - [ ] **DC-9 concurrent 우선순위** — `TBD`. 제안: `priority: 'auto'` 기본. `loading` 알림은 sync, 최종 커밋은 `deferRender`(§8).
 - [ ] **DC-10 SSR 데이터는 요청별 context** — `TBD`. 제안: `StaticRouterProvider`가 props·라우트 context로만 전달하고 전역을 쓰지 않는다(§9.1).
 - [ ] **DC-11 오류 화면 export 이름** — `TBD`. 제안: `ErrorBoundary`(RR 이름, 잡는 범위가 다르다는 점을 문서화). 대안: `ErrorView`.
