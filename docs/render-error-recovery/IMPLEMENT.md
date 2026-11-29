@@ -6,7 +6,7 @@
 | Phase | 내용 | 상태 |
 |---|---|---|
 | 0 | 문서 작성 | done |
-| 1 | 재현 테스트와 방식 시험(크기·정확성·성능 측정) | in progress (DC-1·DC-4 결정 대기) |
+| 1 | 재현 테스트와 방식 시험(크기·정확성·성능 측정) | in progress (DC-4 결정 대기) |
 | 2 | 선택한 방식 구현 | todo |
 | 3 | Test Hardening | todo |
 | 4 | 성능·heap 확인 | todo |
@@ -40,7 +40,8 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-5, RQ-6, RQ-7, DC-1, DC-4
   `experiments/render-error-recovery/`에 두고 `src/tests`에는 수정과 함께 넣는다(지금 넣으면 base 테스트가 실패한다)
 - [x] O1 → O1c → O1d → O1e 시험(크기·두 코어 테스트), O3 최소판 시험. 결과 표와 이유는 DESIGN §5
 - [x] O1 로컬 성능(잡음 큼): 큰 하락은 보이지 않음. O1e 로컬 성능은 DESIGN §5에 덧붙임
-- [ ] DC-1(방식, 추천 O1e)·DC-4(크기 예산·문구)를 사용자와 정한다
+- [x] DC-1 확정 (사용자, 2026-11-29): O1e
+- [ ] DC-4(크기 예산·문구)를 사용자와 정한다
 - 코어(`src/`)는 시험 뒤 되돌렸다. 고르면 `experiments/render-error-recovery/option-o1e.patch`를 적용한다
 
 완료 기준: DC-1·DC-4 확정.
@@ -96,5 +97,7 @@ Refs: RQ-4, DC-3
 
 - 완료: Phase 0. Phase 1 시험(O1~O1e, O3 최소판) — 추천 O1e(+102B, `test:dual` 통과). 패치·테스트·재현 스크립트는
   `experiments/render-error-recovery/`.
-- 다음: DC-1(방식)·DC-4(크기 예산·문구) 결정 → Phase 2(`option-o1e.patch` 적용, 테스트를 `src/tests`로).
+- DC-1 확정: O1e.
+- 다음: DC-4(크기 예산·문구) 결정 → Phase 2(`option-o1e.patch` 적용, 테스트를 `src/tests`로). O1e는 지금 guard(4,800B)를 넘어서
+  DC-4 없이 넣으면 `pnpm size`가 실패한다.
 - 기준 커밋: `e0807e9`

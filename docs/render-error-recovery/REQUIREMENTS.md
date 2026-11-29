@@ -2,7 +2,7 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `f2df612`
 - 작성일: 2026-11-29
-- 상태: **설계 중 (Phase 0)** — 열린 결정은 [DESIGN.md](./DESIGN.md) §4
+- 상태: **Phase 1 — 방식 확정(O1e, DC-1), 크기 예산(DC-4) 결정 대기** — 열린 결정은 [DESIGN.md](./DESIGN.md) §4
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 공식 라우터 설계 중 발견([../router/DESIGN.md](../router/DESIGN.md) §7, [../router/REQUIREMENTS.md](../router/REQUIREMENTS.md) §3).
   사용자 요청(2026-11-29): "일단 코어 문제부터 잡아보자"
