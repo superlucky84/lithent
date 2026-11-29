@@ -20,13 +20,13 @@ It trims away unnecessary magic and complex APIs so your UI code stays simple, e
 
 ## Why Lithent?
 
-**Lightweight DOM manipulation without the framework weight.** The ~4.8KB Brotli core (minified UMD) drives complete UIs. Need state management? Opt into helpers like expansion packs instead of adopting a full stack.
+**Lightweight DOM manipulation without the framework weight.** The ~4.9KB Brotli core (minified UMD) drives complete UIs. Need state management? Opt into helpers like expansion packs instead of adopting a full stack.
 
 Bring in only what you need — let the stack scale with your project.
 
 **Design philosophy:**
 
-- **Small Bundle** — ~4.8KB Brotli core (minified UMD) with optional extensions
+- **Small Bundle** — ~4.9KB Brotli core (minified UMD) with optional extensions
 - **Closure-based State** — No magic, just JavaScript
 - **Manual or Reactive** — Choose your update strategy
 - **Progressive Enhancement** — From static HTML to full SPA
@@ -35,7 +35,7 @@ Bring in only what you need — let the stack scale with your project.
 
 |                                        | Lithent                                   | Preact                           | React                                |
 | -------------------------------------- | ----------------------------------------- | -------------------------------- | ------------------------------------ |
-| Core size (Brotli)                     | ~4.8KB                                    | ~4.5KB                           | ~94KB (`react` + `react-dom/client`) |
+| Core size (Brotli)                     | ~4.9KB                                    | ~4.5KB                           | ~94KB (`react` + `react-dom/client`) |
 | Component state                        | Closure variables                         | Hooks (or Signals)               | Hooks                                |
 | Rules of hooks                         | None                                      | When using hooks                 | Yes                                  |
 | Updates                                | Manual `renew()` or reactive helpers      | Automatic                        | Automatic                            |
@@ -180,7 +180,7 @@ Event props such as `onClick` register native listeners; see the
 
 | Package                                                                             | Description                                                                                                                      |
 | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| [lithent](https://www.npmjs.com/package/lithent)                                    | Core library (~4.8KB Brotli, minified UMD)                                                                                       |
+| [lithent](https://www.npmjs.com/package/lithent)                                    | Core library (~4.9KB Brotli, minified UMD)                                                                                       |
 | [lithent/helper](https://www.npmjs.com/package/lithent)                             | Reactive state helpers                                                                                                           |
 | [lithent/ssr](./ssr/README.md)                                                      | Server‑side rendering                                                                                                            |
 | [lithent/ftags](https://www.npmjs.com/package/lithent)                              | Function‑style tag API                                                                                                           |

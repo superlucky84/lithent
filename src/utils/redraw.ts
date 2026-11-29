@@ -6,13 +6,16 @@ let redrawQueueTimeout: boolean = false;
 
 /**
  * Bound once per component, not on every render: the node to redraw is the
- * component's current one when renew() is called.
+ * component's current one when renew() is called — during a diff, the output
+ * that diff drew for it (`nv`, docs/render-error-recovery O1). A component an
+ * update made and then threw on was never on screen: nothing to redraw.
  */
 export const bindRedraw = (compKey: Props, exec: (wDom: WDom) => void) => {
   const comp = componentMap.get(compKey);
   if (comp) {
     comp.up = () => {
-      const wDom = comp.vd.value as WDom;
+      const wDom = comp.nv || comp.vd.value;
+      if (!wDom) return;
       redrawQueue.set(compKey, () => exec(wDom));
 
       if (!redrawQueueTimeout) {
