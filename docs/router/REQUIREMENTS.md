@@ -92,9 +92,9 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, Phase 1에서 확인 못 함)
 - **base 코어의 render 오류 뒤 회복** (코어 신뢰성, 라우터와 별개, 2026-11-29 발견): 다시 그리다 오류가 한 번 나면 원인을 없애도
   앱 전체가 갱신되지 않는다. concurrent 코어는 회복한다. 최소한 "원인이 사라지면 다시 동작"을 base에도 맞춘다(DESIGN §7).
-  → 진행 중: [../render-error-recovery/](../render-error-recovery/REQUIREMENTS.md) (2026-11-29 시작)
+  → 고침: `lithent` 1.26.2 (2026-11-29 발행, [../render-error-recovery/](../render-error-recovery/REQUIREMENTS.md))
 - 코어 render 오류 경계(대신 그릴 화면) — 코어 기능이라 크기 예산·두 코어·서버 렌더를 함께 설계해야 한다. 생기면 라우터의 오류 화면이
-  render 오류까지 넓힐 수 있다(DC-11)
+  render 오류까지 넓힐 수 있다(DC-11). 2026-11-29 base 시제품 측정: +267B, 성능 차이는 컨테이너 잡음 안([DESIGN.md](./DESIGN.md) §7.1)
 
 1차에 하지 않는 것:
 

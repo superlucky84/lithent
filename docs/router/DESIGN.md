@@ -248,7 +248,9 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
 - 매치가 없으면 루트 라우트에 `{ status: 404 }` 오류를 배정한다(RR과 같음).
 - 상태 코드: 배정된 오류가 `data()`·404면 그 status, 그 밖의 throw면 500.
 - 범위: loader·lazy·매치 실패만 잡는다. 컴포넌트 렌더 중 throw는 잡지 않는다(코어에 오류 경계가 없다). 이 차이를
-  오류 화면 export 이름과 함께 문서에 적는다(DC-11).
+  오류 화면 export 이름과 함께 문서에 적는다(DC-11). 라우터는 render 오류를 감지할 수도 없다: 다시 그리기는 코어가
+  마이크로태스크에서 실행하고 오류는 라우터 코드를 거치지 않고 밖으로 나간다. 커밋 뒤 콜백이 안 불리는 것으로 짐작하거나
+  `window`의 `error` 이벤트를 듣는 방법은 기다릴 시간·어느 라우트인지·오류의 출처를 정확히 알 수 없어 쓰지 않는다.
 - 코어의 render 오류 동작 확인 (2026-11-29, Chromium, 빌드된 UMD, 두 코어 — 라우터와 별개인 기존 동작):
   - 첫 `render()`에서 컴포넌트가 throw하면 `render()`가 그 오류를 던지고 아무것도 그리지 않는다(오류 없는 형제도 안 그려짐).
   - 다시 그리다(`renew`) throw하면 오류가 처리되지 않은 오류로 보고되고 화면은 직전 상태로 남는다. 조용히 사라지지는 않는다.
@@ -257,6 +259,38 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
     실패하고, 원인을 없애면 회복한다.
   - 라우터 영향: base 코어에서 라우트 컴포넌트 하나의 render 오류가 앱 전체를 멈추고 이동도 막는다(이동도 다시 그리기다).
     라우터가 고칠 수 있는 문제가 아니라 코어 신뢰성 과제다(REQUIREMENTS §3).
+  - **고침 (2026-11-29, `lithent` 1.26.2, [../render-error-recovery/](../render-error-recovery/REQUIREMENTS.md))**: base도 concurrent처럼
+    실패한 갱신만 버리고 화면을 직전 상태로 두며, 원인이 사라지면 다음 갱신부터 정상이다. 다른 링크로의 이동도 계속 된다.
+    이동 중 새 페이지가 render에서 throw하면 주소는 새 페이지, 화면은 이전 페이지로 남는다(§5.2 순서) — Phase 3에서 테스트하고 문서에 적는다.
+
+### 7.1 코어 오류 경계 측정 (2026-11-29, 사용자 요청 "2번 측정부터 해봐")
+
+render 오류까지 오류 화면으로 그리려면 코어가 오류를 잡아 대신 그릴 수 있어야 한다. base 코어에 시제품을 만들어 쟀다
+([../../experiments/error-boundary/](../../experiments/error-boundary/README.md), `src`에는 넣지 않음).
+
+- 시제품 API: setup에서 `catchError(handler)`. 그 **아래** 컴포넌트의 setup·render·갱신 중 오류를 받아, 실패한 작업을 버리고
+  handler를 부른 뒤 같은 갱신에서 다시 그린다. 경계 자신의 render 오류와 대신 화면의 오류는 바깥 경계로(React와 같음).
+  SSR(`renderToString`)도 대신 화면을 그린다. 경계가 없으면 1.26.2와 같다.
+- 첫 빌드의 어려움: `h(Child)`는 바로 실행되고 JSX는 인자부터 평가하므로 `<Boundary><Bad /></Boundary>`의 `Bad`는 `Boundary`보다
+  먼저 실행된다. 경계가 자기 render에서 만든 내용만 보호하면(라우터 `Outlet`에는 충분) 넘겨받은 children이 첫 렌더에서는 안
+  잡히고 갱신에서는 잡혀 일관되지 않다. 그래서 첫 빌드에서 실패한 컴포넌트를 빈 노드로 두고 기록했다가, 그 노드를 출력에 품은
+  경계가 받게 했다. 아무도 받지 않으면 `render()`·다시 그리기 끝·`renderToString`이 던진다.
+- 경계가 없는 앱의 동작 변화 하나: 실패한 컴포넌트의 `h()` 호출이 그 자리에서 던지지 않고 `render()` 때 던진다. 렌더 밖에서 미리
+  만든 JSX(모듈 맨 위 `const node = <Bad />`)는 다음 렌더 때 오류가 난다.
+- 크기 (base UMD brotli, 1.26.2는 4,880B): 경계가 직접 만든 내용만 보호 5,051B(+171B), **children까지 항상 보호 + SSR 5,147B(+267B)**.
+  guard 4,900B를 넘으므로 넣으면 guard를 약 5,200B로, 문구를 "~5.1KB"로 바꿔야 한다. concurrent 코어는 구조가 달라 따로
+  구현해야 한다(크기 여유 2,310B, 측정 안 함).
+- 성능 (이 컨테이너, Chromium, `experiments/memo-free-rows`, 기준 = 1.26.2 코어):
+  - 공식 시나리오 10표본: 가중 script a-cache 1.025·r-row 1.004, 가중 total a-cache 0.992·r-row 0.990, GC 뒤 heap 차이 0.006MB 이하.
+    항목별로는 a-cache create 10k script +10.6%가 가장 컸다(잡음 범위 ±15% 안).
+  - 반복 측정(동작 40회 × 3페이지, 앱 순서를 바꿔 두 번): 비율 대부분이 순서에 따라 1을 오간다(잡음). r-row create(1.11 / 1.03)와
+    clear(1.15 / 1.04)만 두 번 다 1보다 컸다 — 행 컴포넌트마다 생긴 확인 비용일 수 있다. 몇 % 판단은 Mac 공식 러너가 필요하다.
+- 테스트: 시제품 9개(첫 렌더 render·setup 오류, 위에서 온 갱신, 스스로 다시 그리기, 갱신 중 새 자식 setup 오류와 남는 컴포넌트의
+  효과 유지, 중첩, 경계 자신의 render 오류, keyed 행, 경계 없음) + SSR 2개. 기존 base 520개 통과.
+- 함께 찾은 기존 버그(두 코어, 경계와 별개): 갱신이 실패하면 다음 갱신에서 의존성이 바뀌어도 `updateCallback`이 한 번 건너뛰어진다
+  (의존성 비교 위치 `upS`가 커밋 때만 0으로 돌아간다). render-error-recovery Phase 3에 기록했다.
+- DC-11과의 관계: 경계를 넣으면 라우터 `Outlet`이 이것으로 라우트의 render 오류도 오류 화면으로 그릴 수 있고, 그때는 RR 이름
+  `ErrorBoundary`가 동작과 맞는다. 넣지 않으면 범위가 loader·lazy·404뿐이라 `ErrorView`가 맞다.
 
 ## 8. 두 코어 (DC-9 확정)
 
@@ -473,7 +507,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   비동기·스트리밍 렌더로 가면 전역 방식은 쓸 수 없다. DC-5로 컴포넌트가 이미 props에서 읽으므로 추가 비용이 거의 없다.
   create-lithent-templates DC-12("렌더가 동기라 전역으로 충분")를 이 기능 범위에서 다시 열어 바꾼다. 버린 대안: 이전용으로
   `getPreloadData()` 전역 호환을 남기기.
-- [ ] **DC-11 오류 화면 export 이름** — `TBD`. 제안: `ErrorBoundary`(RR 이름, 잡는 범위가 다르다는 점을 문서화). 대안: `ErrorView`.
+- [ ] **DC-11 오류 화면 export 이름** — `TBD`. 코어 오류 경계(§7.1, +267B)를 넣을지에 달렸다. 넣지 않으면 추천 `ErrorView`
+  (이름이 render 오류까지 잡는다고 약속하지 않는다, 경계가 생겨도 맞는 이름). 넣으면 `ErrorBoundary`(RR 이름, 동작도 같아진다).
 - [ ] **DC-12 앱 디렉토리 기본값** — `TBD`. 제안: `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`(lithent 템플릿 관례). RR 기본은 `app/`이고 옵션으로 바꿀 수 있다.
 - [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.
 - [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.

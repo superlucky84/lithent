@@ -103,6 +103,9 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-7
 
 - [ ] throw 위치 넓히기: keyed 목록 행, Fragment, portal, 깊은 중첩, `lmount`, 같은 갱신에서 여러 컴포넌트 throw, 연속 실패
 - [ ] 음성 대조: 고친 부분을 되돌리면 테스트가 실패하는지
+- [ ] 발견 (2026-11-29, 두 코어): 갱신이 실패하면 다음 갱신에서 의존성이 바뀌어도 `updateCallback`이 한 번 건너뛰어진다
+  (의존성 비교 위치 `upS`가 커밋할 때만 0으로 돌아간다). 확인: `x`를 1·(실패)·2·3으로 바꾸면 실행이 `[1, 3]`(기대 `[1, 2, 3]`).
+  고치고 회귀 테스트를 더한다 — 라우터 브랜치의 [experiments/error-boundary](../../experiments/error-boundary/README.md) 측정 중 발견
 
 완료 기준: 음성 대조가 모두 검출된다.
 

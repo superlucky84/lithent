@@ -80,6 +80,19 @@ Size (base UMD, brotli, `pnpm size`): 4,880B in 1.26.2.
 | own content only: no (3), the boundary's own render taken too | 5,051B | +171B |
 | measured version above, with `throwFailed` exported | 5,147B | +267B |
 
-Speed: being measured (`experiments/memo-free-rows/measure.mjs`, a-cache and
-r-row, base against this patch); the numbers go into `docs/router/DESIGN.md`
-§7 (DC-11) with the decision.
+Speed (this container, Chromium, `experiments/memo-free-rows`, base = the
+1.26.2 core, same helper build):
+
+- `measure.mjs`, 10 samples, official scenarios: weighted script a-cache
+  1.025, r-row 1.004; weighted total a-cache 0.992, r-row 0.990; heap after GC
+  within 0.006MB. Largest single item: a-cache create 10k script +10.6%
+  (items vary by up to ±15% here).
+- `loop.mjs`, 40 repeats × 3 pages, run twice with the app order reversed:
+  most ratios flip around 1 with the order (noise). Only r-row create
+  (1.11 / 1.03) and clear (1.15 / 1.04) were above 1 both times, which may be
+  the per-component checks. A few-percent call needs the official runner.
+
+Found on the way (both cores, not about boundaries): after a failed update the
+next update skips `updateCallback` once even when its dependencies changed
+(`upS`, the position in the dependency list, is only reset when an update
+commits). Recorded in docs/render-error-recovery IMPLEMENT Phase 3.

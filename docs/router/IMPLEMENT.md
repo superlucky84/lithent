@@ -267,6 +267,9 @@ Refs: RQ-13, RQ-15, DC-17
   DC-15(크기 예산)는 Phase 3 측정 뒤 확정한다.
 - 2026-11-29: Phase 3 전에 base 코어의 render 오류 회복을 먼저 고치기로 했다(사용자 "일단 코어 문제부터 잡아보자") —
   [../render-error-recovery/IMPLEMENT.md](../render-error-recovery/IMPLEMENT.md). 라우터는 그동안 멈춘다. 남은 Phase 3 진입 결정: DC-11(추천 `ErrorView`)·DC-18.
+- 2026-11-29: 1.26.2 발행 뒤 main을 이 브랜치에 병합했다(`f9b30d0`). DC-11 설명 중 사용자가 코어 오류 경계 측정을 먼저 요청 —
+  base 시제품 `experiments/error-boundary/`(패치, `src`에 넣지 않음), +267B, 성능은 컨테이너 잡음 안(DESIGN §7.1). 다음 결정:
+  코어 오류 경계를 넣을지(넣으면 별도 코어 작업·concurrent 구현·Mac 공식 러너), 그 결과로 DC-11 이름(`ErrorBoundary` / `ErrorView`), 그다음 DC-18.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: `72222f3` (이 문서를 넣는 커밋은 브랜치 `claude/laughing-cray-axwyfr`의 다음 커밋)
+- 기준 커밋: `71b5fed` (main `58db772` 병합 뒤)
