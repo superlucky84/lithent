@@ -120,3 +120,39 @@ Both cores, the 1.26.2 core unchanged, 6 tests:
   renew, a params change that keeps the instance) — the 1.26.2 behavior: the
   error is reported and the screen stays.
 
+
+## Middle option: a hook for failed redraws (`render-error-hook.patch`)
+
+Asked next: the error is already reported exactly (the original error and
+its stack); what the router lacks is a place to receive it. So the core only
+hands a failed redraw over instead of letting it escape, and the router finds
+the error view itself.
+
+- Core (both, shared `src/utils/universalRef.ts`): `onRenderError(handler)`.
+  When set, a redraw that throws calls `handler(error, wDom)` with the node
+  the redraw started from; without it, nothing changes. Base calls it from
+  `replaceWDom` **after** the failed diff is put away (called inside the
+  catch, a renew from the handler took the abandoned output and was skipped);
+  concurrent guards the whole pass, `startPass` included (it draws the root
+  at once) and `resumePass` (deferred builds).
+- Router stand-in (in the test): an Outlet per route level, which also takes
+  errors of route components it makes (the section above). On a failed redraw
+  the handler sets the error on the deepest route with an error view below
+  the shallowest error already shown, and redraws whichever is higher: the
+  failed component or that route's Outlet. If that still throws, the thrower
+  is above that level: the next call moves one level up (deeper tentative
+  errors are cleared). The first level that draws is the nearest error view
+  of the route that threw, which is React Router's rule.
+- Size: base 4,880 → 4,925B (+45B; over the 4,900B guard by 25B, still
+  "~4.9KB"), concurrent 6,690 → 6,735B (+45B).
+- Tests (`src/tests/core-renderErrorHook.test.tsx` in the patch), both cores,
+  11 each: a page that throws on its own update; no page error view (the
+  layout's takes it); an update from above that keeps the page instance (the
+  gap of the Outlet-only version); the layout's own error (not given to the
+  page); an error view that throws (one level up); an error outside every
+  route (reported as before); first render (page view, or layout view); navigating to a page that
+  throws and away (the error cleared); a deferred update failing in a later
+  slice (concurrent); no handler (unchanged). Existing suites pass (base 520,
+  concurrent 398).
+- Speed: the code runs once per redraw, not per node. Being checked with
+  `loop.mjs`.
