@@ -8,10 +8,10 @@
 | 0 | 문서 작성 | done |
 | 1 | 재현 테스트와 방식 시험(크기·정확성·성능 측정) | done |
 | 2 | 선택한 방식 구현 | done |
-| 3 | Test Hardening | todo |
-| 4 | 성능·heap 확인 | todo |
-| 5 | Integration Test | todo |
-| 6 | 릴리스 | todo |
+| 3 | Test Hardening | todo (릴리스 뒤, DC-3) |
+| 4 | 성능·heap 확인 | done (Phase 1·2의 공식 러너 측정) |
+| 5 | Integration Test | in progress |
+| 6 | 릴리스 | in progress |
 
 ## Phase 0 — 문서 작성: done
 
@@ -99,24 +99,27 @@ Files:
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-7
 
-진입 기준: Phase 2 완료.
+진입 기준: Phase 2 완료. 사용자 결정(DC-3, 2026-11-29)으로 1.26.2 릴리스 뒤에 한다.
 
 - [ ] throw 위치 넓히기: keyed 목록 행, Fragment, portal, 깊은 중첩, `lmount`, 같은 갱신에서 여러 컴포넌트 throw, 연속 실패
 - [ ] 음성 대조: 고친 부분을 되돌리면 테스트가 실패하는지
 
 완료 기준: 음성 대조가 모두 검출된다.
 
-## Phase 4 — 성능·heap 확인: todo
+## Phase 4 — 성능·heap 확인: done
 
 Refs: RQ-5, RQ-6, DC-2
 
-진입 기준: Phase 3 완료, DC-2 확정.
+진입 기준: Phase 3 완료, DC-2 확정. — 예외: 측정은 Phase 1·2에서 지금 `src`의 코드(O1g)로 이미 했고, Phase 3을 릴리스 뒤로 미뤘다(DC-3).
 
-- [ ] 크기(`pnpm size`), 로컬 성능 선별, (DC-2에 따라) Mac 공식 러너, 큰 목록 갱신 heap
+- [x] 크기 base 4,880 / 4,900B, concurrent 6,690B 그대로
+- [x] 로컬 선별(컨테이너 3세션)과 Mac 공식 러너(O1g 가중 전체 +0.07% [−0.98, +1.08], replace1k +0.17%), heap run-10k +0.13% — DESIGN §5
 
-완료 기준: 하락 없음 또는 사용자가 수용.
+완료 기준: 하락 없음 또는 사용자가 수용. — 충족(가중 script +1.5%는 DESIGN §5.2에 남은 비용으로 기록, 사용자가 릴리스를 정함)
 
-## Phase 5 — Integration Test: todo
+Files: none
+
+## Phase 5 — Integration Test: in progress
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7
 
@@ -124,13 +127,16 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7
 
 - [ ] `pnpm build`, `pnpm test:dual`, `pnpm test:e2e`(세 브라우저는 CI), `pnpm verify:release`, MANUAL M-1~M-2
 
-## Phase 6 — 릴리스: todo
+## Phase 6 — 릴리스: in progress
 
 Refs: RQ-4, DC-3
 
 진입 기준: Phase 5 완료, DC-3 확정.
 
-- [ ] `lithent` 패치 버전, CHANGELOG, PR(DC-3)
+- [x] 브랜치 `fix/render-error-recovery`, 코어 수정·문서·측정 기록만 옮김(DC-3). 처음 `72222f3`에서 만들었는데 main이 `ead8b2e`(1.26.1 발행,
+  PR #139·#140)로 나아가 있어 그 위로 rebase했다. 코어 수정 파일과 겹치는 변경은 없다
+- [x] `lithent` 1.26.1 → 1.26.2, CHANGELOG `2026-11-29`. 발행됐지만 "Unreleased" 아래 있던 1.26.1 항목은 npm 발행일 `2026-11-27`로 옮김
+- [ ] RELEASING 기록, PR, CI, main 병합, Validate 수동 실행(발행), 발행 뒤 확인
 
 ## Handoff
 
