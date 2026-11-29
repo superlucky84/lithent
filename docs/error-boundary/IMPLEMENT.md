@@ -1,0 +1,166 @@
+# IMPLEMENT — Render 오류 경계 hook + base 코어 용량 정리
+
+- 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [DESIGN.md](./DESIGN.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
+- 실행 환경 메모: 컨테이너 Node 22.23.5 — `pnpm`은 `pnpm_config_runtime_on_fail=ignore`, CLI 도구는 `./node_modules/.bin/…`, base 빌드는 `VITEST=1 ./node_modules/.bin/vite build`, 크기 확인은 `node scripts/size-report.js`.
+
+| Phase | 내용 | 상태 |
+|---|---|---|
+| 0 | 문서 작성 및 결정 정렬 | done |
+| 1 | base 코어 용량 정리 (B-1~B-6) 구현 및 검증 | todo |
+| 2 | 코어 3-모드 `onRenderError` hook (+ `upS` 수정) 구현 | todo |
+| 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | todo |
+| 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | todo |
+| 5 | 성능·메모리(heap)·크기 guard 확정 | todo |
+| 6 | Integration Test (CI Quality 전체·브라우저·수동 체크) | todo |
+
+---
+
+## Phase 0 — 문서 작성 및 결정 정렬: done
+
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-1, DC-2, DC-3, DC-4, DC-5, DC-6
+
+진입 기준: `main` (`58db772`)에서 새 브랜치 `feat/error-boundary-hook` 생성.
+
+- [x] `main` (`58db772`)에서 `feat/error-boundary-hook` 브랜치 생성
+- [x] 사전 실측 완료 (작업 트리 원복 상태):
+  - 3-모드 hook 단독: base 4,880B → 4,962B (+82B), React ErrorBoundary 13개 시나리오 통과
+  - base 정리 B-1~B-6 단독: 4,880B → 4,720B (−160B), 핵심 fuzz/placement 테스트 83개 통과
+  - 합산(B-1~B-6 + 3-모드 hook): **4,797B** (1.26.2 대비 −83B, 4,900B guard 대비 103B 여유)
+- [x] 4종 문서 작성: `REQUIREMENTS.md`, `DESIGN.md`, `IMPLEMENT.md`, `MANUAL_TEST_CHECKLIST.md`
+- [x] DC-1 확정 (사용자, 2026-11-29): (a) base + concurrent 3-모드 hook + base −160B 정리 + `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 전부 포함
+- [x] DC-2 확정 (사용자, 2026-11-29): 이름 `onRenderError`, 등록 위치 (a) 공유 `src/utils/universalRef.ts`
+- [x] DC-3 확정 (사용자, 2026-11-29): (a) 기존 `upS` 버그(두 코어) Phase 2에서 동시 수정 + 회귀 테스트
+- [ ] 남은 결정: DC-4·DC-5·DC-6 (Phase 5·6 진입 전 확정)
+
+완료 기준: 4종 문서가 일관되게 작성되고, Phase 1 진입 전 필수 결정(DC-1~DC-3)이 확정된다. — 충족
+
+Files:
+- `docs/error-boundary/REQUIREMENTS.md` (added)
+- `docs/error-boundary/DESIGN.md` (added)
+- `docs/error-boundary/IMPLEMENT.md` (added)
+- `docs/error-boundary/MANUAL_TEST_CHECKLIST.md` (added)
+
+---
+
+## Phase 1 — base 코어 용량 정리 (B-1~B-6): todo
+
+Refs: RQ-6, RQ-7, RQ-8, DC-4, DC-5
+
+진입 기준: Phase 0 완료, DC-1 확정.
+
+- [ ] B-1: `src/hook/internal/unmount.ts`의 `recursiveRunUnmount`를 `runUnmountQueueFromWDom`에 통합
+- [ ] B-2: `src/diff.ts`의 `checkSameWDomWithOriginal` 디스패치를 `isSameWDom` 직접 판별로 교체 (`src/utils/predicator.ts` export 유지)
+- [ ] B-3: `src/render.ts`의 `updateStyle` 무복제 재작성, `checkStyleData` 인라인, `wDomChildrenToDom` 인라인 (`makeParentGetter` 독립 스코프 유지)
+- [ ] B-4: `src/diff.ts`·`src/wDom.ts`에서 `checkCustemComponentFunction` base tree-shake, `addReRenderTypeProperty`·`runUpdate` 인라인, `unmount.ts`의 `updateEvent` 재사용 확인 (concurrent `lithentConcurrent/src/render.ts` export 호환 포함)
+- [ ] B-5: `src/wDom.ts`의 `reRender` 클로저 `comp.upR` 직접 순회, `syncAncestorComponentChildren` 인라인, `makeCustomNode` 인라인 여부(GC 경계 점검 포함) 적용
+- [ ] B-6: `src/diff.ts` `diffLoopChildren` 인라인, `src/render.ts` `getLisPositions` 인라인
+- [ ] 베이스라인 테스트: `pnpm build:core`, `pnpm build:concurrent`, `pnpm test:core`, `pnpm test:concurrent`, `node scripts/size-report.js --report`, `tsc --noEmit` / ESLint, `src/index.ts` export 대조
+
+완료 기준: base brotli ≤ 4,750B 달성, 두 코어 전체 단위 테스트 및 `test:fuzz` 통과, 공개 API·`WDom` 형태·`makeParentGetter` 스코프 불변 확인.
+
+---
+
+## Phase 2 — 코어 3-모드 `onRenderError` hook (+ `upS` 수정): todo
+
+Refs: RQ-1, RQ-2, RQ-3, RQ-7, RQ-9, DC-1, DC-2, DC-3
+
+진입 기준: Phase 1 완료, DC-2·DC-3 확정.
+
+- [ ] DC-2에 따라 `onRenderError` 및 `RenderErrorHook` 타입 구현·export (0-인자 조회 / 1-인자 등록·해제)
+- [ ] base 코어(`src/diff.ts`, `src/wDom.ts`, `src/render.ts`, `src/index.ts`):
+  - `makeNewWDomTree` top-down `parentGetter` 전달 + `errParent` 기록 (`diff.ts`에 `try/catch` 없음)
+  - `makeNode` Mode 1, `replaceWDom` Mode 2 (롤백 후 호출) + 커밋 직전 Mode 3, `render()` Mode 3
+- [ ] (DC-1(a) 확정 시) concurrent 코어(`lithentConcurrent/src/diff.ts`, `lithentConcurrent/src/wDom.ts`, `lithentConcurrent/src/render.ts`, `lithentConcurrent/src/index.ts`):
+  - `beginWork` `errParent` 기록 + `wip.getParent` 연결
+  - `makeNode` Mode 1, `guardPass`(`replaceWDom`·`resumePass`) Mode 2 + `commit` 직전 Mode 3, `render()` Mode 3
+- [ ] (DC-3(a) 확정 시) `upS` 롤백 누락 버그 수정(두 코어)
+- [ ] 베이스라인 테스트:
+  - `src/tests/core-renderErrorHook.test.tsx`: Mode 1·2·3 계약, `throw undefined`/`null`, hook 미등록 시 1.26.2 동일 동작, `onRenderError()` 조회, `upS` 회귀 테스트 (두 코어 실행)
+  - `pnpm test:core`, `pnpm test:concurrent`, `node scripts/size-report.js`
+
+완료 기준: base brotli ≤ 4,900B (목표 ~4,797B~4,815B), 두 코어 전체 테스트 및 신규 hook 테스트 통과.
+
+---
+
+## Phase 3 — `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush: todo
+
+Refs: RQ-1, RQ-2, RQ-4, RQ-5, DC-1
+
+진입 기준: Phase 2 완료 (DC-1(a) 확정 시 실행).
+
+- [ ] `helper/src/component/errorBoundary.tsx` 구현 및 `helper/src/index.ts` export:
+  - `ErrorBoundary` (`fallback`, `onError`, 일반 JSX children)
+  - `/*#__PURE__*/` hook 자동 등록 (미사용 시 tree-shake 보장)
+  - Mode 1 수거 + `placeholder.rs` 복원(첫 렌더 오류 뒤 `reset()` 지원)
+  - 동적 마운트(`!mounted`) 첫 render의 `resolveInChildren`
+  - Mode 2 경계 탐색(`!entry.hasError()`) 및 상위 컴포넌트 재실행
+  - 외부 소비자(`@lithent/router` 등)와 합성 가능한 경계 레지스트리 구조 정리
+- [ ] `ssr/src/renderToString.ts`: 진입 시 `onRenderError()?.()` flush 추가
+- [ ] 베이스라인 테스트:
+  - `helper/src/tests/errorBoundary.test.tsx`: React 시나리오 13개 이상 (두 코어 `LITHENT_CORE=concurrent` 포함)
+  - `ssr/src/tests/errorBoundary.test.tsx`: `renderToString` fallback / 경계 없음 throw / `hydration` 서버 DOM 재사용 및 이후 `reset()` (두 코어)
+  - tree-shake 확인: `ErrorBoundary`를 import하지 않는 소비자 번들에서 `onRenderError`가 호출되지 않고 `ErrorBoundary`가 제거됨 확인
+
+완료 기준: base·concurrent·helper·ssr 전체 테스트 통과, `<ErrorBoundary>` 13+ 시나리오 및 SSR/hydration 테스트 통과.
+
+---
+
+## Phase 4 — Test Hardening: todo
+
+Refs: RQ-2, RQ-4, RQ-5, RQ-6, RQ-9, DC-1, DC-3
+
+진입 기준: Phase 3 완료.
+
+- [ ] 경계 에지 케이스 보강:
+  - `lmount` 컴포넌트 throw, Fragment/배열 자식 안 throw, portal 안 throw, `throw undefined` / 문자열 throw
+  - 연속 실패(`reset()` 후 또 실패 → 수정 후 복구), 동적 마운트 중첩 `<Outer><Inner><Bad /></Inner></Outer>`
+  - concurrent `deferRender` 도중 뒤 슬라이스 throw가 `<ErrorBoundary>`로 복구되는지 + 중단된 pass의 `upS` 복원 확인
+  - 경계 + 라우터 스타일 중첩 합성(안쪽 `<ErrorBoundary>` 먼저 잡고, 그 fallback 오류는 바깥 경계로)
+- [ ] 음성 대조:
+  - `placeholder.rs` 복원을 빼면 첫 렌더 후 `reset()` 테스트가 실패하는지
+  - `resolveInChildren`을 빼면 동적 마운트 테스트가 실패하는지
+  - `errParent` 추적을 빼면 부모 갱신·새 자식 setup 테스트가 실패하는지
+  - `upS` 수정을 빼면 `updateCallback` 회귀 테스트가 실패하는지
+- [ ] 베이스라인 테스트: `pnpm test:dual`, `pnpm test:fuzz`
+
+완료 기준: 모든 하드닝 시나리오 통과 및 음성 대조 검출 확인.
+
+---
+
+## Phase 5 — 성능·메모리(heap)·크기 guard 확정: todo
+
+Refs: RQ-6, RQ-7, RQ-8, DC-4, DC-5
+
+진입 기준: Phase 4 완료, DC-5 확정.
+
+- [ ] 크기 측정: `node scripts/size-report.js` (base, concurrent, element) 및 최종 UMD 함수 수·`makeParentGetter` 스코프 대조
+- [ ] 로컬 성능 선별: `experiments/memo-free-rows` (`build.mjs`, `measure.mjs`, `loop.mjs` 앱 순서 교대 2회) — 기준 `main`(`58db772`) 대 브랜치, heap 비교 (`makeCustomNode` 인라인 retained-tree 포함)
+- [ ] (DC-5(a) 확정 시) Mac 공식 러너 측정 및 결과 기록
+- [ ] DC-4 확정 및 반영: `scripts/size-report.js` guard (및 문구 변경 시 README·MANUAL·package.json·SKILL·docs 동기화)
+
+완료 기준: 성능·heap 회귀 없음 확인(또는 원인 조정 후 재확인), DC-4 확정·반영.
+
+---
+
+## Phase 6 — Integration Test: todo
+
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-4, DC-6, M-1, M-2, M-3, M-4
+
+진입 기준: Phase 5 완료.
+
+- [ ] CI Quality 전체 순서 실행: `pnpm build`, `pnpm test:dual`, `pnpm test:fuzz`, `pnpm test:toolchain`, `pnpm test:ci`, `pnpm verify:concurrent`, `pnpm verify:release`, `pnpm size`
+- [ ] Playwright E2E(`pnpm test:e2e`) 및 `pnpm check:scaffold` (두 코어)
+- [ ] `MANUAL_TEST_CHECKLIST.md` M-1~M-4 수행 및 결과 기록
+- [ ] DC-6 릴리스 계획 정리 (버전·CHANGELOG 여부는 사용자 확인 후 진행)
+
+완료 기준: CI Quality·E2E·스캐폴드·MANUAL 체크 통과 및 릴리스 준비 상태 확인.
+
+---
+
+## Handoff
+
+- **완료 (2026-11-29)**: `main`(`58db772`)에서 `feat/error-boundary-hook` 브랜치 생성, Phase 0 문서 4종 작성 및 DC-1(a)·DC-2(a)·DC-3(a) 확정 완료.
+- **사전 실측 근거**: base 정리 B-1~B-6(−160B → 4,720B) + 3-모드 `onRenderError` hook(+82B) 합산 **4,797B brotli** (1.26.2 4,880B 대비 −83B).
+- **다음 단계**: Phase 1 (base 코어 용량 정리 B-1~B-6 구현 및 검증).
+- **차단 요소**: 없음.
+- **기준 커밋**: `58db772` (`main`, 문서 커밋 전)

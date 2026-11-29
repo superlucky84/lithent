@@ -1,0 +1,185 @@
+# DESIGN — Render 오류 경계 hook + base 코어 용량 정리
+
+- 작성일: 2026-11-29
+- 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
+
+## 1. 아키텍처 개요
+
+코어에는 **오류 경계 상태 머신을 두지 않고** 3-모드 저수준 hook `onRenderError`와 `errParent` 추적만 둔다(+82B). React식 `<ErrorBoundary>`의 실패 기록·경계 탐색·재시도·`reset()` 로직 전체는 `lithent/helper`로 분리한다(코어 0B, 미사용 시 tree-shake). 동시에 base 코어 내부의 단일 호출·중복 디스패치를 정리(−160B)해 기능 제거 없이 최종 base UMD brotli를 **~4,797B** 수준(1.26.2 4,880B보다 작음)으로 유지한다.
+
+```mermaid
+flowchart TD
+  subgraph Core["코어 (lithent / lithent-concurrent)"]
+    MN["makeNode(): 첫 빌드 .resolve() catch"] -->|"Mode 1: hook(error)"| H["renderErrorHook"]
+    RW["replaceWDom() / guardPass(): diff 롤백 후 catch"] -->|"Mode 2: hook(error, startWDom, errParent)"| H
+    FL["render() / replaceWDom 커밋 직전 / SSR renderToString()"] -->|"Mode 3: hook()"| H
+    DF["diff: top-down parentGetter + errParent 기록 (try/catch 없음)"] -.-> RW
+  end
+
+  subgraph Helper["lithent/helper (코어 0B)"]
+    H --> REG["경계 레지스트리 (WeakMap<CompKey, BoundaryEntry>) + failed[]"]
+    REG --> EB["<ErrorBoundary fallback onError>{children}</ErrorBoundary>"]
+    REG -.-> RT["@lithent/router Outlet (같은 경계 합성)"]
+  end
+```
+
+---
+
+## 2. 코어 3-모드 hook 계약 (`onRenderError`)
+
+### 2.1 시그니처 및 export (제안, DC-2)
+
+```ts
+export type RenderErrorHook = (
+  error?: unknown,
+  wDom?: WDom,
+  parent?: () => WDom | undefined
+) => WDom | void;
+
+export function onRenderError(
+  handler?: RenderErrorHook
+): RenderErrorHook | undefined {
+  return arguments.length ? (renderErrorHook = handler) : renderErrorHook;
+}
+```
+
+- **단일 export**: 인자를 넘기면 등록(`onRenderError(fn)`) 또는 해제(`onRenderError(undefined)`), 인자 없이 부르면 현재 등록된 hook을 반환(`onRenderError()`). SSR(`lithent/ssr`)이 별도 export 없이 `onRenderError()?.()`로 flush할 수 있다.
+- **저수준 공개 API**: 일반 앱 코드가 직접 쓰는 API가 아니라 `lithent/helper`의 `<ErrorBoundary>` 및 `@lithent/router` 같은 라이브러리 통합용 프리미티브로 문서화한다.
+
+### 2.2 3가지 호출 모드
+
+| 모드 | 호출 위치 | 인자 | hook 미등록 시 | hook 등록 시 동작 |
+|---|---|---|---|---|
+| **Mode 1** (첫 빌드 실패) | `makeNode` (`.resolve()` `catch`) | `(error)` (`arguments.length === 1`, `wDom === undefined`) | 즉시 `throw error` (1.26.2와 100% 동일) | `node = hook(error) as WDom`으로 placeholder를 받아 `node.rs = componetMakeResolver`를 붙여 반환 |
+| **Mode 2** (갱신 실패) | `replaceWDom` `finally` 롤백 **뒤** (concurrent: `guardPass`) | `(error, originalWDom, errParent)` (`wDom` 항상 truthy) | 즉시 `throw error` | 롤백이 끝난 깨끗한 트리 위에서 hook이 경계를 찾아 상태 갱신 후 상위 컴포넌트 재실행; 경계 없으면 `throw error` |
+| **Mode 3** (미수거 flush) | `render()` 진입, `replaceWDom` 커밋 직전, SSR `renderToString()` 진입 | `()` (`arguments.length === 0`) | 아무것도 안 함 | 미수거 `failed`가 남아 있으면 꺼내어 `throw err` (Mode 2 안에서 던져지면 해당 placeholder의 부모 체인으로 경계 탐색) |
+
+- `arguments.length`로 Mode 1·Mode 3을 구분하므로 사용자 코드가 `throw undefined`나 `throw null`을 던져도 오판하지 않는다.
+
+### 2.3 `diff.ts`의 top-down `parentGetter`와 `errParent` (base)
+
+- 기존 [`src/diff.ts`](../../src/diff.ts)는 자식 diff 호출부 3곳(`remakeChildrenForAdd`, `remakeChildrenForUpdate`, `diffLoopChildren`)이 `makeNewWDomTree` 반환 **뒤에** `child.getParent = getParent`를 붙였다.
+- 변경: `makeNewWDomTree(newWDom, originalWDom, parentGetter)`가 `parentGetter`를 받아 [`remakeNewWDom`](../../src/diff.ts)에서 **자식 diff 전에** `remakeWDom.getParent = parentGetter`를 붙이고, 컴포넌트 실행 직전에 `errParent = parentGetter` 1줄만 대입한다.
+- 효과:
+  1. `diff.ts`에 `try/catch`가 전혀 없다(노드별 예외 프레임·mark 비용 0).
+  2. 실패 시점에 `errParent()`는 예외를 던진 컴포넌트의 **직계 부모**를 가리키며, 새 노드의 `getParent()` 체인이 `replaceWDom`의 `originalWDom.getParent`까지 끊김 없이 이어져 있다.
+  3. 예외를 던진 경계 컴포넌트 자신의 render 오류는 `errParent()`가 경계 **바깥 부모**이므로 자동으로 자기 자신을 건너뛰고 바깥 경계로 올라간다(React 규칙과 일치).
+  4. `replaceWDom`의 중복 `newWDomTree.getParent = getParent`와 자식 diff 3곳의 `child.getParent = getParent`가 1곳으로 줄어든다.
+
+### 2.4 `lithent-concurrent` 대칭 구조 (DC-1 확정 시)
+
+- [`lithentConcurrent/src/diff.ts`](../../lithentConcurrent/src/diff.ts)의 `beginWork(newWDom, originalWDom, parent)`는 이미 명시적 fiber 스택의 `parent?: Frame`을 가진다.
+  - `errParent = parent ? () => parent.wip : originalWDom?.getParent`를 `generalize(...)` 직전에 기록하고, `wip !== originalWDom`일 때 `wip.getParent = errParent`를 연결한다.
+- [`lithentConcurrent/src/wDom.ts`](../../lithentConcurrent/src/wDom.ts):
+  - `makeNode`의 `.resolve()`를 base와 같은 Mode 1 `try/catch`로 감싼다.
+  - `replaceWDom`의 `runPass(startPass(...))`와 `resumePass`의 `runPass(pass)`를 `guardPass`로 감싸 실패 시(hook이 있을 때) `renderErrorHook(error, originalWDom, errParent)`를 부른다. (이미 `withBuildContext`의 `finally`가 `needDiffRef`·`buildTrace`·`buildEffects`를 정리하고, `commit` 전이라 기존 트리는 손상되지 않는다. 중단된 pass가 실패하면 `restoreHookState`로 hook 슬롯도 복구한다.)
+  - `commit` 직전에 `renderErrorHook && renderErrorHook()`로 Mode 3 flush한다.
+- [`lithentConcurrent/src/render.ts`](../../lithentConcurrent/src/render.ts): `render()` 진입에 `renderErrorHook && renderErrorHook()`.
+
+---
+
+## 3. `lithent/helper`의 `<ErrorBoundary>` 설계 (DC-1 확정 시)
+
+### 3.1 공개 API (제안)
+
+```tsx
+export type ErrorBoundaryProps = {
+  fallback: (error: unknown, reset: () => void) => MiddleStateWDom;
+  onError?: (error: unknown) => void;
+};
+
+export const ErrorBoundary: Component<ErrorBoundaryProps>;
+```
+
+- 사용 예:
+  ```tsx
+  <ErrorBoundary
+    fallback={(error, reset) => <button onClick={reset}>Retry: {String(error)}</button>}
+    onError={error => report(error)}
+  >
+    <Widget />
+  </ErrorBoundary>
+  ```
+- 일반 JSX children을 그대로 받는다(함수 children 강제 없음).
+- `@lithent/router` 통합: 라우터의 `Outlet`이 `<ErrorBoundary>`를 쓰거나 같은 경계 레지스트리(내부/helper)를 공유하면, 라우트 경계와 페이지 내부 `<ErrorBoundary>`가 하나의 `onRenderError` 체인에서 자연스럽게 중첩 합성된다.
+
+### 3.2 내부 동작 규칙
+
+1. **`sideEffects: false` 호환 hook 설치**:
+   - `ErrorBoundary` export를 `/*#__PURE__*/ (() => { installErrorBoundaryHook(); return mount(...); })()`로 감싼다.
+   - 앱이 `ErrorBoundary`를 import하지 않으면 tree-shake되어 `renderErrorHook`이 `undefined`로 남는다(RQ-2).
+   - 앱이 `ErrorBoundary`를 사용하면 모듈 평가 시점에 hook이 등록되어 첫 JSX `<ErrorBoundary><Bad /></ErrorBoundary>`에서 `h(Bad)`가 실행되기 전에 Mode 1이 활성화된다.
+   - `ErrorBoundary` setup에서도 멱등하게 `installErrorBoundaryHook()`을 호출해 테스트의 `onRenderError(undefined)` 정리 뒤에도 안전하다.
+2. **첫 렌더 / SSR / hydration (Mode 1 + 수거)**:
+   - Mode 1은 빈 `Fragment({})`를 placeholder로 만들어 `failed.push([placeholder, error])` 후 반환한다. 코어가 `placeholder.rs = componetMakeResolver`를 붙여 둔다.
+   - `ErrorBoundary` render는 `hasError === false`일 때 `failed`를 역순 스캔해 `getParent()` 체인이 자기 `children` 항목에 닿는 실패를 수거한다.
+   - 수거 시 `placeholder`를 부모(또는 `children`) 배열에서 `placeholder.rs`로 되돌려 둔다 → 첫 렌더 실패 후 `reset()`을 부르면 `<Bad />`가 새로 마운트된다.
+   - `onError?.(error)` 호출 후 `props.fallback(error, reset)`을 반환한다. fallback이 throw하거나 fallback 안 자식이 throw하면 `hasError === true`라 자기 자신이 수거하지 않고 바깥 경계(또는 Mode 3)로 올라간다.
+3. **업데이트 중 동적 마운트된 `<ErrorBoundary>`**:
+   - 업데이트 diff 중(`needDiffRef === true`) 새로 만들어진 `<ErrorBoundary><Bad /></ErrorBoundary>`는 `children`에 아직 풀리지 않은 resolver가 들어 있다.
+   - `mounted === false`인 첫 render에 한해 `children` 안의 resolver를 `try/catch`로 직접 풀어(nested `<ErrorBoundary>`도 top-down으로 풀림) 그 패스에서 즉시 fallback을 그린다.
+   - 이미 마운트된(`mounted === true`) 뒤의 업데이트에서는 resolver를 건드리지 않아 기존 자식 인스턴스를 그대로 유지한다.
+4. **갱신 실패 처리 (Mode 2)**:
+   - `pendingNode`(Mode 3이 `replaceWDom` 안에서 던진 경우)의 부모 또는 `errParent()`에서 시작해 `getParent()`를 타고 올라가며 `boundaries.get(node.compKey)` 중 `!entry.hasError()`인 첫 경계를 찾는다.
+   - 없으면 `throw error`(1.26.2와 동일).
+   - 찾으면 `entry.setError(error)`를 호출한 뒤, 그 경계에서 다시 위로 올라가 `startWDom.compKey`가 나오면 `startWDom.compKey`를, 아니면 경계의 `compKey`를 `componentUpdate(...)()`로 다시 그린다.
+   - 결과: 부모가 갱신 중 자식이 실패하면 부모의 형제 변경(`<i>n=1</i>` 등)도 반영되고 실패한 자식만 fallback으로 교체된다. 형제 경계 2개가 동시에 실패해도 2회 재시도로 둘 다 fallback이 표시된다.
+   - 무한 루프 방지: `entry.hasError()`가 `true`가 되므로 같은 경계가 자기 fallback 오류를 다시 잡지 않는다.
+
+### 3.3 알려진 트레이드오프
+
+- **재시도 패스**: 부모 갱신 중 자식 오류 시 `diff.ts` 중간 복구 대신 `replaceWDom` 롤백 후 1회 재시도한다. `mountCallback` 등 커밋 효과는 1회만 실행되지만, 경계 앞 형제의 순수 render 함수(및 같은 패스에서 새로 생성되려던 형제의 setup)는 오류 시 1회 더 실행된다. (React 18+의 순수 render 전제와 같다. 단, DC-3의 `upS` 수정이 함께 있어야 부모의 `updateCallback`이 건너뛰어지지 않는다.)
+- **모듈 최상위 JSX**: `ErrorBoundary`를 사용하는 앱에서는 렌더 밖 모듈 최상위의 `const x = <Bad />`가 선언 줄이 아니라 다음 `render()`/`renderToString()` 시점에 throw한다. `ErrorBoundary`를 쓰지 않는 앱은 영향이 없다.
+
+---
+
+## 4. base 코어 용량 정리 설계 (−160B 실측)
+
+[../bundle-size/DESIGN.md](../bundle-size/DESIGN.md)의 계약(공개 API 불변, `createWDom`/`createCompWDom` 형태 불변, `makeParentGetter`/`remakeChildren` 독립 스코프 불변, 기능 제거 없음, concurrent 공유 export 유지)을 그대로 지킨다.
+
+| ID | 파일 | 변경 | 실측 brotli (누적) | 비고 / 검증 |
+|---|---|---|---|---|
+| B-1 | `src/hook/internal/unmount.ts` | 내부 `recursiveRunUnmount`를 `runUnmountQueueFromWDom`에 합침 | −47B (B-2 합산, 4,833B) | 공유 모듈 — concurrent도 동일 이득 |
+| B-2 | `src/diff.ts` | `checkSameWDomWithOriginal` 6-키 테이블·중복 길이 비교를 `isSameWDom` 직접 판별로 교체 (`predicator.ts` export는 concurrent용 유지) | ↑ | base에서 6개 함수+객체 tree-shake |
+| B-3 | `src/render.ts` | `updateStyle`에서 `{ ...oldStyle }` 복제·`delete` 제거, `checkStyleData` 인라인(`predicator.ts` export 유지), 단일 호출 `wDomChildrenToDom`을 `wDomToDom`에 인라인 | −70B (4,810B) | `makeParentGetter(wDom)` 독립 스코프 유지, style 할당 제거 |
+| B-4 | `src/diff.ts`, `src/wDom.ts`, `src/hook/internal/unmount.ts`, `src/render.ts` | base에서 `checkCustemComponentFunction` tree-shake(`'resolve' in` / `typeof tag === 'function'`), 단일 호출 `addReRenderTypeProperty`·`runUpdate`를 `remakeNewWDom`에 인라인, `unmount.ts`의 portal 이벤트 해제가 `render.ts`의 `updateEvent` 재사용 | −95B (4,785B) | `lithentConcurrent/src/render.ts`에도 `updateEvent` export 1단어 추가 또는 `unmount.ts` 독립 유지(Phase 1에서 확인) |
+| B-5 | `src/wDom.ts` | `reRender`가 클로저 `comp.upR` 직접 순회(`runUpdateCallback` export는 concurrent용 유지), 단일 호출 `syncAncestorComponentChildren`·`makeCustomNode` 인라인 | −127B (4,753B) | `makeCustomNode` 인라인의 V8 클로저 보존 여부(heap)를 Phase 4에서 확인; 필요 시 분리 유지(~+10B) |
+| B-6 | `src/diff.ts`, `src/render.ts` | 단일 호출 `diffLoopChildren`을 `remakeChildrenForUpdate`에, `getLisPositions`를 `updateChildren`에 인라인 (`remakeChildrenForAdd`/`ForUpdate` 분리는 성능상 유지) | −160B (4,720B) | 핫패스 성능은 Phase 4에서 확인 |
+
+- **합산 실측 (Phase 0 사전 측정, 2026-11-29)**: B-1~B-6(4,720B) + 3-모드 hook(82B, `parentGetter` 중복 제거 반영) = **4,797B** (1.26.2 4,880B 대비 **−83B**, 4,900B guard 대비 103B 여유).
+
+### 4.1 기존 `upS` 버그 수정 (DC-3 후보)
+
+- 원인: [`src/hook/internal/useUpdate.ts`](../../src/hook/internal/useUpdate.ts)의 `useUpdated`가 diff 중 `comp.upS.value += 1`을 올리는데, `comp.upS.value = 0`은 커밋(`runUpdatedQueueFromWDom`) 때만 실행된다. diff가 throw해 롤백되면 다음 갱신에서 `upS`가 어긋나 `updateCallback`이 1회 건너뛰어진다.
+- 수정안: `reRender`(base `src/wDom.ts`, concurrent `lithentConcurrent/src/wDom.ts`)가 `updateCallback` 목록을 순회하기 직전에 `comp.upS.value = 0`을 설정(또는 `finally` 롤백 시 `drawn`의 `comp.upS.value = 0` 복원). `runUpdatedQueueFromWDom`의 `upS.value = 0`과 중복 여부·초기 마운트(`setup` → 첫 `mountCallback`) 흐름을 Phase 2에서 테스트로 확인한다.
+
+---
+
+## 5. 결정 (Decision Checklist)
+
+- [x] **DC-1 이 브랜치의 구현 범위는 (a): base + concurrent 3-모드 `onRenderError` hook + base 코어 −160B 정리 + `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` `renderToString` flush 전부 포함.** (사용자, 2026-11-29 — 설계자 추천 채택)
+  근거: `lithent/helper` `<ErrorBoundary>`와 `lithent/ssr` flush까지 함께 들어가야 React식 ErrorBoundary가 두 코어(`pnpm test:dual`)·SSR/hydration에서 end-to-end로 검증·완성된다. concurrent는 용량 정리 없이 3-모드 hook 대칭 지원만 추가한다. 버린 대안: (b) base 코어만 먼저 분리.
+- [x] **DC-2 API 이름은 `onRenderError`, 등록 위치는 (a): 공유 `src/utils/universalRef.ts`.** (사용자, 2026-11-29 — 설계자 추천 채택)
+  근거: `componentMap`·`compKeyRef`·`needDiffRef` 등 기존 코어 공유 상태와 같은 위치이며, base·concurrent의 `wDom.ts`·`render.ts`에서 중복 없이 참조하고 양쪽 `index.ts`에서 export한다. 0-인자 조회 / 1-인자 설정 겸용의 저수준 통합 API로 문서화한다. 버린 대안: (b) 각 코어 `wDom.ts`에 중복 배치.
+- [x] **DC-3 기존 `upS` 버그(`updateCallback` 실패 뒤 건너뜀)는 (a): 이 작업(Phase 2)에서 두 코어 모두 함께 수정하고 회귀 테스트 추가.** (사용자, 2026-11-29 — 설계자 추천 채택)
+  근거: `<ErrorBoundary>`가 부모 갱신 실패 뒤 롤백→재시도할 때 부모의 `updateCallback` 정확성에도 직결되며 수정량도 작다. 버린 대안: (b) 별도 패치 PR로 분리.
+- [ ] **DC-4 base 코어 크기 guard와 홍보 문구** — `TBD`.
+  - Phase 2 실측(예상 ~4,797B~4,815B) 후 확정: **(a)** guard 4,900B 유지(문구 `~4.9KB` 유지, 여유 ~100B) vs **(b)** guard 4,850B(또는 4,800B)로 하향하고 문구를 `~4.8KB`로 복귀.
+- [ ] **DC-5 성능·heap 확인 범위** — `TBD`.
+  - **(a) 추천**: 컨테이너 로컬 `experiments/memo-free-rows` (`loop.mjs` 양방향 순서 + heap) 선별 후, 필요 시 Mac 공식 러너 확인 (기존 `bundle-size` DC-3·`render-error-recovery` DC-2 절차와 동일).
+  - **(b)**: 컨테이너 로컬 확인만.
+- [ ] **DC-6 릴리스 버전 계획** — `TBD`.
+  - 새 공개 API(`onRenderError`, `<ErrorBoundary>`)가 추가되므로 minor 발행 후보: `lithent` 1.27.0 (+ DC-1(a)면 `lithent-concurrent` 0.3.0). 릴리스 실행 시점은 통합 테스트 완료 뒤 별도 확인.
+
+---
+
+## 6. 결정 → 검증 연결
+
+| 결정 | 검증 |
+|---|---|
+| DC-1 | `pnpm test:dual` (base + concurrent + helper + ssr) 및 `<ErrorBoundary>` 13+ 시나리오 테스트 (Phase 2·3·5) |
+| DC-2 | `src/index.ts`·`lithentConcurrent/src/index.ts` export 대조, `onRenderError()` 0-인자 조회 및 미등록 시 무영향 테스트 (Phase 2) |
+| DC-3 | `x: 1 → (throw) → 2 → 3` 시 `updateCallback`이 `[1, 2, 3]` 실행되는 회귀 테스트 + ErrorBoundary 부모 `updateCallback` 테스트 (Phase 2·3) |
+| DC-4 | `node scripts/size-report.js` (Phase 1·2·4), 문구 일치 확인 (MANUAL M-4) |
+| DC-5 | `experiments/memo-free-rows` (`loop.mjs` 순서 교대 2회 + retained-tree heap + `makeCustomNode` 클로저 확인) 및 Mac 공식 러너 (Phase 4) |
+| DC-6 | `pnpm verify:release`, `pnpm release:plan`, MANUAL M-1~M-4 (Phase 5·6) |
