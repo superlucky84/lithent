@@ -454,9 +454,24 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
     `mountReadyCallback`에서 부모 사슬로 찾고 renew. 늦게 마운트된 컴포넌트의 **첫 render는 context 없이** 돈다(`useParams()`·
     `useLoaderData()`가 그 한 번은 `undefined`). 화면에는 보이지 않지만(그리기 전 마이크로태스크에서 다시 그림) 사용자 코드가
     `undefined`를 견뎌야 한다. 라우트 컴포넌트의 props(DC-5)와 context가 필요 없는 함수(§6.2)는 늘 정확하다.
-  - 후보 B (작은 코어 추가): 코어가 컴포넌트를 풀 때(`resolveComponent`) 소유 컴포넌트를 기록해 두고 조회 함수를 export한다.
-    base의 `resolveComponent`는 이미 직전 컴포넌트 키를 잠시 저장하지만, 그것이 늘 소유 컴포넌트인지는 확인하지 않았다. 늦은 마운트까지 setup에서 정확해지고 `lithent/helper` context의 서버 렌더 공백도 메울 수
-    있다. 비용: 두 코어 수정, 코어 크기(예산 여유가 작다), RQ-14("코어 무변경") 변경.
+  - 후보 B (작은 코어 추가): 컴포넌트를 **만든 컴포넌트(owner)**를 코어가 기록한다. 늦은 마운트까지 setup에서 정확해진다.
+    비용: 두 코어 수정, 코어 크기, RQ-14("코어 무변경") 변경. 측정 결과는 바로 아래.
+  - 후보 B 측정 (2026-11-29, 패치는 scratch에만 두고 저장소에 넣지 않음):
+    - 방식 B2: `h()`가 resolver를 만들 때 그 순간의 `compKeyRef`(지금 render 중인 컴포넌트 = 만든 쪽)를 `ow`로 싣고,
+      `initMountHookState`가 컴포넌트 정보에 `ow`로 기록한다. `copyResolver`는 원래 `ow`를 넘긴다. 라우터는 이미 export된
+      `getComponentSubInfo(key, 'ow')`로 사슬을 오른다(새 export 없음). 수정: `src/types/index.ts`, `src/utils/universalRef.ts`
+      (두 코어 공유), `src/wDom.ts`, `lithentConcurrent/src/wDom.ts` — 39줄 추가, 11줄 삭제.
+    - setup 시점의 `compKeyRef`를 기록하는 방식(B1)은 쓰지 않는다: 두 코어 모두 다시 그린 뒤 `compKeyRef`를 되돌리므로, diff
+      단계에서 풀리는 늦은 마운트는 엉뚱한 키를 본다(코드 확인).
+    - 크기(`scripts/size-report.js`, brotli): base **4,774B → 4,793B (+19B)**, 예산 4,800B의 여유 26B → **7B**.
+      concurrent 6,690B → 6,703B (+13B), 예산 여유 2,297B.
+    - 정확도(스파이크 E2, 두 코어): fallback 10회 → **0회**. 늦게 마운트된 `Details`와, 이미 있는 하위 라우트가 같은 diff에서
+      먼저 다시 그려지는 순서의 `Details2` 모두 **첫 render부터** `{ depth: 1, category: 'soups' }`. 서버 렌더·hydration 결과 같음.
+    - 기존 테스트: 패치를 넣은 채 `pnpm test:dual` 통과 — base 511, concurrent 390 + helper 8, 위성 두 코어 모두 패치 전과 같은 수.
+      측정 뒤 코어를 되돌리고 dist를 다시 빌드했다(base 4,774B, concurrent 6,690B로 복귀).
+    - 한계: 기록하는 것은 트리 위치가 아니라 **만든 쪽**이다. 라우터는 `RouteRenderer`가 라우트 컴포넌트를 직접 만들어 정확하지만,
+      `<Provider><Panel /></Provider>`처럼 같은 render에서 감싸는 `lithent/helper` context의 서버 렌더 공백은 이것만으로 메워지지
+      않는다. 모듈 최상위에서 만든 노드(hoisted)는 `ow`가 `null`이라 지금의 fallback으로 간다.
   - 설계자 추천: A로 시작하고 B는 후속 후보로 둔다. 근거: 라우터가 쓰는 주요 경로(첫 빌드, 이동, SSR, hydration)는 A로
     정확하고, 늦은 마운트의 한 번은 문서화와 `useRouteLoaderData(id)`로 피할 수 있다.
 

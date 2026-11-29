@@ -80,8 +80,8 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - `shouldRevalidate`, `meta`·`links` export, `<Scripts />`·`<Meta />`·`<Links />` (RR)
 - search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)
 - 타입 생성(RR `+types`). 1차는 `typeof loader`로 데이터 타입만 추론한다
-- 코어가 컴포넌트의 소유자를 기록하는 작은 기능(DESIGN DC-19 후보 B) — 늦게 마운트된 컴포넌트도 첫 render부터 라우트 context를
-  받게 하고, `lithent/helper` context의 서버 렌더 공백도 메운다. 코어 크기와 RQ-14를 함께 다시 정해야 한다
+- 코어가 컴포넌트를 만든 쪽(owner)을 기록하는 작은 기능(DESIGN DC-19 후보 B) — 늦게 마운트된 컴포넌트도 첫 render부터 라우트
+  context를 받는다. 측정(2026-11-29): base +19B(여유 26B → 7B), concurrent +13B. 코어 크기 예산과 RQ-14를 함께 다시 정해야 한다
 - 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, Phase 1에서 확인 못 함)
 
 1차에 하지 않는 것:
