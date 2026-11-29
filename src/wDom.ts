@@ -11,9 +11,10 @@ import {
   LComponent,
   MountProps,
   CompKey,
+  ComponentInfo,
 } from '@/types';
 
-import { makeNewWDomTree } from '@/diff';
+import { makeNewWDomTree, commitDiff, abandonDiff } from '@/diff';
 import { getParent } from '@/utils';
 import { wDomUpdate } from '@/render';
 import {
@@ -93,6 +94,12 @@ export const lmount =
   };
 
 /**
+ * Components drawn during the running diff. Each keeps its new output in `nv`
+ * until the diff commits; a renew() raised meanwhile redraws from it.
+ */
+let drawn: ComponentInfo[] | null = null;
+
+/**
  * Maintain compChild references for upward updates (render props, slots, etc.).
  * JSX always returns a fresh children array, so when a subtree re-renders
  * bottom-up we must manually swap the old child instance out of each ancestor's
@@ -144,11 +151,15 @@ export const replaceWDom = (
     return;
   }
   needDiffRef.value = true;
+  drawn = [];
 
   let newWDomTree: WDom;
   try {
     const newWDom = makeWDomResolver(tag, props, children);
     newWDomTree = makeNewWDomTree(newWDom, originalWDom);
+    drawn.forEach(comp => (comp.vd.value = comp.nv as WDom));
+    drawn.length = 0;
+    commitDiff();
     // NOTE: we/ae are short for wrapElement/afterElement
     const { isRoot, getParent, we, ae } = originalWDom;
 
@@ -166,7 +177,15 @@ export const replaceWDom = (
       newWDomTree.ae = ae;
     }
   } finally {
+    // After a commit the lists are empty. After a throw, what this diff drew
+    // never reaches the screen: a redraw queued for it is skipped.
     needDiffRef.value = false;
+    drawn!.forEach(comp => {
+      (comp.nv as WDom).il = true;
+      comp.nv = undefined;
+    });
+    drawn = null;
+    abandonDiff();
   }
 
   wDomUpdate(newWDomTree);
@@ -379,7 +398,11 @@ const makeCustomNode = (
     next.getParent = () => wrapper;
 
     if (comp) {
-      comp.vd.value = wrapper;
+      // In a diff, the component points at its new output once it commits.
+      if (drawn) {
+        comp.nv = wrapper;
+        drawn.push(comp);
+      } else comp.vd.value = wrapper;
     }
     return wrapper;
   };

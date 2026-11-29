@@ -1,5 +1,44 @@
 # 릴리스 절차
 
+## lithent 1.26.2 릴리스
+
+2026-11-29 사용자 요청으로 base 코어의 컴포넌트 오류 뒤 회복([docs/render-error-recovery](./docs/render-error-recovery/REQUIREMENTS.md))을
+배포한다. 대상은 **`lithent` 1.26.1 → 1.26.2 하나**다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-11-29)의 "lithent 1.26.2"에 기록한다.
+
+- 공개 API와 정상 경로 동작이 같아 패치 버전이다. 부모 갱신 중 자식이 throw하면 앱이 영영 멈추던 문제와, 실패한 갱신이 화면에 남은
+  컴포넌트를 정리하던 문제를 고친다. base brotli 4,774 → 4,880B, 크기 guard 4,800 → 4,900B, 문구 "~4.9KB"(DESIGN DC-4).
+- `lithent-concurrent`는 0.2.8을 유지한다. 이미 오류 뒤 회복하고, 바뀐 공유 코드는 `src/types`의 선택 필드 하나다.
+- 라우터 작업과 같은 브랜치(`claude/laughing-cray-axwyfr`)에서 진행했지만 코어 수정과 그 문서·측정 기록만 `fix/render-error-recovery`로
+  옮겼다(DESIGN DC-3). 처음엔 main `72222f3`에서 만들었는데, main이 `ead8b2e`(PR #139·#140)로 나아가 있고 그 커밋에서 1.26.1이
+  2026-11-27에 발행돼 있어(태그 `lithent@1.26.1`) 그 위로 rebase하고 1.26.2로 했다. #139·#140은 코어 수정 파일을 건드리지 않는다.
+  CHANGELOG의 1.26.1 항목은 "Unreleased" 아래 남아 있어서 npm 발행일 `2026-11-27`로 옮겼다.
+- 성능(Mac 공식 러너, 기준 `a52e545` — 코어는 main `ead8b2e`와 같다): 가중 전체 +0.07% [−0.98, +1.08], replace1k +0.17%, 가중 script +1.5%
+  ([docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md](./docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md)).
+
+**로컬 준비 검증 (2026-11-29, 후보 커밋 `98abec0`, 깨끗한 작업 트리, `pnpm clean:dist`부터 CI Quality 순서)**:
+
+- 순서와 결과: `pnpm install --frozen-lockfile` → `pnpm clean:dist` → `pnpm build` → `pnpm test:dual` → `pnpm test:fuzz` →
+  `pnpm test:toolchain` → release 스크립트 테스트 50개 → 신뢰성 mutation 대조(36개 모두 검출) → `pnpm verify:concurrent` →
+  `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `verify-plan-consumers` → `pnpm size` →
+  `pnpm test:e2e`(Chromium) → `ci-build-artifacts create --require-clean`. **모두 통과.**
+- `test:dual`: base 520, concurrent 398 + helper 8, 위성(두 코어) helper 51, devHelper 12, ftags 10, ssr 31, element 86(+3 skip)/89,
+  test 24(+1 skip)/25. `test:fuzz` 4. `test:toolchain`: hmr-parser 38, MDX 6, lithent-vite 5, template-parser 126, template-vite 5.
+- `verify:release`: **ALL PASS** — 8개 pack, 격리 설치 소비자가 공개 경로 12개를 불러오고 엄격 타입 검사 통과. 발행 없음.
+- `release:plan`: 후보 **1개 `lithent` 1.26.2** (`version-increased-and-unpublished`), 나머지 7개 already-published.
+  `verify-plan-consumers`: `lithent@1.26.2` PASS.
+- `pnpm size`: base 4,880 / 4,900B, Concurrent 6,690 / 9,000B, element 968 / 1,000B.
+- `test:e2e`(Chromium): 113 통과. 로그의 "Transform failed"는 hmr-storm 시나리오가 일부러 만든 문법 오류다.
+- `ci-build-artifacts create --require-clean`: 657개 파일을 `98abec0`(dirty=false)에 묶음.
+- 처음 실행(rebase 전 `c9f2397`, 1.26.1)에서 `release:plan`이 `lithent` 1.26.1을 already-published로 보여 main이 앞서 있음을 알았다.
+  위의 rebase와 1.26.2가 그 결과다.
+- 환경 차이: Node 22.23.5라 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, mutation 대조는
+  `--experimental-test-isolation=none`과 저장소 절대 경로만 바꾼 임시 사본으로 돌렸다. Node 24.22.1과 Firefox·WebKit은 PR CI에서 확인한다.
+- 수동 확인([render-error-recovery MANUAL](./docs/render-error-recovery/MANUAL_TEST_CHECKLIST.md)): M-1을 Chromium에서 빌드된 두 코어로
+  확인했다(같은 결과, V2 회복, 내부 `reading 'type'` 오류 없음). Firefox·WebKit의 M-1과 M-2(템플릿 앱)는 아직 하지 않았다.
+
+PR 검사가 통과하면 merge commit으로 main에 병합하고, 아래 **CI 발행 절차**에 따라 main을 대상으로 Validate를 수동 실행한다.
+npm의 1.26.2·registry integrity·동일 발행 SHA의 태그와 문서 배포를 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+
 ## lithent 1.26.0 릴리스
 
 2026-11-20 사용자 요청으로 컴포넌트 테스트 유틸 `lithent/test`([docs/test-utils](./docs/test-utils/REQUIREMENTS.md))를 배포한다.

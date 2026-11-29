@@ -14,6 +14,28 @@ import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
 import { keys, isEnumerableProp } from '@/utils';
 
 /**
+ * Changes to the previous tree and to the screen wait until the whole diff
+ * has succeeded (docs/render-error-recovery O1): a component that throws
+ * leaves both as they were, so the next redraw starts from a sound tree.
+ * `ops` (unmounts and removed keyed rows, rare) keeps the walk order; the
+ * retired originals are marked after them.
+ */
+export const ops: (() => void)[] = [];
+const retired: WDom[] = [];
+
+export const commitDiff = () => {
+  ops.forEach(op => op());
+  retired.forEach(wDom => {
+    wDom.il = true;
+    if (wDom.ctor) wDom.children = undefined;
+  });
+};
+
+export const abandonDiff = () => {
+  ops.length = retired.length = 0;
+};
+
+/**
  * The starting point of the diffing process between the original virtual DOM and the new virtual DOM for re-rendering.
  */
 export const makeNewWDomTree = (
@@ -93,7 +115,7 @@ const remakeNewWDom = (
 
   if (needRerender === 'D' || needRerender === 'R' || needRerender === 'S') {
     if (originalWDom) {
-      runUnmountQueueFromWDom(originalWDom);
+      ops.push(runUnmountQueueFromWDom.bind(0, originalWDom));
     }
     remakeWDom.oc = originalWDom && originalWDom.children;
   }
@@ -106,10 +128,7 @@ const remakeNewWDom = (
   // of its previous output: otherwise every row a list redraws keeps its old
   // subtree reachable, for the GC to copy, until the whole redraw is done.
   if (!isNoting && originalWDom) {
-    originalWDom.il = true;
-    if (originalWDom.ctor) {
-      originalWDom.children = undefined;
-    }
+    retired.push(originalWDom);
   }
   return remakeWDom;
 };
@@ -285,10 +304,8 @@ const diffLoopChildren = (newWDom: WDom, originalWDom: WDom) => {
   // Originals left unmatched, including ones whose key was already taken
   // (no key, or a duplicate) and so never made it into keyMap.
   if (matched < origChildren.length) {
-    typeDeleteUnused(
-      origChildren.filter((_item, index) => !used[index]),
-      originalWDom
-    );
+    const unused = origChildren.filter((_item, index) => !used[index]);
+    ops.push(typeDeleteUnused.bind(0, unused, originalWDom));
   }
 
   return remaked;
