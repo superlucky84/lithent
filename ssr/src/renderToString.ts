@@ -137,7 +137,7 @@ function wDomToString(
     delete attributes.value;
   } else if (props?.innerHTML) {
     content = String(props.innerHTML);
-  } else if (isAllowSelfClose(tag) && !children.length) {
+  } else if (isAllowSelfClose(tag) && !children.some(child => child.type)) {
     return `<${tag}${makeProp(attributes)} />`;
   } else {
     content = renderChildren();
