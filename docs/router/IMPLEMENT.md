@@ -7,7 +7,7 @@
 | Phase | 내용 | 상태 |
 |---|---|---|
 | 0 | 문서 작성, 열린 결정 정리 | done |
-| 1 | 스파이크: 위험한 가정 확인 | in progress (DC-19 결정 대기) |
+| 1 | 스파이크: 위험한 가정 확인 | done |
 | 2 | 패키지 골격, 경로·매칭 | todo |
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | todo |
 | 4 | SSR·hydration | todo |
@@ -42,7 +42,7 @@ Files:
 - `docs/router/IMPLEMENT.md` (added)
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (added)
 
-## Phase 1 — 스파이크: 위험한 가정 확인: in progress
+## Phase 1 — 스파이크: 위험한 가정 확인: done
 
 Refs: RQ-3, RQ-9, RQ-10, DC-5, DC-6, DC-7, DC-9, DC-10, DC-19
 
@@ -55,8 +55,15 @@ Refs: RQ-3, RQ-9, RQ-10, DC-5, DC-6, DC-7, DC-9, DC-10, DC-19
 - [x] `useRenew()` 기반 읽기 함수: `mount`·`lmount`에서 동작, `mountCallback` 구독으로 서버 구독 0개, 언마운트 때 해제(8 → 6 → 4)
 - [x] DC-7: params만 바뀔 때 `Cat` setup 1회 유지·새 props, keyed 자식만 다시 마운트, 서버 렌더·hydration과 일치
 - [x] `deferRender` 커밋: 두 코어에서 sync와 같은 최종 DOM. DC-9는 정확성 근거만 얻었고 결정은 Phase 3 진입 때 한다
-- [ ] DC-19 확정 — 후보 A(라우터만)와 B(작은 코어 추가) 중 사용자 결정 대기(DESIGN §15)
+- [x] DC-19 확정 (사용자, 2026-11-29): 후보 A(라우터만, 코어 무변경). 후보 B는 후속 과제
 - 스파이크 코드는 scratch에만 두었다(저장소에 넣지 않음). 확정된 DC-6·DC-7은 가정대로 동작했다.
+
+완료 기준 충족 (2026-11-29).
+
+Files:
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 기본 테스트: 스파이크마다 base·concurrent 실행 결과를 기록한다.
 완료 기준: 위 다섯 항목의 결과가 DESIGN에 있고, 가정이 틀린 항목은 설계를 고쳤다.
@@ -214,7 +221,8 @@ Refs: RQ-13, RQ-15, DC-17
 - 완료: Phase 0 (`docs/router/` 문서 4개), DC-1~DC-8·DC-10·DC-17 확정. 원격 ctxbin의 `doc-driven-designer-v1` 스킬·에이전트
   룰이 로컬 설치본과 같음을 확인했다(2026-11-26).
 - Phase 1: 스파이크 다섯 항목 완료, 결과는 DESIGN §17. alias가 Vite SSR·Vitest에서 닿지 않는 것을 찾아 설계를 고쳤다(§8·§10.2).
-- 다음: DC-19(후보 A·B) 사용자 결정 → Phase 1 완료 표시와 `Files:` → Phase 2. 남은 결정은 각 단계 진입 때 확정한다.
+- DC-19 확정(후보 A), Phase 1 완료.
+- 다음: Phase 2(패키지 골격, 경로·매칭). 남은 결정은 각 단계 진입 때 확정한다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `72222f3` (이 문서를 넣는 커밋은 브랜치 `claude/laughing-cray-axwyfr`의 다음 커밋)

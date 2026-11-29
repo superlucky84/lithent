@@ -2,7 +2,7 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `72222f3`
 - 작성일: 2026-11-26
-- 상태: **Phase 0 완료, Phase 1 대기** — 열린 결정은 [DESIGN.md](./DESIGN.md) §15
+- 상태: **Phase 1 완료, Phase 2 진행** — 열린 결정은 [DESIGN.md](./DESIGN.md) §15
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 사용자 대화 (2026-11-26). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
   routeStore를 직접 만들어 쓴다. 중첩 라우트, 데이터 로더, 코드 스플리팅을 갖추고 concurrent 렌더링과 맞물리게 한다"
@@ -46,6 +46,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
   props `{ loaderData, params, matches }`와 RR 이름의 읽기 함수(DC-5·DC-6), 같은 라우트에서 params만 바뀌면 RR처럼
   인스턴스를 유지(DC-7). DC-7은 설계자 제안(다시 마운트)과 다르게 정했다.
 - 2026-11-29: 이동 대기 중에는 RR처럼 이전 화면을 유지한다(DC-8). SSR에서 loader 데이터는 요청별로 전달하고 전역을 쓰지 않는다(DC-10).
+  라우트 context는 코어를 바꾸지 않고 라우터만으로 전달한다(DC-19 후보 A, 설계자 추천 채택).
 
 나머지 항목은 **제안**이며 DESIGN §15에서 `TBD`로 관리한다.
 
@@ -79,6 +80,9 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - `shouldRevalidate`, `meta`·`links` export, `<Scripts />`·`<Meta />`·`<Links />` (RR)
 - search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)
 - 타입 생성(RR `+types`). 1차는 `typeof loader`로 데이터 타입만 추론한다
+- 코어가 컴포넌트의 소유자를 기록하는 작은 기능(DESIGN DC-19 후보 B) — 늦게 마운트된 컴포넌트도 첫 render부터 라우트 context를
+  받게 하고, `lithent/helper` context의 서버 렌더 공백도 메운다. 코어 크기와 RQ-14를 함께 다시 정해야 한다
+- 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, Phase 1에서 확인 못 함)
 
 1차에 하지 않는 것:
 

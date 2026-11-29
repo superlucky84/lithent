@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 0 완료** — 확정: DC-1~DC-8, DC-10, DC-17. 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 1 완료** — 확정: DC-1~DC-8, DC-10, DC-17, DC-19. 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -443,7 +443,9 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   발행 전에 병합하면 새 프로젝트가 없는 패키지를 설치하려다 실패한다.
 - [ ] **DC-18 스크롤** — `TBD`. 제안: PUSH·REPLACE는 맨 위(`preventScrollReset`으로 끔), hash는 그 요소, POP은 history key별로
   메모리에 저장한 위치 복원(새로고침하면 사라짐).
-- [ ] **DC-19 라우트 context 전달 방법** — `TBD`(Phase 1 스파이크 결과로 선택지가 좁혀졌다, §17).
+- [x] **DC-19 라우트 context 전달은 후보 A(라우터만, 코어 무변경).** (사용자, 2026-11-29 — 설계자 추천 채택) 근거: 첫 빌드·이동·
+  서버 렌더·hydration이 정확하고, 늦은 마운트의 첫 render는 문서화와 props(DC-5)·`useRouteLoaderData(id)`로 피할 수 있다.
+  RQ-14(코어 무변경)를 지킨다. 후보 B는 후속 과제(REQUIREMENTS §3). Phase 1에서 비교한 내용:
   - 탈락: `lithent/helper`의 `createContext` — Provider를 `mountReadyCallback`에서 찾는데, 서버 렌더에서는 이 콜백이 돌지 않아
     `Outlet`이 서버 HTML에서 빈다.
   - 탈락: setup·render 시점에 부모 사슬 찾기 — 두 코어 모두 그 시점에는 컴포넌트 WDom(`vd`)이 아직 없다.
