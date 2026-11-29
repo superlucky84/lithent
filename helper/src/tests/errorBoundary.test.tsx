@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as lithentCore from 'lithent';
 import {
   Fragment,
   h,
+  lmount,
   mount,
   mountCallback,
   nextTick,
   onRenderError,
+  portal,
   render,
+  updateCallback,
+  useRenew,
 } from 'lithent';
 import { ErrorBoundary } from '@/index';
 
@@ -677,5 +682,487 @@ describe('ErrorBoundary', () => {
       hostNull
     );
     expect(hostNull.innerHTML).toBe('');
+  });
+
+  it('16. catches lmount component throws on initial render and useRenew() update', async () => {
+    let failInit = true;
+    let resetInit = () => {};
+    const BadLInit = lmount(() => () => {
+      if (failInit) throw new Error('lmount-init');
+      return <b>lmount-init-ok</b>;
+    });
+
+    const host = document.createElement('div');
+    render(
+      <ErrorBoundary
+        fallback={(err, reset) => {
+          resetInit = reset;
+          return <em>{(err as Error).message}</em>;
+        }}
+      >
+        <BadLInit />
+      </ErrorBoundary>,
+      host
+    );
+    expect(host.innerHTML).toBe('<em>lmount-init</em>');
+
+    failInit = false;
+    resetInit();
+    await settle();
+    expect(host.innerHTML).toBe('<b>lmount-init-ok</b>');
+
+    let failUpdate = false;
+    let renewL = () => {};
+    let resetUpdate = () => {};
+    const BadLUpdate = lmount(() => {
+      renewL = useRenew();
+      return () => {
+        if (failUpdate) throw new Error('lmount-update');
+        return <span>lmount-live</span>;
+      };
+    });
+
+    const host2 = document.createElement('div');
+    render(
+      <ErrorBoundary
+        fallback={(err, reset) => {
+          resetUpdate = reset;
+          return <em>{(err as Error).message}</em>;
+        }}
+      >
+        <BadLUpdate />
+      </ErrorBoundary>,
+      host2
+    );
+    expect(host2.innerHTML).toBe('<span>lmount-live</span>');
+
+    failUpdate = true;
+    renewL();
+    await settle();
+    expect(host2.innerHTML).toBe('<em>lmount-update</em>');
+
+    failUpdate = false;
+    resetUpdate();
+    await settle();
+    expect(host2.innerHTML).toBe('<span>lmount-live</span>');
+  });
+
+  it('17. catches throws inside Fragment and nested array children (initial + update)', async () => {
+    let fail = true;
+    let renewItem = () => {};
+    let triggerReset = () => {};
+
+    const FlakyItem = mount(renew => {
+      renewItem = renew;
+      return () => {
+        if (fail) throw new Error('array-boom');
+        return <li>ok</li>;
+      };
+    });
+
+    const host = document.createElement('div');
+    render(
+      <ErrorBoundary
+        fallback={(err, reset) => {
+          triggerReset = reset;
+          return <p>{(err as Error).message}</p>;
+        }}
+      >
+        <>{[<span>head</span>, [<FlakyItem />]]}</>
+      </ErrorBoundary>,
+      host
+    );
+    expect(host.innerHTML).toBe('<p>array-boom</p>');
+
+    fail = false;
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('<span>head</span><li>ok</li>');
+
+    fail = true;
+    renewItem();
+    await settle();
+    expect(host.innerHTML).toBe('<p>array-boom</p>');
+
+    fail = false;
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('<span>head</span><li>ok</li>');
+  });
+
+  it('18. catches throws inside portal children (initial + update + reset)', async () => {
+    let fail = true;
+    let renewPortalChild = () => {};
+    let triggerReset = () => {};
+
+    const PortalChild = mount(renew => {
+      renewPortalChild = renew;
+      return () => {
+        if (fail) throw new Error('portal-boom');
+        return <b>in-portal</b>;
+      };
+    });
+
+    const host = document.createElement('div');
+    const portalTarget = document.createElement('div');
+
+    render(
+      <ErrorBoundary
+        fallback={(err, reset) => {
+          triggerReset = reset;
+          return <em>{(err as Error).message}</em>;
+        }}
+      >
+        {portal(<PortalChild />, portalTarget)}
+      </ErrorBoundary>,
+      host
+    );
+    expect(host.innerHTML).toBe('<em>portal-boom</em>');
+    expect(portalTarget.innerHTML).toBe('');
+
+    fail = false;
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('');
+    expect(portalTarget.innerHTML).toBe('<b>in-portal</b>');
+
+    fail = true;
+    renewPortalChild();
+    await settle();
+    expect(host.innerHTML).toBe('<em>portal-boom</em>');
+    expect(portalTarget.innerHTML).toBe('');
+
+    fail = false;
+    triggerReset();
+    await settle();
+    expect(portalTarget.innerHTML).toBe('<b>in-portal</b>');
+  });
+
+  it('19. handles throw undefined and string throw on initial render and update', async () => {
+    let mode: 'undef' | 'str' | 'ok' = 'undef';
+    let renewComp = () => {};
+    let triggerReset = () => {};
+    const seen: unknown[] = [];
+
+    const WeirdThrow = mount(renew => {
+      renewComp = renew;
+      return () => {
+        if (mode === 'undef') throw undefined;
+        if (mode === 'str') throw 'string-error';
+        return <span>clean</span>;
+      };
+    });
+
+    const host = document.createElement('div');
+    render(
+      <ErrorBoundary
+        fallback={(err, reset) => {
+          triggerReset = reset;
+          return <em>val:{String(err)}</em>;
+        }}
+        onError={err => seen.push(err)}
+      >
+        <WeirdThrow />
+      </ErrorBoundary>,
+      host
+    );
+    expect(host.innerHTML).toBe('<em>val:undefined</em>');
+    expect(seen).toEqual([undefined]);
+
+    mode = 'ok';
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('<span>clean</span>');
+
+    mode = 'str';
+    renewComp();
+    await settle();
+    expect(host.innerHTML).toBe('<em>val:string-error</em>');
+    expect(seen).toEqual([undefined, 'string-error']);
+
+    mode = 'ok';
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('<span>clean</span>');
+
+    mode = 'undef';
+    renewComp();
+    await settle();
+    expect(host.innerHTML).toBe('<em>val:undefined</em>');
+    expect(seen).toEqual([undefined, 'string-error', undefined]);
+  });
+
+  it('20. handles consecutive failed reset() attempts before eventual recovery', async () => {
+    let attemptsLeft = 2;
+    let triggerReset = () => {};
+    const seen: string[] = [];
+
+    const Retryable = mount(() => () => {
+      if (attemptsLeft > 0) {
+        const cur = attemptsLeft;
+        attemptsLeft -= 1;
+        throw new Error(`fail-${cur}`);
+      }
+      return <b>finally-ok</b>;
+    });
+
+    const host = document.createElement('div');
+    render(
+      <ErrorBoundary
+        fallback={(err, reset) => {
+          triggerReset = reset;
+          return <em>{(err as Error).message}</em>;
+        }}
+        onError={err => seen.push((err as Error).message)}
+      >
+        <div>
+          <Retryable />
+        </div>
+      </ErrorBoundary>,
+      host
+    );
+    expect(host.innerHTML).toBe('<em>fail-2</em>');
+
+    // First reset fails again with fail-1.
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('<em>fail-1</em>');
+
+    // Second reset succeeds.
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('<div><b>finally-ok</b></div>');
+    expect(seen).toEqual(['fail-2', 'fail-1']);
+  });
+
+  it('21. catches throws inside dynamically mounted nested <Outer><Inner><Bad /></Inner></Outer> and nested dynamic boundaries', async () => {
+    let show = false;
+    let fail = true;
+    let setShow = (_v: boolean) => {};
+    let triggerReset = () => {};
+
+    const Bad = mount(() => () => {
+      if (fail) throw new Error('deep-dynamic');
+      return <u>deep-ok</u>;
+    });
+    const Inner = mount((_r, _p, children) => () => (
+      <span class="in">{children}</span>
+    ));
+    const Outer = mount((_r, _p, children) => () => (
+      <div class="out">{children}</div>
+    ));
+
+    const App = mount(renew => {
+      setShow = v => {
+        show = v;
+        renew();
+      };
+      return () => (
+        <main>
+          {show ? (
+            <ErrorBoundary fallback={e => <p>outer:{(e as Error).message}</p>}>
+              <ErrorBoundary
+                fallback={(e, reset) => {
+                  triggerReset = reset;
+                  return <em>inner:{(e as Error).message}</em>;
+                }}
+              >
+                <Outer>
+                  <Inner>
+                    <Bad />
+                  </Inner>
+                </Outer>
+              </ErrorBoundary>
+            </ErrorBoundary>
+          ) : null}
+        </main>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+    expect(host.innerHTML).toBe('<main></main>');
+
+    setShow(true);
+    await settle();
+    expect(host.innerHTML).toBe('<main><em>inner:deep-dynamic</em></main>');
+    expect(thrown).toEqual([]);
+
+    fail = false;
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe(
+      '<main><div class="out"><span class="in"><u>deep-ok</u></span></div></main>'
+    );
+  });
+
+  it('22. composes outer router-style boundary with inner page boundary and resets on route key change', async () => {
+    let route = '/a';
+    let failWidget = false;
+    let failWidgetFallback = false;
+    let navigate = (_next: string) => {};
+    let triggerWidget = () => {};
+
+    const Widget = mount(renew => {
+      triggerWidget = renew;
+      return () => {
+        if (failWidget) throw new Error('widget-crash');
+        return <b>widget-ok</b>;
+      };
+    });
+
+    const PageA = mount(() => () => (
+      <section>
+        <h1>A</h1>
+        <ErrorBoundary
+          fallback={err => {
+            if (failWidgetFallback) throw new Error('widget-fb-crash');
+            return <em>widget-fb:{(err as Error).message}</em>;
+          }}
+        >
+          <Widget />
+        </ErrorBoundary>
+      </section>
+    ));
+
+    const PageB = mount(() => () => (
+      <section>
+        <h1>B</h1>
+      </section>
+    ));
+
+    const RouterShell = mount(renew => {
+      navigate = next => {
+        route = next;
+        renew();
+      };
+      return () => (
+        <div class="router">
+          <ErrorBoundary
+            key={route}
+            fallback={err => <p>route-error:{(err as Error).message}</p>}
+          >
+            {route === '/a' ? <PageA /> : <PageB />}
+          </ErrorBoundary>
+        </div>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<RouterShell />, host);
+    expect(host.innerHTML).toBe(
+      '<div class="router"><section><h1>A</h1><b>widget-ok</b></section></div>'
+    );
+
+    // Inner widget boundary catches first; page shell and router stay intact.
+    failWidget = true;
+    triggerWidget();
+    await settle();
+    expect(host.innerHTML).toBe(
+      '<div class="router"><section><h1>A</h1><em>widget-fb:widget-crash</em></section></div>'
+    );
+
+    // Navigating to a new route key mounts a fresh boundary cleanly.
+    failWidget = false;
+    navigate('/b');
+    await settle();
+    expect(host.innerHTML).toBe(
+      '<div class="router"><section><h1>B</h1></section></div>'
+    );
+
+    // Navigating back to /a where both widget AND its fallback throw escalates to route boundary.
+    failWidget = true;
+    failWidgetFallback = true;
+    navigate('/a');
+    await settle();
+    expect(host.innerHTML).toBe(
+      '<div class="router"><p>route-error:widget-fb-crash</p></div>'
+    );
+    expect(thrown).toEqual([]);
+  });
+
+  it('23. recovers from deferRender throw with ErrorBoundary and preserves updateCallback (upS)', async () => {
+    const core = lithentCore as {
+      deferRender?: (scope: () => void) => void;
+      whenIdle?: () => Promise<void>;
+    };
+    const isConcurrent = process.env.LITHENT_CORE === 'concurrent';
+    const seenUpdates: number[] = [];
+    let step = 0;
+    let fail = false;
+    let setStep = (_n: number, _fail: boolean) => {};
+
+    const Leaf = mount<{ idx: number; step: number }>((_r, props) => () => {
+      if (fail && props.idx === 15) {
+        throw new Error(`deferred-leaf-${props.step}`);
+      }
+      return (
+        <i>
+          {props.idx}:{props.step}
+        </i>
+      );
+    });
+
+    const App = mount(renew => {
+      setStep = (n, nextFail) => {
+        step = n;
+        fail = nextFail;
+        renew();
+      };
+      updateCallback(
+        () => {
+          seenUpdates.push(step);
+        },
+        () => [step]
+      );
+      return () => (
+        <div>
+          <b>s={step}</b>
+          <ErrorBoundary fallback={err => <em>{(err as Error).message}</em>}>
+            <ul>
+              {Array.from({ length: 20 }, (_, i) => (
+                <Leaf key={i} idx={i} step={step} />
+              ))}
+            </ul>
+          </ErrorBoundary>
+        </div>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+    expect(host.querySelector('b')?.textContent).toBe('s=0');
+
+    const push = (fn: () => void) => {
+      if (isConcurrent && core.deferRender) {
+        core.deferRender(fn);
+      } else {
+        fn();
+      }
+    };
+
+    push(() => setStep(1, true));
+    await settle();
+    if (isConcurrent && core.whenIdle) {
+      await core.whenIdle();
+      await settle();
+    }
+
+    expect(host.innerHTML).toBe(
+      '<div><b>s=1</b><em>deferred-leaf-1</em></div>'
+    );
+    expect(seenUpdates).toEqual([1]);
+
+    // Subsequent update after boundary recovery must NOT skip updateCallback (DC-3 upS).
+    push(() => setStep(2, false));
+    await settle();
+    if (isConcurrent && core.whenIdle) {
+      await core.whenIdle();
+      await settle();
+    }
+
+    expect(host.querySelector('b')?.textContent).toBe('s=2');
+    expect(seenUpdates).toEqual([1, 2]);
+    expect(thrown).toEqual([]);
   });
 });

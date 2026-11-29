@@ -9,7 +9,7 @@
 | 1 | base 코어 용량 정리 (B-1~B-6) 구현 및 검증 | done |
 | 2 | 코어 3-모드 `onRenderError` hook (+ `upS` 수정) 구현 | done |
 | 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | done |
-| 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | todo |
+| 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | done |
 | 5 | 성능·메모리(heap)·크기 guard 확정 | todo |
 | 6 | Integration Test (CI Quality 전체·브라우저·수동 체크) | todo |
 
@@ -143,25 +143,34 @@ Files:
 
 ---
 
-## Phase 4 — Test Hardening: todo
+## Phase 4 — Test Hardening: done
 
 Refs: RQ-2, RQ-4, RQ-5, RQ-6, RQ-9, DC-1, DC-3
 
 진입 기준: Phase 3 완료.
 
-- [ ] 경계 에지 케이스 보강:
-  - `lmount` 컴포넌트 throw, Fragment/배열 자식 안 throw, portal 안 throw, `throw undefined` / 문자열 throw
-  - 연속 실패(`reset()` 후 또 실패 → 수정 후 복구), 동적 마운트 중첩 `<Outer><Inner><Bad /></Inner></Outer>`
-  - concurrent `deferRender` 도중 뒤 슬라이스 throw가 `<ErrorBoundary>`로 복구되는지 + 중단된 pass의 `upS` 복원 확인
-  - 경계 + 라우터 스타일 중첩 합성(안쪽 `<ErrorBoundary>` 먼저 잡고, 그 fallback 오류는 바깥 경계로)
-- [ ] 음성 대조:
-  - `placeholder.rs` 복원을 빼면 첫 렌더 후 `reset()` 테스트가 실패하는지
-  - `resolveInChildren`을 빼면 동적 마운트 테스트가 실패하는지
-  - `errParent` 추적을 빼면 부모 갱신·새 자식 setup 테스트가 실패하는지
-  - `upS` 수정을 빼면 `updateCallback` 회귀 테스트가 실패하는지
-- [ ] 베이스라인 테스트: `pnpm test:dual`, `pnpm test:fuzz`
+- [x] 경계 에지 케이스 보강 (`helper/src/tests/errorBoundary.test.tsx` 16~23번, `lithentConcurrent/src/tests/concurrent-renderErrorHook.test.tsx`):
+  - `lmount` 컴포넌트 throw(초기 렌더 + `useRenew()` 업데이트), `Fragment`/중첩 배열 자식 throw, `portal` 안 throw(초기·업데이트·`reset()`), `throw undefined` / 문자열 throw
+  - 연속 실패(`reset()` 2회 연속 실패 후 3회째 복구), 동적 마운트 중첩 `<Outer><Inner><Bad /></Inner></Outer>` + 중첩 동적 경계 + `reset()`
+  - concurrent `deferRender` 멀티슬라이스(`setLowLaneBudget(0)` + `workResumeCount() > before`) 도중 뒤 슬라이스 throw의 `guardPass` Mode 2 복구 및 이후 `updateCallback` (`upS`) 보존 확인
+  - 경계 + 라우터 스타일(`key={route}`) 중첩 합성 (안쪽 위젯 경계 먼저 포착, 안쪽 fallback 오류는 바깥 라우트 경계로 상승, 라우트 키 변경 시 경계 초기화)
+- [x] 음성 대조 (전 항목 실패 검출 확인 후 원복):
+  - NC-1 `placeholder.rs` 복원 제거 → `errorBoundary.test.tsx` 5번(`reset()`) 실패 검출
+  - NC-2 `resolveInChildren` 제거 → `errorBoundary.test.tsx` 9번(동적 마운트) 실패 검출
+  - NC-3 `errParent` 기록 제거 (`src/diff.ts`) → `core-renderErrorHook.test.tsx` Mode 2 실패 검출
+  - NC-4 `upS` 초기화 제거 (`src/wDom.ts` base, `src/hook/updateCallback.ts` concurrent) → `core-renderErrorHook.test.tsx` DC-3 두 코어 모두 실패 검출
+- [x] 베이스라인 테스트:
+  - `pnpm test:fuzz` (`core-keyedPortalFuzz.test.ts`): **4/4 통과**
+  - `lithent-concurrent-helper`: **8/8 통과**, `concurrent-renderErrorHook.test.tsx`: **1/1 통과**
+  - `pnpm test:satellites` (base) & `pnpm test:satellites:concurrent` (concurrent): `helper`(17/74), `dev-helper`(5/12), `ftags`(1/10), `ssr`(5/36), `element`(12/86 base · 12/89 concurrent), `test`(5/24 base · 5/25 concurrent) **전 패키지 양 코어 통과**
+  - ESLint + `tsc -p helper/tsconfig.json --noEmit` 0 errors; `node scripts/size-report.js --report` (base 4,800/4,900B, concurrent 6,791/9,000B, element 968/1,000B)
 
-완료 기준: 모든 하드닝 시나리오 통과 및 음성 대조 검출 확인.
+완료 기준: 모든 하드닝 시나리오 통과 및 음성 대조 검출 확인. — 충족
+
+Files:
+- `docs/error-boundary/IMPLEMENT.md` (modified)
+- `helper/src/tests/errorBoundary.test.tsx` (modified)
+- `lithentConcurrent/src/tests/concurrent-renderErrorHook.test.tsx` (added)
 
 ---
 
@@ -197,8 +206,8 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-4, DC-6, M-1, M-2
 
 ## Handoff
 
-- **완료 (2026-11-29)**: Phase 0(`14c9cb9`), Phase 1(`184b20f`), Phase 2(`e0e08a0`), **Phase 3(`lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush, 미커밋 상태)**.
-  - 검증: `build:helper`·`build:ssr` (tsc/ESLint 0 errors); `lithent-helper` 17/17(66, `<ErrorBoundary>` 15개) base·concurrent 통과; `lithent-ssr` 5/5(36, SSR/hydration 5개) base·concurrent 통과; Vite 8/Rolldown 소비자 번들 tree-shake 실측(`state` 단독 521B, `onRenderError`/`ErrorBoundary` 완전 제거).
-- **다음 단계**: Phase 3 리뷰(`doc-driven-reviewer-v1`) 여부 확인 후 커밋 → Phase 4 (Test Hardening: 에지 케이스·음성 대조·`test:dual`·`test:fuzz`).
-- **차단 요소**: 없음 (Phase 3 리뷰 vs Phase 4 진행 확인 대기).
-- **기준 커밋**: `e0e08a0` (Phase 3 변경은 작업 트리에 미커밋)
+- **완료 (2026-11-29)**: Phase 0(`14c9cb9`), Phase 1(`184b20f`), Phase 2(`e0e08a0`), Phase 3(`603fc41`), **Phase 4(Test Hardening, 미커밋 상태)**.
+  - 검증: `<ErrorBoundary>` 23개(base·concurrent), `concurrent-renderErrorHook` 멀티슬라이스 `deferRender` 1개, 음성 대조 NC-1~NC-4(base/concurrent) 전 항목 검출 확인, `test:fuzz` 4/4, `lithent-concurrent-helper` 8/8, `test:satellites` & `test:satellites:concurrent` 전 패키지 통과, ESLint/tsc 0 errors.
+- **다음 단계**: Phase 4 리뷰(`doc-driven-reviewer-v1`) 여부 확인 및 **DC-5**(성능·heap 확인 범위) 확정 → Phase 5 (성능·heap 측정 및 DC-4 크기 guard 확정).
+- **차단 요소**: DC-5 확정 대기.
+- **기준 커밋**: `603fc41` (Phase 4 변경은 작업 트리에 미커밋)
