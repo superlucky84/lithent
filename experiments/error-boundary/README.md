@@ -169,3 +169,33 @@ Where the router can draw its error view with the hook and the Outlet:
 | navigating to another route (a new route component) | the same |
 | a page on screen updates: its own renew, a child's renew, a params change that keeps the instance, an update from a layout, a deferred update | the hook, then the error goes up level by level |
 | an error outside every route | not the router's: reported as before |
+
+## Where the 267B of the full boundary go, and a lighter form
+
+Removing one part at a time from `catch-error.patch` (base UMD brotli):
+
+| part | bytes | what it is for |
+|---|---|---|
+| first-build record (`failed`, `throwFailed`, the claim in `draw`, the checks in `render()`/`replaceWDom`) | 115B | children passed in run before the boundary (`<Boundary><Bad /></Boundary>`) |
+| try/catch around each node's children in the diff | 36B | updates below the boundary |
+| nearest boundary above a component that redraws itself | 33B | a child's own renew |
+| exports (`catchError`, `throwFailed`) | 21B | |
+| shared recovery (`recover`, dropping drawn output) | 62B | |
+
+Elsewhere, earlier measurements (docs/router DESIGN DC-19) put the upper
+bounds of taking whole features out of the core at −24B (hydration branch),
+−41B (portal), −73B (custom element props), −138B together, before the cost
+of moving them out; small rewrites give single-digit bytes
+(docs/benchmark/CORE_BUNDLE_ANALYSIS_2026_11.md).
+
+**Lighter form (`catch-error-lite.patch`): children as a function.** If the
+boundary takes `{() => <Widget />}`, its children are made inside its own
+render, so the first-build record is not needed: a try/catch in `draw` (what
+a component's render makes) takes its place. 5,037B (+157B), the 9 tests
+pass with function children, the existing base suite passes, and apps
+without a boundary see no change (no deferred first-build errors). Plain
+children (`<Boundary><Widget /></Boundary>`) would again be missed at the
+first render, so the form only holds if nothing can pass them: a core
+`ErrorBoundary` component that takes a function child instead of exporting
+`catchError` measures 5,104B (+224B); the same component in `lithent/helper`
+keeps the core at +157B.
