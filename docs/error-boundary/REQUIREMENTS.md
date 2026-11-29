@@ -2,16 +2,16 @@
 
 - 브랜치: `feat/error-boundary-hook` / 기준 커밋 `58db772` (`main`, `lithent` 1.26.2)
 - 작성일: 2026-11-29
-- 상태: **Phase 0 문서 작성 완료 (결정 대기)**. 결정은 [DESIGN.md](./DESIGN.md) §5, 진행은 [IMPLEMENT.md](./IMPLEMENT.md).
+- 상태: **Phase 0~6 구현·검증 완료 (DC-1~DC-6 확정, PR 생성 완료)**. 결정은 [DESIGN.md](./DESIGN.md) §5, 진행은 [IMPLEMENT.md](./IMPLEMENT.md).
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 선행 작업: [../render-error-recovery/](../render-error-recovery/REQUIREMENTS.md) (`lithent` 1.26.2, 실패한 갱신 롤백·회복), [../bundle-size/](../bundle-size/REQUIREMENTS.md) (base 4,800B → 1.26.2에서 4,900B).
 - 문서 위치: `docs/error-boundary/` — 코어(`src/`, `lithentConcurrent/src/`), `helper/src/`, `ssr/src/`에 걸친 render 오류 경계 지원과 base 코어 용량 정리를 함께 다루는 단일 작업 폴더다. 이 저장소는 작업 단위로 `docs/<feature>/`를 둔다(`bundle-size`, `render-error-recovery` 등).
 - 코드 범위:
-  - 코어(base): `src/utils/universalRef.ts`, `src/diff.ts`, `src/wDom.ts`, `src/render.ts`, `src/hook/internal/unmount.ts`, `src/index.ts`, `src/tests/`
-  - 코어(concurrent, DC-1 확정): `lithentConcurrent/src/diff.ts`, `lithentConcurrent/src/wDom.ts`, `lithentConcurrent/src/render.ts`, `lithentConcurrent/src/index.ts`
+  - 코어(base): `src/utils/universalRef.ts`, `src/diff.ts`, `src/wDom.ts`, `src/render.ts`, `src/hook/internal/unmount.ts`, `src/hook/updateCallback.ts`, `src/index.ts`, `src/tests/`
+  - 코어(concurrent, DC-1 확정): `lithentConcurrent/src/diff.ts`, `lithentConcurrent/src/wDom.ts`, `lithentConcurrent/src/render.ts`, `lithentConcurrent/src/index.ts`, `lithentConcurrent/src/tests/`
   - 헬퍼(DC-1 확정): `helper/src/component/errorBoundary.tsx`, `helper/src/index.ts`, `helper/src/tests/`
-  - SSR(DC-1 확정): `ssr/src/renderToString.ts`, `ssr/src/tests/`
-  - 크기·릴리스 게이트: `scripts/size-report.js` (및 DC-4 결과에 따른 문서 문구)
+  - SSR(DC-1 확정): `ssr/src/renderToString.ts`, `ssr/src/hydration.ts`, `ssr/src/tests/`
+  - 크기·릴리스 게이트: `scripts/size-report.js` (DC-4(a) 4,900B/`~4.9KB` 유지)
 
 ## 1. 배경 및 확정된 사용자 의도
 

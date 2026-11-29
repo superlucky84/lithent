@@ -355,23 +355,16 @@ export const replaceWDom = (
     }
   }
 
-  guardPass(
-    () => runPass(startPass(tag, props, children, originalWDom)),
-    originalWDom
-  );
-};
-
-/**
- * A build that throws commits nothing: with onRenderError set, the error,
- * redraw root, and throwing parent getter go to the hook instead of escaping.
- */
-const guardPass = (run: () => void, wDom: WDom) => {
+  let pass: Pass;
   try {
-    run();
+    pass = startPass(tag, props, children, originalWDom);
   } catch (error) {
     if (!renderErrorHook) throw error;
-    renderErrorHook(error, wDom, errParent);
+    renderErrorHook(error, originalWDom, errParent);
+    return;
   }
+
+  runPass(pass);
 };
 
 /** Whether `ancestor` renders a subtree that contains `descendant`. */
@@ -441,40 +434,50 @@ const beginAttempt = (pass: Pass) => {
  */
 const runPass = (pass: Pass) => {
   for (;;) {
-    const built = withBuildContext(pass, () =>
-      pass.work.advance(interruptible(pass) ? wantsPause : undefined)
-    );
+    let newWDomTree: WDom;
+    try {
+      const built = withBuildContext(pass, () =>
+        pass.work.advance(interruptible(pass) ? wantsPause : undefined)
+      );
 
-    if (!built) {
-      // Out of slice. The stack holds the resume point.
-      pausedPass = pass;
-      scheduleWork(() => {
-        pausedPass = null;
-        resumePass(pass);
-      });
+      if (!built) {
+        // Out of slice. The stack holds the resume point.
+        pausedPass = pass;
+        scheduleWork(() => {
+          pausedPass = null;
+          resumePass(pass);
+        });
+        return;
+      }
+
+      newWDomTree = finishTree(pass, built);
+
+      // A build that already did something observable is committed as it is.
+      // Mounting one (DC-7): its new components are registered in `componentMap`,
+      // and discarding it would orphan those entries or run the mounters twice.
+      // One that fired an `updateCallback`: the effect ran during the build and a
+      // rebuild would run it a second time.
+      const retryable =
+        !pass.trace.mounted &&
+        pass.attempt < MAX_STORE_RETRY &&
+        !buildRanUpdateEffects(pass.trace.snapshots);
+
+      if (retryable && storeVersion() !== pass.startVersion) {
+        restoreHookState(pass.trace.snapshots);
+        pass.attempt += 1;
+        beginAttempt(pass);
+        continue;
+      }
+
+      renderErrorHook && renderErrorHook();
+    } catch (error) {
+      if (!renderErrorHook) throw error;
+      renderErrorHook(error, pass.originalWDom, errParent);
       return;
     }
 
-    const newWDomTree = finishTree(pass, built);
-
-    // A build that already did something observable is committed as it is.
-    // Mounting one (DC-7): its new components are registered in `componentMap`,
-    // and discarding it would orphan those entries or run the mounters twice.
-    // One that fired an `updateCallback`: the effect ran during the build and a
-    // rebuild would run it a second time.
-    const retryable =
-      !pass.trace.mounted &&
-      pass.attempt < MAX_STORE_RETRY &&
-      !buildRanUpdateEffects(pass.trace.snapshots);
-
-    if (retryable && storeVersion() !== pass.startVersion) {
-      restoreHookState(pass.trace.snapshots);
-      pass.attempt += 1;
-      beginAttempt(pass);
-      continue;
-    }
-
-    renderErrorHook && renderErrorHook();
+    // Commit runs outside the build try/catch (matching base core's wDomUpdate),
+    // so mountCallback / mountReadyCallback / post-update errors are not caught.
     commit(pass.effects, newWDomTree);
     return;
   }
@@ -495,7 +498,7 @@ const resumePass = (pass: Pass) => {
     return;
   }
 
-  guardPass(() => runPass(pass), pass.originalWDom);
+  runPass(pass);
 };
 
 /**

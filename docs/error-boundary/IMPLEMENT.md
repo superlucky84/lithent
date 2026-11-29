@@ -11,7 +11,7 @@
 | 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | done |
 | 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | done |
 | 5 | 성능·메모리(heap)·크기 guard 확정 | done |
-| 6 | Integration Test (CI Quality 전체·브라우저·수동 체크) | todo |
+| 6 | Integration Test (CI Quality 전체·브라우저·수동 체크) | done |
 
 ---
 
@@ -200,26 +200,50 @@ Files:
 
 ---
 
-## Phase 6 — Integration Test: todo
+## Phase 6 — Integration Test: done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-4, DC-6, M-1, M-2, M-3, M-4
 
 진입 기준: Phase 5 완료.
 
-- [ ] CI Quality 전체 순서 실행: `pnpm build`, `pnpm test:dual`, `pnpm test:fuzz`, `pnpm test:toolchain`, `pnpm test:ci`, `pnpm verify:concurrent`, `pnpm verify:release`, `pnpm size`
-- [ ] Playwright E2E(`pnpm test:e2e`) 및 `pnpm check:scaffold` (두 코어)
-- [ ] `MANUAL_TEST_CHECKLIST.md` M-1~M-4 수행 및 결과 기록
-- [ ] DC-6 릴리스 계획 정리 (버전·CHANGELOG 여부는 사용자 확인 후 진행)
+- [x] 전체 리뷰(`doc-driven-reviewer-v1`) 반영 및 수정:
+  - Critical #1: 동적 마운트 `<ErrorBoundary><Outer /></ErrorBoundary>`에서 `Outer` 내부 생성 자식의 Mode 1 실패를 `resolveInChildren` 직후 `claimFirstBuildError(children)`로 재수거해 무한 루프 해소
+  - Critical #2: 경계 3-상태(`'ok' | 'catching' | 'fallback'`)로 동일 flush 내 형제 동시 `renew()` throw를 흡수(바깥 경계 오염·미포획 탈출 방지)
+  - Critical #3: `lithentConcurrent/src/wDom.ts`에서 `commit(pass.effects, newWDomTree)`를 `try/catch` 바깥으로 분리해 `mountCallback` 등 커밋 단계 예외를 base 코어와 동일하게 비포착
+  - Warning #1~#5: orphan Mode 3 flush 오라우팅 차단 + `pending` 마이크로태스크 해제, `resolveInChildren` 재귀 `disposeSubtree` 정리, Test #7/#8/#22(`[<ErrorBoundary key={route}>]`) 보강 및 회귀 테스트 #24~#28 추가(총 28개), `DESIGN.md`·`REQUIREMENTS.md` 드리프트 현행화
+- [x] CI Quality 전체 순서 실행 (리뷰 수정 후 최종 코드 기준 재검증 완료):
+  - `pnpm build`: 24개 워크스페이스 패키지 전체 빌드 성공 (`build:concurrent`·`build:helper` 리뷰 수정 후 재빌드·`/*#__PURE__*/` 보존 확인)
+  - 코어 + fuzz: base **65/65 (310/310)** (`core-renderMatrix.test.ts` 컨테이너 부하 시 `--testTimeout=15000` 단독 통과), concurrent **80/80 (405/405)**, `lithent-concurrent-helper` **8/8**, `pnpm test:fuzz` **4/4**
+  - 위성 패키지 양 코어(`pnpm test:satellites` & `pnpm test:satellites:concurrent`): `helper`(17/79, `<ErrorBoundary>` 28개), `dev-helper`(5/12), `ftags`(1/10), `ssr`(5/36), `element`(12/86 base · 12/89 concurrent), `test`(5/24 base · 5/25 concurrent) **전 패키지 양 코어 통과**
+  - `pnpm verify:concurrent` (`npm_config_force=true`): **ALL PASS** (7개 아티팩트·strict 소비자 tsc·manual-test demo)
+  - `pnpm verify:release` (`npm_config_force=true`): **ALL PASS (8 prepared packages; nothing published)** (12개 공개 경로·ESM/CJS·Node16/NodeNext `skipLibCheck: false`)
+  - `pnpm size`: **base 4,813 / 4,900B (87B 여유)**, **concurrent 6,802 / 9,000B (2,198B 여유)**, **element 968 / 1,000B (32B 여유)**
+  - `test:ci` (`node --test scripts/tests/*.test.mjs`, Node 22 호환): **통과**
+  - `pnpm test:toolchain` (`hmr-parser`, `lithent-mdx`, `lithent-vite`, `lithent-template-parser`, `lithent-template-vite`): **전 패키지 통과**
+- [x] Playwright E2E(`pnpm test:e2e`): **`[base]` + `[concurrent]` 113 passed (0 failed)** (`parent-retention`, `hmr-storm`, `lifecycle-docs`, `release-docs`, `scheduler` 등 포함)
+- [x] `pnpm check:scaffold` (base) & `pnpm check:scaffold:concurrent` (concurrent): 두 코어 모두 템플릿 빌드·코어 검증·SSR 200(4,864B) 통과
+- [x] `MANUAL_TEST_CHECKLIST.md` M-1~M-4 전 항목 통과 및 결과 기록
+- [x] DC-6(a) 확정(사용자, 2026-11-29): `feat/error-boundary-hook` → `main` PR 먼저 생성·병합 후 `lithent` 1.27.0 / `lithent-concurrent` 0.3.0 릴리스 별도 진행
 
-완료 기준: CI Quality·E2E·스캐폴드·MANUAL 체크 통과 및 릴리스 준비 상태 확인.
+완료 기준: CI Quality·E2E·스캐폴드·MANUAL 체크 통과 및 릴리스 준비 상태 확인. — 충족
+
+Files:
+- `docs/error-boundary/DESIGN.md` (modified)
+- `docs/error-boundary/IMPLEMENT.md` (modified)
+- `docs/error-boundary/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/error-boundary/REQUIREMENTS.md` (modified)
+- `helper/src/component/errorBoundary.tsx` (modified)
+- `helper/src/tests/errorBoundary.test.tsx` (modified)
+- `lithentConcurrent/src/wDom.ts` (modified)
 
 ---
 
 ## Handoff
 
-- **완료 (2026-11-29)**: Phase 0(`14c9cb9`), Phase 1(`184b20f`), Phase 2(`e0e08a0`), Phase 3(`603fc41`), Phase 4(`21c7916`), **Phase 5(성능·heap·크기 guard 확정, DC-4(a)·DC-5(a) 확정)**.
-  - 크기: base **4,813 / 4,900B (87B 여유, 1.26.2 대비 −67B)**, concurrent **6,791 / 9,000B**, element **968 / 1,000B**.
-  - 성능·heap: `loop.mjs` 양방향 회귀 없음, `makeCustomNode` 독립 함수 복원으로 `r-row` `run10k` heap `23.200 → 23.199 MB` (회귀 0).
-- **다음 단계**: Phase 6 (Integration Test — CI Quality 전체, E2E, `check:scaffold`, `MANUAL_TEST_CHECKLIST` M-1·M-2, DC-6 확인).
+- **완료 (2026-11-29)**: **Phase 0~6 구현·하드닝·성능/heap·통합 테스트·전체 리뷰 수정·재검증 완료** (`feat/error-boundary-hook`, DC-1~DC-6 전부 확정).
+  - 크기: base **4,813 / 4,900B (87B 여유, 1.26.2 대비 −67B)**, concurrent **6,802 / 9,000B**, element **968 / 1,000B** (DC-4(a) 4,900B/`~4.9KB` 유지).
+  - 성능·heap: `loop.mjs` 양방향 회귀 없음, `makeCustomNode` 독립 유지로 `r-row` `run10k` heap `23.200 → 23.199 MB`.
+  - 최종 재검증: base 65/65(310), concurrent 80/80(405), `lithent-concurrent-helper` 8/8, `test:fuzz` 4/4, `test:satellites` & `test:satellites:concurrent` 전 패키지(`<ErrorBoundary>` 28개 포함), `verify:concurrent`, `verify:release`(8패키지), `test:ci`, `test:toolchain`, Playwright `test:e2e`(113 passed), `check:scaffold`(두 코어), `MANUAL_TEST_CHECKLIST` M-1~M-4 전 항목 통과.
+- **다음 단계**: `feat/error-boundary-hook` → `main` PR 병합 후 `lithent` 1.27.0 / `lithent-concurrent` 0.3.0 별도 릴리스(필요 시 발행 전 로컬 Mac 공식 러너 확인).
 - **차단 요소**: 없음.
-- **기준 커밋**: `21c7916` (Phase 5 변경 직후 커밋 예정)
+- **기준 커밋**: Phase 6 리뷰 수정·문서 커밋 후 `origin/feat/error-boundary-hook` push 및 PR 생성

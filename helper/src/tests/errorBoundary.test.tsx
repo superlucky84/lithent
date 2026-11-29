@@ -222,13 +222,20 @@ describe('ErrorBoundary', () => {
     );
   });
 
-  it('7. preserves parent sibling update when child throws during parent renew', async () => {
+  it('7. preserves parent sibling update, runs replaced child cleanup once, and recovers via reset()', async () => {
     let fail = false;
     let incParent = () => {};
+    let triggerReset = () => {};
+    let childCleanups = 0;
 
-    const Child = mount<{ n: number }>((_r, props) => () => {
-      if (fail) throw new Error(`parent-n-${props.n}`);
-      return <b>c={props.n}</b>;
+    const Child = mount<{ n: number }>((_r, props) => {
+      mountCallback(() => () => {
+        childCleanups += 1;
+      });
+      return () => {
+        if (fail) throw new Error(`parent-n-${props.n}`);
+        return <b>c={props.n}</b>;
+      };
     });
 
     const Parent = mount(renew => {
@@ -240,7 +247,12 @@ describe('ErrorBoundary', () => {
       return () => (
         <div>
           <i>n={n}</i>
-          <ErrorBoundary fallback={err => <em>{(err as Error).message}</em>}>
+          <ErrorBoundary
+            fallback={(err, reset) => {
+              triggerReset = reset;
+              return <em>{(err as Error).message}</em>;
+            }}
+          >
             <Child n={n} />
           </ErrorBoundary>
         </div>
@@ -256,12 +268,31 @@ describe('ErrorBoundary', () => {
     await settle();
 
     expect(host.innerHTML).toBe('<div><i>n=1</i><em>parent-n-1</em></div>');
+    expect(childCleanups).toBe(1);
     expect(thrown).toEqual([]);
+
+    fail = false;
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe('<div><i>n=1</i><b>c=1</b></div>');
+    expect(childCleanups).toBe(1);
   });
 
-  it('8. catches newly mounted child setup throw inside existing boundary during parent update', async () => {
+  it('8. catches newly mounted child setup throw inside existing boundary while preserving surviving sibling effects', async () => {
     let showBad = false;
     let toggle = () => {};
+    let siblingMounts = 0;
+    let siblingCleanups = 0;
+
+    const SurvivingSibling = mount<{ show: boolean }>((_r, props) => {
+      mountCallback(() => {
+        siblingMounts += 1;
+        return () => {
+          siblingCleanups += 1;
+        };
+      });
+      return () => <i>show={String(props.show)}</i>;
+    });
 
     const BadSetup = mount(() => {
       throw new Error('late-setup');
@@ -274,7 +305,7 @@ describe('ErrorBoundary', () => {
       };
       return () => (
         <div>
-          <i>show={String(showBad)}</i>
+          <SurvivingSibling show={showBad} />
           <ErrorBoundary fallback={err => <em>{(err as Error).message}</em>}>
             {showBad ? <BadSetup /> : <b>safe</b>}
           </ErrorBoundary>
@@ -285,6 +316,8 @@ describe('ErrorBoundary', () => {
     const host = document.createElement('div');
     render(<App />, host);
     expect(host.innerHTML).toBe('<div><i>show=false</i><b>safe</b></div>');
+    expect(siblingMounts).toBe(1);
+    expect(siblingCleanups).toBe(0);
 
     toggle();
     await settle();
@@ -292,6 +325,8 @@ describe('ErrorBoundary', () => {
     expect(host.innerHTML).toBe(
       '<div><i>show=true</i><em>late-setup</em></div>'
     );
+    expect(siblingMounts).toBe(1);
+    expect(siblingCleanups).toBe(0);
     expect(thrown).toEqual([]);
   });
 
@@ -1038,12 +1073,14 @@ describe('ErrorBoundary', () => {
       };
       return () => (
         <div class="router">
-          <ErrorBoundary
-            key={route}
-            fallback={err => <p>route-error:{(err as Error).message}</p>}
-          >
-            {route === '/a' ? <PageA /> : <PageB />}
-          </ErrorBoundary>
+          {[
+            <ErrorBoundary
+              key={route}
+              fallback={err => <p>route-error:{(err as Error).message}</p>}
+            >
+              {route === '/a' ? <PageA /> : <PageB />}
+            </ErrorBoundary>,
+          ]}
         </div>
       );
     });
@@ -1062,7 +1099,7 @@ describe('ErrorBoundary', () => {
       '<div class="router"><section><h1>A</h1><em>widget-fb:widget-crash</em></section></div>'
     );
 
-    // Navigating to a new route key mounts a fresh boundary cleanly.
+    // Escalate to outer route boundary by making inner fallback throw too.
     failWidget = false;
     navigate('/b');
     await settle();
@@ -1070,13 +1107,22 @@ describe('ErrorBoundary', () => {
       '<div class="router"><section><h1>B</h1></section></div>'
     );
 
-    // Navigating back to /a where both widget AND its fallback throw escalates to route boundary.
     failWidget = true;
     failWidgetFallback = true;
     navigate('/a');
     await settle();
     expect(host.innerHTML).toBe(
       '<div class="router"><p>route-error:widget-fb-crash</p></div>'
+    );
+
+    // Navigating away AFTER outer route boundary entered error state must remount
+    // cleanly via keyed array `[ <ErrorBoundary key={route}> ]` and clear the error.
+    failWidget = false;
+    failWidgetFallback = false;
+    navigate('/b');
+    await settle();
+    expect(host.innerHTML).toBe(
+      '<div class="router"><section><h1>B</h1></section></div>'
     );
     expect(thrown).toEqual([]);
   });
@@ -1164,5 +1210,260 @@ describe('ErrorBoundary', () => {
     expect(host.querySelector('b')?.textContent).toBe('s=2');
     expect(seenUpdates).toEqual([1, 2]);
     expect(thrown).toEqual([]);
+  });
+
+  it('24. catches throw from a child created internally by a dynamically mounted component without infinite loop', async () => {
+    let show = false;
+    let fail = true;
+    let outerRenders = 0;
+    let setShow = (_v: boolean) => {};
+    let triggerReset = () => {};
+
+    const InternalBad = mount(() => () => {
+      if (fail) throw new Error('internal-dynamic-boom');
+      return <b>internal-ok</b>;
+    });
+
+    // InternalBad is created inside Outer's render (not passed via JSX children).
+    const Outer = mount(() => () => {
+      outerRenders += 1;
+      if (outerRenders > 5) throw new Error('infinite-loop-guard');
+      return (
+        <section>
+          <InternalBad />
+        </section>
+      );
+    });
+
+    const App = mount(renew => {
+      setShow = v => {
+        show = v;
+        renew();
+      };
+      return () => (
+        <main>
+          {show ? (
+            <ErrorBoundary
+              fallback={(err, reset) => {
+                triggerReset = reset;
+                return <em>{(err as Error).message}</em>;
+              }}
+            >
+              <Outer />
+            </ErrorBoundary>
+          ) : null}
+        </main>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+    expect(host.innerHTML).toBe('<main></main>');
+
+    setShow(true);
+    await settle();
+    expect(host.innerHTML).toBe('<main><em>internal-dynamic-boom</em></main>');
+    expect(outerRenders).toBe(1);
+    expect(thrown).toEqual([]);
+
+    fail = false;
+    triggerReset();
+    await settle();
+    expect(host.innerHTML).toBe(
+      '<main><section><b>internal-ok</b></section></main>'
+    );
+    expect(outerRenders).toBe(2);
+  });
+
+  it('25. absorbs same-tick sibling throws under the same boundary without leaking outward or uncaught', async () => {
+    let failA = false;
+    let failB = false;
+    let renewA = () => {};
+    let renewB = () => {};
+    const outerErrors: string[] = [];
+    const innerErrors: string[] = [];
+
+    const ChildA = mount(renew => {
+      renewA = renew;
+      return () => {
+        if (failA) throw new Error('boomA');
+        return <span>A</span>;
+      };
+    });
+
+    const ChildB = mount(renew => {
+      renewB = renew;
+      return () => {
+        if (failB) throw new Error('boomB');
+        return <span>B</span>;
+      };
+    });
+
+    const host = document.createElement('div');
+    render(
+      <ErrorBoundary
+        fallback={err => <p>outer:{(err as Error).message}</p>}
+        onError={err => outerErrors.push((err as Error).message)}
+      >
+        <ErrorBoundary
+          fallback={err => <em>inner:{(err as Error).message}</em>}
+          onError={err => innerErrors.push((err as Error).message)}
+        >
+          <ChildA />
+          <ChildB />
+        </ErrorBoundary>
+      </ErrorBoundary>,
+      host
+    );
+    expect(host.innerHTML).toBe('<span>A</span><span>B</span>');
+
+    // Both siblings queue redraws in the same tick and both throw.
+    failA = true;
+    failB = true;
+    renewA();
+    renewB();
+    await settle();
+
+    expect(host.innerHTML).toBe('<em>inner:boomA</em>');
+    expect(innerErrors).toEqual(['boomA']);
+    expect(outerErrors).toEqual([]);
+    expect(thrown).toEqual([]);
+  });
+
+  it('26. does not catch mountCallback commit throws on either base or concurrent core', async () => {
+    let show = false;
+    let setShow = (_v: boolean) => {};
+    const caught: string[] = [];
+
+    const BadMountCb = mount(() => {
+      mountCallback(() => {
+        throw new Error('mount-cb-boom');
+      });
+      return () => <span>mounted</span>;
+    });
+
+    const App = mount(renew => {
+      setShow = v => {
+        show = v;
+        renew();
+      };
+      return () => (
+        <ErrorBoundary
+          fallback={err => <em>{(err as Error).message}</em>}
+          onError={err => caught.push((err as Error).message)}
+        >
+          {show ? <BadMountCb /> : <i>idle</i>}
+        </ErrorBoundary>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+    expect(host.innerHTML).toBe('<i>idle</i>');
+
+    setShow(true);
+    await settle();
+
+    expect(caught).toEqual([]);
+    expect(thrown.map(e => (e as Error).message)).toEqual(['mount-cb-boom']);
+    expect(host.innerHTML).toBe('<span>mounted</span>');
+  });
+
+  it('27. does not route an orphan out-of-tree JSX throw to an unrelated ErrorBoundary on next update', async () => {
+    let count = 0;
+    let inc = () => {};
+    const wronglyCaught: string[] = [];
+
+    const OrphanBad = mount(() => () => {
+      throw new Error('orphan-boom');
+    });
+
+    const App = mount(renew => {
+      inc = () => {
+        count += 1;
+        renew();
+      };
+      return () => (
+        <div>
+          <span>{count}</span>
+          <ErrorBoundary
+            fallback={err => <em>WRONG:{(err as Error).message}</em>}
+            onError={err => wronglyCaught.push((err as Error).message)}
+          >
+            <b>healthy</b>
+          </ErrorBoundary>
+        </div>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+    expect(host.innerHTML).toBe('<div><span>0</span><b>healthy</b></div>');
+
+    // Construct an out-of-tree failing node, never mounted anywhere.
+    const unused = <OrphanBad />;
+    expect(unused).toBeDefined();
+
+    inc();
+    await settle();
+
+    expect(wronglyCaught).toEqual([]);
+    expect(thrown.map(e => (e as Error).message)).toEqual(['orphan-boom']);
+    expect(host.innerHTML).toBe('<div><span>0</span><b>healthy</b></div>');
+  });
+
+  it('28. recursively disposes nested components resolved before a sibling throws during dynamic mount rollback', async () => {
+    let show = false;
+    let setShow = (_v: boolean) => {};
+    let nestedKey: unknown = undefined;
+    let nestedMounts = 0;
+
+    const NestedGood = mount(() => {
+      nestedKey = lithentCore.getComponentKey();
+      mountCallback(() => {
+        nestedMounts += 1;
+      });
+      return () => <u>nested</u>;
+    });
+
+    const GoodParent = mount(() => () => (
+      <section>
+        <NestedGood />
+      </section>
+    ));
+
+    const Bad = mount(() => () => {
+      throw new Error('sibling-after-nested');
+    });
+
+    const App = mount(renew => {
+      setShow = v => {
+        show = v;
+        renew();
+      };
+      return () => (
+        <div>
+          {show ? (
+            <ErrorBoundary fallback={err => <em>{(err as Error).message}</em>}>
+              <GoodParent />
+              <Bad />
+            </ErrorBoundary>
+          ) : null}
+        </div>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+
+    setShow(true);
+    await settle();
+
+    expect(host.innerHTML).toBe('<div><em>sibling-after-nested</em></div>');
+    expect(nestedMounts).toBe(0);
+    expect(nestedKey).toBeDefined();
+    expect(lithentCore.componentMap.has(nestedKey as lithentCore.CompKey)).toBe(
+      false
+    );
   });
 });
