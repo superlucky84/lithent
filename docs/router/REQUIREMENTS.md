@@ -50,6 +50,8 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - 2026-11-29: 코어에 owner를 기록하는 방식(DC-19 후보 B, base +19B)을 측정한 뒤 채택하지 않았다. 이득이 작고 성능이 더 중요하다.
   대신 API 쪽에서 해결한다: 코어는 그대로 두고, 어디서 불러도 정확하지 않은 읽기 함수는 사용자가 피해 다니게 두지 말고 항상
   정확한 API로 바꾼다(RQ-17, DC-6 고침 — `useLoaderData`·`useRouteError` 대신 props와 `useRouteLoaderData(id)`).
+- 2026-11-29: 브라우저 문서당 `RouterProvider`는 하나로 하고 두 번째는 오류를 낸다. 앱 하나에 둘이 생길 가능성은 없어 보이니,
+  이유와 영향을 문서에 잘 설명한다(DC-20).
 
 나머지 항목은 **제안**이며 DESIGN §15에서 `TBD`로 관리한다.
 
@@ -95,6 +97,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - Declarative mode(JSX 안의 `<Routes><Route>`) — data mode로 대신한다
 - 디렉토리 중첩 규칙을 공식 생성기로 제공하기 — 문서 예제로 대신한다(§1.3, DC-2)
 - hash history, view transitions, prerender·SSG
+- 한 페이지에 `RouterProvider` 여럿을 동시에 마운트하기 — 문서당 하나(DESIGN DC-20). 필요해지면 라우터에 묶인 함수를 후속으로 더한다
 - Vite 밖의 번들러용 플러그인 — data mode는 번들러와 무관하게 쓸 수 있다
 - `lithent` 코어 수정
 

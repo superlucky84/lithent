@@ -113,7 +113,7 @@ Files:
 
 ## Phase 3 — 브라우저 라우터: todo
 
-Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19
+Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19, DC-20
 
 진입 기준: Phase 2 완료, DC-9·DC-11·DC-18 확정.
 
@@ -128,6 +128,7 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7,
 - [ ] 테스트: `lithent/test`로 컴포넌트 테스트, 연속 이동·중단, 대기 중 이전 화면 유지, params만 바뀔 때 인스턴스 유지·props 갱신과 keyed 자식 초기화(DC-7), `lmount` 읽기 함수
 - [ ] RQ-17 테스트: 읽기 함수마다 첫 빌드와 **업데이트 중 늦은 마운트**(`{open && <Panel />}`, 이미 있는 하위 라우트 뒤에 붙는 순서 포함)에서
   첫 render 값이 정확한지. 늦게 마운트된 `Outlet`은 같은 갱신 안에서(다음 매크로태스크 전에) 채워지는지
+- [ ] DC-20 테스트: 두 번째 `RouterProvider` 마운트는 원인과 대안을 말하는 오류, 앞의 것을 정리한 뒤에는 마운트된다
 
 기본 테스트: 패키지 테스트 두 코어, `pnpm test:dual` 변화 없음.
 완료 기준: RQ-3~RQ-8, RQ-10, RQ-17 테스트 통과, 크기 예산 확정.
@@ -216,11 +217,12 @@ Refs: RQ-13, DC-7, DC-8, DC-13, DC-14, DC-16, DC-17
 
 ## Phase 10 — 문서: todo
 
-Refs: RQ-16, RQ-17, DC-2, DC-6, DC-11
+Refs: RQ-16, RQ-17, DC-2, DC-6, DC-11, DC-20
 
 진입 기준: Phase 9 완료.
 
-- [ ] 문서 사이트 가이드(영어·한국어): data mode, `routes.ts`, `flatRoutes()`, 디렉토리 규칙 예제, SSR, 두 코어, RR과 다른 점(호출 시점, 오류 범위, `useLoaderData`·`useRouteError`가 없는 이유와 대신 쓸 props·`useRouteLoaderData`)
+- [ ] 문서 사이트 가이드(영어·한국어): data mode, `routes.ts`, `flatRoutes()`, 디렉토리 규칙 예제, SSR, 두 코어, RR과 다른 점(호출 시점, 오류 범위, `useLoaderData`·`useRouteError`가 없는 이유와 대신 쓸 props·`useRouteLoaderData`), `RouterProvider`가 문서당 하나인 이유와
+  영향·막히는 경우(DESIGN §6.2, DC-20)
 - [ ] 패키지 README, CHANGELOG, 에이전트 스킬 참고 문서
 - [ ] 디렉토리 규칙 예제 코드를 실행해 결과 config 확인
 
@@ -259,7 +261,7 @@ Refs: RQ-13, RQ-15, DC-17
 - DC-19 확정(후보 A), Phase 1 완료.
 - Phase 2 완료: `packages/router`(`@lithent/router`, private), 경로·매칭, 테스트 45개, `test:dual` 통과.
 - 2026-11-29: DC-19 후보 B(코어 owner 기록)를 측정한 뒤 기각, DC-6을 고치고 RQ-17을 더했다(공개 읽기 API는 어디서든 첫 render부터
-  정확, `useLoaderData`·`useRouteError` 대신 props와 `useRouteLoaderData(id)`). 코어는 그대로다.
+  정확, `useLoaderData`·`useRouteError` 대신 props와 `useRouteLoaderData(id)`). 코어는 그대로다. DC-20(문서당 `RouterProvider` 하나) 확정.
 - 다음: Phase 3(브라우저 라우터). 진입 전에 DC-9(concurrent 우선순위)·DC-11(오류 화면 export 이름)·DC-18(스크롤)을 확정한다.
   DC-15(크기 예산)는 Phase 3 측정 뒤 확정한다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
