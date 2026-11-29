@@ -265,6 +265,8 @@ Refs: RQ-13, RQ-15, DC-17
 - DC-9 확정(`priority: 'auto'`).
 - 다음: Phase 3(브라우저 라우터). 진입 전에 DC-11(오류 화면 export 이름)·DC-18(스크롤)을 확정한다.
   DC-15(크기 예산)는 Phase 3 측정 뒤 확정한다.
+- 2026-11-29: Phase 3 전에 base 코어의 render 오류 회복을 먼저 고치기로 했다(사용자 "일단 코어 문제부터 잡아보자") —
+  [../render-error-recovery/IMPLEMENT.md](../render-error-recovery/IMPLEMENT.md). 라우터는 그동안 멈춘다. 남은 Phase 3 진입 결정: DC-11(추천 `ErrorView`)·DC-18.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `72222f3` (이 문서를 넣는 커밋은 브랜치 `claude/laughing-cray-axwyfr`의 다음 커밋)

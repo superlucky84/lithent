@@ -97,7 +97,12 @@ Refs: RQ-4, DC-3
 
 - 완료: Phase 0. Phase 1 시험(O1~O1e, O3 최소판) — 추천 O1e(+102B, `test:dual` 통과). 패치·테스트·재현 스크립트는
   `experiments/render-error-recovery/`.
-- DC-1 확정: O1e.
-- 다음: DC-4(크기 예산·문구) 결정 → Phase 2(`option-o1e.patch` 적용, 테스트를 `src/tests`로). O1e는 지금 guard(4,800B)를 넘어서
-  DC-4 없이 넣으면 `pnpm size`가 실패한다.
-- 기준 커밋: `e0807e9`
+- DC-1 확정: O1e. 컨테이너 반복 측정 3세션은 DESIGN §5(큰 하락 없음, 몇 % 하락은 배제 못 함).
+- 진행 중 (2026-11-29): 사용자가 로컬(Mac)에서 공식 러너로 기준 대 O1e를 측정한다(DC-2). 순서:
+  `git apply experiments/render-error-recovery/option-o1e.patch` → `official-prepare.mjs $OUT <js-framework-benchmark> base=a:a050360 o1e=a:WORKTREE`
+  → `official-run.mjs $OUT gate` → `official-run.mjs $OUT cpu-1 cpu-2 cpu-3 cpu-4 mem-1 mem-2` → `official-analyze.py $OUT`,
+  `official-weighted-ci.py $OUT o1e:base` → `git checkout -- src`(패치 되돌리기). 절차는 `experiments/memo-free-rows/README.md` "Official runner on macOS".
+- 다음: 측정 결과를 DESIGN §5에 기록 → DC-4(크기 예산·문구, 추천 A: guard 4,900B + "~4.9KB") → Phase 2(`option-o1e.patch` 적용,
+  테스트를 `src/tests`로). O1e는 지금 guard(4,800B)를 넘어서 DC-4 없이 넣으면 `pnpm size`가 실패한다.
+- 세션 간 컨텍스트: ctxbin 키 `lithent/claude/laughing-cray-axwyfr`.
+- 기준 커밋: `a050360`
