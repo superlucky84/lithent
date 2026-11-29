@@ -271,8 +271,11 @@ Refs: RQ-13, RQ-15, DC-17
   base 시제품 `experiments/error-boundary/`(패치, `src`에 넣지 않음), +267B, 성능은 컨테이너 잡음 안(DESIGN §7.1). 다음 결정:
   코어 오류 경계를 넣을지(넣으면 별도 코어 작업·concurrent 구현·Mac 공식 러너), 그 결과로 DC-11 이름(`ErrorBoundary` / `ErrorView`), 그다음 DC-18.
 - 2026-11-29: 이어서 코어 없이 잡히는 범위(DESIGN §7.2, 새로 만드는 라우트)와 중간안(§7.3, 실패한 다시 그리기를 넘기는 hook, 두 코어
-  +45B, 두 코어 각 11개 통과, 성능 차이 안 보임)을 시험했다. 결정 대기: 중간안 채택 여부(채택하면 별도 코어 작업·`lithent` minor),
-  등록 위치(공유 모듈 / 각 코어), 그 결과로 DC-11.
+  +45B, 두 코어 각 11개 통과, 성능 차이 안 보임)을 시험했다. A의 비용 구성과 가벼운 형태(함수 children, +157B)도 쟀다(§7.1).
+  **결정 대기 (사용자)**: 오류 처리 방식 — 중간안(+45B, 라우트 오류 화면만, 설계자 추천) / A-lite(+157B, `ErrorBoundary`는 helper) /
+  A(+267B, JSX children). 중간안이면 이어서 guard(4,950B로 올림 또는 25B 줄임), 등록 위치(공유 모듈 / 각 코어 — 사용자가 공유 모듈
+  수정을 물었다), API 이름·문서(라우터용 저수준), `lithent` 1.27.0·`lithent-concurrent` 0.3.0 선발행, 별도 코어 작업 문서.
+  그 뒤 DC-11(중간안·A면 `ErrorBoundary`, B면 `ErrorView`) → DC-18 → Phase 3 구현.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `71b5fed` (main `58db772` 병합 뒤)
