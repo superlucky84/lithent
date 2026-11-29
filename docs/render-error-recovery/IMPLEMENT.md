@@ -48,15 +48,25 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-5, RQ-6, RQ-7, DC-1, DC-4
 
 완료 기준: DC-1·DC-4 확정.
 
-## Phase 2 — 선택한 방식 구현: todo
+## Phase 2 — 선택한 방식 구현: done
 
-Refs: RQ-1, RQ-2, RQ-3, RQ-4, DC-1
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, DC-1, DC-4
 
 진입 기준: Phase 1 완료.
 
-- [ ] 구현, V1~V4 테스트 통과(두 코어), `pnpm test:dual` 통과
+- [x] 구현: `option-o1g.patch` 적용 (2026-11-29)
+- [x] V1~V4 테스트를 `src/tests/core-renderErrorRecovery.test.tsx`로 옮김, 두 코어 통과
+- [x] `pnpm test:dual` 통과: base 515, concurrent 394 + 8, 위성 두 코어. eslint·prettier·`tsc --noEmit` 통과
+- [x] DC-4 반영: `pnpm size` base 4,880 / 4,900B(여유 20B), concurrent 6,690B 변화 없음. 문구 "~4.9KB"
 
-완료 기준: RQ-1~RQ-4 테스트 통과.
+Files:
+- `src/diff.ts`, `src/wDom.ts`, `src/utils/redraw.ts`, `src/types/index.ts` (modified)
+- `src/tests/core-renderErrorRecovery.test.tsx` (moved from `experiments/render-error-recovery/`)
+- `scripts/size-report.js` (guard 4,800 → 4,900B)
+- `README.md`, `MANUAL.md`, `package.json`, `skills/lithent/SKILL.md`, `lithentDocs/index.html`, `docs/adoption/VERSIONING.md`,
+  `docs/repo-polish/social-preview.html` (~4.8KB → ~4.9KB)
+
+완료 기준: RQ-1~RQ-4 테스트 통과. — 충족
 
 ## Phase 3 — Test Hardening: todo
 
@@ -104,8 +114,10 @@ Refs: RQ-4, DC-3
   +0.07% [−0.98, +1.08], replace1k +0.17%). staging은 이 Mac의 `~/project/lithent-benchmark-staging/`(저장소 밖)
   `o1e-20261129`·`o1e-bind-20261129`·`o1g-20261129`. 증거 압축본은 `benchmark-evidence` 릴리스에 올렸다
   (`docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`).
-- 다음: DC-4(크기 예산·문구, 추천 A: guard 4,900B + "~4.9KB") → Phase 2(`option-o1g.patch` 적용, 테스트를 `src/tests`로).
-  O1g(4,880B)는 지금 guard(4,800B)를 넘어서 DC-4 없이 넣으면 `pnpm size`가 실패한다.
+- 완료: DC-4 (a) guard 4,900B + "~4.9KB". Phase 2 — O1g를 `src`에 넣고 V1~V4 테스트를 `src/tests`로, `test:dual`·size 통과.
+- 다음: Phase 3(보강 테스트: keyed 행·Fragment·portal·깊은 중첩·`lmount`·여러 컴포넌트·연속 실패 throw, 음성 대조).
+  Phase 4의 공식 러너 측정은 이 코드(O1g)로 이미 했다(DESIGN §5.2) — Phase 3에서 `src`가 바뀌지 않으면 크기·heap만 다시 본다.
+  그 뒤 Phase 5(통합) → DC-3(릴리스 단위) → Phase 6 → 라우터 Phase 3 복귀.
 - 이 Mac: mise에 pnpm 전역 버전이 없어 `pnpm`이 실패한다 — `mise exec pnpm@12.15.0 -- pnpm …`.
 - 세션 간 컨텍스트: ctxbin 키 `lithent/claude/laughing-cray-axwyfr`.
 - 기준 커밋: `a050360`

@@ -15,9 +15,10 @@ node experiments/render-error-recovery/variants.mjs "$PWD/lithentConcurrent/dist
 
 ## `core-renderErrorRecovery.test.tsx`
 
-The regression test for V1–V4. It goes to `src/tests/` together with the fix:
-without it, V2 and V4 fail on the base core and all four pass on the concurrent
-core (this directory is outside both runners, so the copy here is not run).
+The regression test for V1–V4 moved to `src/tests/` with the fix (O1g,
+2026-11-29). Before the fix, V2 and V4 fail on the base core; all four pass on
+the concurrent core. The patches below are against the core before the fix:
+apply them to a checkout of `e04f111` or earlier.
 
 ## `option-o1e.patch`
 
@@ -26,7 +27,7 @@ Option O1e of DESIGN §5 against the base core (`src/diff.ts`, `src/wDom.ts`,
 
 ```sh
 git apply experiments/render-error-recovery/option-o1e.patch
-cp experiments/render-error-recovery/core-renderErrorRecovery.test.tsx src/tests/
+git show e04f111:experiments/render-error-recovery/core-renderErrorRecovery.test.tsx > src/tests/core-renderErrorRecovery.test.tsx
 pnpm build:core && pnpm size && pnpm test:dual
 ```
 
