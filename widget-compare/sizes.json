@@ -1,11 +1,11 @@
 {
   "lithent": {
-    "raw": 16269,
-    "gzip": 6808,
-    "brotli": 6224,
-    "sha256": "3d7fee31e8379d9f6706ed279be0a9ce4015400b343f94c74ef9d9616dc732bc",
+    "raw": 16550,
+    "gzip": 6920,
+    "brotli": 6343,
+    "sha256": "c5fa2ff13e47cbec5de42c4a9f6388cd84e0984f5e7ab649729bf0e73130d3bf",
     "packages": {
-      "lithent": "1.26.1"
+      "lithent": "1.26.2"
     }
   },
   "react": {
