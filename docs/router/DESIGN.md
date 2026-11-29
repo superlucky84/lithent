@@ -475,6 +475,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
       hydration 분기 −24B(4,750B), portal 처리 −41B(4,733B), custom element 속성 처리 −73B(4,701B). 기존 남은 후보
       bundle-size DC-5(Terser 플러그인 제거)는 −2B. 작은 정리는 [bundle-size](../bundle-size/REQUIREMENTS.md) 작업에서 이미
       적용됐다. 결론: B를 위해 다른 곳을 지금 줄일 필요는 없다(4,793B는 4,800B guard 안). "~4.8KB" 문구는 4,849B까지 유지된다.
+    - 크기 밖의 이득: 늦게 마운트된 context 사용 컴포넌트의 render가 2번 → 1번(스파이크, 두 코어), fallback의 부모 사슬 탐색과
+      추가 renew가 없어진다. setup에서 "누가 만들었나"를 서버·브라우저 모두 동기적으로 알 수 있어, 자식을 직접 만드는 구조의
+      범위 기능(라우터, i18n·테마 같은 하위 트리 범위)이 `mountReadyCallback` 없이 서버 렌더에서도 동작한다. Provider가 받은 자식을
+      감싸는 패턴(`lithent/helper` context)은 이것만으로 풀리지 않는다.
+    - 크기 밖의 비용(미측정, B를 진행하면 코어 단계에서 확인): 컴포넌트 생성마다 필드 하나 — 기존 성능 절차(로컬 선별 + Mac 공식
+      러너)로 확인. 오래 보관한 노드가 만든 쪽 props를 붙잡을 수 있음 — 기존 retained-tree heap 검사로 확인.
     - 한계: 기록하는 것은 트리 위치가 아니라 **만든 쪽**이다. 라우터는 `RouteRenderer`가 라우트 컴포넌트를 직접 만들어 정확하지만,
       `<Provider><Panel /></Provider>`처럼 같은 render에서 감싸는 `lithent/helper` context의 서버 렌더 공백은 이것만으로 메워지지
       않는다. 모듈 최상위에서 만든 노드(hoisted)는 `ow`가 `null`이라 지금의 fallback으로 간다.
