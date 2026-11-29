@@ -29,3 +29,13 @@ git apply experiments/render-error-recovery/option-o1e.patch
 cp experiments/render-error-recovery/core-renderErrorRecovery.test.tsx src/tests/
 pnpm build:core && pnpm size && pnpm test:dual
 ```
+
+## `option-o1g.patch`
+
+O1e with its two deferred operations queued as `bind` calls instead of arrow
+functions (DESIGN §5.2). An arrow function that captures a parameter makes V8
+allocate a context on every call of the enclosing function, even when the
+branch never runs; `remakeNewWDom` runs for every redrawn node, and the
+official runner's replace1k took one more scavenge per click (+2%). Same
+behaviour as O1e, base +4B. Apply it the same way; this is the form to
+implement.

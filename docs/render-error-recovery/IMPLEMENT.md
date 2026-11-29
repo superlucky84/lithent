@@ -30,7 +30,7 @@ Files:
 - `docs/render-error-recovery/MANUAL_TEST_CHECKLIST.md` (added)
 - `docs/router/REQUIREMENTS.md` (modified)
 
-## Phase 1 — 재현 테스트와 방식 시험: in progress
+## Phase 1 — 재현 테스트와 방식 시험: done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-5, RQ-6, RQ-7, DC-1, DC-4
 
@@ -41,8 +41,10 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-5, RQ-6, RQ-7, DC-1, DC-4
 - [x] O1 → O1c → O1d → O1e 시험(크기·두 코어 테스트), O3 최소판 시험. 결과 표와 이유는 DESIGN §5
 - [x] O1 로컬 성능(잡음 큼): 큰 하락은 보이지 않음. O1e 로컬 성능은 DESIGN §5에 덧붙임
 - [x] DC-1 확정 (사용자, 2026-11-29): O1e
-- [ ] DC-4(크기 예산·문구)를 사용자와 정한다
-- 코어(`src/`)는 시험 뒤 되돌렸다. 고르면 `experiments/render-error-recovery/option-o1e.patch`를 적용한다
+- [x] DC-2 확정 (사용자, 2026-11-29): Mac 공식 러너까지. O1e는 replace1k +2%(DESIGN §5.1) → 원인(인자를 붙잡는 클로저의
+  context 할당)을 찾아 O1g로 고침, O1g 공식 러너 가중 전체 +0.07%·replace1k 하락 없음(DESIGN §5.2)
+- [x] DC-4 확정 (사용자, 2026-11-29): (a) guard 4,900B, 문구 "~4.9KB"
+- 코어(`src/`)는 시험 뒤 되돌렸다. 구현은 `experiments/render-error-recovery/option-o1g.patch`를 적용한다
 
 완료 기준: DC-1·DC-4 확정.
 
@@ -98,11 +100,12 @@ Refs: RQ-4, DC-3
 - 완료: Phase 0. Phase 1 시험(O1~O1e, O3 최소판) — 추천 O1e(+102B, `test:dual` 통과). 패치·테스트·재현 스크립트는
   `experiments/render-error-recovery/`.
 - DC-1 확정: O1e. 컨테이너 반복 측정 3세션은 DESIGN §5(큰 하락 없음, 몇 % 하락은 배제 못 함).
-- 진행 중 (2026-11-29): 사용자가 로컬(Mac)에서 공식 러너로 기준 대 O1e를 측정한다(DC-2). 순서:
-  `git apply experiments/render-error-recovery/option-o1e.patch` → `official-prepare.mjs $OUT <js-framework-benchmark> base=a:a050360 o1e=a:WORKTREE`
-  → `official-run.mjs $OUT gate` → `official-run.mjs $OUT cpu-1 cpu-2 cpu-3 cpu-4 mem-1 mem-2` → `official-analyze.py $OUT`,
-  `official-weighted-ci.py $OUT o1e:base` → `git checkout -- src`(패치 되돌리기). 절차는 `experiments/memo-free-rows/README.md` "Official runner on macOS".
-- 다음: 측정 결과를 DESIGN §5에 기록 → DC-4(크기 예산·문구, 추천 A: guard 4,900B + "~4.9KB") → Phase 2(`option-o1e.patch` 적용,
-  테스트를 `src/tests`로). O1e는 지금 guard(4,800B)를 넘어서 DC-4 없이 넣으면 `pnpm size`가 실패한다.
+- 완료 (2026-11-29, 로컬 Mac M4): 공식 러너로 기준 대 O1e(DESIGN §5.1, replace1k +2%), 원인 진단, 기준 대 O1g(§5.2, 가중 전체
+  +0.07% [−0.98, +1.08], replace1k +0.17%). staging은 이 Mac의 `~/project/lithent-benchmark-staging/`(저장소 밖)
+  `o1e-20261129`·`o1e-bind-20261129`·`o1g-20261129`. 증거 압축본은 `benchmark-evidence` 릴리스에 올렸다
+  (`docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`).
+- 다음: DC-4(크기 예산·문구, 추천 A: guard 4,900B + "~4.9KB") → Phase 2(`option-o1g.patch` 적용, 테스트를 `src/tests`로).
+  O1g(4,880B)는 지금 guard(4,800B)를 넘어서 DC-4 없이 넣으면 `pnpm size`가 실패한다.
+- 이 Mac: mise에 pnpm 전역 버전이 없어 `pnpm`이 실패한다 — `mise exec pnpm@12.15.0 -- pnpm …`.
 - 세션 간 컨텍스트: ctxbin 키 `lithent/claude/laughing-cray-axwyfr`.
 - 기준 커밋: `a050360`
