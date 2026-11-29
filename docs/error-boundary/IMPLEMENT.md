@@ -6,7 +6,7 @@
 | Phase | 내용 | 상태 |
 |---|---|---|
 | 0 | 문서 작성 및 결정 정렬 | done |
-| 1 | base 코어 용량 정리 (B-1~B-6) 구현 및 검증 | todo |
+| 1 | base 코어 용량 정리 (B-1~B-6) 구현 및 검증 | done |
 | 2 | 코어 3-모드 `onRenderError` hook (+ `upS` 수정) 구현 | todo |
 | 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | todo |
 | 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | todo |
@@ -42,21 +42,33 @@ Files:
 
 ---
 
-## Phase 1 — base 코어 용량 정리 (B-1~B-6): todo
+## Phase 1 — base 코어 용량 정리 (B-1~B-6): done
 
 Refs: RQ-6, RQ-7, RQ-8, DC-4, DC-5
 
 진입 기준: Phase 0 완료, DC-1 확정.
 
-- [ ] B-1: `src/hook/internal/unmount.ts`의 `recursiveRunUnmount`를 `runUnmountQueueFromWDom`에 통합
-- [ ] B-2: `src/diff.ts`의 `checkSameWDomWithOriginal` 디스패치를 `isSameWDom` 직접 판별로 교체 (`src/utils/predicator.ts` export 유지)
-- [ ] B-3: `src/render.ts`의 `updateStyle` 무복제 재작성, `checkStyleData` 인라인, `wDomChildrenToDom` 인라인 (`makeParentGetter` 독립 스코프 유지)
-- [ ] B-4: `src/diff.ts`·`src/wDom.ts`에서 `checkCustemComponentFunction` base tree-shake, `addReRenderTypeProperty`·`runUpdate` 인라인, `unmount.ts`의 `updateEvent` 재사용 확인 (concurrent `lithentConcurrent/src/render.ts` export 호환 포함)
-- [ ] B-5: `src/wDom.ts`의 `reRender` 클로저 `comp.upR` 직접 순회, `syncAncestorComponentChildren` 인라인, `makeCustomNode` 인라인 여부(GC 경계 점검 포함) 적용
-- [ ] B-6: `src/diff.ts` `diffLoopChildren` 인라인, `src/render.ts` `getLisPositions` 인라인
-- [ ] 베이스라인 테스트: `pnpm build:core`, `pnpm build:concurrent`, `pnpm test:core`, `pnpm test:concurrent`, `node scripts/size-report.js --report`, `tsc --noEmit` / ESLint, `src/index.ts` export 대조
+- [x] B-1: `src/hook/internal/unmount.ts`의 `recursiveRunUnmount`를 `runUnmountQueueFromWDom`에 통합
+- [x] B-2: `src/diff.ts`의 `checkSameWDomWithOriginal` 디스패치를 `isSameWDom` 직접 판별로 교체 (`src/utils/predicator.ts` export 유지)
+- [x] B-3: `src/render.ts`의 `updateStyle` 무복제 재작성, `checkStyleData` 인라인, `wDomChildrenToDom` 인라인 (`makeParentGetter` 독립 스코프 유지)
+- [x] B-4: `src/diff.ts`·`src/wDom.ts`에서 `checkCustemComponentFunction` base tree-shake, `addReRenderTypeProperty`·`runUpdate` 인라인, `unmount.ts`의 `updateEvent` 재사용 (`lithentConcurrent/src/render.ts`에 `export` 추가)
+- [x] B-5: `src/wDom.ts`의 `reRender` 클로저 `comp.upR` 직접 순회, `syncAncestorComponentChildren`·`makeCustomNode` 인라인
+- [x] B-6: `src/diff.ts` `diffLoopChildren` 인라인, `src/render.ts` `getLisPositions` 인라인
+- [x] 베이스라인 테스트:
+  - 크기(`node scripts/size-report.js --report`): **base 4,720 / 4,900B (180B 여유, −160B)**, **concurrent 6,661 / 9,000B (−29B)**
+  - `tsc --noEmit`, ESLint(`src/**/*.{ts,tsx}`): 0 errors
+  - export 대조: 21개 동일, `makeParentGetter` 독립 스코프(`=e=>()=>e`) 유지 확인
+  - 테스트: base 코어 **64파일 / 304개 통과**, concurrent **78파일 / 398개 통과** (동시 실행 시 1건 CPU 경합 5s 타임아웃 → 단독 재실행 `core-renderMatrix.test.ts` 31/31 통과)
 
-완료 기준: base brotli ≤ 4,750B 달성, 두 코어 전체 단위 테스트 및 `test:fuzz` 통과, 공개 API·`WDom` 형태·`makeParentGetter` 스코프 불변 확인.
+완료 기준: base brotli ≤ 4,750B 달성, 두 코어 전체 단위 테스트 및 `test:fuzz` 통과, 공개 API·`WDom` 형태·`makeParentGetter` 스코프 불변 확인. — 충족
+
+Files:
+- `docs/error-boundary/IMPLEMENT.md` (modified)
+- `lithentConcurrent/src/render.ts` (modified)
+- `src/diff.ts` (modified)
+- `src/hook/internal/unmount.ts` (modified)
+- `src/render.ts` (modified)
+- `src/wDom.ts` (modified)
 
 ---
 
@@ -159,8 +171,9 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-4, DC-6, M-1, M-2
 
 ## Handoff
 
-- **완료 (2026-11-29)**: `main`(`58db772`)에서 `feat/error-boundary-hook` 브랜치 생성, Phase 0 문서 4종 작성 및 DC-1(a)·DC-2(a)·DC-3(a) 확정 완료.
-- **사전 실측 근거**: base 정리 B-1~B-6(−160B → 4,720B) + 3-모드 `onRenderError` hook(+82B) 합산 **4,797B brotli** (1.26.2 4,880B 대비 −83B).
-- **다음 단계**: Phase 1 (base 코어 용량 정리 B-1~B-6 구현 및 검증).
-- **차단 요소**: 없음.
-- **기준 커밋**: `58db772` (`main`, 문서 커밋 전)
+- **완료 (2026-11-29)**: Phase 0(`14c9cb9`, DC-1(a)·DC-2(a)·DC-3(a) 확정) 및 **Phase 1(base 코어 용량 정리 B-1~B-6, 미커밋 상태)**.
+  - 크기: base **4,720 / 4,900B (−160B)**, concurrent **6,661 / 9,000B (−29B)**.
+  - 검증: `tsc`, ESLint, export 21개, `makeParentGetter` 독립 스코프, base 64/64(304)·concurrent 78/78(398) 통과.
+- **다음 단계**: Phase 1 리뷰 여부 확인 후 커밋 → Phase 2 (코어 3-모드 `onRenderError` hook + `upS` 버그 수정).
+- **차단 요소**: 없음 (Phase 1 리뷰 vs Phase 2 진행 확인 대기).
+- **기준 커밋**: `14c9cb9` (Phase 1 변경은 작업 트리에 미커밋)

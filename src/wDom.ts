@@ -26,8 +26,6 @@ import {
 } from '@/utils/universalRef';
 import { bindRedraw, componentUpdate } from '@/utils/redraw';
 import { createWDom, createCompWDom } from '@/utils/createWDom';
-import { runUpdateCallback } from '@/hook/updateCallback';
-import { checkCustemComponentFunction } from '@/utils/predicator';
 
 // ============================================================================
 // Public API - Highest Level (User-facing API)
@@ -61,7 +59,7 @@ export const h = (
 
   // An element is the common case: known from its tag, without looking at
   // the node.
-  if (typeof tag === 'string' || !checkCustemComponentFunction(node)) {
+  if (typeof tag === 'string' || !('resolve' in node)) {
     nodeParentPointer.value = node;
   }
 
@@ -120,24 +118,6 @@ const swapIn = (list: WDom[], prev: WDom, next: WDom) => {
   }
 };
 
-const syncAncestorComponentChildren = (
-  parent: WDom | undefined,
-  prevChild: WDom,
-  nextChild: WDom
-) => {
-  const visited = new Set<WDom>();
-
-  while (parent && !visited.has(parent)) {
-    visited.add(parent);
-
-    if (parent.compChild) {
-      swapIn(parent.compChild, prevChild, nextChild);
-    }
-
-    parent = getParent(parent);
-  }
-};
-
 /**
  * It re-renders starting from a specific component.
  */
@@ -161,16 +141,22 @@ export const replaceWDom = (
     drawn.length = 0;
     commitDiff();
     // NOTE: we/ae are short for wrapElement/afterElement
-    const { isRoot, getParent, we, ae } = originalWDom;
+    const { isRoot, getParent: getOrigParent, we, ae } = originalWDom;
 
-    newWDomTree.getParent = getParent;
+    newWDomTree.getParent = getOrigParent;
 
-    if (!isRoot && getParent) {
-      const parent = getParent();
-      const brothers = (parent && parent.children) || [];
-      swapIn(brothers, originalWDom, newWDomTree);
+    if (!isRoot && getOrigParent) {
+      let parent: WDom | undefined = getOrigParent();
+      swapIn((parent && parent.children) || [], originalWDom, newWDomTree);
 
-      syncAncestorComponentChildren(parent, originalWDom, newWDomTree);
+      const visited = new Set<WDom>();
+      while (parent && !visited.has(parent)) {
+        visited.add(parent);
+        if (parent.compChild) {
+          swapIn(parent.compChild, originalWDom, newWDomTree);
+        }
+        parent = getParent(parent);
+      }
     } else {
       newWDomTree.isRoot = true;
       newWDomTree.we = we;
@@ -208,8 +194,12 @@ const makeNode = (
     if (tag === Fragment) {
       return createWDom('f', children);
     }
-    if (checkCustemComponentFunction(tag)) {
-      const componetMakeResolver = makeWDomResolver(tag, props, children);
+    if (typeof tag === 'function') {
+      const componetMakeResolver = makeWDomResolver(
+        tag as TagFunction,
+        props,
+        children
+      );
 
       if (needDiffRef.value) {
         return componetMakeResolver;
@@ -315,7 +305,57 @@ function resolveComponent(this: TagFunctionResolver, compKey?: CompKey) {
       };
     }
 
-    return makeCustomNode(componentMaker, compKey, tag, props, wrappedChildren);
+    const comp = componentMap.get(compKey);
+
+    // Component output sits in a stable Fragment so component metadata lives
+    // on a dedicated node. This prevents parent/child sharing when a component
+    // returns another component and keeps updates stable even when output
+    // becomes empty. Runs on every render of every component.
+    const draw = (): WDom => {
+      const next = makeChildrenItem(componentMaker(props));
+      const wrapper = createCompWDom(
+        next,
+        props,
+        wrappedChildren,
+        tag,
+        compKey!,
+        reRender
+      );
+      next.getParent = () => wrapper;
+
+      if (comp) {
+        // In a diff, the component points at its new output once it commits.
+        if (drawn) {
+          comp.nv = wrapper;
+          drawn.push(comp);
+        } else comp.vd.value = wrapper;
+      }
+      return wrapper;
+    };
+
+    const reRender = (): WDom => {
+      const prevKey = compKeyRef.value;
+      try {
+        compKeyRef.value = compKey!;
+        comp && comp.upR.forEach(callback => callback());
+
+        return draw();
+      } finally {
+        compKeyRef.value = prevKey;
+      }
+    };
+
+    const customNode = draw();
+
+    bindRedraw(compKey, wDom =>
+      replaceWDom(
+        tag,
+        (wDom.compProps as Props) || props,
+        (wDom.compChild as WDom[]) || wrappedChildren,
+        wDom
+      )
+    );
+    return customNode;
   } finally {
     compKeyRef.value = previousKey;
     needDiffRef.value = prevNeedDiff;
@@ -367,67 +407,3 @@ const makeWDomResolver = (
   children,
   resolve: resolveComponent,
 });
-
-/**
- * Create the actual virtual DOM node from the component, and the re-render
- * method for its future redraws.
- */
-const makeCustomNode = (
-  componentMaker: (props: Props) => MiddleStateWDom,
-  compKey: Props,
-  tag: TagFunction,
-  props: Props,
-  children: WDom[]
-) => {
-  const comp = componentMap.get(compKey);
-
-  // Component output sits in a stable Fragment so component metadata lives
-  // on a dedicated node. This prevents parent/child sharing when a component
-  // returns another component and keeps updates stable even when output
-  // becomes empty. Runs on every render of every component.
-  const draw = (): WDom => {
-    const next = makeChildrenItem(componentMaker(props));
-    const wrapper = createCompWDom(
-      next,
-      props,
-      children,
-      tag,
-      compKey,
-      reRender
-    );
-    next.getParent = () => wrapper;
-
-    if (comp) {
-      // In a diff, the component points at its new output once it commits.
-      if (drawn) {
-        comp.nv = wrapper;
-        drawn.push(comp);
-      } else comp.vd.value = wrapper;
-    }
-    return wrapper;
-  };
-
-  const reRender = (): WDom => {
-    const previousKey = compKeyRef.value;
-    try {
-      compKeyRef.value = compKey;
-      runUpdateCallback();
-
-      return draw();
-    } finally {
-      compKeyRef.value = previousKey;
-    }
-  };
-
-  const customNode = draw();
-
-  bindRedraw(compKey, wDom =>
-    replaceWDom(
-      tag,
-      (wDom.compProps as Props) || props,
-      (wDom.compChild as WDom[]) || children,
-      wDom
-    )
-  );
-  return customNode;
-};

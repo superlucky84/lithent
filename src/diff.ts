@@ -1,17 +1,14 @@
-import { WDom, TagFunctionResolver, RenderType, WDomType } from '@/types';
-import { checkCustemComponentFunction, getKey } from '@/utils/predicator';
-import { getParent, makeParentGetter } from '@/utils';
-import { typeDeleteUnused } from '@/render';
-import { cloneWDom, copyResolver } from '@/wDom';
+import { WDom, TagFunctionResolver, RenderType } from '@/types';
 import {
-  checkSameWDomWithOriginal,
+  getKey,
   checkExistyKey,
   checkExisty,
   checkKeyedChildren,
 } from '@/utils/predicator';
-
+import { getParent, makeParentGetter, keys, isEnumerableProp } from '@/utils';
+import { typeDeleteUnused } from '@/render';
+import { cloneWDom, copyResolver } from '@/wDom';
 import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
-import { keys, isEnumerableProp } from '@/utils';
 
 /**
  * Changes to the previous tree and to the screen wait until the whole diff
@@ -33,6 +30,25 @@ export const commitDiff = () => {
 
 export const abandonDiff = () => {
   ops.length = retired.length = 0;
+};
+
+const isSameWDom = (n: WDom | TagFunctionResolver, o?: WDom): boolean => {
+  if (!o) return false;
+  if ('resolve' in n) return n.ctor === o.ctor;
+  const type = n.type;
+  if (type !== o.type) return false;
+  if (!type || type === 't') return true;
+  if (type === 'l' && checkKeyedChildren(n) && checkKeyedChildren(o)) {
+    return true;
+  }
+  return (
+    // A component's node is a one-child fragment too: never update it in
+    // place as a plain fragment, or the component is never unmounted, nor
+    // update a plain fragment with one, or it is never mounted.
+    (type === 'e' ? o.tag === n.tag : type !== 'f' || (!o.ctor && !n.ctor)) &&
+    !!o.children &&
+    o.children.length === (n.children && n.children.length)
+  );
 };
 
 /**
@@ -60,12 +76,7 @@ export const makeNewWDomTree = (
 
   return remakeNewWDom(
     newWDom,
-    !!originalWDom &&
-      checkSameWDomWithOriginal[
-        checkCustemComponentFunction(newWDom)
-          ? 'c'
-          : ((newWDom.type || 'et') as WDomType)
-      ](newWDom, originalWDom),
+    isSameWDom(newWDom, originalWDom),
     originalWDom
   );
 };
@@ -80,22 +91,60 @@ const remakeNewWDom = (
 ) => {
   // A component description is run against its instance, or resolved into a
   // new one; a plain node is taken as it is.
-  const remakeWDom: WDom = checkCustemComponentFunction(newWDom)
-    ? isSameType && originalWDom
-      ? runUpdate(originalWDom, newWDom)
-      : // Resolved before (children a component draws again somewhere else):
-        // the first instance owns its props, which are also its key, so the
-        // new instance is made from a copy.
-        (newWDom.rd
-          ? copyResolver(newWDom)
-          : ((newWDom.rd = true), newWDom)
-        ).resolve()
-    : newWDom;
-  const needRerender = addReRenderTypeProperty(
-    remakeWDom,
-    isSameType,
-    originalWDom
-  );
+  let remakeWDom: WDom;
+  if ('resolve' in newWDom) {
+    if (isSameType && originalWDom) {
+      // Keep the existing component node while syncing props/children in place
+      // so shared closure/slot references stay stable across updates.
+      const { compProps: props, compChild: children } = originalWDom;
+      const { props: infoProps, children: infoChidren } = newWDom;
+      if (props && infoProps !== props) {
+        // Only the keys that are gone: deleting and re-adding every key on every
+        // render changes the object's shape each time.
+        const next = infoProps || {};
+        keys(props).forEach(
+          key => isEnumerableProp(next, key) || delete props[key]
+        );
+        keys(next).forEach(key => (props[key] = next[key]));
+      }
+      if (children && infoChidren && children !== infoChidren) {
+        children.splice(0, children.length, ...infoChidren);
+      }
+      remakeWDom = (originalWDom.reRender && originalWDom.reRender()) as WDom;
+    } else {
+      // Resolved before (children a component draws again somewhere else):
+      // the first instance owns its props, which are also its key, so the
+      // new instance is made from a copy.
+      remakeWDom = (
+        newWDom.rd ? copyResolver(newWDom) : ((newWDom.rd = true), newWDom)
+      ).resolve();
+    }
+  } else {
+    remakeWDom = newWDom;
+  }
+
+  const parent = originalWDom && getParent(originalWDom);
+  const isKeyChecked =
+    !remakeWDom.isRoot &&
+    parent &&
+    parent.type === 'l' &&
+    checkExistyKey(remakeWDom);
+  const needRerender: RenderType = !remakeWDom.type
+    ? 'D'
+    : remakeWDom === originalWDom ||
+        (isSameType &&
+          remakeWDom.type === 't' &&
+          remakeWDom.text === (originalWDom as WDom).text)
+      ? 'N'
+      : !(originalWDom && originalWDom.type)
+        ? 'A'
+        : isSameType
+          ? isKeyChecked
+            ? 'T'
+            : 'U'
+          : isKeyChecked
+            ? 'S'
+            : 'R';
   const isNoting = needRerender === 'N';
 
   if (!isNoting) {
@@ -134,70 +183,6 @@ const remakeNewWDom = (
 };
 
 /**
- * Determine the render operation type (Add/Delete/Replace/Update/etc)
- * based on comparison between new and original WDom
- */
-const addReRenderTypeProperty = (
-  newWDom: WDom,
-  isSameType: boolean,
-  originalWDom?: WDom
-): RenderType | undefined => {
-  if (!newWDom.type) return 'D';
-
-  if (
-    newWDom === originalWDom ||
-    (isSameType &&
-      newWDom.type === 't' &&
-      newWDom.text === (originalWDom as WDom).text)
-  ) {
-    return 'N';
-  }
-  if (!(originalWDom && originalWDom.type)) return 'A';
-
-  const parent = getParent(originalWDom);
-  const isKeyChecked =
-    !newWDom.isRoot && parent && parent.type === 'l' && checkExistyKey(newWDom);
-
-  return isSameType ? (isKeyChecked ? 'T' : 'U') : isKeyChecked ? 'S' : 'R';
-};
-
-/**
- * Keep the existing component node while injecting the props/children from the freshly computed TagFunctionResolver.
- * originalWDom is the fully evaluated node from the previous render, whereas infoVdom is the intermediate resolver,
- * so updating compProps/compChild in place lets reRender() evaluate with the latest slots and props.
- * It is crucial that props and children references remain stable as nodes update—many ancestors/closures share these arrays,
- * so mutate the existing arrays instead of replacing their references.
- */
-const runUpdate = (vDom: WDom, infoVdom: TagFunctionResolver) => {
-  const { compProps: props, compChild: children } = vDom;
-  const { props: infoProps, children: infoChidren } = infoVdom;
-
-  if (props && infoProps !== props) {
-    // Only the keys that are gone: deleting and re-adding every key on every
-    // render changes the object's shape each time.
-    const next = infoProps || {};
-    keys(props).forEach(
-      key => isEnumerableProp(next, key) || delete props[key]
-    );
-    keys(next).forEach(key => (props[key] = next[key]));
-  }
-
-  /**
-   * In runUpdate, the original DOM (vDom) is already fully evaluated and completed, whereas infoVdom represents an intermediate state. Therefore, vdom.compChild and infoVdom.children are indeed the correct counterparts to compare.
-
-   * Keep shared child array references intact (<= same slot array instance)
-   * When the reference changes, sync the stored compChild contents so reRender sees fresh nodes
-   * Only update children if they're different references
-   * If it's the same Fragment reference, the diff process will handle updating its children
-   */
-  if (children && infoChidren && children !== infoChidren) {
-    children.splice(0, children.length, ...infoChidren);
-  }
-
-  return (vDom.reRender && vDom.reRender()) as WDom;
-};
-
-/**
  * Recursive handling for the creation of a new virtual DOM. Kept apart from
  * the update below: one function for both made creating 1,000 rows 6% slower.
  */
@@ -212,30 +197,6 @@ const remakeChildrenForAdd = (newWDom: WDom) => {
 };
 
 /**
- * Recursive handling for updates, not additions.
- * Uses key-based diffing for loops, index-based for others
- */
-const remakeChildrenForUpdate = (newWDom: WDom, originalWDom: WDom) => {
-  if (newWDom.type === 'l' && checkKeyedChildren(newWDom)) {
-    return diffLoopChildren(newWDom, originalWDom);
-  }
-
-  const origChildren = originalWDom.children || [];
-  const getParent = makeParentGetter(newWDom);
-
-  return (newWDom.children || []).map((item: WDom, index: number) => {
-    const child = makeNewWDomTree(item, origChildren[index]);
-    child.getParent = getParent;
-    return child;
-  });
-};
-
-/**
- * Recursive handling of loop-type virtual DOM elements.
- * Matches children against the originals by key and records each match's
- * original index (oi) for the render phase to minimize moves via LIS. The
- * originals left unmatched are deleted.
- *
  * A list whose keys were proved unique (all its children matched ones of a
  * unique list) pairs children by position while their keys agree, as in a
  * redraw that moves nothing: only the first mismatch builds the key map, of
@@ -244,8 +205,23 @@ const remakeChildrenForUpdate = (newWDom: WDom, originalWDom: WDom) => {
  */
 const uniqueKeys = new WeakSet<WDom>();
 
-const diffLoopChildren = (newWDom: WDom, originalWDom: WDom) => {
+/**
+ * Recursive handling for updates, not additions.
+ * Uses key-based diffing for loops (recording original index `oi` for LIS
+ * placement), index-based for others.
+ */
+const remakeChildrenForUpdate = (newWDom: WDom, originalWDom: WDom) => {
   const origChildren = originalWDom.children || [];
+  const getParent = makeParentGetter(newWDom);
+
+  if (newWDom.type !== 'l' || !checkKeyedChildren(newWDom)) {
+    return (newWDom.children || []).map((item: WDom, index: number) => {
+      const child = makeNewWDomTree(item, origChildren[index]);
+      child.getParent = getParent;
+      return child;
+    });
+  }
+
   const used: boolean[] = [];
   let unique = uniqueKeys.has(originalWDom);
   let keyMap: Map<unknown, number> | undefined;
@@ -265,7 +241,6 @@ const diffLoopChildren = (newWDom: WDom, originalWDom: WDom) => {
     makeKeyMap();
   }
 
-  const getParent = makeParentGetter(newWDom);
   const remaked = (newWDom.children || []).map((item, index) => {
     const key = getKey(item);
     const atIndex = origChildren[index];

@@ -1,6 +1,5 @@
 import { WDom, Props } from '@/types';
 import {
-  checkStyleData,
   checkExisty,
   checkVirtualType,
   hasAccessorMethods,
@@ -364,7 +363,33 @@ const updateChildren = (newWDom: WDom) => {
   let keep: boolean[] | undefined;
   if (!ordered) {
     const lis: boolean[] = (keep = []);
-    getLisPositions(oiSeq).forEach(pos => (lis[matchedIndexes[pos]] = true));
+    // Longest increasing subsequence positions (binary search, O(n log n)).
+    // tails[k]: the position ending the smallest-tailed increasing run of
+    // length k + 1. A value larger than the last tail just extends it.
+    const tails: number[] = [];
+    const prev: number[] = [];
+    oiSeq.forEach((value, i) => {
+      let lo = 0;
+      let hi = tails.length;
+      if (hi && oiSeq[tails[hi - 1]] < value) {
+        lo = hi;
+      } else {
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (oiSeq[tails[mid]] < value) lo = mid + 1;
+          else hi = mid;
+        }
+      }
+      prev[i] = lo ? tails[lo - 1] : -1;
+      tails[lo] = i;
+    });
+    for (
+      let last = tails[tails.length - 1];
+      last !== undefined && last >= 0;
+      last = prev[last]
+    ) {
+      lis[matchedIndexes[last]] = true;
+    }
     matchedIndexes.forEach(
       i => lis[i] || ((lis[i] = false), movers.push(children[i]))
     );
@@ -461,47 +486,6 @@ const clearDiffMeta = (item: WDom) => {
   item.nr = 'N';
 };
 
-/**
- * Longest increasing subsequence positions (binary search, O(n log n)).
- * Returns the positions in seq that form the LIS.
- */
-const getLisPositions = (seq: number[]) => {
-  // tails[k]: the position ending the smallest-tailed increasing run of
-  // length k + 1. A value larger than the last tail just extends it.
-  const tails: number[] = [];
-  const prev: number[] = [];
-
-  seq.forEach((value, i) => {
-    let lo = 0;
-    let hi = tails.length;
-
-    if (hi && seq[tails[hi - 1]] < value) {
-      lo = hi;
-    } else {
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (seq[tails[mid]] < value) {
-          lo = mid + 1;
-        } else {
-          hi = mid;
-        }
-      }
-    }
-
-    prev[i] = lo ? tails[lo - 1] : -1;
-    tails[lo] = i;
-  });
-
-  let i = tails.length;
-  let last = tails[i - 1];
-  while (i-- > 0) {
-    tails[i] = last;
-    last = prev[last];
-  }
-
-  return tails;
-};
-
 export const wDomUpdate = (newWDomTree: WDom) => {
   const { nr: needRerender } = newWDomTree;
 
@@ -557,12 +541,12 @@ const updateProps = (
         // Do nothing
       } else if (dataKey === 'innerHTML' && typeof dataValue === 'string') {
         (element as HTMLElement).innerHTML = dataValue;
-      } else if (checkStyleData(dataKey, dataValue)) {
+      } else if (dataKey === 'style' && isObject(dataValue)) {
         updateStyle(
-          dataValue,
-          checkStyleData(dataKey, originalProps.style)
-            ? originalProps.style
-            : {},
+          dataValue as Record<string, string>,
+          isObject(originalProps.style)
+            ? (originalProps.style as Record<string, string>)
+            : undefined,
           element
         );
       } else if (dataKey === 'ref' && isObject(dataValue)) {
@@ -641,7 +625,7 @@ const wDomToDom = (
   isHydration?: boolean,
   into?: HTMLElement | Element | DocumentFragment | Text
 ): HTMLElement => {
-  let element;
+  let element: HTMLElement | Element | DocumentFragment | Text | undefined;
   const { type, tag, text, props, children = [] } = wDom;
   const isVirtualType = checkVirtualType(type);
   const direct = !isHydration && isVirtualType && into;
@@ -678,25 +662,6 @@ const wDomToDom = (
     element = wDom.el;
   }
 
-  wDomChildrenToDom(wDom, children, element, isHydration);
-
-  updateProps(props, element, null, tag);
-
-  addMountedQueue(wDom);
-
-  if (tag === 'svg') {
-    xmlnsRef.value = '';
-  }
-
-  return element as HTMLElement;
-};
-
-const wDomChildrenToDom = (
-  wDom: WDom,
-  children: WDom[],
-  parentElement?: HTMLElement | Element | DocumentFragment | Text,
-  isHydration?: boolean
-) => {
   // The parent is not attached to the document yet, so children can be
   // appended directly (no intermediate fragment allocation).
   const getParent = makeParentGetter(wDom);
@@ -714,20 +679,30 @@ const wDomChildrenToDom = (
     childItem.getParent = getParent;
     childItem.nr = 'N';
     if (childItem.type) {
-      const childElement = wDomToDom(childItem, isHydration, parentElement);
+      const childElement = wDomToDom(childItem, isHydration, element);
       if (
         childItem.tag !== 'portal' &&
         !isHydration &&
-        parentElement &&
-        childElement !== parentElement
+        element &&
+        childElement !== element
       ) {
-        parentElement.appendChild(childElement);
+        element.appendChild(childElement);
       }
     }
   });
+
+  updateProps(props, element, null, tag);
+
+  addMountedQueue(wDom);
+
+  if (tag === 'svg') {
+    xmlnsRef.value = '';
+  }
+
+  return element as HTMLElement;
 };
 
-const updateEvent = (
+export const updateEvent = (
   element: HTMLElement,
   eventKey: string,
   newEventHandler: ((e: Event) => void) | undefined,
@@ -748,21 +723,19 @@ const updateEvent = (
 
 const updateStyle = (
   style: Record<string, string>,
-  oldStyle: Record<string, string>,
+  oldStyle: Record<string, string> | undefined,
   element?: HTMLElement | Element | DocumentFragment | Text
 ) => {
-  const orig = { ...oldStyle };
   if (!(element instanceof HTMLElement)) return;
 
   const styleProxy = element.style as unknown as Record<string, string>;
 
-  for (const k in style) {
-    styleProxy[k] = style[k];
-    delete orig[k];
+  for (const k in oldStyle) {
+    if (!(k in style)) styleProxy[k] = '';
   }
 
-  for (const k in orig) {
-    styleProxy[k] = '';
+  for (const k in style) {
+    styleProxy[k] = style[k];
   }
 };
 

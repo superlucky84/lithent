@@ -871,7 +871,7 @@ const wDomChildrenToDom = (
   });
 };
 
-const updateEvent = (
+export const updateEvent = (
   element: HTMLElement,
   eventKey: string,
   newEventHandler: ((e: Event) => void) | undefined,
