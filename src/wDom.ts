@@ -94,6 +94,12 @@ export const lmount =
   };
 
 /**
+ * Components drawn during the running diff. Each keeps its new output in `nv`
+ * until the diff commits; a renew() raised meanwhile redraws from it.
+ */
+let drawn: ComponentInfo[] | null = null;
+
+/**
  * Maintain compChild references for upward updates (render props, slots, etc.).
  * JSX always returns a fresh children array, so when a subtree re-renders
  * bottom-up we must manually swap the old child instance out of each ancestor's
@@ -106,12 +112,6 @@ export const lmount =
  * usually shallow composed pieces like dropdowns or drag-and-drop shells—so the
  * directed walk keeps DX high without introducing observable overhead.
  */
-/**
- * Components drawn during the running diff. Each keeps its new output in `nv`
- * until the diff commits; a renew() raised meanwhile redraws from it.
- */
-let drawn: ComponentInfo[] | null = null;
-
 const swapIn = (list: WDom[], prev: WDom, next: WDom) => {
   const index = list.indexOf(prev);
 

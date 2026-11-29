@@ -6,8 +6,8 @@
 | Phase | 내용 | 상태 |
 |---|---|---|
 | 0 | 문서 작성 | done |
-| 1 | 재현 테스트와 방식 시험(크기·정확성·성능 측정) | in progress (DC-4 결정 대기) |
-| 2 | 선택한 방식 구현 | todo |
+| 1 | 재현 테스트와 방식 시험(크기·정확성·성능 측정) | done |
+| 2 | 선택한 방식 구현 | done |
 | 3 | Test Hardening | todo |
 | 4 | 성능·heap 확인 | todo |
 | 5 | Integration Test | todo |
@@ -46,7 +46,21 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-5, RQ-6, RQ-7, DC-1, DC-4
 - [x] DC-4 확정 (사용자, 2026-11-29): (a) guard 4,900B, 문구 "~4.9KB"
 - 코어(`src/`)는 시험 뒤 되돌렸다. 구현은 `experiments/render-error-recovery/option-o1g.patch`를 적용한다
 
-완료 기준: DC-1·DC-4 확정.
+완료 기준: DC-1·DC-4 확정. — 충족
+
+Files:
+- `docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md` (added)
+- `docs/benchmark/render-error-recovery-official-20261129-evidence-manifest.json` (added)
+- `docs/benchmark/render-error-recovery-official-20261129-results.json` (added)
+- `docs/render-error-recovery/DESIGN.md` (modified)
+- `docs/render-error-recovery/IMPLEMENT.md` (modified)
+- `docs/render-error-recovery/REQUIREMENTS.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `experiments/render-error-recovery/README.md` (added)
+- `experiments/render-error-recovery/core-renderErrorRecovery.test.tsx` (added)
+- `experiments/render-error-recovery/option-o1e.patch` (added)
+- `experiments/render-error-recovery/option-o1g.patch` (added)
+- `experiments/render-error-recovery/variants.mjs` (added)
 
 ## Phase 2 — 선택한 방식 구현: done
 
@@ -59,12 +73,25 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, DC-1, DC-4
 - [x] `pnpm test:dual` 통과: base 515, concurrent 394 + 8, 위성 두 코어. eslint·prettier·`tsc --noEmit` 통과
 - [x] DC-4 반영: `pnpm size` base 4,880 / 4,900B(여유 20B), concurrent 6,690B 변화 없음. 문구 "~4.9KB"
 
+- guard는 `scripts/size-report.js`에서 4,800 → 4,900B. 문구 "~4.8KB" → "~4.9KB"는 `README.md`, `MANUAL.md`, `package.json`,
+  `skills/lithent/SKILL.md`, `lithentDocs/index.html`, `docs/adoption/VERSIONING.md`, `docs/repo-polish/social-preview.html`
+
 Files:
-- `src/diff.ts`, `src/wDom.ts`, `src/utils/redraw.ts`, `src/types/index.ts` (modified)
-- `src/tests/core-renderErrorRecovery.test.tsx` (moved from `experiments/render-error-recovery/`)
-- `scripts/size-report.js` (guard 4,800 → 4,900B)
-- `README.md`, `MANUAL.md`, `package.json`, `skills/lithent/SKILL.md`, `lithentDocs/index.html`, `docs/adoption/VERSIONING.md`,
-  `docs/repo-polish/social-preview.html` (~4.8KB → ~4.9KB)
+- `src/diff.ts` (modified)
+- `src/wDom.ts` (modified)
+- `src/utils/redraw.ts` (modified)
+- `src/types/index.ts` (modified)
+- `experiments/render-error-recovery/core-renderErrorRecovery.test.tsx` -> `src/tests/core-renderErrorRecovery.test.tsx` (renamed)
+- `scripts/size-report.js` (modified)
+- `README.md` (modified)
+- `MANUAL.md` (modified)
+- `package.json` (modified)
+- `skills/lithent/SKILL.md` (modified)
+- `lithentDocs/index.html` (modified)
+- `docs/adoption/VERSIONING.md` (modified)
+- `docs/repo-polish/social-preview.html` (modified)
+- `experiments/render-error-recovery/README.md` (modified)
+- `docs/render-error-recovery/IMPLEMENT.md` (modified)
 
 완료 기준: RQ-1~RQ-4 테스트 통과. — 충족
 
@@ -115,9 +142,12 @@ Refs: RQ-4, DC-3
   `o1e-20261129`·`o1e-bind-20261129`·`o1g-20261129`. 증거 압축본은 `benchmark-evidence` 릴리스에 올렸다
   (`docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`).
 - 완료: DC-4 (a) guard 4,900B + "~4.9KB". Phase 2 — O1g를 `src`에 넣고 V1~V4 테스트를 `src/tests`로, `test:dual`·size 통과.
+- 확인 (2026-11-29, 클라우드 컨테이너): `8e11c4e`에서 `pnpm size` base 4,880 / 4,900B, `pnpm test:dual` 전부 통과(base 515,
+  concurrent 394 + 8, 위성 두 코어). Phase 1·2의 `Files:` 기록을 docatlas 형식으로 고치고, `src/wDom.ts`의 `drawn` 선언을 `swapIn` 주석
+  앞으로 옮겼다(동작·크기 변화 없음).
 - 다음: Phase 3(보강 테스트: keyed 행·Fragment·portal·깊은 중첩·`lmount`·여러 컴포넌트·연속 실패 throw, 음성 대조).
   Phase 4의 공식 러너 측정은 이 코드(O1g)로 이미 했다(DESIGN §5.2) — Phase 3에서 `src`가 바뀌지 않으면 크기·heap만 다시 본다.
   그 뒤 Phase 5(통합) → DC-3(릴리스 단위) → Phase 6 → 라우터 Phase 3 복귀.
 - 이 Mac: mise에 pnpm 전역 버전이 없어 `pnpm`이 실패한다 — `mise exec pnpm@12.15.0 -- pnpm …`.
 - 세션 간 컨텍스트: ctxbin 키 `lithent/claude/laughing-cray-axwyfr`.
-- 기준 커밋: `a050360`
+- 기준 커밋: `8e11c4e`
