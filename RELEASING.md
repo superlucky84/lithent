@@ -5,6 +5,32 @@
 2026-11-29 사용자 요청으로 base 코어의 컴포넌트 오류 뒤 회복([docs/render-error-recovery](./docs/render-error-recovery/REQUIREMENTS.md))을
 배포한다. 대상은 **`lithent` 1.26.1 → 1.26.2 하나**다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-11-29)의 "lithent 1.26.2"에 기록한다.
 
+**발행 기록 (2026-11-29)**: main `58db772`(PR #142 병합)에서 Validate run
+[46255781562](https://github.com/superlucky84/lithent/actions/runs/46255781562)으로 발행했다. 첫 시도에서 모든 job이 통과했다.
+
+- Quality → Browser(chromium·firefox·webkit) E2E → CI 게이트 → 발행 job이 `lithent` 1.26.2를 OIDC로 올렸다(등록소 시각 11:20:49 UTC).
+  기록 job이 `lithent@1.26.2` 태그를 `58db772`에 만들고 문서 배포
+  ([46256835028](https://github.com/superlucky84/lithent/actions/runs/46256835028), 성공)를 요청했다.
+- npm `latest`가 1.26.2다. `lithent-concurrent`의 `latest`는 0.2.8 그대로다.
+- 그 전의 수동 Validate run [46253810074](https://github.com/superlucky84/lithent/actions/runs/46253810074)(10:44)는 PR #142 병합(10:58)
+  전이라 main `ead8b2e`에서 돌았다. 그 커밋의 `lithent` 1.26.1은 이미 발행돼 있어 올릴 버전이 없었다. 병합 push로 돈 run
+  [46254894783](https://github.com/superlucky84/lithent/actions/runs/46254894783)은 push라서 검증만 하고 발행·태그 job을 건너뛴다.
+  그래서 병합 뒤 다시 수동 실행했다(위 run). 아래 **CI 발행 절차**에 이 확인을 적었다.
+
+발행 뒤 확인 (2026-11-29, npm에 올라간 패키지로):
+
+- `npm pack lithent@1.26.2`로 받은 tarball(455,558B)의 sha512·sha1이 등록소의 `dist.integrity`(`sha512-tZW7oxWo…qDgAg==`)·
+  `dist.shasum`(`517c29d0…f677`)과 같다. 파일 584개.
+- 빈 디렉터리에 `npm install lithent@1.26.2`를 설치하고 V1~V4 재현 스크립트(`experiments/render-error-recovery/variants.mjs`,
+  jsdom을 찾는 경로만 바꾼 사본)를 `dist/lithent.mjs`와 `dist/lithent.cjs`로 돌렸다: 네 경우 모두 오류가 한 번 보고되고
+  원인을 없앤 뒤 갱신(`n=1`), 내부 `reading 'type'` 오류 없음, V4에서 화면에 남은 컴포넌트의 정리 미실행. 같은 스크립트를
+  `lithent@1.26.1`로 돌리면 V2가 멈추고(`reading 'type'` 두 번, `n=0`) V4의 정리가 실행된다(음성 대조).
+- 설치된 `dist/lithent.umd.js`를 Chromium(Playwright)에 올려 V2를 돌렸다: 1.26.2는 회복, 1.26.1은 위와 같이 멈춘다.
+  그 파일의 brotli(quality 11)는 4,880B로 `pnpm size`와 같다.
+- 설치된 `package.json` 설명이 "~4.9KB core", `dist/skills/lithent/SKILL.md`·`constraints/*.md`·`lithent-agent-addon.md`가
+  `1.26.2`다.
+- 문서 사이트(`https://superlucky84.github.io/lithent/`)가 "~4.9KB core"를 보여 준다.
+
 - 공개 API와 정상 경로 동작이 같아 패치 버전이다. 부모 갱신 중 자식이 throw하면 앱이 영영 멈추던 문제와, 실패한 갱신이 화면에 남은
   컴포넌트를 정리하던 문제를 고친다. base brotli 4,774 → 4,880B, 크기 guard 4,800 → 4,900B, 문구 "~4.9KB"(DESIGN DC-4).
 - `lithent-concurrent`는 0.2.8을 유지한다. 이미 오류 뒤 회복하고, 바뀐 공유 코드는 `src/types`의 선택 필드 하나다.
@@ -34,10 +60,11 @@
 - 환경 차이: Node 22.23.5라 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, mutation 대조는
   `--experimental-test-isolation=none`과 저장소 절대 경로만 바꾼 임시 사본으로 돌렸다. Node 24.22.1과 Firefox·WebKit은 PR CI에서 확인한다.
 - 수동 확인([render-error-recovery MANUAL](./docs/render-error-recovery/MANUAL_TEST_CHECKLIST.md)): M-1을 Chromium에서 빌드된 두 코어로
-  확인했다(같은 결과, V2 회복, 내부 `reading 'type'` 오류 없음). Firefox·WebKit의 M-1과 M-2(템플릿 앱)는 아직 하지 않았다.
+  확인했다(같은 결과, V2 회복, 내부 `reading 'type'` 오류 없음). Firefox·WebKit의 M-1과 M-2(템플릿 앱)는 하지 않은 채
+  사용자가 발행을 정했다. 발행 run의 Firefox·WebKit E2E는 통과했지만 V1~V4 시나리오는 E2E에 없다.
 
 PR 검사가 통과하면 merge commit으로 main에 병합하고, 아래 **CI 발행 절차**에 따라 main을 대상으로 Validate를 수동 실행한다.
-npm의 1.26.2·registry integrity·동일 발행 SHA의 태그와 문서 배포를 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+npm의 1.26.2·registry integrity·동일 발행 SHA의 태그와 문서 배포를 확인해야 발행 완료로 기록한다. 위 발행 기록과 발행 뒤 확인이 그 기록이다.
 
 ## lithent 1.26.0 릴리스
 
@@ -299,6 +326,7 @@ PR 생성까지이며, 병합·npm 발행·태그 생성은 수행하지 않는�
 사용자 U-17(2026-11-08)에 따라 버전업된 패키지는 **main을 대상으로 Validate를 수동 실행할 때만** 발행한다.
 그 run의 Quality·세 브라우저·CI가 모두 성공해야 발행한다(U-10의 검증 조건 유지). main 병합(push)은 같은 검증만 하고 발행·태그 job을 건너뛴다.
 발행하려면 Actions → **Validate** → **Run workflow** → Branch **main**을 실행한다.
+릴리스 PR이 **병합된 뒤에** 실행하고, run의 head SHA가 그 병합 커밋인지 확인한다. 병합 전에 실행하면 이전 main에서 돌아 올릴 버전이 없다(1.26.2 때).
 후보 계산·실제 tarball/소비자 검증·OIDC 발행 job·성공 태그·root 문서 dispatch를 구현했다.
 아래 외부 초기 설정은 아직 적용하지 않았고 이 작업에서 실제 npm 발행도 수행하지 않았다.
 정본은 [설계](./docs/reliability/DESIGN.md), 진행/근거는 [IMPLEMENT](./docs/reliability/IMPLEMENT.md)다.

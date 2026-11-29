@@ -8,10 +8,10 @@
 | 0 | 문서 작성 | done |
 | 1 | 재현 테스트와 방식 시험(크기·정확성·성능 측정) | done |
 | 2 | 선택한 방식 구현 | done |
-| 3 | Test Hardening | todo (릴리스 뒤, DC-3) |
+| 3 | Test Hardening | todo (1.26.2 발행 뒤 — 이제 시작할 수 있다) |
 | 4 | 성능·heap 확인 | done (Phase 1·2의 공식 러너 측정) |
-| 5 | Integration Test | in progress |
-| 6 | 릴리스 | in progress |
+| 5 | Integration Test | done (예외: M-1 Firefox·WebKit, M-2 미확인) |
+| 6 | 릴리스 | done (2026-11-29 `lithent` 1.26.2) |
 
 ## Phase 0 — 문서 작성: done
 
@@ -119,7 +119,7 @@ Refs: RQ-5, RQ-6, DC-2
 
 Files: none
 
-## Phase 5 — Integration Test: in progress
+## Phase 5 — Integration Test: done (예외)
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7
 
@@ -129,10 +129,21 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7
   (base 520, concurrent 398 + 8, 위성 두 코어), `test:fuzz`, `test:toolchain`, release 스크립트 50개, mutation 36개 검출, `verify:concurrent`,
   `verify:release` ALL PASS, release plan 후보 `lithent` 1.26.2, size base 4,880 / 4,900B, `test:e2e` Chromium 113, build artifact
 - [x] MANUAL M-1 Chromium (두 코어 같은 결과)
-- [ ] MANUAL M-1 Firefox·WebKit, M-2(템플릿 앱) — 사용자 확인
-- Firefox·WebKit E2E와 Node 24.22.1은 PR CI
+- [x] PR CI run [46252820603](https://github.com/superlucky84/lithent/actions/runs/46252820603)(`66ca9ec`)과 발행 run
+  [46255781562](https://github.com/superlucky84/lithent/actions/runs/46255781562)(`58db772`): Node 24.22.1 Quality, Chromium·Firefox·WebKit E2E 통과.
+  V1~V4 시나리오는 E2E에 없다(단위 테스트 `src/tests/core-renderErrorRecovery.test.tsx`가 두 코어에서 확인한다)
+- [ ] MANUAL M-1 Firefox·WebKit, M-2(템플릿 앱) — 하지 않음. 사용자가 이 상태로 병합·발행했다(아래 완료 기준)
 
-## Phase 6 — 릴리스: in progress
+완료 기준: CI 검사 통과와 MANUAL 확인. — 예외로 충족: CI는 모두 통과. M-1 Firefox·WebKit과 M-2는 확인하지 않은 채
+사용자가 1.26.2 발행을 정했다(2026-11-29, RELEASING 준비 기록에 미확인으로 적힌 상태에서 PR #142 병합·Validate 수동 실행).
+남은 확인으로 MANUAL에 그대로 둔다.
+
+Files:
+- `RELEASING.md` (modified)
+- `docs/render-error-recovery/IMPLEMENT.md` (modified)
+- `docs/render-error-recovery/MANUAL_TEST_CHECKLIST.md` (modified)
+
+## Phase 6 — 릴리스: done
 
 Refs: RQ-4, DC-3
 
@@ -141,24 +152,37 @@ Refs: RQ-4, DC-3
 - [x] 브랜치 `fix/render-error-recovery`, 코어 수정·문서·측정 기록만 옮김(DC-3). 처음 `72222f3`에서 만들었는데 main이 `ead8b2e`(1.26.1 발행,
   PR #139·#140)로 나아가 있어 그 위로 rebase했다. 코어 수정 파일과 겹치는 변경은 없다
 - [x] `lithent` 1.26.1 → 1.26.2, CHANGELOG `2026-11-29`. 발행됐지만 "Unreleased" 아래 있던 1.26.1 항목은 npm 발행일 `2026-11-27`로 옮김
-- [ ] RELEASING 기록, PR, CI, main 병합, Validate 수동 실행(발행), 발행 뒤 확인
+- [x] RELEASING 준비 기록, PR #142, PR CI 통과, merge commit `58db772`로 main 병합
+- [x] Validate 수동 실행 run [46255781562](https://github.com/superlucky84/lithent/actions/runs/46255781562)으로 발행: npm `lithent` 1.26.2
+  (11:20:49 UTC, `latest`), 태그 `lithent@1.26.2` → `58db772`, 문서 배포 run
+  [46256835028](https://github.com/superlucky84/lithent/actions/runs/46256835028) 성공. 병합 전에 한 수동 실행(run 46253810074)은 이전 main
+  `ead8b2e`에서 돌아 올릴 버전이 없었다 — RELEASING의 CI 발행 절차에 "병합 뒤 실행" 확인을 더했다
+- [x] 발행 뒤 확인(MANUAL M-3): registry integrity와 받은 tarball 일치, npm에서 설치한 1.26.2로 V1~V4 회복(ESM·CJS·Chromium UMD),
+  1.26.1은 V2 멈춤·V4 정리 실행(음성 대조), 설명 "~4.9KB"·스킬 버전 1.26.2, 문서 사이트 "~4.9KB"
+
+완료 기준: npm의 1.26.2, registry integrity, 같은 SHA의 태그, 문서 배포 확인. — 충족
+
+Files:
+- `package.json` (modified)
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/render-error-recovery/REQUIREMENTS.md` (modified)
+- `docs/render-error-recovery/DESIGN.md` (modified)
+- `docs/render-error-recovery/IMPLEMENT.md` (modified)
+- `docs/render-error-recovery/MANUAL_TEST_CHECKLIST.md` (modified)
 
 ## Handoff
 
-- 완료: Phase 0. Phase 1 시험(O1~O1e, O3 최소판) — 추천 O1e(+102B, `test:dual` 통과). 패치·테스트·재현 스크립트는
-  `experiments/render-error-recovery/`.
-- DC-1 확정: O1e. 컨테이너 반복 측정 3세션은 DESIGN §5(큰 하락 없음, 몇 % 하락은 배제 못 함).
-- 완료 (2026-11-29, 로컬 Mac M4): 공식 러너로 기준 대 O1e(DESIGN §5.1, replace1k +2%), 원인 진단, 기준 대 O1g(§5.2, 가중 전체
-  +0.07% [−0.98, +1.08], replace1k +0.17%). staging은 이 Mac의 `~/project/lithent-benchmark-staging/`(저장소 밖)
-  `o1e-20261129`·`o1e-bind-20261129`·`o1g-20261129`. 증거 압축본은 `benchmark-evidence` 릴리스에 올렸다
-  (`docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`).
-- 완료: DC-4 (a) guard 4,900B + "~4.9KB". Phase 2 — O1g를 `src`에 넣고 V1~V4 테스트를 `src/tests`로, `test:dual`·size 통과.
-- 확인 (2026-11-29, 클라우드 컨테이너): `8e11c4e`에서 `pnpm size` base 4,880 / 4,900B, `pnpm test:dual` 전부 통과(base 515,
-  concurrent 394 + 8, 위성 두 코어). Phase 1·2의 `Files:` 기록을 docatlas 형식으로 고치고, `src/wDom.ts`의 `drawn` 선언을 `swapIn` 주석
-  앞으로 옮겼다(동작·크기 변화 없음).
-- 다음: Phase 3(보강 테스트: keyed 행·Fragment·portal·깊은 중첩·`lmount`·여러 컴포넌트·연속 실패 throw, 음성 대조).
-  Phase 4의 공식 러너 측정은 이 코드(O1g)로 이미 했다(DESIGN §5.2) — Phase 3에서 `src`가 바뀌지 않으면 크기·heap만 다시 본다.
-  그 뒤 Phase 5(통합) → DC-3(릴리스 단위) → Phase 6 → 라우터 Phase 3 복귀.
+- 완료 (2026-11-29): Phase 0·1·2·4·5(예외)·6. `lithent` 1.26.2를 main `58db772`에서 발행했고 발행 뒤 확인까지 마쳤다
+  ([RELEASING](../../RELEASING.md) "lithent 1.26.2 릴리스"). `lithent-concurrent`는 0.2.8 그대로.
+- 구현: O1g(DESIGN DC-1, §5.2) — 원래 트리 변경·언마운트 정리·컴포넌트 출력을 커밋까지 미룬다(`src/diff.ts`의 `ops`·`retired`,
+  `src/wDom.ts`의 `drawn`·`nv`). base brotli 4,880 / 4,900B, 문구 "~4.9KB"(DC-4). 측정·패치·재현 스크립트는
+  `experiments/render-error-recovery/`, 공식 러너 결과는 `docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`.
+- 남은 것:
+  - Phase 3(보강 테스트: keyed 행·Fragment·portal·깊은 중첩·`lmount`·여러 컴포넌트·연속 실패 throw, 음성 대조). `src`가 바뀌지 않으면
+    크기·heap만 다시 본다. 바뀌면 다음 패치 릴리스로 낸다.
+  - MANUAL M-1 Firefox·WebKit, M-2(템플릿 앱) — 사용자 확인.
+- 그다음: 라우터 작업 복귀 — `claude/laughing-cray-axwyfr`에 main을 병합하고 라우터 Phase 3(DC-11 ErrorView, DC-18 스크롤).
 - 이 Mac: mise에 pnpm 전역 버전이 없어 `pnpm`이 실패한다 — `mise exec pnpm@12.15.0 -- pnpm …`.
-- 세션 간 컨텍스트: ctxbin 키 `lithent/claude/laughing-cray-axwyfr`.
-- 기준 커밋: `8e11c4e`
+- 세션 간 컨텍스트: ctxbin 키 `lithent/fix/render-error-recovery`, 라우터는 `lithent/claude/laughing-cray-axwyfr`.
+- 기준 커밋: `58db772`
