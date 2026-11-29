@@ -10,7 +10,7 @@
 | 2 | 코어 3-모드 `onRenderError` hook (+ `upS` 수정) 구현 | done |
 | 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | done |
 | 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | done |
-| 5 | 성능·메모리(heap)·크기 guard 확정 | todo |
+| 5 | 성능·메모리(heap)·크기 guard 확정 | done |
 | 6 | Integration Test (CI Quality 전체·브라우저·수동 체크) | todo |
 
 ---
@@ -174,18 +174,29 @@ Files:
 
 ---
 
-## Phase 5 — 성능·메모리(heap)·크기 guard 확정: todo
+## Phase 5 — 성능·메모리(heap)·크기 guard 확정: done
 
 Refs: RQ-6, RQ-7, RQ-8, DC-4, DC-5
 
 진입 기준: Phase 4 완료, DC-5 확정.
 
-- [ ] 크기 측정: `node scripts/size-report.js` (base, concurrent, element) 및 최종 UMD 함수 수·`makeParentGetter` 스코프 대조
-- [ ] 로컬 성능 선별: `experiments/memo-free-rows` (`build.mjs`, `measure.mjs`, `loop.mjs` 앱 순서 교대 2회) — 기준 `main`(`58db772`) 대 브랜치, heap 비교 (`makeCustomNode` 인라인 retained-tree 포함)
-- [ ] (DC-5(a) 확정 시) Mac 공식 러너 측정 및 결과 기록
-- [ ] DC-4 확정 및 반영: `scripts/size-report.js` guard (및 문구 변경 시 README·MANUAL·package.json·SKILL·docs 동기화)
+- [x] 크기 측정 (`node scripts/size-report.js --report`) 및 UMD 구조 대조(`main` `58db772` 대 브랜치):
+  - base UMD: raw `12,728 → 12,322B (−406B)`, brotli **`4,880 → 4,813B (−67B, 4,900B 대비 87B 여유)`**, 함수 수 `161 → 146 (−15개)`, `makeParentGetter` 독립 스코프(`h=e=>()=>e`) 유지
+  - concurrent UMD: **6,791 / 9,000B** (2,209B 여유), `lithent/element`: **968 / 1,000B** (32B 여유)
+  - 앱 번들(esbuild): `a-cache` `5,672 → 5,582B (−90B)`, `r-row` `5,638 → 5,557B (−81B)` (`ErrorBoundary` tree-shake 확인)
+- [x] 로컬 성능·heap 선별 (`experiments/memo-free-rows`, `main` `58db772` 대 브랜치):
+  - `loop.mjs` 양방향 순서 2회: `a-cache`·`r-row` 모두 두 순서 교차로 회귀 없음
+  - `measure.mjs --mem` heap: `a-cache` `run10k` `18.736 → 18.709 MB`; `r-row`에서 `makeCustomNode` 인라인 시 `run10k` `23.197 → 23.391 MB (+0.194 MB)` 증가 발견 → `src/wDom.ts`의 `makeCustomNode`를 독립 함수로 복원(+13B brotli)해 재측정 결과 **`run1k` `4.062 → 4.057 MB`, `runClear` `1.957 → 1.948 MB`, `run10k` `23.200 → 23.199 MB`**로 회귀 완전 해소
+- [x] DC-5(a) 확정(사용자, 2026-11-29): 클라우드 Linux VM에서 로컬 선별 회귀 없음 확인(Mac 공식 러너는 클라우드 미지원, 필요 시 릴리스 전 사용자 로컬 Mac에서 추가 확인)
+- [x] DC-4(a) 확정(사용자, 2026-11-29): `scripts/size-report.js` base guard **4,900B 유지** 및 문구 **`~4.9KB` 유지** (87B 여유)
 
-완료 기준: 성능·heap 회귀 없음 확인(또는 원인 조정 후 재확인), DC-4 확정·반영.
+완료 기준: 성능·heap 회귀 없음 확인(또는 원인 조정 후 재확인), DC-4 확정·반영. — 충족
+
+Files:
+- `docs/error-boundary/DESIGN.md` (modified)
+- `docs/error-boundary/IMPLEMENT.md` (modified)
+- `docs/error-boundary/MANUAL_TEST_CHECKLIST.md` (modified)
+- `src/wDom.ts` (modified)
 
 ---
 
@@ -206,8 +217,9 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-4, DC-6, M-1, M-2
 
 ## Handoff
 
-- **완료 (2026-11-29)**: Phase 0(`14c9cb9`), Phase 1(`184b20f`), Phase 2(`e0e08a0`), Phase 3(`603fc41`), **Phase 4(Test Hardening, 미커밋 상태)**.
-  - 검증: `<ErrorBoundary>` 23개(base·concurrent), `concurrent-renderErrorHook` 멀티슬라이스 `deferRender` 1개, 음성 대조 NC-1~NC-4(base/concurrent) 전 항목 검출 확인, `test:fuzz` 4/4, `lithent-concurrent-helper` 8/8, `test:satellites` & `test:satellites:concurrent` 전 패키지 통과, ESLint/tsc 0 errors.
-- **다음 단계**: Phase 4 리뷰(`doc-driven-reviewer-v1`) 여부 확인 및 **DC-5**(성능·heap 확인 범위) 확정 → Phase 5 (성능·heap 측정 및 DC-4 크기 guard 확정).
-- **차단 요소**: DC-5 확정 대기.
-- **기준 커밋**: `603fc41` (Phase 4 변경은 작업 트리에 미커밋)
+- **완료 (2026-11-29)**: Phase 0(`14c9cb9`), Phase 1(`184b20f`), Phase 2(`e0e08a0`), Phase 3(`603fc41`), Phase 4(`21c7916`), **Phase 5(성능·heap·크기 guard 확정, DC-4(a)·DC-5(a) 확정)**.
+  - 크기: base **4,813 / 4,900B (87B 여유, 1.26.2 대비 −67B)**, concurrent **6,791 / 9,000B**, element **968 / 1,000B**.
+  - 성능·heap: `loop.mjs` 양방향 회귀 없음, `makeCustomNode` 독립 함수 복원으로 `r-row` `run10k` heap `23.200 → 23.199 MB` (회귀 0).
+- **다음 단계**: Phase 6 (Integration Test — CI Quality 전체, E2E, `check:scaffold`, `MANUAL_TEST_CHECKLIST` M-1·M-2, DC-6 확인).
+- **차단 요소**: 없음.
+- **기준 커밋**: `21c7916` (Phase 5 변경 직후 커밋 예정)

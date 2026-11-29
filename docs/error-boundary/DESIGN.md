@@ -143,10 +143,10 @@ export const ErrorBoundary: Component<ErrorBoundaryProps>;
 | B-2 | `src/diff.ts` | `checkSameWDomWithOriginal` 6-키 테이블·중복 길이 비교를 `isSameWDom` 직접 판별로 교체 (`predicator.ts` export는 concurrent용 유지) | ↑ | base에서 6개 함수+객체 tree-shake |
 | B-3 | `src/render.ts` | `updateStyle`에서 `{ ...oldStyle }` 복제·`delete` 제거, `checkStyleData` 인라인(`predicator.ts` export 유지), 단일 호출 `wDomChildrenToDom`을 `wDomToDom`에 인라인 | −70B (4,810B) | `makeParentGetter(wDom)` 독립 스코프 유지, style 할당 제거 |
 | B-4 | `src/diff.ts`, `src/wDom.ts`, `src/hook/internal/unmount.ts`, `src/render.ts` | base에서 `checkCustemComponentFunction` tree-shake(`'resolve' in` / `typeof tag === 'function'`), 단일 호출 `addReRenderTypeProperty`·`runUpdate`를 `remakeNewWDom`에 인라인, `unmount.ts`의 portal 이벤트 해제가 `render.ts`의 `updateEvent` 재사용 | −95B (4,785B) | `lithentConcurrent/src/render.ts`에도 `updateEvent` export 1단어 추가 또는 `unmount.ts` 독립 유지(Phase 1에서 확인) |
-| B-5 | `src/wDom.ts` | `reRender`가 클로저 `comp.upR` 직접 순회(`runUpdateCallback` export는 concurrent용 유지), 단일 호출 `syncAncestorComponentChildren`·`makeCustomNode` 인라인 | −127B (4,753B) | `makeCustomNode` 인라인의 V8 클로저 보존 여부(heap)를 Phase 4에서 확인; 필요 시 분리 유지(~+10B) |
-| B-6 | `src/diff.ts`, `src/render.ts` | 단일 호출 `diffLoopChildren`을 `remakeChildrenForUpdate`에, `getLisPositions`를 `updateChildren`에 인라인 (`remakeChildrenForAdd`/`ForUpdate` 분리는 성능상 유지) | −160B (4,720B) | 핫패스 성능은 Phase 4에서 확인 |
+| B-5 | `src/wDom.ts` | `reRender`가 클로저 `comp.upR` 직접 순회(`runUpdateCallback` export는 concurrent용 유지), 단일 호출 `syncAncestorComponentChildren` 인라인 (`makeCustomNode`는 Phase 5 heap 측정에서 인라인 시 `r-row` `run10k` +0.194MB 증가 확인 → 독립 함수 유지, +13B brotli로 heap 완전 해소) | −114B | Phase 5 실측 완료 (`run10k` `23.200 → 23.199 MB`) |
+| B-6 | `src/diff.ts`, `src/render.ts` | 단일 호출 `diffLoopChildren`을 `remakeChildrenForUpdate`에, `getLisPositions`를 `updateChildren`에 인라인 (`remakeChildrenForAdd`/`ForUpdate` 분리는 성능상 유지) | −147B (최종 합산 4,813B) | Phase 5 `loop.mjs` 양방향 회귀 없음 확인 |
 
-- **합산 실측 (Phase 0 사전 측정, 2026-11-29)**: B-1~B-6(4,720B) + 3-모드 hook(82B, `parentGetter` 중복 제거 반영) = **4,797B** (1.26.2 4,880B 대비 **−83B**, 4,900B guard 대비 103B 여유).
+- **최종 합산 실측 (Phase 5, 2026-11-29)**: B-1~B-6(`makeCustomNode` 독립 유지) + 3-모드 hook + `upS` 수정 = **4,813B** (1.26.2 4,880B 대비 **−67B**, 4,900B guard 대비 87B 여유).
 
 ### 4.1 기존 `upS` 버그 수정 (DC-3 후보)
 
@@ -163,11 +163,10 @@ export const ErrorBoundary: Component<ErrorBoundaryProps>;
   근거: `componentMap`·`compKeyRef`·`needDiffRef` 등 기존 코어 공유 상태와 같은 위치이며, base·concurrent의 `wDom.ts`·`render.ts`에서 중복 없이 참조하고 양쪽 `index.ts`에서 export한다. 0-인자 조회 / 1-인자 설정 겸용의 저수준 통합 API로 문서화한다. 버린 대안: (b) 각 코어 `wDom.ts`에 중복 배치.
 - [x] **DC-3 기존 `upS` 버그(`updateCallback` 실패 뒤 건너뜀)는 (a): 이 작업(Phase 2)에서 두 코어 모두 함께 수정하고 회귀 테스트 추가.** (사용자, 2026-11-29 — 설계자 추천 채택)
   근거: `<ErrorBoundary>`가 부모 갱신 실패 뒤 롤백→재시도할 때 부모의 `updateCallback` 정확성에도 직결되며 수정량도 작다. 버린 대안: (b) 별도 패치 PR로 분리.
-- [ ] **DC-4 base 코어 크기 guard와 홍보 문구** — `TBD`.
-  - Phase 2 실측(예상 ~4,797B~4,815B) 후 확정: **(a)** guard 4,900B 유지(문구 `~4.9KB` 유지, 여유 ~100B) vs **(b)** guard 4,850B(또는 4,800B)로 하향하고 문구를 `~4.8KB`로 복귀.
-- [ ] **DC-5 성능·heap 확인 범위** — `TBD`.
-  - **(a) 추천**: 컨테이너 로컬 `experiments/memo-free-rows` (`loop.mjs` 양방향 순서 + heap) 선별 후, 필요 시 Mac 공식 러너 확인 (기존 `bundle-size` DC-3·`render-error-recovery` DC-2 절차와 동일).
-  - **(b)**: 컨테이너 로컬 확인만.
+- [x] **DC-4 base 코어 크기 guard와 홍보 문구는 (a): guard 4,900B 유지, 문구 `~4.9KB` 유지.** (사용자, 2026-11-29 — 설계자 추천 채택)
+  근거: 최종 base UMD brotli 실측이 4,813B(1.26.2 대비 −67B)로 4,900B guard 대비 87B 여유를 확보하며, 불필요한 문서 전반 문구 변경 없이 향후 소폭 패치 여유를 유지한다. 버린 대안: (b) guard 4,850B 하향 및 `~4.8KB` 복귀.
+- [x] **DC-5 성능·heap 확인 범위는 (a): 컨테이너 로컬 `experiments/memo-free-rows` (`loop.mjs` 양방향 순서 + heap) 선별 후, 필요 시 Mac 공식 러너 확인.** (사용자, 2026-11-29 — 설계자 추천 채택)
+  근거: 기존 `bundle-size` DC-3·`render-error-recovery` DC-2 절차와 동일하게 컨테이너에서 먼저 성능·heap 회귀 여부를 선별하고, 이상 징후나 최종 공식 수치 확인이 필요할 때 Mac 공식 러너로 확정한다. 버린 대안: (b) 컨테이너 로컬 확인만.
 - [ ] **DC-6 릴리스 버전 계획** — `TBD`.
   - 새 공개 API(`onRenderError`, `<ErrorBoundary>`)가 추가되므로 minor 발행 후보: `lithent` 1.27.0 (+ DC-1(a)면 `lithent-concurrent` 0.3.0). 릴리스 실행 시점은 통합 테스트 완료 뒤 별도 확인.
 

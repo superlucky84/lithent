@@ -323,65 +323,80 @@ function resolveComponent(this: TagFunctionResolver, compKey?: CompKey) {
       };
     }
 
-    const comp = componentMap.get(compKey);
-
-    // Component output sits in a stable Fragment so component metadata lives
-    // on a dedicated node. This prevents parent/child sharing when a component
-    // returns another component and keeps updates stable even when output
-    // becomes empty. Runs on every render of every component.
-    const draw = (): WDom => {
-      const next = makeChildrenItem(componentMaker(props));
-      const wrapper = createCompWDom(
-        next,
-        props,
-        wrappedChildren,
-        tag,
-        compKey!,
-        reRender
-      );
-      next.getParent = () => wrapper;
-
-      if (comp) {
-        // In a diff, the component points at its new output once it commits.
-        if (drawn) {
-          comp.nv = wrapper;
-          drawn.push(comp);
-        } else comp.vd.value = wrapper;
-      }
-      return wrapper;
-    };
-
-    const reRender = (): WDom => {
-      const prevKey = compKeyRef.value;
-      try {
-        compKeyRef.value = compKey!;
-        if (comp) {
-          comp.upS.value = 0;
-          comp.upR.forEach(callback => callback());
-        }
-
-        return draw();
-      } finally {
-        compKeyRef.value = prevKey;
-      }
-    };
-
-    const customNode = draw();
-
-    bindRedraw(compKey, wDom =>
-      replaceWDom(
-        tag,
-        (wDom.compProps as Props) || props,
-        (wDom.compChild as WDom[]) || wrappedChildren,
-        wDom
-      )
-    );
-    return customNode;
+    return makeCustomNode(componentMaker, compKey, tag, props, wrappedChildren);
   } finally {
     compKeyRef.value = previousKey;
     needDiffRef.value = prevNeedDiff;
   }
 }
+
+/**
+ * Create the actual virtual DOM node from the component, and the re-render
+ * method for its future redraws. Kept separate from `resolveComponent` so the
+ * retained `reRender` / `bindRedraw` closures do not capture setup-only locals.
+ */
+const makeCustomNode = (
+  componentMaker: (props: Props) => MiddleStateWDom,
+  compKey: Props,
+  tag: TagFunction,
+  props: Props,
+  children: WDom[]
+) => {
+  const comp = componentMap.get(compKey);
+
+  // Component output sits in a stable Fragment so component metadata lives
+  // on a dedicated node. This prevents parent/child sharing when a component
+  // returns another component and keeps updates stable even when output
+  // becomes empty. Runs on every render of every component.
+  const draw = (): WDom => {
+    const next = makeChildrenItem(componentMaker(props));
+    const wrapper = createCompWDom(
+      next,
+      props,
+      children,
+      tag,
+      compKey,
+      reRender
+    );
+    next.getParent = () => wrapper;
+
+    if (comp) {
+      // In a diff, the component points at its new output once it commits.
+      if (drawn) {
+        comp.nv = wrapper;
+        drawn.push(comp);
+      } else comp.vd.value = wrapper;
+    }
+    return wrapper;
+  };
+
+  const reRender = (): WDom => {
+    const prevKey = compKeyRef.value;
+    try {
+      compKeyRef.value = compKey;
+      if (comp) {
+        comp.upS.value = 0;
+        comp.upR.forEach(callback => callback());
+      }
+
+      return draw();
+    } finally {
+      compKeyRef.value = prevKey;
+    }
+  };
+
+  const customNode = draw();
+
+  bindRedraw(compKey, wDom =>
+    replaceWDom(
+      tag,
+      (wDom.compProps as Props) || props,
+      (wDom.compChild as WDom[]) || children,
+      wDom
+    )
+  );
+  return customNode;
+};
 
 /**
  * A fresh copy of a node that is already drawn somewhere: a hoisted constant,
