@@ -7,7 +7,7 @@
 | Phase | 내용 | 상태 |
 |---|---|---|
 | 0 | 문서 작성, 열린 결정 정리 | done |
-| 1 | 스파이크: 위험한 가정 확인 | todo |
+| 1 | 스파이크: 위험한 가정 확인 | in progress (DC-19 결정 대기) |
 | 2 | 패키지 골격, 경로·매칭 | todo |
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | todo |
 | 4 | SSR·hydration | todo |
@@ -42,18 +42,21 @@ Files:
 - `docs/router/IMPLEMENT.md` (added)
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (added)
 
-## Phase 1 — 스파이크: 위험한 가정 확인: todo
+## Phase 1 — 스파이크: 위험한 가정 확인: in progress
 
 Refs: RQ-3, RQ-9, RQ-10, DC-5, DC-6, DC-7, DC-9, DC-10, DC-19
 
 진입 기준: Phase 0 완료.
 
-- [ ] `Outlet` 깊이 전달(DC-19): `createContext`와 경량 context 두 후보를 base·concurrent·`renderToString`·`hydration`에서 시험
-- [ ] alias 가정: `node_modules` 안 패키지의 `import * as core from 'lithent'`가 사용자 alias를 따라 concurrent를 받는지 — Vite dev, `vite build`, Vitest 각각
-- [ ] `useRenew()` 기반 읽기 함수가 `mount`·`lmount`에서 동작하고 언마운트 때 구독이 풀리는지
-- [ ] DC-7: params만 바뀔 때 인스턴스가 유지되고 props가 갱신되는지, keyed 자식 패턴(DESIGN §6.1)이 SSR 마크업·hydration과 어긋나지 않는지
-- [ ] `deferRender`로 감싼 커밋이 두 코어에서 같은 최종 DOM을 내는지
-- [ ] 결과를 DESIGN에 적고 DC-19·DC-9를 확정한다. 확정된 DC-6·DC-7이 가정과 다르게 동작하면 사용자에게 다시 묻는다. 스파이크 코드는 scratch에 두고 저장소에 넣지 않는다
+- [x] context 전달(DC-19): `createContext`는 서버 렌더에서 실패해 탈락. 라우트 id key + render 스택은 첫 빌드·이동·서버 렌더·
+  hydration에서 정확, 늦은 마운트는 `mountReadyCallback` fallback(첫 render는 context 없음). 두 코어 같음 — DESIGN §17
+- [x] alias 가정: 브라우저(Vite 개발 서버, `vite build`)는 닿음. `ssrLoadModule`·Vitest 기본값은 닿지 않아 두 코어가 섞임 →
+  플러그인 `ssr.noExternal`, Vitest `server.deps.inline` 안내로 설계 수정(DESIGN §8·§10.2)
+- [x] `useRenew()` 기반 읽기 함수: `mount`·`lmount`에서 동작, `mountCallback` 구독으로 서버 구독 0개, 언마운트 때 해제(8 → 6 → 4)
+- [x] DC-7: params만 바뀔 때 `Cat` setup 1회 유지·새 props, keyed 자식만 다시 마운트, 서버 렌더·hydration과 일치
+- [x] `deferRender` 커밋: 두 코어에서 sync와 같은 최종 DOM. DC-9는 정확성 근거만 얻었고 결정은 Phase 3 진입 때 한다
+- [ ] DC-19 확정 — 후보 A(라우터만)와 B(작은 코어 추가) 중 사용자 결정 대기(DESIGN §15)
+- 스파이크 코드는 scratch에만 두었다(저장소에 넣지 않음). 확정된 DC-6·DC-7은 가정대로 동작했다.
 
 기본 테스트: 스파이크마다 base·concurrent 실행 결과를 기록한다.
 완료 기준: 위 다섯 항목의 결과가 DESIGN에 있고, 가정이 틀린 항목은 설계를 고쳤다.
@@ -210,7 +213,8 @@ Refs: RQ-13, RQ-15, DC-17
 
 - 완료: Phase 0 (`docs/router/` 문서 4개), DC-1~DC-8·DC-10·DC-17 확정. 원격 ctxbin의 `doc-driven-designer-v1` 스킬·에이전트
   룰이 로컬 설치본과 같음을 확인했다(2026-11-26).
-- 다음: Phase 1 스파이크(`Outlet` 깊이 전달, concurrent alias 가정, `useRenew` 읽기 함수, DC-7 keyed 패턴, `deferRender` 커밋).
-  남은 결정은 각 단계 진입 때 확정한다(Phase 0 체크리스트).
+- Phase 1: 스파이크 다섯 항목 완료, 결과는 DESIGN §17. alias가 Vite SSR·Vitest에서 닿지 않는 것을 찾아 설계를 고쳤다(§8·§10.2).
+- 다음: DC-19(후보 A·B) 사용자 결정 → Phase 1 완료 표시와 `Files:` → Phase 2. 남은 결정은 각 단계 진입 때 확정한다.
+- 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `72222f3` (이 문서를 넣는 커밋은 브랜치 `claude/laughing-cray-axwyfr`의 다음 커밋)

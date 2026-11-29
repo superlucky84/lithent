@@ -94,8 +94,9 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 
 - 템플릿은 GitHub main에서 바로 배포되므로, 템플릿 이전은 라우터를 npm에 발행한 **뒤에** 병합한다(DC-17).
 - 새 npm 패키지는 신뢰 발행(trusted publishing) 설정을 따로 해야 한다(test-utils DC-1). 설정은 저장소 관리자가 한다.
-- concurrent 감지는 `lithent/test`와 같은 방식(`import * as core from 'lithent'`로 받은 뒤 기능 확인)으로 하고,
-  사용자의 alias가 `node_modules` 안 패키지의 `lithent` import에도 적용된다고 **가정**한다. Phase 1에서 확인한다.
+- concurrent 감지는 `lithent/test`와 같은 방식(`import * as core from 'lithent'`로 받은 뒤 기능 확인)으로 한다.
+  사용자의 alias가 `node_modules` 안 패키지에도 적용된다는 가정은 Phase 1에서 **일부만 맞았다**: 브라우저 쪽(Vite 개발 서버,
+  `vite build`)은 닿고, Vite SSR과 Vitest는 기본 설정으로 닿지 않는다. 대응은 DESIGN §8·§10.2.
 - 개발 환경: 저장소는 Node 24.22.1을 요구하고 이 컨테이너는 22.23.5다. 저장소 안에서 `npx`가 `EBADDEVENGINES`로 멈추므로,
   pnpm은 `pnpm_config_runtime_on_fail=ignore`로 실행한다(test-utils Phase 4 기록과 같음).
 - RR 기준 버전은 8.5.3 문서다. RR 규칙과 다르게 하는 곳은 DESIGN에 이유와 함께 적는다.

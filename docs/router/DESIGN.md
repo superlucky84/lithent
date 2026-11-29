@@ -166,7 +166,12 @@ render(<RouterProvider router={router} />, document.getElementById('app'));
 ```
 
 - `RouterProvider`는 라우터 상태를 구독하고 `matches[0]`부터 그린다. 매치마다 내부 `RouteRenderer`가 라우트 context
-  (몇 번째 매치인지)를 내려주고, `Outlet`은 그 context를 읽어 다음 매치를 그린다. context 구현은 DC-19.
+  (라우터와 몇 번째 매치인지)를 내려주고, `Outlet`은 그 context를 읽어 다음 매치를 그린다.
+- context 전달 방식(Phase 1 스파이크, §17): `RouteRenderer`는 **라우트 id를 key로** 그려서 라우트가 바뀌면 새 인스턴스가
+  된다. render 안에서 context를 라우터 스택에 넣고 라우트 컴포넌트를 `h()`한 뒤 뺀다. 새 인스턴스는 render 안에서 바로 풀리므로
+  그 아래 첫 빌드 전체(서버 렌더 포함)가 setup에서 정확한 context를 받는다. 업데이트 중에 **늦게 마운트된** 컴포넌트
+  (`{open && <Panel />}`)는 스택이 비어 있어 `mountReadyCallback`에서 부모 사슬로 찾은 뒤 renew한다 — 첫 render는 context 없이
+  돈다(DC-19).
 - 라우트 컴포넌트에는 props `{ loaderData, params, matches }`를 넘긴다(DC-5). 데이터가 바뀌면 같은 인스턴스가 새 props로
   다시 그려진다. 같은 라우트에서 params만 바뀌어도(`/pasta` → `/soups`) **인스턴스를 유지한다**(DC-7, RR과 같음).
 - DC-7의 결과: setup은 처음 한 번만 돌기 때문에, setup에서 `props.loaderData`를 지역 변수로 옮겨 두면 다음 이동 때 낡은 값이
@@ -193,9 +198,14 @@ const [search, setSearch] = useSearchParams();
 const navigate = useNavigate();      // 함수. 구독하지 않는다
 ```
 
-- 인자 없이 호출한다. 안에서 `useRenew()`로 현재 컴포넌트의 renew를 얻는다. `useRenew`는 코어가 export하고
-  `lithent/helper`의 `lstore`도 이 방식을 쓰므로 `mount`와 `lmount` 모두에서 동작한다(Phase 1에서 확인).
-- 언마운트 때 구독을 해제한다. 상태가 바뀔 때 그 함수가 읽는 조각을 이전 값과 비교해 달라졌을 때만 renew한다.
+- 인자 없이 호출한다. 안에서 `useRenew()`로 현재 컴포넌트의 renew를 얻는다. `mount`와 `lmount` 모두에서 동작한다
+  (Phase 1 확인, §17).
+- 구독은 **`mountCallback`에서 시작**하고 그 정리 함수로 해제한다. 서버 렌더에서는 `mountCallback`이 돌지 않으므로 서버에 구독이
+  남지 않는다(Phase 1: 서버 렌더 뒤 구독 0개). setup과 마운트 사이에 바뀐 상태는 구독을 시작할 때 한 번 비교해 반영한다.
+- 상태가 바뀔 때 그 함수가 읽는 조각을 이전 값과 비교해 달라졌을 때만 renew한다.
+- context가 필요한 것: `useParams`, `useLoaderData`, `useRouteError`, `Outlet`(가장 가까운 라우트를 알아야 한다). 필요 없는 것:
+  `useLocation`, `useNavigation`, `useMatches`, `useNavigate`, `useRouteLoaderData(routeId)`(RR API, id로 직접 찾는다).
+  라우터 인스턴스는 스택에서 받고, 스택이 비면 마운트된 `RouterProvider`가 하나뿐일 때 그것을 쓴다(늦은 마운트에서도 정확).
 - 이름은 RR과 같지만 **호출 시점이 다르다**는 점을 문서 첫머리에 적는다.
 
 ### 6.3 Link·NavLink
@@ -227,6 +237,14 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
   - 최종 커밋 알림은 `deferRender(() => notify())` — 새 화면 빌드가 입력 사이에 쪼개진다.
   - base 코어에서는 모두 sync다.
 - 한계: 커밋은 쪼갤 수 없다(RC-10). 이득은 새 화면의 **빌드** 구간에만 있다. 화면이 작으면 차이가 없다.
+- Phase 1 확인(§17): `deferRender`로 감싼 커밋과 sync 커밋의 최종 DOM이 두 코어에서 같다.
+- **alias가 닿는 범위**(Phase 1, §17): 사용자의 `/^lithent$/` → `lithent-concurrent` alias는 브라우저 쪽(Vite 개발 서버의 의존성
+  사전 번들, `vite build`)에서는 `node_modules` 안 라우터에도 닿는다. **Vite SSR(`ssrLoadModule`)과 Vitest는 기본으로 의존성을
+  외부 모듈로 실행해서 닿지 않는다** — 앱 코드는 concurrent, 라우터는 base가 되어 두 코어가 섞인다. 대응:
+  - `@lithent/router/vite` 플러그인이 `ssr.noExternal`에 `@lithent/router`를 넣는다(§10.2).
+  - Vitest는 `test.server.deps.inline: ['@lithent/router']`를 문서로 안내한다(플러그인이 설정할 수 있는지는 Phase 5에서 확인).
+  - 같은 원리라면 `lithent/ssr`·`lithent/test` 같은 설치된 하위 경로도 영향을 받을 수 있다 — 이 스파이크에서는 확인하지 못했다
+    (symlink 배치 때문, §17). 후속 과제로 기록한다.
 
 ## 9. SSR·hydration (DC-4·DC-10 확정)
 
@@ -304,6 +322,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - 운영 빌드: Vite `build.manifest`로 라우트 id → `{ file, css[], imports[] }`를 만든다. 서버는 매치된 라우트의 chunk를
   `<link rel="modulepreload">`와 CSS로 넣는다. 지금의 `getScriptPath` 검색과 페이지별 lib entry가 없어진다.
 - 개발: 라우트 파일 변경은 `@lithent/lithent-vite`의 HMR이 처리한다. `routes.ts`·라우트 파일 추가·삭제는 전체 새로고침.
+- `config` 훅에서 `ssr.noExternal`에 `@lithent/router`를 더한다. 그래야 Vite SSR에서도 라우터가 사용자 alias를 따라 앱과 같은
+  코어를 쓴다(§8, Phase 1에서 `ssrLoadModule` 기본값은 base, `noExternal`이면 concurrent로 확인).
 - 1차 비목표: 라우트 모듈 분리(클라이언트 번들에서 loader 제거) — DC-4 후속과 함께.
 
 ## 11. `flatRoutes()`
@@ -423,8 +443,20 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   발행 전에 병합하면 새 프로젝트가 없는 패키지를 설치하려다 실패한다.
 - [ ] **DC-18 스크롤** — `TBD`. 제안: PUSH·REPLACE는 맨 위(`preventScrollReset`으로 끔), hash는 그 요소, POP은 history key별로
   메모리에 저장한 위치 복원(새로고침하면 사라짐).
-- [ ] **DC-19 `Outlet`에 매치 위치를 전달하는 방법** — `TBD`(Phase 1 스파이크로 결정). 후보: `lithent/helper`의 `createContext`,
-  또는 `getComponentSubInfo`로 부모 사슬을 찾는 라우터 전용 경량 context. 조건: base·concurrent·`renderToString`·hydration에서 동작.
+- [ ] **DC-19 라우트 context 전달 방법** — `TBD`(Phase 1 스파이크 결과로 선택지가 좁혀졌다, §17).
+  - 탈락: `lithent/helper`의 `createContext` — Provider를 `mountReadyCallback`에서 찾는데, 서버 렌더에서는 이 콜백이 돌지 않아
+    `Outlet`이 서버 HTML에서 빈다.
+  - 탈락: setup·render 시점에 부모 사슬 찾기 — 두 코어 모두 그 시점에는 컴포넌트 WDom(`vd`)이 아직 없다.
+  - 탈락: 라우트 컴포넌트의 render를 감싸기 — 업데이트 중에는 `h()`가 resolver를 돌려주고 render가 끝난 뒤 풀리므로 효과가 없다.
+  - 후보 A (라우터만, 코어 무변경): 라우트 id key + render 스택(첫 빌드·이동·서버 렌더·hydration 정확) + 늦은 마운트는
+    `mountReadyCallback`에서 부모 사슬로 찾고 renew. 늦게 마운트된 컴포넌트의 **첫 render는 context 없이** 돈다(`useParams()`·
+    `useLoaderData()`가 그 한 번은 `undefined`). 화면에는 보이지 않지만(그리기 전 마이크로태스크에서 다시 그림) 사용자 코드가
+    `undefined`를 견뎌야 한다. 라우트 컴포넌트의 props(DC-5)와 context가 필요 없는 함수(§6.2)는 늘 정확하다.
+  - 후보 B (작은 코어 추가): 코어가 컴포넌트를 풀 때(`resolveComponent`) 소유 컴포넌트를 기록해 두고 조회 함수를 export한다.
+    base의 `resolveComponent`는 이미 직전 컴포넌트 키를 잠시 저장하지만, 그것이 늘 소유 컴포넌트인지는 확인하지 않았다. 늦은 마운트까지 setup에서 정확해지고 `lithent/helper` context의 서버 렌더 공백도 메울 수
+    있다. 비용: 두 코어 수정, 코어 크기(예산 여유가 작다), RQ-14("코어 무변경") 변경.
+  - 설계자 추천: A로 시작하고 B는 후속 후보로 둔다. 근거: 라우터가 쓰는 주요 경로(첫 빌드, 이동, SSR, hydration)는 A로
+    정확하고, 늦은 마운트의 한 번은 문서화와 `useRouteLoaderData(id)`로 피할 수 있다.
 
 ## 16. 결정 → 검증
 
@@ -445,4 +477,28 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-15 | 크기 측정 (Phase 7) |
 | DC-17 | 릴리스 순서 (Phase 12) |
 | DC-18 | 스크롤 테스트, M-2 |
-| DC-19 | 스파이크 결과 (Phase 1) |
+| DC-19 | 스파이크 결과 (Phase 1, §17). 선택한 방식의 늦은 마운트 테스트 (Phase 3) |
+
+## 17. Phase 1 스파이크 결과 (2026-11-29)
+
+- 환경: Node 22.23.5, 이 브랜치에서 빌드한 `lithent`·`lithent-concurrent` dist, Vitest 4.1.12 + jsdom, Vite 8, Chromium(Playwright).
+  스파이크 코드는 scratch에만 두었다(저장소 밖). 재현 방법: 아래 각 항목의 구성대로 작은 테스트를 만들면 된다.
+- 프로토타입: 매칭, `subscribe`·`navigate`(sync/`deferRender`), `RouterProvider`·`RouteRenderer`(라우트 id key + render 스택)·
+  `Outlet`, `useParams()`(`useRenew`, `mountCallback` 구독, 조각 비교), 늦은 마운트 fallback(`mountReadyCallback` + 부모 사슬).
+
+| 항목 | 결과 (두 코어 같음) |
+|---|---|
+| E1 setup·render 시점의 부모 사슬 | 없음(`vd` 없음). `mountReadyCallback`에서는 있음. 서버 렌더에서는 `mountReadyCallback`이 돌지 않음 |
+| E1 render 스택 | 첫 빌드·새 라우트 마운트·서버 렌더에서 정확. 기존 컴포넌트가 다시 그릴 때 새로 생긴 자식은 스택이 빔 |
+| S1 중첩 라우트 `/pasta/carbonara` 첫 빌드 | 세 단계 모두 정확, fallback 0회 |
+| S4 DC-7 `/pasta/carbonara` → `/soups/minestrone` | `Cat` setup 1회 유지, keyed 자식만 다시 마운트, `lmount` `Recipe`도 인스턴스 유지·새 params |
+| S1 늦게 마운트된 `Details`·`Outlet` | 최종 DOM 정확. `Details` 첫 render는 `{ depth: undefined, category: undefined }`, ready 뒤 `{ 1, soups }` |
+| S3 구독 해제 | 라우트가 빠질 때 구독 8 → 6 → 4개 |
+| 서버 렌더 | HTML 정확, 구독 0개, fallback 0회 |
+| hydration | 서버 노드 그대로 사용, 구독 8개, 이동 뒤 DOM 갱신·`section` 1개 |
+| S5 sync 대 `deferRender` 커밋 | 모든 단계의 최종 DOM이 같음 |
+| S2 alias 도달 (`node_modules` 안 가짜 패키지) | Vite 개발 서버 브라우저 ✅, `vite build` 브라우저 ✅, `ssrLoadModule` 기본 ❌ base / `ssr.noExternal` ✅, Vitest 기본 ❌ base / `server.deps.inline` ✅ |
+
+- 스파이크 안에서 `lithent/ssr`의 hydration이 concurrent에서 `mountCallback`을 돌리지 않은 것은 symlink 배치 때문이었다:
+  `lithent/ssr`의 실제 경로에서 `lithent-concurrent`를 찾지 못해 alias가 base로 돌아갔다. 코어 `render(…, true)`를 직접 부르면
+  concurrent에서도 `mountCallback`이 돈다. alias를 파일 경로로 바꾼 뒤 hydration 시나리오가 concurrent에서도 통과했다.
