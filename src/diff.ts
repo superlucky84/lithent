@@ -32,6 +32,8 @@ export const abandonDiff = () => {
   ops.length = retired.length = 0;
 };
 
+export let errParent: (() => WDom | undefined) | undefined;
+
 const isSameWDom = (n: WDom | TagFunctionResolver, o?: WDom): boolean => {
   if (!o) return false;
   if ('resolve' in n) return n.ctor === o.ctor;
@@ -56,12 +58,14 @@ const isSameWDom = (n: WDom | TagFunctionResolver, o?: WDom): boolean => {
  */
 export const makeNewWDomTree = (
   newWDom: WDom | TagFunctionResolver,
-  originalWDom?: WDom
+  originalWDom?: WDom,
+  parentGetter?: () => WDom | undefined
 ) => {
   // The same drawn node in the same place (a row a cache handed back):
   // nothing to compare or update. An empty one still goes to deletion.
   if (newWDom === originalWDom && originalWDom!.type) {
     originalWDom!.nr = 'N';
+    originalWDom!.getParent = parentGetter;
     return originalWDom!;
   }
 
@@ -77,7 +81,8 @@ export const makeNewWDomTree = (
   return remakeNewWDom(
     newWDom,
     isSameWDom(newWDom, originalWDom),
-    originalWDom
+    originalWDom,
+    parentGetter
   );
 };
 
@@ -87,8 +92,10 @@ export const makeNewWDomTree = (
 const remakeNewWDom = (
   newWDom: WDom | TagFunctionResolver,
   isSameType: boolean,
-  originalWDom?: WDom
+  originalWDom?: WDom,
+  parentGetter?: () => WDom | undefined
 ) => {
+  errParent = parentGetter;
   // A component description is run against its instance, or resolved into a
   // new one; a plain node is taken as it is.
   let remakeWDom: WDom;
@@ -122,6 +129,7 @@ const remakeNewWDom = (
   } else {
     remakeWDom = newWDom;
   }
+  remakeWDom.getParent = parentGetter;
 
   const parent = originalWDom && getParent(originalWDom);
   const isKeyChecked =
@@ -189,11 +197,9 @@ const remakeNewWDom = (
 const remakeChildrenForAdd = (newWDom: WDom) => {
   const getParent = makeParentGetter(newWDom);
 
-  return (newWDom.children || []).map((item: WDom) => {
-    const child = makeNewWDomTree(item);
-    child.getParent = getParent;
-    return child;
-  });
+  return (newWDom.children || []).map((item: WDom) =>
+    makeNewWDomTree(item, undefined, getParent)
+  );
 };
 
 /**
@@ -215,11 +221,9 @@ const remakeChildrenForUpdate = (newWDom: WDom, originalWDom: WDom) => {
   const getParent = makeParentGetter(newWDom);
 
   if (newWDom.type !== 'l' || !checkKeyedChildren(newWDom)) {
-    return (newWDom.children || []).map((item: WDom, index: number) => {
-      const child = makeNewWDomTree(item, origChildren[index]);
-      child.getParent = getParent;
-      return child;
-    });
+    return (newWDom.children || []).map((item: WDom, index: number) =>
+      makeNewWDomTree(item, origChildren[index], getParent)
+    );
   }
 
   const used: boolean[] = [];
@@ -261,13 +265,12 @@ const remakeChildrenForUpdate = (newWDom: WDom, originalWDom: WDom) => {
     }
 
     const original = origChildren[origIndex!];
-    const child = makeNewWDomTree(item, original);
+    const child = makeNewWDomTree(item, original, getParent);
     if (original) {
       used[origIndex!] = true;
       matched++;
       child.oi = origIndex;
     }
-    child.getParent = getParent;
 
     return child;
   });

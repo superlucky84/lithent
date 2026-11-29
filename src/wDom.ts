@@ -14,7 +14,7 @@ import {
   ComponentInfo,
 } from '@/types';
 
-import { makeNewWDomTree, commitDiff, abandonDiff } from '@/diff';
+import { makeNewWDomTree, commitDiff, abandonDiff, errParent } from '@/diff';
 import { getParent } from '@/utils';
 import { wDomUpdate } from '@/render';
 import {
@@ -23,6 +23,7 @@ import {
   needDiffRef,
   componentMap,
   lmountComponentSet,
+  renderErrorHook,
 } from '@/utils/universalRef';
 import { bindRedraw, componentUpdate } from '@/utils/redraw';
 import { createWDom, createCompWDom } from '@/utils/createWDom';
@@ -134,16 +135,20 @@ export const replaceWDom = (
   drawn = [];
 
   let newWDomTree: WDom;
+  let failure: [unknown] | undefined;
   try {
     const newWDom = makeWDomResolver(tag, props, children);
-    newWDomTree = makeNewWDomTree(newWDom, originalWDom);
+    newWDomTree = makeNewWDomTree(
+      newWDom,
+      originalWDom,
+      originalWDom.getParent
+    );
+    renderErrorHook && renderErrorHook();
     drawn.forEach(comp => (comp.vd.value = comp.nv as WDom));
     drawn.length = 0;
     commitDiff();
     // NOTE: we/ae are short for wrapElement/afterElement
     const { isRoot, getParent: getOrigParent, we, ae } = originalWDom;
-
-    newWDomTree.getParent = getOrigParent;
 
     if (!isRoot && getOrigParent) {
       let parent: WDom | undefined = getOrigParent();
@@ -162,6 +167,9 @@ export const replaceWDom = (
       newWDomTree.we = we;
       newWDomTree.ae = ae;
     }
+  } catch (error) {
+    if (!renderErrorHook) throw error;
+    failure = [error];
   } finally {
     // After a commit the lists are empty. After a throw, what this diff drew
     // never reaches the screen: a redraw queued for it is skipped.
@@ -174,7 +182,11 @@ export const replaceWDom = (
     abandonDiff();
   }
 
-  wDomUpdate(newWDomTree);
+  // Handed over once this diff is put away, so a redraw it asks for starts
+  // from the tree on screen.
+  failure
+    ? renderErrorHook!(failure[0], originalWDom, errParent)
+    : wDomUpdate(newWDomTree!);
 };
 
 // ============================================================================
@@ -208,7 +220,13 @@ const makeNode = (
       // Drawn right away, without a diff. Later updates sync the instance's
       // props and children in place, so it gets copies; the node keeps the
       // untouched description to be drawn again elsewhere (cloneWDom).
-      const node = copyResolver(componetMakeResolver).resolve();
+      let node: WDom;
+      try {
+        node = copyResolver(componetMakeResolver).resolve();
+      } catch (error) {
+        if (!renderErrorHook) throw error;
+        node = renderErrorHook(error) as WDom;
+      }
       node.rs = componetMakeResolver;
       return node;
     }
@@ -337,7 +355,10 @@ function resolveComponent(this: TagFunctionResolver, compKey?: CompKey) {
       const prevKey = compKeyRef.value;
       try {
         compKeyRef.value = compKey!;
-        comp && comp.upR.forEach(callback => callback());
+        if (comp) {
+          comp.upS.value = 0;
+          comp.upR.forEach(callback => callback());
+        }
 
         return draw();
       } finally {

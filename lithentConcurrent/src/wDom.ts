@@ -12,7 +12,7 @@ import {
   MountProps,
 } from '@/types';
 
-import { startWork, commitEffects } from '@/diff';
+import { startWork, commitEffects, errParent } from '@/diff';
 import type { Effects, Work } from '@/diff';
 import { wDomUpdate } from '@/render';
 import { execMountedQueue } from '@/hook/mountCallback';
@@ -25,6 +25,7 @@ import {
   getComponentSubInfo,
   wdomSymbol,
   lmountComponentSet,
+  renderErrorHook,
 } from '@/utils/universalRef';
 import {
   setRedrawAction,
@@ -354,7 +355,23 @@ export const replaceWDom = (
     }
   }
 
-  runPass(startPass(tag, props, children, originalWDom));
+  guardPass(
+    () => runPass(startPass(tag, props, children, originalWDom)),
+    originalWDom
+  );
+};
+
+/**
+ * A build that throws commits nothing: with onRenderError set, the error,
+ * redraw root, and throwing parent getter go to the hook instead of escaping.
+ */
+const guardPass = (run: () => void, wDom: WDom) => {
+  try {
+    run();
+  } catch (error) {
+    if (!renderErrorHook) throw error;
+    renderErrorHook(error, wDom, errParent);
+  }
 };
 
 /** Whether `ancestor` renders a subtree that contains `descendant`. */
@@ -457,6 +474,7 @@ const runPass = (pass: Pass) => {
       continue;
     }
 
+    renderErrorHook && renderErrorHook();
     commit(pass.effects, newWDomTree);
     return;
   }
@@ -477,7 +495,7 @@ const resumePass = (pass: Pass) => {
     return;
   }
 
-  runPass(pass);
+  guardPass(() => runPass(pass), pass.originalWDom);
 };
 
 /**
@@ -647,7 +665,13 @@ const makeNode = (
     // Drawn right away, without a diff. Later updates sync the instance's
     // props and children in place, so it gets copies; the node keeps the
     // untouched description to be drawn again elsewhere (cloneWDom).
-    const node = copyResolver(componetMakeResolver).resolve();
+    let node: WDom;
+    try {
+      node = copyResolver(componetMakeResolver).resolve();
+    } catch (error) {
+      if (!renderErrorHook) throw error;
+      node = renderErrorHook(error) as WDom;
+    }
     node.rs = componetMakeResolver;
     return node;
   }

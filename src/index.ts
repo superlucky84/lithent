@@ -10,7 +10,9 @@ export {
   setComponentMapManualMode,
   disposeComponentEntry,
   lmountComponentSet,
+  onRenderError,
 } from '@/utils/universalRef';
+export type { RenderErrorHook } from '@/utils/universalRef';
 export { render } from '@/render';
 export { mountCallback } from '@/hook/mountCallback';
 export { mountReadyCallback } from '@/hook/mountReadyCallback';

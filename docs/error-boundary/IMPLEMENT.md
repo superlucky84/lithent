@@ -7,7 +7,7 @@
 |---|---|---|
 | 0 | 문서 작성 및 결정 정렬 | done |
 | 1 | base 코어 용량 정리 (B-1~B-6) 구현 및 검증 | done |
-| 2 | 코어 3-모드 `onRenderError` hook (+ `upS` 수정) 구현 | todo |
+| 2 | 코어 3-모드 `onRenderError` hook (+ `upS` 수정) 구현 | done |
 | 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | todo |
 | 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | todo |
 | 5 | 성능·메모리(heap)·크기 guard 확정 | todo |
@@ -72,25 +72,41 @@ Files:
 
 ---
 
-## Phase 2 — 코어 3-모드 `onRenderError` hook (+ `upS` 수정): todo
+## Phase 2 — 코어 3-모드 `onRenderError` hook (+ `upS` 수정): done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-7, RQ-9, DC-1, DC-2, DC-3
 
 진입 기준: Phase 1 완료, DC-2·DC-3 확정.
 
-- [ ] DC-2에 따라 `onRenderError` 및 `RenderErrorHook` 타입 구현·export (0-인자 조회 / 1-인자 등록·해제)
-- [ ] base 코어(`src/diff.ts`, `src/wDom.ts`, `src/render.ts`, `src/index.ts`):
+- [x] DC-2에 따라 `onRenderError` 및 `RenderErrorHook` 타입 구현·export (0-인자 조회 / 1-인자 등록·해제, `src/utils/universalRef.ts`)
+- [x] base 코어(`src/diff.ts`, `src/wDom.ts`, `src/render.ts`, `src/index.ts`):
   - `makeNewWDomTree` top-down `parentGetter` 전달 + `errParent` 기록 (`diff.ts`에 `try/catch` 없음)
   - `makeNode` Mode 1, `replaceWDom` Mode 2 (롤백 후 호출) + 커밋 직전 Mode 3, `render()` Mode 3
-- [ ] (DC-1(a) 확정 시) concurrent 코어(`lithentConcurrent/src/diff.ts`, `lithentConcurrent/src/wDom.ts`, `lithentConcurrent/src/render.ts`, `lithentConcurrent/src/index.ts`):
-  - `beginWork` `errParent` 기록 + `wip.getParent` 연결
+- [x] (DC-1(a) 확정) concurrent 코어(`lithentConcurrent/src/diff.ts`, `lithentConcurrent/src/wDom.ts`, `lithentConcurrent/src/render.ts`, `lithentConcurrent/src/index.ts`):
+  - `beginWork` `errParent` 기록 + `wip.getParent` 연결 (`renderGate.reparent` 보존, `attachToParent` 중복 쓰기 제거)
   - `makeNode` Mode 1, `guardPass`(`replaceWDom`·`resumePass`) Mode 2 + `commit` 직전 Mode 3, `render()` Mode 3
-- [ ] (DC-3(a) 확정 시) `upS` 롤백 누락 버그 수정(두 코어)
-- [ ] 베이스라인 테스트:
-  - `src/tests/core-renderErrorHook.test.tsx`: Mode 1·2·3 계약, `throw undefined`/`null`, hook 미등록 시 1.26.2 동일 동작, `onRenderError()` 조회, `upS` 회귀 테스트 (두 코어 실행)
-  - `pnpm test:core`, `pnpm test:concurrent`, `node scripts/size-report.js`
+- [x] (DC-3(a) 확정) `upS` 롤백 누락 버그 수정(두 코어: `src/wDom.ts`, `src/hook/updateCallback.ts`)
+- [x] 베이스라인 테스트:
+  - `src/tests/core-renderErrorHook.test.tsx`: Mode 1·2·3 계약, `throw undefined`/`null`, hook 미등록 시 1.26.2 동일 동작, `onRenderError()` 조회, `upS` 회귀 테스트 (두 코어 6/6 통과)
+  - 크기(`node scripts/size-report.js --report`): **base 4,800 / 4,900B (100B 여유, 1.26.2 대비 −80B, Phase 1 대비 +80B)**, **concurrent 6,791 / 9,000B (2,209B 여유)**
+  - `tsc --noEmit`, ESLint(`src/` + `lithentConcurrent/src/`): 0 errors
+  - 테스트: base 코어 **65파일 / 310개 통과**, concurrent **78/79파일 (403/404개) 통과** + `core-renderMatrix.test.ts` 체인 교체 1건 컨테이너 5s 타임아웃 초과(5.85s) → `--testTimeout=15000` 단독 재실행 통과, `concurrent-exportSurface.test.ts` 2/2·`concurrent-renderGate.test.ts` 5/5 통과
 
-완료 기준: base brotli ≤ 4,900B (목표 ~4,797B~4,815B), 두 코어 전체 테스트 및 신규 hook 테스트 통과.
+완료 기준: base brotli ≤ 4,900B (목표 ~4,797B~4,815B), 두 코어 전체 테스트 및 신규 hook 테스트 통과. — 충족
+
+Files:
+- `docs/error-boundary/IMPLEMENT.md` (modified)
+- `lithentConcurrent/src/diff.ts` (modified)
+- `lithentConcurrent/src/index.ts` (modified)
+- `lithentConcurrent/src/render.ts` (modified)
+- `lithentConcurrent/src/wDom.ts` (modified)
+- `src/diff.ts` (modified)
+- `src/hook/updateCallback.ts` (modified)
+- `src/index.ts` (modified)
+- `src/render.ts` (modified)
+- `src/tests/core-renderErrorHook.test.tsx` (added)
+- `src/utils/universalRef.ts` (modified)
+- `src/wDom.ts` (modified)
 
 ---
 
@@ -171,9 +187,9 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-4, DC-6, M-1, M-2
 
 ## Handoff
 
-- **완료 (2026-11-29)**: Phase 0(`14c9cb9`, DC-1(a)·DC-2(a)·DC-3(a) 확정) 및 **Phase 1(base 코어 용량 정리 B-1~B-6, 미커밋 상태)**.
-  - 크기: base **4,720 / 4,900B (−160B)**, concurrent **6,661 / 9,000B (−29B)**.
-  - 검증: `tsc`, ESLint, export 21개, `makeParentGetter` 독립 스코프, base 64/64(304)·concurrent 78/78(398) 통과.
-- **다음 단계**: Phase 1 리뷰 여부 확인 후 커밋 → Phase 2 (코어 3-모드 `onRenderError` hook + `upS` 버그 수정).
-- **차단 요소**: 없음 (Phase 1 리뷰 vs Phase 2 진행 확인 대기).
-- **기준 커밋**: `14c9cb9` (Phase 1 변경은 작업 트리에 미커밋)
+- **완료 (2026-11-29)**: Phase 0(`14c9cb9`, DC-1(a)·DC-2(a)·DC-3(a) 확정), Phase 1(`184b20f`, base 코어 용량 정리 B-1~B-6), **Phase 2(코어 3-모드 `onRenderError` hook + `upS` 버그 수정, 미커밋 상태)**.
+  - 크기: base **4,800 / 4,900B (100B 여유, 1.26.2 대비 −80B)**, concurrent **6,791 / 9,000B (2,209B 여유)**.
+  - 검증: `tsc`, ESLint(base+concurrent) 0 errors; base 65/65(310) 통과; concurrent 78/79(403/404) + `core-renderMatrix.test.ts` 체인 교체 1건 단독 재실행(5.85s) 통과, `concurrent-exportSurface`·`concurrent-renderGate`·`core-renderErrorHook` 통과.
+- **다음 단계**: Phase 2 리뷰(`doc-driven-reviewer-v1`) 여부 확인 후 커밋 → Phase 3 (`lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현).
+- **차단 요소**: 없음 (Phase 2 리뷰 vs Phase 3 진행 확인 대기).
+- **기준 커밋**: `184b20f` (Phase 2 변경은 작업 트리에 미커밋)

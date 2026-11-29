@@ -8,7 +8,7 @@ import {
   checkPortalElement,
 } from '@/utils/predicator';
 
-import { componentMap, xmlnsRef } from '@/utils/universalRef';
+import { componentMap, xmlnsRef, renderErrorHook } from '@/utils/universalRef';
 import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
 import { execMountedQueue, addMountedQueue } from '@/hook/mountCallback';
 import { runWDomCallbacksFromWDom } from '@/hook/mountReadyCallback';
@@ -50,6 +50,7 @@ export const render = (
   afterElement?: HTMLElement | null,
   isHydration?: boolean
 ) => {
+  renderErrorHook && renderErrorHook();
   wDom.isRoot = true;
   wrapElement = wrapElement || document.body;
   wDom.we = wrapElement;
