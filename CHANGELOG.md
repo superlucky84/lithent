@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### lithent 1.26.2 / lithent-concurrent 0.2.9
+
+- Preserve inline SVG namespaces during initial rendering and updates, including
+  HTML content inside `foreignObject` and nested SVG elements.
+- `lithent/ssr` preserves form values and preformatted line breaks on first
+  paint and reuses table rows, columns and event targets during hydration.
+  Distribute the full `ssr/dist` directory when copying ESM files by hand.
+  Bundlers can drop the option HTML parser from hydration-only clients.
+
+### Template toolchain
+
+- `@lithent/lithent-template-parser` 0.1.4 preserves JavaScript regular
+  expressions, division, callback bindings and meaningful template text.
+  Invalid directives, duplicate attributes and comment-only expressions
+  now produce diagnostics at their original source positions.
+- `@lithent/lithent-template-vite` 0.2.1 propagates template diagnostics and
+  source maps through the Vite build. `@lithent/lithent-vite` 0.4.2 picks up
+  the updated plugin through its pinned workspace dependency.
+
 ### lithent 1.26.1
 
 - Automatic JSX preserves the parent DOM element when its single child
