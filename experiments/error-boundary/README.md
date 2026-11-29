@@ -154,5 +154,18 @@ the error view itself.
   throws and away (the error cleared); a deferred update failing in a later
   slice (concurrent); no handler (unchanged). Existing suites pass (base 520,
   concurrent 398).
-- Speed: the code runs once per redraw, not per node. Being checked with
-  `loop.mjs`.
+- Speed: the code runs once per redraw, not per node. `loop.mjs` (40 × 3
+  pages, the app order reversed in the second run), middle option against
+  base: a-cache create 0.95 / 1.11, replace 0.99 / 1.03, update 1.07 / 0.86,
+  clear 0.99 / 1.11; r-row create 1.05 / 0.95, replace 1.03 / 0.99, update
+  0.99 / 0.97, clear 0.94 / 1.09. Every ratio changes side with the order:
+  no difference shows.
+
+Where the router can draw its error view with the hook and the Outlet:
+
+| when | how |
+|---|---|
+| first render in the browser, server render, hydration | the Outlet makes the route component inside try/catch |
+| navigating to another route (a new route component) | the same |
+| a page on screen updates: its own renew, a child's renew, a params change that keeps the instance, an update from a layout, a deferred update | the hook, then the error goes up level by level |
+| an error outside every route | not the router's: reported as before |

@@ -270,6 +270,9 @@ Refs: RQ-13, RQ-15, DC-17
 - 2026-11-29: 1.26.2 발행 뒤 main을 이 브랜치에 병합했다(`f9b30d0`). DC-11 설명 중 사용자가 코어 오류 경계 측정을 먼저 요청 —
   base 시제품 `experiments/error-boundary/`(패치, `src`에 넣지 않음), +267B, 성능은 컨테이너 잡음 안(DESIGN §7.1). 다음 결정:
   코어 오류 경계를 넣을지(넣으면 별도 코어 작업·concurrent 구현·Mac 공식 러너), 그 결과로 DC-11 이름(`ErrorBoundary` / `ErrorView`), 그다음 DC-18.
+- 2026-11-29: 이어서 코어 없이 잡히는 범위(DESIGN §7.2, 새로 만드는 라우트)와 중간안(§7.3, 실패한 다시 그리기를 넘기는 hook, 두 코어
+  +45B, 두 코어 각 11개 통과, 성능 차이 안 보임)을 시험했다. 결정 대기: 중간안 채택 여부(채택하면 별도 코어 작업·`lithent` minor),
+  등록 위치(공유 모듈 / 각 코어), 그 결과로 DC-11.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `71b5fed` (main `58db772` 병합 뒤)
