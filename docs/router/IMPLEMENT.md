@@ -68,16 +68,25 @@ Files:
 기본 테스트: 스파이크마다 base·concurrent 실행 결과를 기록한다.
 완료 기준: 위 다섯 항목의 결과가 DESIGN에 있고, 가정이 틀린 항목은 설계를 고쳤다.
 
-## Phase 2 — 패키지 골격, 경로·매칭: todo
+## Phase 2 — 패키지 골격, 경로·매칭: in progress
 
 Refs: RQ-1, RQ-2, RQ-15, DC-1, DC-3
 
 진입 기준: Phase 1 완료.
 
-- [ ] `packages/router/` workspace 패키지: vite·tsconfig·vitest(`LITHENT_CORE=concurrent` alias, test 패키지와 같은 구성)
-- [ ] 경로 유틸: `resolve`(상대·절대·`basename`), `createPath`·`parsePath`
-- [ ] 매칭: 가지 펼치기, 선택 세그먼트 확장, 점수 순위(DESIGN §4), params 디코딩, 대소문자
-- [ ] 테스트: RR 순위 사례, 템플릿의 `blog._slug` 대 `:category/:recipe` 사례, 끝 `/`, 잘못된 인코딩
+- [x] `packages/router/` workspace 패키지 `@lithent/router` 0.1.0: vite(lib ES·CJS, `vite-plugin-dts` + `.d.cts`)·tsconfig·vitest
+  (`LITHENT_CORE=concurrent` alias, test 패키지와 같은 구성), `typecheck` 스크립트. 발행 설정 전까지 `"private": true`(Phase 7에서 뗀다)
+- [x] workspace 등록: `pnpm-workspace.yaml`, `pnpm-lock.yaml` importer 항목을 직접 추가(`lithentVite`와 같은 형태)한 뒤
+  `--frozen-lockfile` 설치. 루트 vitest `exclude`에 `**/packages/router/**`(루트 실행이 이 패키지 테스트를 다른 설정으로 모으지 않게)
+- [x] 경로 유틸 `src/path.ts`: `parsePath`·`createPath`·`resolvePath`(상대·절대)·`stripBasename`·`joinPaths`·`normalizePathname`
+- [x] 매칭 `src/match.ts`: 가지 펼치기, 선택 세그먼트 확장, 점수 순위(DESIGN §4), 세그먼트별 디코딩(`%2F` 보존, 잘못된 인코딩은
+  원문), 대소문자, `basename`, 공유 params. 공개 API `matchRoutes`·`matchPath`·`resolvePath`·`createPath`·`parsePath`(RR과 같은 이름).
+  React Router(MIT) 출처 주석
+- [x] 테스트 45개(`match.test.ts`·`path.test.ts`): RR 순위 표 14개 경로, 템플릿 `blog/:slug` 대 `:category/:recipe`, 형제 동점,
+  점수 가중치, 중첩·index·pathless, 공유 params, 불변 조건 두 가지, 선택·splat·끝 `/`·대소문자·디코딩·basename, `matchPath`
+- 처음 실패 두 건은 테스트 기대값이 틀렸다(구현은 RR과 같음): `/a?/b?` 펼친 순서, basename `/app/`에 대한 `/app`(RR도 `null`).
+  → Phase 3의 `createBrowserRouter`에서 basename 끝 `/`를 정리한다
+- 크기 기록(DC-15 참고): 매칭·경로만 esbuild minify 4,194B, gzip 1,879B, brotli 1,753B(저장소 `size` 기준과 같은 brotli)
 
 기본 테스트: `pnpm --filter @lithent/router test` (두 코어), 기존 `pnpm test:dual` 변화 없음.
 완료 기준: 매칭 테스트 통과, 코어 소스 diff 없음.
@@ -89,6 +98,7 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, DC-5, DC-6, DC-7, DC-8, 
 진입 기준: Phase 2 완료, DC-9·DC-11·DC-18 확정.
 
 - [ ] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
+- [ ] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인)
 - [ ] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse`
 - [ ] `RouterProvider`, `Outlet`, `Link`, `NavLink`, 라우트 props, 읽기 함수(DESIGN §6)
 - [ ] 우선순위 `auto`·`sync`·`deferred`(DESIGN §8), 스크롤(DC-18)

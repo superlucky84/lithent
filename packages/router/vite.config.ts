@@ -1,0 +1,63 @@
+import { resolve } from 'path';
+import { defineConfig } from 'vite';
+import dts from 'vite-plugin-dts';
+import { emitDeclarationFormats } from '../../scripts/emit-declaration-formats.mjs';
+
+/**
+ * `LITHENT_CORE=concurrent` points the bare `lithent` specifier at the built
+ * concurrent bundle, the way a consumer aliases it, so the same suite runs on
+ * both cores. Requires `pnpm build:concurrent` first. The match is anchored:
+ * subpaths (`lithent/ssr`, `lithent/helper`, …) keep the real package.
+ */
+const coreAlias =
+  process.env.LITHENT_CORE === 'concurrent'
+    ? [
+        {
+          find: /^lithent$/,
+          replacement: resolve(
+            import.meta.dirname,
+            '../../lithentConcurrent/dist/lithentConcurrent.mjs'
+          ),
+        },
+      ]
+    : [];
+
+export default defineConfig({
+  oxc: {
+    jsx: {
+      runtime: 'classic',
+      development: false,
+      pragma: 'h',
+      pragmaFrag: 'Fragment',
+    },
+  },
+  plugins: [
+    dts({
+      outDir: ['dist'],
+      exclude: ['src/tests/**'],
+      afterBuild: () =>
+        emitDeclarationFormats(resolve(import.meta.dirname, 'dist')),
+    }),
+  ],
+  resolve: {
+    alias: coreAlias,
+  },
+  build: {
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+    emptyOutDir: false,
+    sourcemap: true,
+    lib: {
+      formats: ['es', 'cjs'],
+      entry: resolve(import.meta.dirname, 'src/index.ts'),
+      fileName: format =>
+        format === 'cjs' ? 'lithentRouter.cjs' : 'lithentRouter.mjs',
+    },
+    rolldownOptions: {
+      external: [/^lithent(\/.*)?$/],
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    include: ['src/tests/*.test.{ts,tsx}'],
+  },
+});
