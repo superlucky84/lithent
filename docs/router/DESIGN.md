@@ -290,7 +290,26 @@ render 오류까지 오류 화면으로 그리려면 코어가 오류를 잡아 
 - 함께 찾은 기존 버그(두 코어, 경계와 별개): 갱신이 실패하면 다음 갱신에서 의존성이 바뀌어도 `updateCallback`이 한 번 건너뛰어진다
   (의존성 비교 위치 `upS`가 커밋 때만 0으로 돌아간다). render-error-recovery Phase 3에 기록했다.
 - DC-11과의 관계: 경계를 넣으면 라우터 `Outlet`이 이것으로 라우트의 render 오류도 오류 화면으로 그릴 수 있고, 그때는 RR 이름
-  `ErrorBoundary`가 동작과 맞는다. 넣지 않으면 범위가 loader·lazy·404뿐이라 `ErrorView`가 맞다.
+  `ErrorBoundary`가 동작과 맞는다. 넣지 않으면 범위가 loader·lazy·404(와 아래 §7.2)라 `ErrorView`가 맞다.
+
+### 7.2 코어 없이 라우터가 잡을 수 있는 범위 (2026-11-29, 사용자 질문 "hydration 시점에는 잡을 수 있지 않을까?")
+
+새로 만드는 라우트 컴포넌트는 잡을 수 있다. 첫 빌드에서 `h(RouteComponent)`는 그 컴포넌트와 그 아래 전부를 그 자리에서 실행하므로,
+`Outlet`이 **새 라우트 컴포넌트**를 try/catch 안에서 만들면 throw가 라우터 코드에 떨어진다. 갱신 중에는 `h()`가 설명(resolver)만
+돌려주므로 `Outlet`이 그 자리에서 `resolve()`해 만든다. 컴포넌트 노드는 일반 Fragment로 갱신되지 않으므로(`checkSameFragment`)
+만든 노드가 이전 페이지를 교체하고 이전 페이지는 평소처럼 정리된다. 실험: [../../experiments/error-boundary/outlet-probe.test.tsx](../../experiments/error-boundary/outlet-probe.test.tsx)
+(1.26.2 코어 그대로, 두 코어 6개 통과).
+
+| 경우 | 오류 화면 |
+|---|---|
+| 첫 렌더(CSR), 서버 렌더, hydration — 라우트 컴포넌트와 그 아래의 setup·render 오류 | 그린다. SSR과 hydration이 같은 화면을 그리고 hydration은 서버 요소를 재사용한다 |
+| 다른 라우트로 이동해 새 라우트 컴포넌트를 만들 때 | 그린다. 이전 페이지는 정리된다(한 번) |
+| 이미 화면에 있는 라우트의 이후 갱신(자기 renew, 인스턴스를 유지하는 params 변경) | 그리지 않는다 — 1.26.2 동작(오류 보고, 화면 유지) |
+
+- 비용: 라우터 코드만(코어 크기·성능 그대로).
+- 서버에서 오류를 잡으면 응답 status를 500으로 할 수 있다(Phase 4).
+- 남은 확인: 서버는 정상인데 브라우저에서만 throw해 hydration 트리가 서버 HTML과 달라지는 경우(Phase 4), throw 전에 만들어진
+  컴포넌트의 정리(실험에서는 나중에 renew해도 오류 없음).
 
 ## 8. 두 코어 (DC-9 확정)
 
@@ -509,6 +528,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   `getPreloadData()` 전역 호환을 남기기.
 - [ ] **DC-11 오류 화면 export 이름** — `TBD`. 코어 오류 경계(§7.1, +267B)를 넣을지에 달렸다. 넣지 않으면 추천 `ErrorView`
   (이름이 render 오류까지 잡는다고 약속하지 않는다, 경계가 생겨도 맞는 이름). 넣으면 `ErrorBoundary`(RR 이름, 동작도 같아진다).
+  넣지 않아도 라우터가 새로 만드는 라우트의 오류는 그릴 수 있다(§7.2).
 - [ ] **DC-12 앱 디렉토리 기본값** — `TBD`. 제안: `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`(lithent 템플릿 관례). RR 기본은 `app/`이고 옵션으로 바꿀 수 있다.
 - [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.
 - [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.

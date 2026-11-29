@@ -96,3 +96,27 @@ Found on the way (both cores, not about boundaries): after a failed update the
 next update skips `updateCallback` once even when its dependencies changed
 (`upS`, the position in the dependency list, is only reset when an update
 commits). Recorded in docs/render-error-recovery IMPLEMENT Phase 3.
+
+## Router-level, core unchanged (`outlet-probe.test.tsx`)
+
+Asked after the numbers: without a core boundary, could the router still take
+render errors at hydration? At a first draw, yes, and not only at hydration.
+`h(RouteComponent)` runs the component and everything under it at once when
+it is first made, so if the Outlet makes a **new** route component inside a
+try/catch, the throw lands in router code. In an update `h()` only describes
+the component; the Outlet calls `resolve()` on it to make it there and then.
+A component node is never updated as a plain fragment (`checkSameFragment`),
+so the made node replaces the previous page, which is cleaned up as usual.
+
+Both cores, the 1.26.2 core unchanged, 6 tests:
+
+- first render: a render error and a child's setup error show the error view;
+- navigating to a page that throws: error view, the old page cleaned up once,
+  nothing reported; navigating on works;
+- a component made before the throw that renews itself later: no error;
+- `renderToString` and `hydration` show the same error view, and hydration
+  keeps the server's element;
+- **not taken**: a later update of a route already on screen (its own
+  renew, a params change that keeps the instance) — the 1.26.2 behavior: the
+  error is reported and the screen stays.
+
