@@ -8,7 +8,7 @@
 |---|---|---|
 | 0 | 문서 작성, 열린 결정 정리 | done |
 | 1 | 스파이크: 위험한 가정 확인 | done |
-| 2 | 패키지 골격, 경로·매칭 | todo |
+| 2 | 패키지 골격, 경로·매칭 | done |
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | todo |
 | 4 | SSR·hydration | todo |
 | 5 | config 헬퍼 + Vite 플러그인 | todo |
@@ -68,7 +68,7 @@ Files:
 기본 테스트: 스파이크마다 base·concurrent 실행 결과를 기록한다.
 완료 기준: 위 다섯 항목의 결과가 DESIGN에 있고, 가정이 틀린 항목은 설계를 고쳤다.
 
-## Phase 2 — 패키지 골격, 경로·매칭: in progress
+## Phase 2 — 패키지 골격, 경로·매칭: done
 
 Refs: RQ-1, RQ-2, RQ-15, DC-1, DC-3
 
@@ -87,6 +87,26 @@ Refs: RQ-1, RQ-2, RQ-15, DC-1, DC-3
 - 처음 실패 두 건은 테스트 기대값이 틀렸다(구현은 RR과 같음): `/a?/b?` 펼친 순서, basename `/app/`에 대한 `/app`(RR도 `null`).
   → Phase 3의 `createBrowserRouter`에서 basename 끝 `/`를 정리한다
 - 크기 기록(DC-15 참고): 매칭·경로만 esbuild minify 4,194B, gzip 1,879B, brotli 1,753B(저장소 `size` 기준과 같은 brotli)
+- 결과 (2026-11-29): 패키지 테스트 base 45 / concurrent 45 통과, `typecheck`·`build` 통과. `pnpm test:dual` 통과 — base 511,
+  concurrent 390 + helper 8, 위성(base) helper 51·devHelper 12·ftags 10·ssr 30·element 86(+3 skip)·test 24(+1 skip),
+  위성(concurrent) helper 51·devHelper 12·ftags 10·ssr 30·element 89·test 25. 코어 소스(`src/`, `lithentConcurrent/src/`) diff 0줄
+
+완료 기준 충족 (2026-11-29).
+
+Files:
+- `packages/router/package.json` (added)
+- `packages/router/tsconfig.json` (added)
+- `packages/router/vite.config.ts` (added)
+- `packages/router/src/index.ts` (added)
+- `packages/router/src/types.ts` (added)
+- `packages/router/src/path.ts` (added)
+- `packages/router/src/match.ts` (added)
+- `packages/router/src/tests/match.test.ts` (added)
+- `packages/router/src/tests/path.test.ts` (added)
+- `pnpm-workspace.yaml` (modified)
+- `pnpm-lock.yaml` (modified)
+- `vite.config.js` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 기본 테스트: `pnpm --filter @lithent/router test` (두 코어), 기존 `pnpm test:dual` 변화 없음.
 완료 기준: 매칭 테스트 통과, 코어 소스 diff 없음.
@@ -232,7 +252,9 @@ Refs: RQ-13, RQ-15, DC-17
   룰이 로컬 설치본과 같음을 확인했다(2026-11-26).
 - Phase 1: 스파이크 다섯 항목 완료, 결과는 DESIGN §17. alias가 Vite SSR·Vitest에서 닿지 않는 것을 찾아 설계를 고쳤다(§8·§10.2).
 - DC-19 확정(후보 A), Phase 1 완료.
-- 다음: Phase 2(패키지 골격, 경로·매칭). 남은 결정은 각 단계 진입 때 확정한다.
+- Phase 2 완료: `packages/router`(`@lithent/router`, private), 경로·매칭, 테스트 45개, `test:dual` 통과.
+- 다음: Phase 3(브라우저 라우터). 진입 전에 DC-9(concurrent 우선순위)·DC-11(오류 화면 export 이름)·DC-18(스크롤)을 확정한다.
+  DC-15(크기 예산)는 Phase 3 측정 뒤 확정한다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `72222f3` (이 문서를 넣는 커밋은 브랜치 `claude/laughing-cray-axwyfr`의 다음 커밋)
