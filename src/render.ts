@@ -1,8 +1,4 @@
-import {
-  createDomElement,
-  namespaceForChildren,
-  parentNamespace,
-} from '@/utils/domNamespace';
+import { svgNamespace } from '@/utils/domNamespace';
 import { WDom, Props } from '@/types';
 import {
   checkStyleData,
@@ -577,9 +573,8 @@ const updateProps = (
           (element as HTMLElement & Record<string, unknown>)[dataKey] =
             dataValue;
         } else {
-          setAttr(
+          (element as Element).setAttribute(
             dataKey === 'className' ? 'class' : dataKey,
-            element as HTMLElement,
             dataValue as string
           );
           // Keep the real value too: once defined, the element absorbs own
@@ -634,16 +629,12 @@ const updateProps = (
   }
 };
 
-const setAttr = (k: string, el: HTMLElement, v: string) =>
-  el.setAttribute(k, v);
-
 // `into`: the element a fragment, list or component node draws its children
 // straight into (its parent's), instead of a DocumentFragment of its own.
 const wDomToDom = (
   wDom: WDom,
   isHydration?: boolean,
-  into?: HTMLElement | Element | DocumentFragment | Text,
-  namespace = parentNamespace(wDom)
+  into?: HTMLElement | Element | DocumentFragment | Text
 ): HTMLElement => {
   let element;
   const { type, tag, text, props, children = [] } = wDom;
@@ -660,7 +651,17 @@ const wDomToDom = (
       if (tag === 'portal' && props && props.portal) {
         element = props.portal as HTMLElement;
       } else {
-        element = createDomElement(tag, namespace);
+        const parent = (
+          into && into.nodeType === 1
+            ? into
+            : wDom.we || findRealParentElement(getParent(wDom))
+        ) as Element;
+        element =
+          tag === 'svg' ||
+          (parent.namespaceURI === svgNamespace &&
+            !['foreignObject', 'desc', 'title'].includes(parent.localName))
+            ? document.createElementNS(svgNamespace, tag)
+            : document.createElement(tag);
       }
     } else if (type === 't' && checkExisty(text)) {
       // text node
@@ -676,13 +677,7 @@ const wDomToDom = (
     element = wDom.el;
   }
 
-  wDomChildrenToDom(
-    wDom,
-    children,
-    element,
-    isHydration,
-    namespaceForChildren(element, namespace)
-  );
+  wDomChildrenToDom(wDom, children, element, isHydration);
 
   updateProps(props, element, null, tag);
 
@@ -695,8 +690,7 @@ const wDomChildrenToDom = (
   wDom: WDom,
   children: WDom[],
   parentElement: HTMLElement | Element | DocumentFragment | Text | undefined,
-  isHydration: boolean | undefined,
-  namespace: string | null
+  isHydration: boolean | undefined
 ) => {
   // The parent is not attached to the document yet, so children can be
   // appended directly (no intermediate fragment allocation).
@@ -715,12 +709,7 @@ const wDomChildrenToDom = (
     childItem.getParent = getParent;
     childItem.nr = 'N';
     if (childItem.type) {
-      const childElement = wDomToDom(
-        childItem,
-        isHydration,
-        parentElement,
-        namespace
-      );
+      const childElement = wDomToDom(childItem, isHydration, parentElement);
       if (
         childItem.tag !== 'portal' &&
         !isHydration &&

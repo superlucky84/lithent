@@ -152,7 +152,7 @@ function unwrapImplicitSections(
       unit.tag === 'tr' ? 'tbody' : unit.tag === 'col' ? 'colgroup' : undefined;
     if (
       implicit &&
-      ((implicit.tag === section && section) ||
+      (implicit.tag === section ||
         (unit.text !== undefined && !unit.text.trim()))
     )
       continue;

@@ -1,6 +1,6 @@
 import type { WDom } from '@/types';
 
-const svgNamespace = 'http://www.w3.org/2000/svg';
+export const svgNamespace = 'http://www.w3.org/2000/svg';
 
 function childNamespace(element: Element): string | null {
   return element.namespaceURI === svgNamespace &&

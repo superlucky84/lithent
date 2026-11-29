@@ -86,8 +86,8 @@ export function overlay(target) {
   );
   replace(
     'render.ts',
-    '  el.setAttribute(k, v);',
-    '  (__STATIC_DIAGNOSTIC__ && sdMetrics.attrWrites++, el.setAttribute(k, v));'
+    '          (element as Element).setAttribute(',
+    '          if (__STATIC_DIAGNOSTIC__) sdMetrics.attrWrites++;\n          (element as Element).setAttribute('
   );
   replace(
     'render.ts',
