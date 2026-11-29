@@ -1,4 +1,4 @@
-import { render } from 'lithent';
+import { onRenderError, render } from 'lithent';
 import type { WDom } from 'lithent';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -36,6 +36,7 @@ type Unit = {
  * still works.
  */
 export function hydration(wDom: WDom, wrapElement: HTMLElement) {
+  onRenderError()?.();
   const list = flatFragmentFromList([wDom]);
 
   if (wrapElement.tagName === 'HTML') {

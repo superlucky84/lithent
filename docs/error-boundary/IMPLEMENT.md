@@ -8,7 +8,7 @@
 | 0 | 문서 작성 및 결정 정렬 | done |
 | 1 | base 코어 용량 정리 (B-1~B-6) 구현 및 검증 | done |
 | 2 | 코어 3-모드 `onRenderError` hook (+ `upS` 수정) 구현 | done |
-| 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | todo |
+| 3 | `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현 | done |
 | 4 | Test Hardening (음성 대조·경계 에지·동시성/SSR) | todo |
 | 5 | 성능·메모리(heap)·크기 guard 확정 | todo |
 | 6 | Integration Test (CI Quality 전체·브라우저·수동 체크) | todo |
@@ -110,26 +110,36 @@ Files:
 
 ---
 
-## Phase 3 — `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush: todo
+## Phase 3 — `lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush: done
 
 Refs: RQ-1, RQ-2, RQ-4, RQ-5, DC-1
 
 진입 기준: Phase 2 완료 (DC-1(a) 확정 시 실행).
 
-- [ ] `helper/src/component/errorBoundary.tsx` 구현 및 `helper/src/index.ts` export:
-  - `ErrorBoundary` (`fallback`, `onError`, 일반 JSX children)
-  - `/*#__PURE__*/` hook 자동 등록 (미사용 시 tree-shake 보장)
-  - Mode 1 수거 + `placeholder.rs` 복원(첫 렌더 오류 뒤 `reset()` 지원)
-  - 동적 마운트(`!mounted`) 첫 render의 `resolveInChildren`
-  - Mode 2 경계 탐색(`!entry.hasError()`) 및 상위 컴포넌트 재실행
-  - 외부 소비자(`@lithent/router` 등)와 합성 가능한 경계 레지스트리 구조 정리
-- [ ] `ssr/src/renderToString.ts`: 진입 시 `onRenderError()?.()` flush 추가
-- [ ] 베이스라인 테스트:
-  - `helper/src/tests/errorBoundary.test.tsx`: React 시나리오 13개 이상 (두 코어 `LITHENT_CORE=concurrent` 포함)
-  - `ssr/src/tests/errorBoundary.test.tsx`: `renderToString` fallback / 경계 없음 throw / `hydration` 서버 DOM 재사용 및 이후 `reset()` (두 코어)
-  - tree-shake 확인: `ErrorBoundary`를 import하지 않는 소비자 번들에서 `onRenderError`가 호출되지 않고 `ErrorBoundary`가 제거됨 확인
+- [x] `helper/src/component/errorBoundary.tsx` 구현 및 `helper/src/index.ts` export:
+  - `ErrorBoundary` (`fallback`, `onError`, 일반 JSX children) 및 `ErrorBoundaryProps` 타입
+  - `function createErrorBoundary()` + `/*#__PURE__*/ createErrorBoundary()`로 hook 자동 등록 (Vite 8 / oxc-minify가 화살표 함수를 인라인하며 `/*#__PURE__*/`을 제거하는 문제를 함수 선언으로 회피해 소비자 번들 tree-shake 보장)
+  - Mode 1 수거(경계 내 복수 실패 일괄 수거 + `placeholder.rs` 복원, 첫 렌더 오류 뒤 `reset()` 지원)
+  - 동적 마운트(`isFirst` 첫 render)의 `resolveInChildren` (실패 시 부분 resolve된 형제 롤백 + `disposeComponentEntry`)
+  - Mode 2 경계 탐색(`!entry.hasError()`, `pending`의 `Object.is` + `hasAncestorKey` 검증) 및 상위 컴포넌트(`findRedrawTarget`) 재실행, `needsReport`로 형제 경계 재시도 시에도 `onError` 1회 호출 보장
+  - `WeakMap<CompKey, BoundaryEntry>` 경계 레지스트리 + `mountCallback` unmount 정리 (`@lithent/router` 등이 `<ErrorBoundary>`로 직접 중첩 합성 가능, 추가 DOM 노드 0)
+- [x] `ssr/src/renderToString.ts`·`ssr/src/hydration.ts`: 진입 시 `onRenderError()?.()` flush 추가 (미포획 오류가 hydration의 서버 DOM 검사·경고 전에 즉시 throw)
+- [x] 베이스라인 테스트:
+  - `helper/src/tests/errorBoundary.test.tsx`: React 시나리오 **15개** (base·concurrent 모두 통과)
+  - `ssr/src/tests/errorBoundary.test.tsx`: `renderToString` fallback·경계 없음 throw·중첩 경계·`hydration` 서버 DOM 재사용 및 `reset()`·경계 없음 hydration throw **5개** (base·concurrent 모두 통과)
+  - 전체 테스트: `lithent-helper` **17파일 / 66개** (base·concurrent 각 통과), `lithent-ssr` **5파일 / 36개** (base·concurrent 각 통과); `build:helper`·`build:ssr` TypeScript/ESLint 0 errors
+  - tree-shake 실측(Vite 8 / Rolldown, `lithent` external): `state`만 import한 앱 **521B (`hasOnRenderError: false`, `hasWeakMap: false`)**, `ErrorBoundary` import 앱 **3,623B (`hasOnRenderError: true`, `hasWeakMap: true`)**
 
-완료 기준: base·concurrent·helper·ssr 전체 테스트 통과, `<ErrorBoundary>` 13+ 시나리오 및 SSR/hydration 테스트 통과.
+완료 기준: base·concurrent·helper·ssr 전체 테스트 통과, `<ErrorBoundary>` 13+ 시나리오 및 SSR/hydration 테스트 통과. — 충족
+
+Files:
+- `docs/error-boundary/IMPLEMENT.md` (modified)
+- `helper/src/component/errorBoundary.tsx` (added)
+- `helper/src/index.ts` (modified)
+- `helper/src/tests/errorBoundary.test.tsx` (added)
+- `ssr/src/hydration.ts` (modified)
+- `ssr/src/renderToString.ts` (modified)
+- `ssr/src/tests/errorBoundary.test.tsx` (added)
 
 ---
 
@@ -187,9 +197,8 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, DC-4, DC-6, M-1, M-2
 
 ## Handoff
 
-- **완료 (2026-11-29)**: Phase 0(`14c9cb9`, DC-1(a)·DC-2(a)·DC-3(a) 확정), Phase 1(`184b20f`, base 코어 용량 정리 B-1~B-6), **Phase 2(코어 3-모드 `onRenderError` hook + `upS` 버그 수정, 미커밋 상태)**.
-  - 크기: base **4,800 / 4,900B (100B 여유, 1.26.2 대비 −80B)**, concurrent **6,791 / 9,000B (2,209B 여유)**.
-  - 검증: `tsc`, ESLint(base+concurrent) 0 errors; base 65/65(310) 통과; concurrent 78/79(403/404) + `core-renderMatrix.test.ts` 체인 교체 1건 단독 재실행(5.85s) 통과, `concurrent-exportSurface`·`concurrent-renderGate`·`core-renderErrorHook` 통과.
-- **다음 단계**: Phase 2 리뷰(`doc-driven-reviewer-v1`) 여부 확인 후 커밋 → Phase 3 (`lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush 구현).
-- **차단 요소**: 없음 (Phase 2 리뷰 vs Phase 3 진행 확인 대기).
-- **기준 커밋**: `184b20f` (Phase 2 변경은 작업 트리에 미커밋)
+- **완료 (2026-11-29)**: Phase 0(`14c9cb9`), Phase 1(`184b20f`), Phase 2(`e0e08a0`), **Phase 3(`lithent/helper` `<ErrorBoundary>` + `lithent/ssr` flush, 미커밋 상태)**.
+  - 검증: `build:helper`·`build:ssr` (tsc/ESLint 0 errors); `lithent-helper` 17/17(66, `<ErrorBoundary>` 15개) base·concurrent 통과; `lithent-ssr` 5/5(36, SSR/hydration 5개) base·concurrent 통과; Vite 8/Rolldown 소비자 번들 tree-shake 실측(`state` 단독 521B, `onRenderError`/`ErrorBoundary` 완전 제거).
+- **다음 단계**: Phase 3 리뷰(`doc-driven-reviewer-v1`) 여부 확인 후 커밋 → Phase 4 (Test Hardening: 에지 케이스·음성 대조·`test:dual`·`test:fuzz`).
+- **차단 요소**: 없음 (Phase 3 리뷰 vs Phase 4 진행 확인 대기).
+- **기준 커밋**: `e0e08a0` (Phase 3 변경은 작업 트리에 미커밋)
