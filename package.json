@@ -1,7 +1,7 @@
 {
   "type": "module",
   "name": "lithent",
-  "version": "1.26.0",
+  "version": "1.26.2",
   "description": "Lightweight virtual DOM library with closure-based components. ~4.9KB core, JSX or no-build templates, SSR and Custom Elements.",
   "packageManager": "pnpm@12.15.0",
   "devEngines": {
@@ -63,6 +63,7 @@
     "watch:devHelper": "pnpm --filter lithent-dev-helper watch",
     "watch:element": "pnpm --filter lithent-element watch",
     "test:core": "vitest run --reporter verbose",
+    "test:fuzz": "vitest run --bail 1 src/tests/core-keyedPortalFuzz.test.ts",
     "test:concurrent": "pnpm --filter lithent-concurrent test && pnpm --filter lithent-concurrent-helper test",
     "test:satellites": "pnpm --filter lithent-helper test && pnpm --filter lithent-dev-helper test && pnpm --filter lithent-ftags test && pnpm --filter lithent-ssr test && pnpm --filter lithent-element test && pnpm --filter lithent-test test",
     "test:satellites:concurrent": "LITHENT_CORE=concurrent pnpm run test:satellites",

@@ -2,9 +2,10 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `f2df612`
 - 작성일: 2026-11-29
-- 상태: **Phase 1 — 방식 확정(O1e, DC-1), 크기 예산(DC-4) 결정 대기** — 열린 결정은 [DESIGN.md](./DESIGN.md) §4
+- 상태: **발행 완료 — `lithent` 1.26.2 (2026-11-29, main `58db772`)**. 남은 것: Phase 3 보강 테스트, MANUAL M-1 Firefox·WebKit·M-2.
+  결정은 [DESIGN.md](./DESIGN.md) §4, 진행은 [IMPLEMENT.md](./IMPLEMENT.md), 발행 기록은 [RELEASING](../../RELEASING.md)
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
-- 출처: 공식 라우터 설계 중 발견([../router/DESIGN.md](../router/DESIGN.md) §7, [../router/REQUIREMENTS.md](../router/REQUIREMENTS.md) §3).
+- 출처: 공식 라우터 설계 중 발견(라우터 문서는 아직 main에 없다 — 브랜치 `claude/laughing-cray-axwyfr`의 `docs/router/DESIGN.md` §7·`REQUIREMENTS.md` §3).
   사용자 요청(2026-11-29): "일단 코어 문제부터 잡아보자"
 - 문서 위치: `docs/render-error-recovery/` — 코어(`src/`)의 오류 처리 작업. 같은 주제의 이전 작업인 언마운트 정리 오류 격리는
   [../reliability/](../reliability/REQUIREMENTS.md)에 있고, 그 작업은 render·setup 오류를 다루지 않았다. 이 저장소는 관련 주제라도
@@ -40,7 +41,7 @@ Node + jsdom과 Chromium(빌드된 UMD)에서 같은 결과. 재현 스크립트
 
 ## 3. 비목표
 
-- render 오류 경계(대신 그릴 화면) — 별도 코어 기능([../router/REQUIREMENTS.md](../router/REQUIREMENTS.md) §3 후속)
+- render 오류 경계(대신 그릴 화면) — 별도 코어 기능(라우터 설계의 후속 과제, 브랜치 `claude/laughing-cray-axwyfr`의 `docs/router/REQUIREMENTS.md` §3)
 - 첫 `render()` 오류의 의미 변경(지금처럼 `render()`가 던진다)
 - 이벤트 핸들러·타이머 등 렌더 밖에서 난 오류
 - concurrent 전용 파일 수정(이미 올바름). 공유 모듈을 바꾸면 concurrent도 테스트로 확인한다

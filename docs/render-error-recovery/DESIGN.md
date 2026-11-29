@@ -54,11 +54,17 @@ concurrent 코어는 같은 변경을 `effects`에 모아 **커밋할 때** 실�
   `docs/adoption/VERSIONING.md`·`docs/repo-polish/social-preview.html`.
   검토 당시 기록: O1g는 base 4,880B로 guard 4,800B를 80B 넘고, "~4.8KB" 문구가 맞는 상한(4,849B)도
   31B 넘는다(4,880B는 반올림하면 ~4.9KB). 선택지: (a) guard를 올리고 문구를 "~4.9KB"로, (b) 다른 곳에서 31B 이상을 줄여 "~4.8KB" 유지
-  (후보: [../router/DESIGN.md](../router/DESIGN.md) DC-19의 "자리 만들기 조사" — portal −41B·custom element −73B 상한, 각각 별도 설계),
+  (후보: 라우터 설계(브랜치 `claude/laughing-cray-axwyfr`의 `docs/router/DESIGN.md`) DC-19의 "자리 만들기 조사" — portal −41B·custom element −73B 상한, 각각 별도 설계),
   (c) 수정을 미룬다.
 - [x] **DC-2 성능 측정 범위는 로컬 선별과 Mac 공식 러너 둘 다.** (사용자, 2026-11-29 — 공식 러너 측정을 위해 로컬 Mac으로 옮겨 맡겼다)
   결과: §5.1(O1e, replace1k +2%), §5.2(O1g, 가중 전체 +0.07%, replace1k 하락 없음).
-- [ ] **DC-3 릴리스 단위** — `TBD`. 라우터 작업과 같은 브랜치에 있다. 코어 수정만 먼저 PR·`lithent` 패치로 낼지, 함께 낼지.
+- [x] **DC-3 코어 수정만 먼저 `lithent` 1.26.2(패치)로 낸다.** (사용자, 2026-11-29 — "코어 수정만 일단 내보내고 싶어") 라우터 작업과
+  섞인 브랜치(`claude/laughing-cray-axwyfr`) 대신 main에서 만든 `fix/render-error-recovery`에 코어 수정과 이 문서·측정 기록만 옮겨 PR한다
+  (사용자가 새 브랜치를 골랐다). 라우터 문서로 가는 링크는 그 브랜치 이름을 적은 문구로 바꿨다. 동작·공개 API가 같아 패치 버전이다.
+  `lithent-concurrent`는 0.2.8 유지(동작 같음, 공유 타입에 선택 필드 하나). Phase 3 보강 테스트는 릴리스 뒤로 미룬다.
+  버전: 브랜치를 만들 때 쓴 main(`72222f3`) 뒤로 1.26.1(빈 JSX 자식 슬롯 수정, PR #140)이 2026-11-27에 `ead8b2e`에서 발행돼 있어서,
+  최신 main 위로 옮기고 1.26.2로 했다.
+  발행: 2026-11-29 main `58db772`(PR #142)에서 1.26.2 — [RELEASING](../../RELEASING.md) "lithent 1.26.2 릴리스".
 
 ## 5. Phase 1 결과 (2026-11-29)
 

@@ -1,5 +1,41 @@
 # Release notes
 
+## 2026-11-29
+
+### lithent 1.26.2: recovering from component errors
+
+- A component that throws while its parent or another ancestor redraws no
+  longer leaves the app stuck. Before, every later update failed with an
+  internal `Cannot read properties of undefined (reading 'type')`, even after
+  the cause was gone, until the page was reloaded. Now the failed update leaves
+  the screen as it was, the error is reported as before (an uncaught error from
+  the redraw), and the next update draws normally with component state kept.
+- An update that throws no longer cleans up components that stay on screen,
+  and no longer takes keyed rows out of the DOM before it fails. Changes to the
+  previous tree and to the screen wait until the whole update has been worked
+  out, as the concurrent core already does.
+- Cleanups of components an update replaces or removes now run after the
+  update has been worked out, just before the DOM changes: after the setup of
+  components the same update creates. This is the order `lithent-concurrent`
+  has always used.
+- Size: base brotli 4,774 → 4,880B; the core is now described as ~4.9KB.
+  Speed on the official benchmark (Mac, Chrome 158): weighted total +0.07%
+  (95% [−0.98%, +1.08%]); script time +1.5%, about 0.1ms per 1,000-row
+  operation. Details: `docs/render-error-recovery` and
+  `docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`.
+- `lithent-concurrent` stays at 0.2.8: it already recovered from these errors;
+  the only shared change is an optional field in an internal type.
+
+## 2026-11-27
+
+### lithent 1.26.1
+
+- Automatic JSX preserves the parent DOM element when its single child
+  changes between `null` or `undefined` and an element. This lets CSS
+  transitions continue on the parent when a conditional child appears.
+- Server rendering keeps void elements such as `<br />` self-closing when
+  their child slot is empty.
+
 ## 2026-11-20
 
 ### lithent 1.26.0: `lithent/test`
