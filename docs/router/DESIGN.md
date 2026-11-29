@@ -469,6 +469,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
       먼저 다시 그려지는 순서의 `Details2` 모두 **첫 render부터** `{ depth: 1, category: 'soups' }`. 서버 렌더·hydration 결과 같음.
     - 기존 테스트: 패치를 넣은 채 `pnpm test:dual` 통과 — base 511, concurrent 390 + helper 8, 위성 두 코어 모두 패치 전과 같은 수.
       측정 뒤 코어를 되돌리고 dist를 다시 빌드했다(base 4,774B, concurrent 6,690B로 복귀).
+    - 더 작은 변형: `copyResolver`가 `ow`를 넘기지 않으면 +13B(4,787B)지만, 다른 자리에서 다시 쓰는 복사 노드에 그 순간의
+      엉뚱한 키가 붙을 수 있다. `ow`가 없으면 fallback으로 가서 안전하지만 틀린 `ow`는 조용히 틀린 context를 주므로 쓰지 않는다.
+    - 자리 만들기 조사 (base, 같은 측정, 코드를 통째로 뺐을 때의 **상한** — 코어 밖으로 옮기는 연결 비용과 호환성 작업은 빠져 있다):
+      hydration 분기 −24B(4,750B), portal 처리 −41B(4,733B), custom element 속성 처리 −73B(4,701B). 기존 남은 후보
+      bundle-size DC-5(Terser 플러그인 제거)는 −2B. 작은 정리는 [bundle-size](../bundle-size/REQUIREMENTS.md) 작업에서 이미
+      적용됐다. 결론: B를 위해 다른 곳을 지금 줄일 필요는 없다(4,793B는 4,800B guard 안). "~4.8KB" 문구는 4,849B까지 유지된다.
     - 한계: 기록하는 것은 트리 위치가 아니라 **만든 쪽**이다. 라우터는 `RouteRenderer`가 라우트 컴포넌트를 직접 만들어 정확하지만,
       `<Provider><Panel /></Provider>`처럼 같은 render에서 감싸는 `lithent/helper` context의 서버 렌더 공백은 이것만으로 메워지지
       않는다. 모듈 최상위에서 만든 노드(hoisted)는 `ow`가 `null`이라 지금의 fallback으로 간다.
