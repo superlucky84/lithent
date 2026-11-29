@@ -125,7 +125,12 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7
 
 진입 기준: Phase 4 완료.
 
-- [ ] `pnpm build`, `pnpm test:dual`, `pnpm test:e2e`(세 브라우저는 CI), `pnpm verify:release`, MANUAL M-1~M-2
+- [x] CI Quality 순서 전체(2026-11-29, 후보 `98abec0`, 결과는 [RELEASING](../../RELEASING.md) "lithent 1.26.2 릴리스"): build, `test:dual`
+  (base 520, concurrent 398 + 8, 위성 두 코어), `test:fuzz`, `test:toolchain`, release 스크립트 50개, mutation 36개 검출, `verify:concurrent`,
+  `verify:release` ALL PASS, release plan 후보 `lithent` 1.26.2, size base 4,880 / 4,900B, `test:e2e` Chromium 113, build artifact
+- [x] MANUAL M-1 Chromium (두 코어 같은 결과)
+- [ ] MANUAL M-1 Firefox·WebKit, M-2(템플릿 앱) — 사용자 확인
+- Firefox·WebKit E2E와 Node 24.22.1은 PR CI
 
 ## Phase 6 — 릴리스: in progress
 
