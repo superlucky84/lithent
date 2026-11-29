@@ -1,7 +1,8 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **초안** — 확정: DC-1~DC-8, DC-17. 나머지는 제안이며 §15에서 `TBD`로 관리한다
+- 상태: **Phase 0 완료** — 확정: DC-1~DC-8, DC-10, DC-17. 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+  단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
 
@@ -227,7 +228,7 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
   - base 코어에서는 모두 sync다.
 - 한계: 커밋은 쪼갤 수 없다(RC-10). 이득은 새 화면의 **빌드** 구간에만 있다. 화면이 작으면 차이가 없다.
 
-## 9. SSR·hydration (DC-4 확정, DC-10 제안)
+## 9. SSR·hydration (DC-4·DC-10 확정)
 
 ### 9.1 서버
 
@@ -244,7 +245,7 @@ const script = `window.__lithentRouterState = ${serializeHydrationData(context)}
 ```
 
 - loader를 모두 끝낸 뒤 동기 렌더를 한다. 데이터는 `context`를 통해 props·라우트 context로만 전달하므로
-  **전역(`globalThis.pagedata`)이 없다**. 동시 요청이 서로의 데이터를 볼 수 없다(RQ-9). create-lithent-templates DC-12
+  **전역(`globalThis.pagedata`)이 없다**(DC-10). `getPreloadData()` 같은 전역 호환 함수도 두지 않는다. 동시 요청이 서로의 데이터를 볼 수 없다(RQ-9). create-lithent-templates DC-12
   ("렌더가 동기라 전역으로 충분")를 이 기능 범위에서 다시 열어 바꾼다.
 - `serializeHydrationData`는 템플릿 `serializeForScript`와 같은 이스케이프(`<` `>` `&` U+2028 U+2029)를 쓴다.
   `Error`는 운영 빌드에서 메시지를 숨기고, `data()` 오류는 `{ status, statusText, data }`를 보낸다.
@@ -406,7 +407,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   `useNavigation()`으로 그린다(§5.2). 근거: 유지가 기본이면 교체 화면은 사용자가 만들 수 있지만 반대는 안 된다. loader가 빠르면
   깜빡임이 없다. RR과 같아 DC-1과 맞는다. 템플릿은 상단 표시기를 쓴다(§13.1). 버린 대안: 지금 템플릿처럼 즉시 로딩 화면으로 교체.
 - [ ] **DC-9 concurrent 우선순위** — `TBD`. 제안: `priority: 'auto'` 기본. `loading` 알림은 sync, 최종 커밋은 `deferRender`(§8).
-- [ ] **DC-10 SSR 데이터는 요청별 context** — `TBD`. 제안: `StaticRouterProvider`가 props·라우트 context로만 전달하고 전역을 쓰지 않는다(§9.1).
+- [x] **DC-10 SSR 데이터는 요청별로 전달하고 전역을 쓰지 않는다.** (사용자, 2026-11-29) `createStaticHandler`가 요청 하나의
+  결과를 `context`로 만들고 `StaticRouterProvider`가 props·라우트 context로만 넘긴다(§9.1). 근거: 전역 하나를 요청들이 나눠 쓰면
+  설정과 렌더 사이에 `await` 하나만 들어가도 다른 요청의 데이터가 렌더된다. 중첩 라우트에서는 데이터가 라우트 id별 맵이 되고,
+  비동기·스트리밍 렌더로 가면 전역 방식은 쓸 수 없다. DC-5로 컴포넌트가 이미 props에서 읽으므로 추가 비용이 거의 없다.
+  create-lithent-templates DC-12("렌더가 동기라 전역으로 충분")를 이 기능 범위에서 다시 열어 바꾼다. 버린 대안: 이전용으로
+  `getPreloadData()` 전역 호환을 남기기.
 - [ ] **DC-11 오류 화면 export 이름** — `TBD`. 제안: `ErrorBoundary`(RR 이름, 잡는 범위가 다르다는 점을 문서화). 대안: `ErrorView`.
 - [ ] **DC-12 앱 디렉토리 기본값** — `TBD`. 제안: `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`(lithent 템플릿 관례). RR 기본은 `app/`이고 옵션으로 바꿀 수 있다.
 - [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.

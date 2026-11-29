@@ -6,7 +6,7 @@
 
 | Phase | 내용 | 상태 |
 |---|---|---|
-| 0 | 문서 작성, 열린 결정 정리 | in progress |
+| 0 | 문서 작성, 열린 결정 정리 | done |
 | 1 | 스파이크: 위험한 가정 확인 | todo |
 | 2 | 패키지 골격, 경로·매칭 | todo |
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | todo |
@@ -20,7 +20,7 @@
 | 11 | Integration Test | todo |
 | 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | todo |
 
-## Phase 0 — 문서 작성: in progress
+## Phase 0 — 문서 작성: done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, DC-1, DC-2, DC-3, DC-4, DC-5, DC-6, DC-7, DC-8, DC-9, DC-10, DC-11, DC-12, DC-13, DC-14, DC-15, DC-16, DC-17, DC-18, DC-19
 
@@ -29,10 +29,18 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12,
 - [x] 문서 4개 초안, `docatlas check` 오류 0 (docatlas 0.10.0)
 - [x] DC-3·DC-4·DC-5·DC-6·DC-7 확정 (사용자, 2026-11-26). DC-7은 설계자 제안과 다르게 "RR처럼 유지"
 - [x] DC-8 확정 (사용자, 2026-11-29): 이동 대기 중 이전 화면 유지
-- [ ] 남은 결정: DC-9~DC-16, DC-18 (DC-15는 Phase 3, DC-19는 Phase 1에서 측정·스파이크로 확정해도 된다)
+- [x] DC-10 확정 (사용자, 2026-11-29): SSR 데이터는 요청별 전달, 전역 없음
+- [x] 남은 결정을 필요한 단계의 진입 기준으로 넘겼다: DC-19 → Phase 1(스파이크), DC-9·DC-11·DC-18 → Phase 3,
+  DC-15 → Phase 3(측정), DC-12 → Phase 5, DC-13·DC-14·DC-16 → Phase 9
 
 진입 기준: 사용자 요청(2026-11-26).
-완료 기준: Phase 1을 막는 남은 결정(DC-10)이 확정되고 네 문서가 서로 맞는다.
+완료 기준: Phase 1을 막는 결정이 확정되고 네 문서가 서로 맞는다. — 충족 (2026-11-29)
+
+Files:
+- `docs/router/REQUIREMENTS.md` (added)
+- `docs/router/DESIGN.md` (added)
+- `docs/router/IMPLEMENT.md` (added)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (added)
 
 ## Phase 1 — 스파이크: 위험한 가정 확인: todo
 
@@ -84,7 +92,7 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, DC-5, DC-6, DC-7, DC-8, 
 
 Refs: RQ-9, DC-4, DC-10
 
-진입 기준: Phase 3 완료, DC-10 확정.
+진입 기준: Phase 3 완료.
 
 - [ ] `createStaticHandler(routes).query(request)`: 매칭, loader, redirect → `Response`, 상태 코드
 - [ ] `StaticRouterProvider`, `serializeHydrationData`(이스케이프, 운영 오류 숨김)
@@ -200,8 +208,9 @@ Refs: RQ-13, RQ-15, DC-17
 
 ## Handoff
 
-- 완료: Phase 0 문서 초안 4개 (`docs/router/`), DC-3~DC-8 확정. 원격 ctxbin의 `doc-driven-designer-v1` 스킬·에이전트 룰이
-  로컬 설치본과 같음을 확인했다(2026-11-26).
-- 다음: 남은 결정 확정. Phase 1을 막는 것은 DC-10(SSR 요청별 context). 그 뒤 DC-9·DC-11~DC-16·DC-18.
+- 완료: Phase 0 (`docs/router/` 문서 4개), DC-1~DC-8·DC-10·DC-17 확정. 원격 ctxbin의 `doc-driven-designer-v1` 스킬·에이전트
+  룰이 로컬 설치본과 같음을 확인했다(2026-11-26).
+- 다음: Phase 1 스파이크(`Outlet` 깊이 전달, concurrent alias 가정, `useRenew` 읽기 함수, DC-7 keyed 패턴, `deferRender` 커밋).
+  남은 결정은 각 단계 진입 때 확정한다(Phase 0 체크리스트).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `72222f3` (이 문서를 넣는 커밋은 브랜치 `claude/laughing-cray-axwyfr`의 다음 커밋)
