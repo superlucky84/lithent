@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 1 완료** — 확정: DC-1~DC-8, DC-10, DC-17, DC-19. 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 2 완료** — 확정: DC-1~DC-8, DC-10, DC-17, DC-19 (DC-6은 2026-11-29에 고침, RQ-17). 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -19,7 +19,8 @@ RR의 hook은 렌더할 때마다 다시 호출돼 그 시점의 값을 돌려�
 | `@react-router/fs-routes`의 `flatRoutes()` | `@lithent/router/fs-routes`의 `flatRoutes()` | 규칙 동일 (RQ-12) |
 | 라우트 모듈 `default`·`loader`·`ErrorBoundary`·`handle` | 같음 (오류 화면 이름 DC-11) | `action`·`meta`·`links`는 후속 |
 | 라우트 컴포넌트 props `loaderData`·`params`·`matches` | 같음 (DC-5) | RR framework mode의 `Route.ComponentProps` |
-| `useParams()` 등 hook | `useParams()` 등, setup에서 호출하고 `.value`로 읽음 (DC-6) | 이름은 같고 호출 시점이 다르다 |
+| `useParams()`·`useLocation()` 등 hook | 같은 이름, setup에서 호출하고 `.value`로 읽음 (DC-6) | 이름은 같고 호출 시점이 다르다 |
+| `useLoaderData()`·`useRouteError()` | **두지 않는다** — props `loaderData`·`error`, 다른 컴포넌트는 `useRouteLoaderData(id)` (DC-6, RQ-17) | 가장 가까운 라우트를 알아야 하는 읽기 함수는 늦게 마운트될 때 정확할 수 없다 |
 | `useNavigation().state` | 같음 | `idle`·`loading` (`submitting`은 action과 함께 후속) |
 | `redirect()`·`data()`·`isRouteErrorResponse()` | 같음 | |
 | `createStaticHandler`·`StaticRouterProvider` | 같음 (`@lithent/router/server`) | SSR |
@@ -90,7 +91,10 @@ export default mount<RouteProps<typeof loader>>(() => ({ loaderData, params }) =
   </section>
 ));
 
-export const ErrorBoundary = mount(() => () => <NotFound />);
+// 오류 화면은 props { error, params }를 받는다 (useRouteError()는 두지 않는다, DC-6)
+export const ErrorBoundary = mount<ErrorBoundaryProps>(() => ({ error }) =>
+  isRouteErrorResponse(error) && error.status === 404 ? <NotFound /> : <Oops />
+);
 ```
 
 - `lazy`로 받은 모듈의 `default`는 `Component`로, 나머지 export는 같은 이름의 라우트 필드로 들어간다.
@@ -169,9 +173,11 @@ render(<RouterProvider router={router} />, document.getElementById('app'));
   (라우터와 몇 번째 매치인지)를 내려주고, `Outlet`은 그 context를 읽어 다음 매치를 그린다.
 - context 전달 방식(Phase 1 스파이크, §17): `RouteRenderer`는 **라우트 id를 key로** 그려서 라우트가 바뀌면 새 인스턴스가
   된다. render 안에서 context를 라우터 스택에 넣고 라우트 컴포넌트를 `h()`한 뒤 뺀다. 새 인스턴스는 render 안에서 바로 풀리므로
-  그 아래 첫 빌드 전체(서버 렌더 포함)가 setup에서 정확한 context를 받는다. 업데이트 중에 **늦게 마운트된** 컴포넌트
-  (`{open && <Panel />}`)는 스택이 비어 있어 `mountReadyCallback`에서 부모 사슬로 찾은 뒤 renew한다 — 첫 render는 context 없이
-  돈다(DC-19).
+  그 아래 첫 빌드 전체(서버 렌더 포함)가 setup에서 정확한 context를 받는다.
+- 이 context를 쓰는 것은 **라우터 내부(`Outlet`)뿐**이다. 공개 읽기 함수는 context가 필요 없게 만들어서(§6.2, RQ-17) 어디서
+  불러도 첫 render부터 정확하다. 업데이트 중에 늦게 마운트된 `Outlet`(`{open && <Outlet />}`)만 스택이 비어 있어
+  `mountReadyCallback`에서 부모 사슬로 위치를 찾고 renew한다. 그 첫 내부 render는 아무것도 그리지 않고, 화면에 그려지기 전
+  마이크로태스크에서 채워진다. 사용자 코드는 이 과정을 보지 않는다(DC-19).
 - 라우트 컴포넌트에는 props `{ loaderData, params, matches }`를 넘긴다(DC-5). 데이터가 바뀌면 같은 인스턴스가 새 props로
   다시 그려진다. 같은 라우트에서 params만 바뀌어도(`/pasta` → `/soups`) **인스턴스를 유지한다**(DC-7, RR과 같음).
 - DC-7의 결과: setup은 처음 한 번만 돌기 때문에, setup에서 `props.loaderData`를 지역 변수로 옮겨 두면 다음 이동 때 낡은 값이
@@ -187,26 +193,35 @@ export default mount<RouteProps<typeof loader>>(() => props => [
 ### 6.2 읽기 함수 (DC-6 확정)
 
 ```ts
-// setup에서 한 번 호출, render에서 .value로 읽는다
-const params = useParams();          // { value: Params }
+// setup에서 한 번 호출, render에서 .value로 읽는다. 어디서 불러도 첫 render부터 정확하다 (RQ-17)
+const params = useParams();          // { value: Params } — 현재 주소의 전체 params
 const location = useLocation();      // { value: Location }
 const navigation = useNavigation();  // { value: RouterState['navigation'] }
 const matches = useMatches();        // { value: UIMatch[] }  — { id, pathname, params, data, handle }
-const data = useLoaderData<typeof loader>(); // 가장 가까운 라우트의 데이터
-const error = useRouteError();       // 오류 화면 안에서
+const data = useRouteLoaderData<typeof loader>('routes/category'); // { value } — 라우트 id로 찾는다
 const [search, setSearch] = useSearchParams();
 const navigate = useNavigate();      // 함수. 구독하지 않는다
+// 라우트 데이터: 라우트 컴포넌트 props { loaderData, params, matches }, 오류 화면 props { error, params }
 ```
+
+- **원칙 (RQ-17, 2026-11-29 사용자 결정)**: 공개 읽기 함수는 첫 빌드·늦은 마운트·서버 렌더·hydration 어디서 불러도 첫 render부터
+  정확해야 한다. 컴포넌트가 트리의 어디에 있는지(가장 가까운 라우트)에 따라 답이 달라지는 함수는 두지 않는다. 사용자가 "이
+  경우엔 쓰지 말 것"을 외워야 하는 API를 만들지 않고, 항상 정확한 API로 바꾼다.
+  - `useParams()`: 한 주소의 모든 매치가 params 객체 하나를 같이 쓴다(RR과 같음, Phase 2 매칭). 그래서 어느 라우트에서 불러도
+    "현재 주소의 전체 params"이고, 라우터 상태의 마지막 매치에서 바로 읽는다. 위치가 필요 없다.
+  - `useLoaderData()` → 두지 않는다. 라우트 컴포넌트는 props `loaderData`(DC-5), 다른 컴포넌트는 `useRouteLoaderData(id)`.
+  - `useRouteError()` → 두지 않는다. `ErrorBoundary`가 props `error`로 받는다(RR framework mode의 `Route.ErrorBoundaryProps`와 같음).
+- 라우터 인스턴스: 첫 빌드·서버 렌더는 스택에서, 브라우저의 늦은 마운트는 마운트된 `RouterProvider`에서 받는다. 브라우저에서
+  `RouterProvider`는 문서당 하나만 마운트할 수 있고, 하나가 살아 있는 동안 두 번째를 마운트하면 오류를 낸다 — 어느 라우터인지
+  애매해지는 경우를 남기지 않는다.
 
 - 인자 없이 호출한다. 안에서 `useRenew()`로 현재 컴포넌트의 renew를 얻는다. `mount`와 `lmount` 모두에서 동작한다
   (Phase 1 확인, §17).
 - 구독은 **`mountCallback`에서 시작**하고 그 정리 함수로 해제한다. 서버 렌더에서는 `mountCallback`이 돌지 않으므로 서버에 구독이
   남지 않는다(Phase 1: 서버 렌더 뒤 구독 0개). setup과 마운트 사이에 바뀐 상태는 구독을 시작할 때 한 번 비교해 반영한다.
 - 상태가 바뀔 때 그 함수가 읽는 조각을 이전 값과 비교해 달라졌을 때만 renew한다.
-- context가 필요한 것: `useParams`, `useLoaderData`, `useRouteError`, `Outlet`(가장 가까운 라우트를 알아야 한다). 필요 없는 것:
-  `useLocation`, `useNavigation`, `useMatches`, `useNavigate`, `useRouteLoaderData(routeId)`(RR API, id로 직접 찾는다).
-  라우터 인스턴스는 스택에서 받고, 스택이 비면 마운트된 `RouterProvider`가 하나뿐일 때 그것을 쓴다(늦은 마운트에서도 정확).
-- 이름은 RR과 같지만 **호출 시점이 다르다**는 점을 문서 첫머리에 적는다.
+- 이름은 RR과 같지만 **호출 시점이 다르다**는 점, 그리고 `useLoaderData`·`useRouteError`가 없는 이유와 대신 쓸 것을 문서
+  첫머리에 적는다.
 
 ### 6.3 Link·NavLink
 
@@ -221,7 +236,8 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
 - `redirect(url, status = 302)`와 `data(value, { status, headers? })`는 표식이 있는 객체를 만든다. loader가 반환하거나
   throw할 수 있다. 서버에서는 redirect가 3xx 응답이 된다.
 - 오류 배정: 실패한 라우트부터 위로 올라가며 `ErrorBoundary`가 있는 첫 라우트. 그 라우트는 자기 컴포넌트 대신
-  `ErrorBoundary`를 그리고, 그 아래 매치는 그리지 않는다. 어디에도 없으면 라우터의 기본 오류 화면(텍스트)을 그린다.
+  `ErrorBoundary`를 props `{ error, params }`로 그리고, 그 아래 매치는 그리지 않는다. 어디에도 없으면 라우터의 기본 오류
+  화면(텍스트)을 그린다.
 - 매치가 없으면 루트 라우트에 `{ status: 404 }` 오류를 배정한다(RR과 같음).
 - 상태 코드: 배정된 오류가 `data()`·404면 그 status, 그 밖의 throw면 500.
 - 범위: loader·lazy·매치 실패만 잡는다. 컴포넌트 렌더 중 throw는 잡지 않는다(코어에 오류 경계가 없다). 이 차이를
@@ -419,6 +435,11 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [x] **DC-6 읽기 함수는 RR 이름, setup에서 인자 없이 호출, `.value`로 읽는다.** (사용자, 2026-11-26) `useParams` 등(§6.2),
   안에서 `useRenew()`. 근거: RR 코드를 옮길 때 이름을 바꾸지 않는다. 호출 시점이 다르다는 점은 문서 첫머리에 적는다.
   버린 대안: lithent식 이름(`routeParams(renew)` 등).
+  **고침 (사용자, 2026-11-29)**: 공개 읽기 함수는 어디서 불러도 첫 render부터 정확해야 한다(RQ-17). 가장 가까운 라우트를 알아야
+  하는 `useLoaderData()`·`useRouteError()`는 두지 않고 props(`loaderData`·`error`)와 `useRouteLoaderData(id)`로 대신한다.
+  `useParams()`는 전체 params를 라우터 상태에서 읽어 위치가 필요 없게 한다. 근거: 늦게 마운트된 컴포넌트에서 이 함수들이 첫
+  render에 `undefined`를 주는 문제를, 코어를 바꾸지 않고(DC-19) 사용자가 피해 다닐 규칙도 남기지 않고 없앤다. RR v7 이후
+  framework mode도 props(`loaderData`·`error`)를 권한다. 대가: RR 코드의 `useLoaderData`·`useRouteError`는 옮길 때 props로 바꾼다.
 - [x] **DC-7 같은 라우트에서 params만 바뀌면 인스턴스를 유지한다.** (사용자, 2026-11-26 — 설계자 제안 "다시 마운트"와 다르게 결정)
   RR과 같은 동작이라 DC-1과 맞는다. 결과: setup에서 읽어 둔 값이 낡을 수 있으므로 문서·템플릿은 render props에서 읽는 형태만
   보여 주고, 주소마다 초기화할 상태는 keyed 자식 패턴(§6.1)을 쓴다. 템플릿의 페이지별 키 초기화(create-lithent-templates DC-6)는
@@ -443,17 +464,20 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   발행 전에 병합하면 새 프로젝트가 없는 패키지를 설치하려다 실패한다.
 - [ ] **DC-18 스크롤** — `TBD`. 제안: PUSH·REPLACE는 맨 위(`preventScrollReset`으로 끔), hash는 그 요소, POP은 history key별로
   메모리에 저장한 위치 복원(새로고침하면 사라짐).
-- [x] **DC-19 라우트 context 전달은 후보 A(라우터만, 코어 무변경).** (사용자, 2026-11-29 — 설계자 추천 채택) 근거: 첫 빌드·이동·
-  서버 렌더·hydration이 정확하고, 늦은 마운트의 첫 render는 문서화와 props(DC-5)·`useRouteLoaderData(id)`로 피할 수 있다.
-  RQ-14(코어 무변경)를 지킨다. 후보 B는 후속 과제(REQUIREMENTS §3). Phase 1에서 비교한 내용:
+- [x] **DC-19 라우트 context 전달은 후보 A(라우터만, 코어 무변경).** (사용자, 2026-11-29 — 설계자 추천 채택, 같은 날 B를 측정한
+  뒤 다시 확인) 근거: 첫 빌드·이동·서버 렌더·hydration이 정확하고, context를 공개 읽기 함수가 아니라 라우터 내부(`Outlet`)만
+  쓰게 하면(DC-6 고침, RQ-17) 늦은 마운트 문제가 사용자에게 드러나지 않는다. RQ-14(코어 무변경)를 지킨다.
+  **후보 B는 채택하지 않는다** (사용자, 2026-11-29): 측정한 이득(늦은 마운트의 render 2 → 1번, 서버에서 쓸 수 있는 owner 정보)이
+  작고, 모든 앱의 컴포넌트 생성 경로에 비용이 붙는다. 사용자는 성능을 더 중요하게 본다. 문제의 원인은 React식 위치 의존 hook을
+  따라 한 데 있으므로 API 쪽에서 없앤다. Phase 1과 측정에서 비교한 내용:
   - 탈락: `lithent/helper`의 `createContext` — Provider를 `mountReadyCallback`에서 찾는데, 서버 렌더에서는 이 콜백이 돌지 않아
     `Outlet`이 서버 HTML에서 빈다.
   - 탈락: setup·render 시점에 부모 사슬 찾기 — 두 코어 모두 그 시점에는 컴포넌트 WDom(`vd`)이 아직 없다.
   - 탈락: 라우트 컴포넌트의 render를 감싸기 — 업데이트 중에는 `h()`가 resolver를 돌려주고 render가 끝난 뒤 풀리므로 효과가 없다.
   - 후보 A (라우터만, 코어 무변경): 라우트 id key + render 스택(첫 빌드·이동·서버 렌더·hydration 정확) + 늦은 마운트는
-    `mountReadyCallback`에서 부모 사슬로 찾고 renew. 늦게 마운트된 컴포넌트의 **첫 render는 context 없이** 돈다(`useParams()`·
-    `useLoaderData()`가 그 한 번은 `undefined`). 화면에는 보이지 않지만(그리기 전 마이크로태스크에서 다시 그림) 사용자 코드가
-    `undefined`를 견뎌야 한다. 라우트 컴포넌트의 props(DC-5)와 context가 필요 없는 함수(§6.2)는 늘 정확하다.
+    `mountReadyCallback`에서 부모 사슬로 찾고 renew. 늦게 마운트된 컴포넌트의 **첫 render는 context 없이** 돈다(DC-6을 고치기
+    전 API 기준: `useParams()`·`useLoaderData()`가 그 한 번은 `undefined`). 화면에는 보이지 않지만(그리기 전 마이크로태스크에서
+    다시 그림) 사용자 코드가 `undefined`를 견뎌야 했다. DC-6 고침(RQ-17) 뒤에는 이 fallback을 라우터 내부의 `Outlet`만 쓴다.
   - 후보 B (작은 코어 추가): 컴포넌트를 **만든 컴포넌트(owner)**를 코어가 기록한다. 늦은 마운트까지 setup에서 정확해진다.
     비용: 두 코어 수정, 코어 크기, RQ-14("코어 무변경") 변경. 측정 결과는 바로 아래.
   - 후보 B 측정 (2026-11-29, 패치는 scratch에만 두고 저장소에 넣지 않음):
@@ -484,8 +508,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
     - 한계: 기록하는 것은 트리 위치가 아니라 **만든 쪽**이다. 라우터는 `RouteRenderer`가 라우트 컴포넌트를 직접 만들어 정확하지만,
       `<Provider><Panel /></Provider>`처럼 같은 render에서 감싸는 `lithent/helper` context의 서버 렌더 공백은 이것만으로 메워지지
       않는다. 모듈 최상위에서 만든 노드(hoisted)는 `ow`가 `null`이라 지금의 fallback으로 간다.
-  - 설계자 추천: A로 시작하고 B는 후속 후보로 둔다. 근거: 라우터가 쓰는 주요 경로(첫 빌드, 이동, SSR, hydration)는 A로
-    정확하고, 늦은 마운트의 한 번은 문서화와 `useRouteLoaderData(id)`로 피할 수 있다.
+  - 처음 설계자 추천(같은 날): A로 시작하고 B는 후속 후보로 둔다. 이후 B를 측정하고 DC-6을 고쳐 B는 기각했다(위).
 
 ## 16. 결정 → 검증
 
@@ -495,7 +518,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-2 | `routes.ts` 헬퍼, `flatRoutes()`, 직접 만든 규칙이 같은 config 형식을 내고 섞어 쓸 수 있다 (Phase 5·6, M-5·M-6) |
 | DC-3 | 설치 소비자 검사 (Phase 7) |
 | DC-4 | hydration에서 loader 미실행, 이동 시 브라우저 실행 테스트 (Phase 4), M-3 |
-| DC-5·DC-6 | `mount`·`lmount` 컴포넌트 테스트, 구독 해제 테스트 (Phase 1·3) |
+| DC-5·DC-6 | `mount`·`lmount` 컴포넌트 테스트, 구독 해제 테스트 (Phase 1·3). RQ-17: 읽기 함수마다 첫 빌드·늦은 마운트·서버 렌더·hydration에서 **첫 render 값**이 정확한지 (Phase 3·4), M-1 |
 | DC-7 | params만 바뀔 때 setup이 다시 돌지 않고 props가 갱신되는지, keyed 자식 패턴이 초기화하는지 테스트 (Phase 1·3), M-1 |
 | DC-8 | 대기 중 이전 화면 유지·중단 테스트 (Phase 3), M-1 |
 | DC-9 | 두 코어 테스트, M-4 |
@@ -506,7 +529,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-15 | 크기 측정 (Phase 7) |
 | DC-17 | 릴리스 순서 (Phase 12) |
 | DC-18 | 스크롤 테스트, M-2 |
-| DC-19 | 스파이크 결과 (Phase 1, §17). 선택한 방식의 늦은 마운트 테스트 (Phase 3) |
+| DC-19 | 스파이크 결과 (Phase 1, §17). 늦게 마운트된 `Outlet`이 같은 갱신 안에서(그리기 전) 채워지는지 테스트 (Phase 3) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 

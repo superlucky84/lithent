@@ -47,6 +47,9 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
   인스턴스를 유지(DC-7). DC-7은 설계자 제안(다시 마운트)과 다르게 정했다.
 - 2026-11-29: 이동 대기 중에는 RR처럼 이전 화면을 유지한다(DC-8). SSR에서 loader 데이터는 요청별로 전달하고 전역을 쓰지 않는다(DC-10).
   라우트 context는 코어를 바꾸지 않고 라우터만으로 전달한다(DC-19 후보 A, 설계자 추천 채택).
+- 2026-11-29: 코어에 owner를 기록하는 방식(DC-19 후보 B, base +19B)을 측정한 뒤 채택하지 않았다. 이득이 작고 성능이 더 중요하다.
+  대신 API 쪽에서 해결한다: 코어는 그대로 두고, 어디서 불러도 정확하지 않은 읽기 함수는 사용자가 피해 다니게 두지 말고 항상
+  정확한 API로 바꾼다(RQ-17, DC-6 고침 — `useLoaderData`·`useRouteError` 대신 props와 `useRouteLoaderData(id)`).
 
 나머지 항목은 **제안**이며 DESIGN §15에서 `TBD`로 관리한다.
 
@@ -70,6 +73,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-14 | 코어 무변경: `lithent` 코어의 크기·API를 바꾸지 않는다. 라우터 런타임 크기 예산은 DC-15 | `pnpm size`, 코어 소스 diff 없음, 라우터 크기 측정 |
 | RQ-15 | 배포: ESM·CommonJS, `.d.ts`·`.d.cts`. 런타임 의존성 없음(peer: `lithent`, 플러그인 entry만 `vite`) | 설치 소비자 검사(ESM·CJS·타입) |
 | RQ-16 | 문서: 문서 사이트 가이드(영어·한국어), 패키지 README, 에이전트 스킬 참고 문서, **디렉토리 규칙을 직접 만드는 예제**(§1.3) | 문서 빌드, M-7 |
+| RQ-17 | 공개 읽기 API는 첫 빌드·업데이트 중 늦은 마운트·서버 렌더·hydration 어디서 불러도 **첫 render부터 정확한 값**을 준다. 트리 위치에 따라 늦게 맞춰지는 읽기 함수는 두지 않고, 사용자가 피해서 써야 하는 경우를 남기지 않는다(DESIGN §6.2, DC-6) | 읽기 함수마다 네 경우의 첫 render 값 테스트, M-1 |
 
 ## 3. 비목표 (1차)
 
@@ -80,8 +84,8 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - `shouldRevalidate`, `meta`·`links` export, `<Scripts />`·`<Meta />`·`<Links />` (RR)
 - search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)
 - 타입 생성(RR `+types`). 1차는 `typeof loader`로 데이터 타입만 추론한다
-- 코어가 컴포넌트를 만든 쪽(owner)을 기록하는 작은 기능(DESIGN DC-19 후보 B) — 늦게 마운트된 컴포넌트도 첫 render부터 라우트
-  context를 받는다. 측정(2026-11-29): base +19B(여유 26B → 7B), concurrent +13B. 코어 크기 예산과 RQ-14를 함께 다시 정해야 한다
+- ~~코어가 컴포넌트를 만든 쪽(owner)을 기록하는 작은 기능(DESIGN DC-19 후보 B)~~ — 기각(2026-11-29). 측정: base +19B, concurrent
+  +13B, 늦은 마운트 render 2 → 1번. 이득이 작고 모든 앱에 비용이 붙어, API 설계(RQ-17)로 대신 해결한다
 - 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, Phase 1에서 확인 못 함)
 
 1차에 하지 않는 것:
@@ -109,5 +113,5 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 
 - 이미 생성된 express·basic 프로젝트는 스캐폴드 복사본이라 영향이 없다. 새로 만든 프로젝트부터 새 구조를 받는다.
 - 페이지 모듈 계약이 바뀐다(템플릿 사용자용 안내를 문서에 넣는다): `preload` → `loader`, `getPreloadData()` → 라우트 컴포넌트
-  props `loaderData`(DC-5), `{ notFound: true }` → `throw data(null, { status: 404 })`, 파일 이름의 `_param` → `routes.ts` 경로
+  props `loaderData`(DC-5) 또는 다른 컴포넌트에서 `useRouteLoaderData(id)`(RQ-17), `{ notFound: true }` → `throw data(null, { status: 404 })`, 파일 이름의 `_param` → `routes.ts` 경로
   `:param`(DC-13). 대응표는 DESIGN §13.

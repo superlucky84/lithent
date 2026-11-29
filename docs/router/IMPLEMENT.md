@@ -113,34 +113,39 @@ Files:
 
 ## Phase 3 — 브라우저 라우터: todo
 
-Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19
+Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19
 
 진입 기준: Phase 2 완료, DC-9·DC-11·DC-18 확정.
 
 - [ ] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
 - [ ] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인)
 - [ ] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse`
-- [ ] `RouterProvider`, `Outlet`, `Link`, `NavLink`, 라우트 props, 읽기 함수(DESIGN §6)
+- [ ] `RouterProvider`(브라우저 문서당 하나, 두 번째 마운트는 오류), `Outlet`, `Link`, `NavLink`, 라우트 props `{ loaderData, params, matches }`,
+  `ErrorBoundary` props `{ error, params }`, 읽기 함수 `useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData(id)`·
+  `useSearchParams`·`useNavigate`(DESIGN §6). `useLoaderData`·`useRouteError`는 만들지 않는다(DC-6 고침)
 - [ ] 우선순위 `auto`·`sync`·`deferred`(DESIGN §8), 스크롤(DC-18)
 - [ ] 크기 측정 → DC-15 확정
 - [ ] 테스트: `lithent/test`로 컴포넌트 테스트, 연속 이동·중단, 대기 중 이전 화면 유지, params만 바뀔 때 인스턴스 유지·props 갱신과 keyed 자식 초기화(DC-7), `lmount` 읽기 함수
+- [ ] RQ-17 테스트: 읽기 함수마다 첫 빌드와 **업데이트 중 늦은 마운트**(`{open && <Panel />}`, 이미 있는 하위 라우트 뒤에 붙는 순서 포함)에서
+  첫 render 값이 정확한지. 늦게 마운트된 `Outlet`은 같은 갱신 안에서(다음 매크로태스크 전에) 채워지는지
 
 기본 테스트: 패키지 테스트 두 코어, `pnpm test:dual` 변화 없음.
-완료 기준: RQ-3~RQ-8, RQ-10 테스트 통과, 크기 예산 확정.
+완료 기준: RQ-3~RQ-8, RQ-10, RQ-17 테스트 통과, 크기 예산 확정.
 
 ## Phase 4 — SSR·hydration: todo
 
-Refs: RQ-9, DC-4, DC-10
+Refs: RQ-9, RQ-17, DC-4, DC-10
 
 진입 기준: Phase 3 완료.
 
 - [ ] `createStaticHandler(routes).query(request)`: 매칭, loader, redirect → `Response`, 상태 코드
 - [ ] `StaticRouterProvider`, `serializeHydrationData`(이스케이프, 운영 오류 숨김)
 - [ ] 클라이언트 `hydrationData`, `router.ready()`, hydration에서 loader 미실행
-- [ ] 테스트: 동시 요청 두 개가 겹쳐도 각자 데이터만 렌더, `</script>` 포함 데이터, hydration 뒤 첫 이동에서만 loader 실행
+- [ ] 테스트: 동시 요청 두 개가 겹쳐도 각자 데이터만 렌더, `</script>` 포함 데이터, hydration 뒤 첫 이동에서만 loader 실행,
+  서버 렌더·hydration에서 읽기 함수의 첫 render 값(RQ-17)
 
 기본 테스트: 패키지 테스트 두 코어, `lithent/ssr` 테스트 변화 없음.
-완료 기준: RQ-9 테스트 통과.
+완료 기준: RQ-9·RQ-17(서버 렌더·hydration) 테스트 통과.
 
 ## Phase 5 — config 헬퍼 + Vite 플러그인: todo
 
@@ -184,7 +189,7 @@ Refs: RQ-14, RQ-15, DC-3, DC-15
 
 ## Phase 8 — Test Hardening: todo
 
-Refs: RQ-1, RQ-2, RQ-4, RQ-5, RQ-6, RQ-7, RQ-9, RQ-12
+Refs: RQ-1, RQ-2, RQ-4, RQ-5, RQ-6, RQ-7, RQ-9, RQ-12, RQ-17
 
 진입 기준: Phase 7 완료.
 
@@ -211,11 +216,11 @@ Refs: RQ-13, DC-7, DC-8, DC-13, DC-14, DC-16, DC-17
 
 ## Phase 10 — 문서: todo
 
-Refs: RQ-16, DC-2, DC-6, DC-11
+Refs: RQ-16, RQ-17, DC-2, DC-6, DC-11
 
 진입 기준: Phase 9 완료.
 
-- [ ] 문서 사이트 가이드(영어·한국어): data mode, `routes.ts`, `flatRoutes()`, 디렉토리 규칙 예제, SSR, 두 코어, RR과 다른 점(호출 시점, 오류 범위)
+- [ ] 문서 사이트 가이드(영어·한국어): data mode, `routes.ts`, `flatRoutes()`, 디렉토리 규칙 예제, SSR, 두 코어, RR과 다른 점(호출 시점, 오류 범위, `useLoaderData`·`useRouteError`가 없는 이유와 대신 쓸 props·`useRouteLoaderData`)
 - [ ] 패키지 README, CHANGELOG, 에이전트 스킬 참고 문서
 - [ ] 디렉토리 규칙 예제 코드를 실행해 결과 config 확인
 
@@ -224,7 +229,7 @@ Refs: RQ-16, DC-2, DC-6, DC-11
 
 ## Phase 11 — Integration Test: todo
 
-Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17
 
 진입 기준: Phase 10 완료.
 
@@ -253,6 +258,8 @@ Refs: RQ-13, RQ-15, DC-17
 - Phase 1: 스파이크 다섯 항목 완료, 결과는 DESIGN §17. alias가 Vite SSR·Vitest에서 닿지 않는 것을 찾아 설계를 고쳤다(§8·§10.2).
 - DC-19 확정(후보 A), Phase 1 완료.
 - Phase 2 완료: `packages/router`(`@lithent/router`, private), 경로·매칭, 테스트 45개, `test:dual` 통과.
+- 2026-11-29: DC-19 후보 B(코어 owner 기록)를 측정한 뒤 기각, DC-6을 고치고 RQ-17을 더했다(공개 읽기 API는 어디서든 첫 render부터
+  정확, `useLoaderData`·`useRouteError` 대신 props와 `useRouteLoaderData(id)`). 코어는 그대로다.
 - 다음: Phase 3(브라우저 라우터). 진입 전에 DC-9(concurrent 우선순위)·DC-11(오류 화면 export 이름)·DC-18(스크롤)을 확정한다.
   DC-15(크기 예산)는 Phase 3 측정 뒤 확정한다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
