@@ -64,3 +64,16 @@ Vue 3.5.13도 서버 HTML에 빈 텍스트 노드가 없다는 점을 처리한�
 - M-11 — default 등 예약어와 주석만 있는 식에서 유효하지 않은 JS 출력 없이 원본 좌표를 반환한다. 주석과 실제 식의 조합은 실행된다.
 - M-12 — 빈 문자열에서 ready로 갱신되고, 암시적·명시적 colgroup 뒤 기존 버튼에 클릭이 한 번 전달된다.
 - M-13 — innerHTML 옵션 B와 pre 안의 원본 줄바꿈이 직접 렌더, SSR 파싱 직후, hydration 뒤에 일치한다.
+- M-14 — 패키지의 공개 SSR 진입점으로 ESM·CommonJS 출력을 실행하고, UMD 전역을 확인한다. hydration만 가져온 ESM 소비자 번들에서 서버 HTML 파서 코드가 빠지는지 검사한다.
+
+### 후속 수정 검증 결과
+
+| ID | 확인 결과 |
+| --- | --- |
+| M-10 | Vite 8.3.6 프로덕션 빌드에서 클래스 선언 직후 정규식의 카운트는 0이었다. 조건부 콜백의 두 분기 모두 7을 렌더링했고 catch의 지역값은 3이었다. 파서 테스트에서 즉시 호출, 구조 분해 catch, 유니코드 클래스 이름도 확인했다. |
+| M-11 | 두 컴파일 진입점에서 예약 바인딩과 주석만 있는 식은 원본 줄·열에 오류를 냈다. 주석이 붙은 정상 식은 실행됐다. |
+| M-12 | Chromium 151의 기본·concurrent 코어에서 빈 문자열을 ready로 바꾼 결과가 직접 렌더와 일치했다. 생략한 colgroup과 명시한 colgroup 모두 기존 버튼에 클릭이 1회 전달됐다. 저장소 테스트에서는 빈 Text의 반복 갱신과 기존 열·버튼의 객체 동일성도 확인했다. |
+| M-13 | 두 코어에서 option의 일반 텍스트 및 마크업·엔티티를 담은 innerHTML, pre의 CR·CRLF·LF를 대조했다. 직접 렌더와 SSR 첫 화면, hydration 직후의 값이 같았다. |
+| M-14 | 실제 배포 설정으로 빌드한 뒤 로컬 패키지 아카이브에서 ESM·CommonJS·UMD로 SSR 선택값과 CRLF를 확인했다. esbuild로 공개 진입점에서 hydration만 가져와 minify한 ESM은 코어를 외부화했을 때 gzip 1,250바이트였다. 메타파일에서 서버 HTML 파서가 출력에 기여한 바이트는 0이었다. |
+
+M-14 재실행 시 `pnpm --filter lithent-ssr build` 후 루트 패키지를 pack한다. ESM을 개별 파일로 배포하면 `ssr/dist/lithentSsr.mjs`와 같은 경로에 `option-html.mjs`도 포함한다. 이 보조 파일은 gzip 약 50 kB다. CommonJS와 UMD는 각각 한 파일에 HTML 파서를 포함한다.

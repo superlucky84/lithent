@@ -493,6 +493,7 @@ describe('JavaScript bindings and operand boundaries', () => {
 describe('class boundaries, lexical scope and expression diagnostics', () => {
   it.each([
     'class Card {}',
+    'class 𠮷 {}',
     'class Card extends (class {}) {}',
     'class Card extends mixin({}) {}',
     'class Card<T extends { id: number }> {}',

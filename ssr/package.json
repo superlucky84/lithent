@@ -5,6 +5,10 @@
   "description": "lithentSsr",
   "private": true,
   "packageManager": "pnpm@12.15.0",
+  "sideEffects": [
+    "./dist/lithentSsr.umd.js",
+    "./src/tests/**"
+  ],
   "main": "./dist/lithentSsr.cjs",
   "module": "./dist/lithentSsr.mjs",
   "types": "./dist/index.d.ts",

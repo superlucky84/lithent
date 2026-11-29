@@ -141,7 +141,7 @@ Files:
 - `packages/lithentTemplateVite/src/tests/fixtures/compiler-boundaries.ltsx` (modified)
 - `packages/lithentTemplateVite/src/tests/plugin.test.ts` (modified)
 
-## Phase 8 — 컴파일 및 SSR 수정
+## Phase 8 — 컴파일 및 SSR 수정 완료
 
 Refs: RQ-11, RQ-12, RQ-13, RQ-14, DC-10, DC-11, DC-12, DC-13
 
@@ -163,7 +163,7 @@ Files:
 - `ssr/src/hydration.ts` (modified)
 - `ssr/src/renderToString.ts` (modified)
 
-## Phase 9 — Test Hardening
+## Phase 9 — Test Hardening 완료
 
 Refs: RQ-11, RQ-12, RQ-13, RQ-14, M-10, M-11, M-12, M-13
 
@@ -176,14 +176,28 @@ Files:
 - `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
 - `ssr/src/tests/renderToString.test.tsx` (modified)
 
-## Phase 10 — Integration Test
+## Phase 10 — Integration Test 완료
 
-Refs: RQ-11, RQ-12, RQ-13, RQ-14, M-10, M-11, M-12, M-13
+Refs: RQ-11, RQ-12, RQ-13, RQ-14, DC-14, M-10, M-11, M-12, M-13, M-14
 
-- 회귀 검사 뒤 [ ] Vite 빌드 및 두 코어의 실제 Chromium 결과를 검증표에 기록한다.
+- 회귀 검사 뒤 [x] Vite 빌드 및 두 코어의 실제 Chromium 결과를 검증표에 기록한다.
+
+- 결과 — 최종 파서 192/192, Vite 플러그인 7/7, 기본 코어 283/283, concurrent 코어 377/377, SSR은 양쪽에서 각각 31/31 통과. Chromium 151.0.7922.173에서 코어별 11개 시나리오로 직접 렌더·SSR·hydration을 대조했다. 타입 검사와 변경 소스 ESLint 통과.
+- 배포 검사 — HTML 파서를 ESM 보조 파일로 나눠 hydration 전용 소비자에서 제거되는지 확인했다. Vite 8.3.6 프로덕션 빌드와 로컬 pack을 사용했다. 검증 환경은 Node 24.19.0, Vitest 4.1.12다.
+
+Files:
+- `docs/template-compiler/DESIGN.md` (modified)
+- `docs/template-compiler/IMPLEMENT.md` (modified)
+- `docs/template-compiler/MANUAL_TEST_CHECKLIST.md` (modified)
+- `packages/lithentTemplateParser/src/docPipe/scan.ts` (modified)
+- `packages/lithentTemplateParser/src/tests/regressions.test.ts` (modified)
+- `packages/lithentTemplateVite/src/tests/fixtures/compiler-boundaries.ltsx` (modified)
+- `packages/lithentTemplateVite/src/tests/plugin.test.ts` (modified)
+- `ssr/package.json` (modified)
+- `ssr/vite.config.js` (modified)
 
 ## 현재 인계
 
-- 완료 — Phase 1–7. RQ-1부터 RQ-10까지의 구현 및 검증 결과는 위 단계 기록과 검증표에 있다.
-- 후속 조사 — `da18399`에서 추가로 재현한 7개 유형과 대조군을 [검증표](MANUAL_TEST_CHECKLIST.md#da18399에서-추가로-재현한-사례)에 기록했다. 모두 수정 전 상태다. 빈 텍스트 갱신과 일반 JS 정규식의 의미 보존이 우선 후보다.
-- 차단 사항 없음. 구현 커밋 `8a9e68b`, 회귀 검사 커밋 `8da8a34`, 최종 통합 검증 커밋 `08fb963`.
+- 완료 — Phase 1–10. c66a85c에서 추가로 재현한 7개 유형의 수정·회귀·배포 검증을 마쳤다.
+- 다음 — 계획된 구현 없음. 배포 형식별 파일 구성과 검증 결과는 [검증표](MANUAL_TEST_CHECKLIST.md)에 있다.
+- 차단 사항 없음. 후속 구현 `5ac645f`, 회귀 검사 `a1e6161`.

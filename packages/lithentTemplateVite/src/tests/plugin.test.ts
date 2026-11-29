@@ -271,10 +271,12 @@ describe('lithentTemplateVite plugin', () => {
     if (!chunk || !chunk.map) throw Error('Expected a chunk with a source map');
 
     const exports = {};
-    const { View, Compatibility } = new Function(
+    const { View, Compatibility, Scoped } = new Function(
       'exports',
       chunk.code + '\nreturn exports'
     )(exports);
+    expect(renderToString(Scoped(h, true))).toBe('<p>0<b>7</b>3</p>');
+    expect(renderToString(Scoped(h, false))).toBe('<p>0<i>7</i>3</p>');
     expect(renderToString(Compatibility(h, 8))).toBe(
       '<main>0<ul><li>4</li><li>6</li><li>8</li></ul></main>'
     );

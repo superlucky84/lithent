@@ -154,11 +154,7 @@ const nextJsToken = (
       !expressionAllowed &&
       header?.control === 'for' &&
       !['const', 'let', 'var'].includes(context.previous);
-    if (
-      word === 'class' &&
-      !property &&
-      /[{$_\p{ID_Start}]/u.test(source[skipTrivia(source, end)] ?? '')
-    ) {
+    if (word === 'class' && !property && startsClassHead(source, end)) {
       context.classHeads.push({
         parens: context.parentheses.length,
         braces: context.blocks.length,
@@ -327,6 +323,15 @@ export function skipTrivia(source: string, index: number): number {
     else break;
   }
   return index;
+}
+
+// Object keys and methods named class do not introduce a class body.
+function startsClassHead(source: string, end: number): boolean {
+  const next = skipTrivia(source, end);
+  jsIdentifier.lastIndex = next;
+  return (
+    source[next] === '{' || source[next] === '<' || jsIdentifier.test(source)
+  );
 }
 
 // TSX uses a trailing comma, default, modifier, or constraint to distinguish

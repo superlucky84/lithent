@@ -14,4 +14,14 @@ export function Compatibility(h: typeof import('lithent').h, total: number | nul
   return <main>{count}<ul>{rows}{[...<li l-for={hour in [8]}>{hour}</li>]}</ul></main>;
 }
 
+export function Scoped(h: typeof import('lithent').h, enabled: boolean) {
+  let count = 0;
+  class Card {}
+  /[<p/>]/.test('h') && count++;
+  const cells = [7].map(enabled ? (h: number) => <b>{h}</b> : (h: number) => <i>{h}</i>);
+  try { throw 3; } catch (h) {
+    return <p>{count}{cells}{h}</p>;
+  }
+}
+
 export const afterMarkup = 'done';
