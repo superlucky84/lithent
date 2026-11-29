@@ -52,6 +52,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
   정확한 API로 바꾼다(RQ-17, DC-6 고침 — `useLoaderData`·`useRouteError` 대신 props와 `useRouteLoaderData(id)`).
 - 2026-11-29: 브라우저 문서당 `RouterProvider`는 하나로 하고 두 번째는 오류를 낸다. 앱 하나에 둘이 생길 가능성은 없어 보이니,
   이유와 영향을 문서에 잘 설명한다(DC-20).
+- 2026-11-29: concurrent 코어에서는 이동 후 새 화면을 기본으로 `deferRender`로 그린다(`priority: 'auto'`, DC-9).
 
 나머지 항목은 **제안**이며 DESIGN §15에서 `TBD`로 관리한다.
 

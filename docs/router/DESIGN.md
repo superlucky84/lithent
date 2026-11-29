@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 2 완료** — 확정: DC-1~DC-8, DC-10, DC-17, DC-19 (DC-6은 2026-11-29에 고침, RQ-17). 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 2 완료** — 확정: DC-1~DC-10, DC-17, DC-19, DC-20 (DC-6은 2026-11-29에 고침, RQ-17). 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -250,7 +250,7 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
 - 범위: loader·lazy·매치 실패만 잡는다. 컴포넌트 렌더 중 throw는 잡지 않는다(코어에 오류 경계가 없다). 이 차이를
   `ErrorBoundary` 이름과 함께 문서에 적는다(DC-11).
 
-## 8. 두 코어 (DC-9 제안)
+## 8. 두 코어 (DC-9 확정)
 
 - `import * as core from 'lithent'`로 받은 뒤 `core.deferRender`가 있으면 concurrent로 본다. `lithent/test`가 `whenIdle`을
   찾는 방식과 같다. 사용자가 `lithent`를 `lithent-concurrent`로 alias하면 라우터도 concurrent 네임스페이스를 받는다는 가정은
@@ -454,7 +454,11 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [x] **DC-8 대기 UI는 RR과 같다: 커밋 전까지 이전 화면을 유지한다.** (사용자, 2026-11-29) push URL은 커밋 때 바뀌고 표시기는
   `useNavigation()`으로 그린다(§5.2). 근거: 유지가 기본이면 교체 화면은 사용자가 만들 수 있지만 반대는 안 된다. loader가 빠르면
   깜빡임이 없다. RR과 같아 DC-1과 맞는다. 템플릿은 상단 표시기를 쓴다(§13.1). 버린 대안: 지금 템플릿처럼 즉시 로딩 화면으로 교체.
-- [ ] **DC-9 concurrent 우선순위** — `TBD`. 제안: `priority: 'auto'` 기본. `loading` 알림은 sync, 최종 커밋은 `deferRender`(§8).
+- [x] **DC-9 concurrent 우선순위는 `priority: 'auto'` 기본.** (사용자, 2026-11-29 — 설계자 추천 채택) concurrent 코어면 이동 후 새 화면
+  빌드(최종 커밋 알림)를 `deferRender`로, base 코어면 sync로 그린다. `loading` 알림은 항상 sync라 표시기가 바로 뜬다. `'sync'`·
+  `'deferred'`로 바꿀 수 있다(§8). 근거: concurrent 코어를 고르는 이유가 무거운 화면에서 입력이 막히지 않는 것이고(README 10,000행
+  입력 지연 sync 275ms → deferred 35ms), RR v7도 이동 상태 갱신을 기본으로 `startTransition`으로 감싼다. 한계: 총 시간은 줄지 않고
+  커밋은 나눌 수 없다(RC-10). Phase 1에서 sync와 최종 DOM이 같음을 확인했다. 버린 대안: `'sync'` 기본, 옵션 없이 항상 `'auto'`.
 - [x] **DC-10 SSR 데이터는 요청별로 전달하고 전역을 쓰지 않는다.** (사용자, 2026-11-29) `createStaticHandler`가 요청 하나의
   결과를 `context`로 만들고 `StaticRouterProvider`가 props·라우트 context로만 넘긴다(§9.1). 근거: 전역 하나를 요청들이 나눠 쓰면
   설정과 렌더 사이에 `await` 하나만 들어가도 다른 요청의 데이터가 렌더된다. 중첩 라우트에서는 데이터가 라우트 id별 맵이 되고,
@@ -531,7 +535,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-5·DC-6 | `mount`·`lmount` 컴포넌트 테스트, 구독 해제 테스트 (Phase 1·3). RQ-17: 읽기 함수마다 첫 빌드·늦은 마운트·서버 렌더·hydration에서 **첫 render 값**이 정확한지 (Phase 3·4), M-1 |
 | DC-7 | params만 바뀔 때 setup이 다시 돌지 않고 props가 갱신되는지, keyed 자식 패턴이 초기화하는지 테스트 (Phase 1·3), M-1 |
 | DC-8 | 대기 중 이전 화면 유지·중단 테스트 (Phase 3), M-1 |
-| DC-9 | 두 코어 테스트, M-4 |
+| DC-9 | 두 코어 테스트(`auto`·`sync`·`deferred` 각각, `loading` 알림이 sync인지), M-4 |
 | DC-10 | 동시 요청 테스트 (Phase 4) |
 | DC-11 | 오류 배정 테스트 (Phase 3) |
 | DC-12·DC-13·DC-16 | `check:scaffold` 두 코어 (Phase 9) |

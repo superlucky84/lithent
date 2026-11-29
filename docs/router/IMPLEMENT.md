@@ -115,7 +115,7 @@ Files:
 
 Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19, DC-20
 
-진입 기준: Phase 2 완료, DC-9·DC-11·DC-18 확정.
+진입 기준: Phase 2 완료, DC-11·DC-18 확정.
 
 - [ ] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
 - [ ] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인)
@@ -262,7 +262,8 @@ Refs: RQ-13, RQ-15, DC-17
 - Phase 2 완료: `packages/router`(`@lithent/router`, private), 경로·매칭, 테스트 45개, `test:dual` 통과.
 - 2026-11-29: DC-19 후보 B(코어 owner 기록)를 측정한 뒤 기각, DC-6을 고치고 RQ-17을 더했다(공개 읽기 API는 어디서든 첫 render부터
   정확, `useLoaderData`·`useRouteError` 대신 props와 `useRouteLoaderData(id)`). 코어는 그대로다. DC-20(문서당 `RouterProvider` 하나) 확정.
-- 다음: Phase 3(브라우저 라우터). 진입 전에 DC-9(concurrent 우선순위)·DC-11(오류 화면 export 이름)·DC-18(스크롤)을 확정한다.
+- DC-9 확정(`priority: 'auto'`).
+- 다음: Phase 3(브라우저 라우터). 진입 전에 DC-11(오류 화면 export 이름)·DC-18(스크롤)을 확정한다.
   DC-15(크기 예산)는 Phase 3 측정 뒤 확정한다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
