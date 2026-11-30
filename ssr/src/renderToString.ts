@@ -1,3 +1,4 @@
+import { onRenderError } from 'lithent';
 import type { WDom, Props } from 'lithent';
 import {
   isAllowSelfClose,
@@ -35,6 +36,7 @@ const invalidAttrName = /[\s"'<>/=]/;
  * Main function of renderToString"
  */
 export function renderToString(wDom: WDom) {
+  onRenderError()?.();
   return wDomToString(wDom);
 }
 

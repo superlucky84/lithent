@@ -17,7 +17,8 @@ export const updateCallback = (
 
 export const runUpdateCallback = () => {
   const comp = getCurrentComponent();
-  const updateReqs = comp && comp.upR;
-
-  updateReqs && updateReqs.forEach(callback => callback());
+  if (comp) {
+    comp.upS.value = 0;
+    comp.upR.forEach(callback => callback());
+  }
 };
