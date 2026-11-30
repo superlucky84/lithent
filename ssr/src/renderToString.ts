@@ -1,3 +1,9 @@
+import {
+  defaultTreeAdapter,
+  html,
+  parseFragment,
+  type DefaultTreeAdapterMap,
+} from 'parse5';
 import { onRenderError } from 'lithent';
 import type { WDom, Props } from 'lithent';
 import {
@@ -40,55 +46,108 @@ export function renderToString(wDom: WDom) {
   return wDomToString(wDom);
 }
 
-/**
- * Converts a chunk of virtual DOM objects into string tags.
- */
-function wDomToString(wDom: WDom) {
-  let element = '';
+interface SelectValue {
+  value: string;
+  matched: boolean;
+}
+
+// option.value falls back to its text, with HTML whitespace collapsed.
+function optionText(node: WDom): string {
+  if (node.type === 't') return String(node.text ?? '');
+  if (node.tag === 'script') return '';
+  const raw = node.props?.innerHTML;
+  if (typeof raw === 'string' && raw) {
+    if (!/[<&]/.test(raw)) return raw;
+    const context = defaultTreeAdapter.createElement(
+      node.tag ?? 'option',
+      html.NS.HTML,
+      []
+    );
+    const fragment = parseFragment(context, raw, {});
+    return fragment.childNodes.map(htmlOptionText).join('');
+  }
+  return (node.children ?? []).map(optionText).join('');
+}
+
+function htmlOptionText(node: DefaultTreeAdapterMap['childNode']): string {
+  if (defaultTreeAdapter.isTextNode(node)) return node.value;
+  if (defaultTreeAdapter.isElementNode(node) && node.tagName !== 'script') {
+    return node.childNodes.map(htmlOptionText).join('');
+  }
+  return '';
+}
+
+function wDomToString(
+  wDom: WDom,
+  select?: SelectValue,
+  preformatted = false
+): string {
   const { type, tag, text, props, children = [] } = wDom;
-  const isVirtualType = checkVirtualType(type);
-
-  if (isVirtualType) {
-    element = wDomChildrenToDom(children, element);
-  } else if (type === 'e' && tag) {
-    const innerHTML = props?.innerHTML;
-
-    if (innerHTML) {
-      element = `<${tag}${makeProp(props)}>${innerHTML}</${tag}>`;
-    } else if (isAllowSelfClose(tag) && !children.some(child => child.type)) {
-      element = `<${tag}${makeProp(props)} />`;
-    } else {
-      element = `<${tag}${makeProp(props)}>`;
-      element = wDomChildrenToDom(children, element);
-      element = `${element}</${tag}>`;
-    }
-  } else if (type === 't' && checkExisty(text)) {
-    element = escapeHtml(String(text));
-    element = wDomChildrenToDom(children, element);
-  } else {
+  // Character references inside raw-text elements are literal text.
+  const childPreformatted =
+    tag === 'pre' ||
+    (preformatted &&
+      !/^(script|style|xmp|iframe|noembed|noframes|plaintext)$/.test(
+        tag ?? ''
+      ));
+  const renderChildren = () =>
+    children
+      .map(child =>
+        child.type ? wDomToString(child, select, childPreformatted) : ''
+      )
+      .join('');
+  if (checkVirtualType(type)) return renderChildren();
+  if (type === 't' && checkExisty(text)) {
+    const content = escapeHtml(String(text));
+    return (
+      (preformatted ? content.replace(/\r/g, '&#13;') : content) +
+      renderChildren()
+    );
+  }
+  if (type !== 'e' || !tag)
     throw new Error(
       'An attempt was made to render an abnormal virtual DOM object.'
     );
+
+  let attributes = props;
+  if (tag === 'select') {
+    select =
+      props?.value === undefined
+        ? undefined
+        : { value: String(props.value), matched: false };
+    if (select) {
+      attributes = { ...props };
+      delete attributes.value;
+    }
+  } else if (tag === 'option' && select) {
+    const value =
+      props?.value === undefined
+        ? optionText(wDom)
+            .replace(/[\t\r\n\f ]+/g, ' ')
+            .replace(/^ | $/g, '')
+        : String(props.value);
+    const selected = !select.matched && value === select.value;
+    if (selected) select.matched = true;
+    attributes = { ...props, selected };
+    if (props?.value !== undefined) attributes.value = value;
   }
 
-  return element;
-}
-
-/**
- * Converts all child nodes of a virtual DOM object into string tags.
- */
-function wDomChildrenToDom(children: WDom[], parentElement?: string) {
-  const newString = children.reduce((acc: string, childItem: WDom) => {
-    if (childItem.type) {
-      const childElement = wDomToString(childItem);
-
-      acc += childElement;
-    }
-
-    return acc;
-  }, parentElement || '');
-
-  return newString;
+  let content: string;
+  if (tag === 'textarea' && props?.value !== undefined) {
+    content = escapeHtml(String(props.value ?? ''));
+    attributes = { ...props };
+    delete attributes.value;
+  } else if (props?.innerHTML) {
+    content = String(props.innerHTML);
+  } else if (isAllowSelfClose(tag) && !children.some(child => child.type)) {
+    return `<${tag}${makeProp(attributes)} />`;
+  } else {
+    content = renderChildren();
+  }
+  // The HTML parser consumes the first LF directly after these opening tags.
+  if ((tag === 'pre' || tag === 'textarea') && /^[\r\n]/.test(content))
+    content = '\n' + content;
+  return `<${tag}${makeProp(attributes)}>${content}</${tag}>`;
 }
 
 /**

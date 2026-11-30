@@ -1,3 +1,4 @@
+import { svgNamespace } from '@/utils/domNamespace';
 import { WDom, Props } from '@/types';
 import {
   checkExisty,
@@ -8,7 +9,7 @@ import {
   checkPortalElement,
 } from '@/utils/predicator';
 
-import { componentMap, xmlnsRef, renderErrorHook } from '@/utils/universalRef';
+import { componentMap, renderErrorHook } from '@/utils/universalRef';
 import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
 import { execMountedQueue, addMountedQueue } from '@/hook/mountCallback';
 import { runWDomCallbacksFromWDom } from '@/hook/mountReadyCallback';
@@ -557,9 +558,8 @@ const updateProps = (
           (element as HTMLElement & Record<string, unknown>)[dataKey] =
             dataValue;
         } else {
-          setAttr(
+          (element as Element).setAttribute(
             dataKey === 'className' ? 'class' : dataKey,
-            element as HTMLElement,
             dataValue as string
           );
           // Keep the real value too: once defined, the element absorbs own
@@ -614,11 +614,6 @@ const updateProps = (
   }
 };
 
-const setAttr = (k: string, el: HTMLElement, v: string) =>
-  xmlnsRef.value && k !== 'xmlns'
-    ? el.setAttributeNS(null, k, v)
-    : el.setAttribute(k, v);
-
 // `into`: the element a fragment, list or component node draws its children
 // straight into (its parent's), instead of a DocumentFragment of its own.
 const wDomToDom = (
@@ -633,10 +628,6 @@ const wDomToDom = (
 
   runWDomCallbacksFromWDom(wDom);
 
-  if (tag === 'svg') {
-    xmlnsRef.value = String(props && props.xmlns);
-  }
-
   if (!isHydration) {
     if (!type || isVirtualType) {
       element = direct || DF();
@@ -645,9 +636,18 @@ const wDomToDom = (
       if (tag === 'portal' && props && props.portal) {
         element = props.portal as HTMLElement;
       } else {
-        element = xmlnsRef.value
-          ? document.createElementNS(xmlnsRef.value, tag)
-          : document.createElement(tag);
+        const parent = (
+          into && into.nodeType === 1
+            ? into
+            : wDom.we || findRealParentElement(getParent(wDom))
+        ) as Element | undefined;
+        element =
+          tag === 'svg' ||
+          (parent &&
+            parent.namespaceURI === svgNamespace &&
+            !['foreignObject', 'desc', 'title'].includes(parent.localName))
+            ? document.createElementNS(svgNamespace, tag)
+            : document.createElement(tag);
       }
     } else if (type === 't' && checkExisty(text)) {
       // text node
@@ -665,7 +665,7 @@ const wDomToDom = (
 
   // The parent is not attached to the document yet, so children can be
   // appended directly (no intermediate fragment allocation).
-  const getParent = makeParentGetter(wDom);
+  const getChildParent = makeParentGetter(wDom);
   children.forEach((childItem: WDom, index: number) => {
     // A child already drawn elsewhere (nr 'N': the same node twice, a
     // hoisted constant in several components) is drawn here as its own copy.
@@ -677,7 +677,7 @@ const wDomToDom = (
     }
     // h() may have assigned a shared node to a later parent already. The
     // first occurrence needs its actual owner too, not only the copies.
-    childItem.getParent = getParent;
+    childItem.getParent = getChildParent;
     childItem.nr = 'N';
     if (childItem.type) {
       const childElement = wDomToDom(childItem, isHydration, element);
@@ -695,10 +695,6 @@ const wDomToDom = (
   updateProps(props, element, null, tag);
 
   addMountedQueue(wDom);
-
-  if (tag === 'svg') {
-    xmlnsRef.value = '';
-  }
 
   return element as HTMLElement;
 };
@@ -741,10 +737,11 @@ const updateStyle = (
 };
 
 const findRealParentElement = (
-  vDom: WDom
+  vDom?: WDom
 ): HTMLElement | DocumentFragment | Text | undefined =>
-  checkVirtualType(vDom.type)
+  vDom &&
+  (checkVirtualType(vDom.type)
     ? vDom.isRoot
       ? vDom.we
-      : findRealParentElement(getParent(vDom) as WDom)
-    : (vDom.el as HTMLElement);
+      : findRealParentElement(getParent(vDom))
+    : (vDom.el as HTMLElement));

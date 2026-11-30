@@ -71,6 +71,33 @@ export function createPosition(
   return { line, column, offset };
 }
 
+/** Advance a source position across UTF-16 offsets and JavaScript line endings. */
+export function positionAfter(
+  start: Position,
+  text: string,
+  from: number,
+  to: number
+): Position {
+  let { line, column } = start;
+  for (let i = from; i < to; i++) {
+    const char = text[i];
+    if (char === '\n' && text[i - 1] === '\r') continue;
+    if (isLineTerminator(char)) {
+      line++;
+      column = 1;
+    } else {
+      column++;
+    }
+  }
+  return createPosition(line, column, start.offset + to - from);
+}
+
+export function isLineTerminator(char: string): boolean {
+  return (
+    char === '\n' || char === '\r' || char === '\u2028' || char === '\u2029'
+  );
+}
+
 /**
  * Create a token
  */

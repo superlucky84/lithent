@@ -1,3 +1,8 @@
+import {
+  createDomElement,
+  namespaceForChildren,
+  parentNamespace,
+} from '@/utils/domNamespace';
 import { WDom, Props } from '@/types';
 import {
   checkStyleData,
@@ -9,7 +14,7 @@ import {
   checkPortalElement,
 } from '@/utils/predicator';
 
-import { componentMap, xmlnsRef, renderErrorHook } from '@/utils/universalRef';
+import { componentMap, renderErrorHook } from '@/utils/universalRef';
 import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
 import { execMountedQueue, addMountedQueue } from '@/hook/mountCallback';
 import { runWDomCallbacksFromWDom } from '@/hook/mountReadyCallback';
@@ -101,7 +106,6 @@ const takeDom = (wDom: WDom) => {
 
   return prepared.el;
 };
-const CE = (t: string) => document.createElement(t);
 
 // Into the root's wrapper: before its after element, in place of <html>, or
 // at the end. A new <html> also takes the old one's place as the wrapper:
@@ -756,16 +760,15 @@ const updateProps = (
 };
 
 const setAttr = (k: string, el: HTMLElement, v: string) =>
-  xmlnsRef.value && k !== 'xmlns'
-    ? el.setAttributeNS(null, k, v)
-    : el.setAttribute(k, v);
+  el.setAttribute(k, v);
 
 type Recorder = { ready: WDom[]; mounted: WDom[]; hasPortal?: boolean };
 
 const wDomToDom = (
   wDom: WDom,
   isHydration?: boolean,
-  record?: Recorder
+  record?: Recorder,
+  namespace = parentNamespace(wDom)
 ): HTMLElement => {
   let element;
   const { type, tag, text, props, children = [] } = wDom;
@@ -791,10 +794,6 @@ const wDomToDom = (
     runWDomCallbacksFromWDom(wDom);
   }
 
-  if (tag === 'svg') {
-    xmlnsRef.value = String(props && props.xmlns);
-  }
-
   if (!isHydration) {
     if (!type) {
       element = DF();
@@ -805,9 +804,7 @@ const wDomToDom = (
       if (tag === 'portal' && props && props.portal) {
         element = props.portal as HTMLElement;
       } else {
-        element = xmlnsRef.value
-          ? document.createElementNS(xmlnsRef.value, tag)
-          : CE(tag);
+        element = createDomElement(tag, namespace);
       }
     } else if (type === 't' && checkExisty(text)) {
       // text node
@@ -821,7 +818,14 @@ const wDomToDom = (
     element = wDom.el;
   }
 
-  wDomChildrenToDom(wDom, children, element, isHydration, record);
+  wDomChildrenToDom(
+    wDom,
+    children,
+    element,
+    isHydration,
+    record,
+    namespaceForChildren(element, namespace)
+  );
 
   updateProps(props, element, null, isHydration);
 
@@ -833,10 +837,6 @@ const wDomToDom = (
     addMountedQueue(wDom);
   }
 
-  if (tag === 'svg') {
-    xmlnsRef.value = '';
-  }
-
   return element as HTMLElement;
 };
 
@@ -845,7 +845,8 @@ const wDomChildrenToDom = (
   children: WDom[],
   parentElement?: HTMLElement | Element | DocumentFragment | Text,
   isHydration?: boolean,
-  record?: Recorder
+  record?: Recorder,
+  namespace: string | null = null
 ) => {
   // The parent is not attached to the document yet, so children can be
   // appended directly (no intermediate fragment allocation).
@@ -864,7 +865,7 @@ const wDomChildrenToDom = (
     childItem.getParent = getParent;
     childItem.nr = 'N';
     if (childItem.type) {
-      const childElement = wDomToDom(childItem, isHydration, record);
+      const childElement = wDomToDom(childItem, isHydration, record, namespace);
       if (childItem.tag !== 'portal' && !isHydration && parentElement) {
         parentElement.appendChild(childElement);
       }

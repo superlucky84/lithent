@@ -200,14 +200,15 @@ export const Example17 = mount(renew => {
         </h4>
         <div class="text-xs text-blue-700 dark:text-blue-300 space-y-2">
           <div class="flex items-start gap-2">
-            <code class="px-2 py-0.5 bg-red-200 dark:bg-red-800 rounded font-mono">
+            <code class="px-2 py-0.5 bg-blue-200 dark:bg-blue-800 rounded font-mono">
               xmlns
             </code>
             <span>
-              <strong class="text-red-700 dark:text-red-300">
+              <strong class="text-blue-800 dark:text-blue-200">
                 xmlns="http://www.w3.org/2000/svg"
               </strong>{' '}
-              - SVG namespace declaration (required!)
+              - SVG namespace declaration (optional — Lithent applies it
+              automatically)
             </span>
           </div>
           <div class="flex items-start gap-2">
