@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mount, nextTick } from 'lithent';
+import { h, mount, nextTick } from 'lithent';
 import { ErrorBoundary } from 'lithent/helper';
 import { renderToString } from '../renderToString';
 import { hydration } from '../hydration';
@@ -36,7 +36,7 @@ describe('SSR & hydration with ErrorBoundary', () => {
       throw new Error('ssr-unwrapped');
     });
 
-    expect(() => renderToString(<Bad />)).toThrow('ssr-unwrapped');
+    expect(() => renderToString(h(Bad, {}))).toThrow('ssr-unwrapped');
   });
 
   it('renderToString handles nested boundaries and bubbles inner fallback throw to outer', () => {
