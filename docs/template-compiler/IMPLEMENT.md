@@ -205,6 +205,7 @@ Files:
   - `src/render.ts`: `findRealParentElement` 및 `parent` null-guard 보강, `wDomToDom` 내부 `getParent` 지역 변수 섀도잉 해소(`getChildParent`), `makeParentGetter` 격리 스코프 유지.
   - `ssr/src/hydration.ts`: 암묵적 테이블 섹션 언래핑 전후 노드 필터링 및 `namespaceURI !== SVG_NS` 가드 추가.
   - `experiments/static-dynamic/overlay.mjs`: `src/render.ts` 타입 주석에 맞춰 패치 앵커 갱신.
+  - `packages/lithentTemplateParser/vite.config.js` · `README.md`: `@babel/parser`, `magic-string`을 `external`로 분리하고 ESM/CJS 출력으로 정리(`dist/` 2.7 MB → 388 KB, `index.mjs` 41.43 KB / `index.umd.cjs` 33.40 KB) 및 툴링 패키징 안내 추가.
   - `lithentDocs` Example17(영/한): 자동 SVG 네임스페이스 적용에 맞춰 `xmlns` 필수 안내 문구 정리.
 - 검증 결과 — 전체 빌드 및 번들 가드(`lithent` UMD brotli 4,845 / 4,900B, `lithent-concurrent` 6,974 / 9,000B), 툴체인 250/250(파서 194/194, Vite 플러그인 7/7), 기본 코어 616/616, concurrent 코어 406/406 + helper 8/8, 양쪽 코어 위성 테스트(SSR 각 52/52 포함), CI 스크립트 테스트 50/50, `verify:concurrent`, `verify:release`(8개 패키지 패킹 및 소비자 설치 검증) 모두 통과.
 
