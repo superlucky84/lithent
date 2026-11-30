@@ -183,14 +183,19 @@ const TrafficLight = mount(renew => {
             <code class="px-2 py-0.5 bg-gray-200 dark:bg-gray-700 rounded text-xs">
               &lt;svg&gt;
             </code>
-            : SVG 컨테이너 (width, height, viewBox, <strong>xmlns</strong> 속성)
-            <div class="ml-6 mt-1 p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded">
-              <strong class="text-red-700 dark:text-red-300">⚠️ 중요:</strong>{' '}
-              <code class="px-1 py-0.5 bg-red-100 dark:bg-red-900 rounded text-xs">
+            : SVG 컨테이너 (width, height, viewBox, 선택적{' '}
+            <strong>xmlns</strong> 속성)
+            <div class="ml-6 mt-1 p-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded">
+              <strong class="text-blue-700 dark:text-blue-300">참고:</strong>{' '}
+              Lithent는{' '}
+              <code class="px-1 py-0.5 bg-blue-100 dark:bg-blue-900 rounded text-xs">
+                &lt;svg&gt;
+              </code>
+              와 하위 요소에 SVG 네임스페이스를 자동으로 적용하므로{' '}
+              <code class="px-1 py-0.5 bg-blue-100 dark:bg-blue-900 rounded text-xs">
                 xmlns="http://www.w3.org/2000/svg"
               </code>{' '}
-              속성이 <strong>반드시 필요합니다</strong>. 이 속성이 없으면
-              브라우저가 SVG를 올바르게 렌더링하지 못합니다.
+              속성은 생략할 수 있습니다.
             </div>
           </li>
           <li>

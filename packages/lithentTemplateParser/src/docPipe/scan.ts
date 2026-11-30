@@ -169,6 +169,7 @@ const nextJsToken = (
     }
     if (word === 'function' && !property) {
       context.functionExpression =
+        expressionAllowed &&
         !context.statementStart &&
         context.previous !== 'export' &&
         context.previous !== 'default';
@@ -183,6 +184,7 @@ const nextJsToken = (
       /^(else|do|try|finally)$/.test(word) ||
       (word === 'async' &&
         (context.statementStart ||
+          !expressionAllowed ||
           ['export', 'default'].includes(context.previous)));
     context.previous = word;
     return {

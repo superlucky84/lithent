@@ -1,15 +1,25 @@
 # Release notes
 
-## Unreleased
+## 2026-11-30
 
-### lithent 1.26.2 / lithent-concurrent 0.2.9
+### lithent 1.27.0 / lithent-concurrent 0.3.0
 
-- Preserve inline SVG namespaces during initial rendering and updates, including
-  HTML content inside `foreignObject` and nested SVG elements.
+- Added low-level 3-mode `onRenderError` core hook (`RenderErrorHook`) to both
+  `lithent` and `lithent-concurrent`, and React-style `<ErrorBoundary>`
+  (`ErrorBoundaryProps`) in `lithent/helper` supporting normal JSX children,
+  `reset()`, nested/sibling boundaries, tree-shaking when unused, and SSR
+  `renderToString` / `hydration` flush.
+- Fixed an `updateCallback` slot (`upS`) rollback bug in both cores so
+  `updateCallback` is not skipped after a failed render.
+- Preserved inline SVG namespaces during initial rendering and updates,
+  including HTML content inside `foreignObject` and nested SVG elements.
 - `lithent/ssr` preserves form values and preformatted line breaks on first
   paint and reuses table rows, columns and event targets during hydration.
   Distribute the full `ssr/dist` directory when copying ESM files by hand.
   Bundlers can drop the option HTML parser from hydration-only clients.
+- Cleaned up internal base core helpers without removing features, keeping
+  base UMD brotli under the 4,900B guard while adding `onRenderError` and SVG
+  namespace preservation.
 
 ### Template toolchain
 
@@ -20,6 +30,34 @@
 - `@lithent/lithent-template-vite` 0.2.1 propagates template diagnostics and
   source maps through the Vite build. `@lithent/lithent-vite` 0.4.2 picks up
   the updated plugin through its pinned workspace dependency.
+
+## 2026-11-29
+
+### lithent 1.26.2: recovering from component errors
+
+- A component that throws while its parent or another ancestor redraws no
+  longer leaves the app stuck. Before, every later update failed with an
+  internal `Cannot read properties of undefined (reading 'type')`, even after
+  the cause was gone, until the page was reloaded. Now the failed update leaves
+  the screen as it was, the error is reported as before (an uncaught error from
+  the redraw), and the next update draws normally with component state kept.
+- An update that throws no longer cleans up components that stay on screen,
+  and no longer takes keyed rows out of the DOM before it fails. Changes to the
+  previous tree and to the screen wait until the whole update has been worked
+  out, as the concurrent core already does.
+- Cleanups of components an update replaces or removes now run after the
+  update has been worked out, just before the DOM changes: after the setup of
+  components the same update creates. This is the order `lithent-concurrent`
+  has always used.
+- Size: base brotli 4,774 → 4,880B; the core is now described as ~4.9KB.
+  Speed on the official benchmark (Mac, Chrome 158): weighted total +0.07%
+  (95% [−0.98%, +1.08%]); script time +1.5%, about 0.1ms per 1,000-row
+  operation. Details: `docs/render-error-recovery` and
+  `docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`.
+- `lithent-concurrent` stays at 0.2.8: it already recovered from these errors;
+  the only shared change is an optional field in an internal type.
+
+## 2026-11-27
 
 ### lithent 1.26.1
 

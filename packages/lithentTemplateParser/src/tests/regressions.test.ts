@@ -498,6 +498,8 @@ describe('class boundaries, lexical scope and expression diagnostics', () => {
     'class Card extends mixin({}) {}',
     'class Card<T extends { id: number }> {}',
     'export default class {}',
+    'let count = 0\nfunction f() {}',
+    'let count = 0\nasync function f() {}',
   ])('leaves regular expressions after %s intact', declaration => {
     const source = declaration + '\n/[<p/>]/.test("h");';
     const result = transformDocument(source);

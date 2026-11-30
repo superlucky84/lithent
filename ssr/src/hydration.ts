@@ -1,4 +1,4 @@
-import { render } from 'lithent';
+import { onRenderError, render } from 'lithent';
 import type { WDom } from 'lithent';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -36,6 +36,7 @@ type Unit = {
  * still works.
  */
 export function hydration(wDom: WDom, wrapElement: HTMLElement) {
+  onRenderError()?.();
   const list = flatFragmentFromList([wDom]);
 
   if (wrapElement.tagName === 'HTML') {
@@ -53,15 +54,18 @@ export function hydration(wDom: WDom, wrapElement: HTMLElement) {
  */
 function hydrateChildren(list: WDom[], realList: ChildNode[], parent: Node) {
   const units = toUnits(list);
-  if (
-    (parent as Element).localName === 'table' &&
-    units.some(u => u.tag === 'tr' || u.tag === 'col')
-  ) {
-    realList = unwrapImplicitSections(units, realList, parent);
-  }
-  const reals = realList.filter(
+  let reals = realList.filter(
     node => node.nodeType === 1 || node.nodeType === 3
   );
+  if (
+    (parent as Element).localName === 'table' &&
+    (parent as Element).namespaceURI !== SVG_NS &&
+    units.some(u => u.tag === 'tr' || u.tag === 'col')
+  ) {
+    reals = unwrapImplicitSections(units, reals, parent).filter(
+      node => node.nodeType === 1 || node.nodeType === 3
+    );
+  }
   const nextReal: (ChildNode | null)[] = [];
   let last: Node | null = null;
 

@@ -196,8 +196,20 @@ Files:
 - `ssr/package.json` (modified)
 - `ssr/vite.config.js` (modified)
 
+## main 병합 및 PR 리뷰 반영 완료
+
+- `origin/main`(`aaa3a29`, `lithent 1.26.2` + `onRenderError`/`<ErrorBoundary>`) 병합 및 충돌 해소.
+- 릴리스 버전 정렬: `lithent` `1.27.0`, `lithent-concurrent` `0.3.0`, `@lithent/lithent-template-parser` `0.1.4`, `@lithent/lithent-template-vite` `0.2.1`, `@lithent/lithent-vite` `0.4.2` (`CHANGELOG.md` 2026-11-30 통합 섹션).
+- PR #141 리뷰 후속 수정:
+  - `packages/lithentTemplateParser/src/docPipe/scan.ts`: ASI 뒤 `function`/`async function` 선언 다음 정규식이 템플릿으로 오판되는 경계 수정 및 회귀 테스트 2건 추가(`regressions.test.ts`).
+  - `src/render.ts`: `findRealParentElement` 및 `parent` null-guard 보강, `wDomToDom` 내부 `getParent` 지역 변수 섀도잉 해소(`getChildParent`), `makeParentGetter` 격리 스코프 유지.
+  - `ssr/src/hydration.ts`: 암묵적 테이블 섹션 언래핑 전후 노드 필터링 및 `namespaceURI !== SVG_NS` 가드 추가.
+  - `experiments/static-dynamic/overlay.mjs`: `src/render.ts` 타입 주석에 맞춰 패치 앵커 갱신.
+  - `lithentDocs` Example17(영/한): 자동 SVG 네임스페이스 적용에 맞춰 `xmlns` 필수 안내 문구 정리.
+- 검증 결과 — 전체 빌드 및 번들 가드(`lithent` UMD brotli 4,845 / 4,900B, `lithent-concurrent` 6,974 / 9,000B), 툴체인 250/250(파서 194/194, Vite 플러그인 7/7), 기본 코어 616/616, concurrent 코어 406/406 + helper 8/8, 양쪽 코어 위성 테스트(SSR 각 52/52 포함), CI 스크립트 테스트 50/50, `verify:concurrent`, `verify:release`(8개 패키지 패킹 및 소비자 설치 검증) 모두 통과.
+
 ## 현재 인계
 
-- 완료 — Phase 1–10. c66a85c에서 추가로 재현한 7개 유형의 수정·회귀·배포 검증을 마쳤다.
-- 다음 — 계획된 구현 없음. 배포 형식별 파일 구성과 검증 결과는 [검증표](MANUAL_TEST_CHECKLIST.md)에 있다.
-- 차단 사항 없음. 후속 구현 `5ac645f`, 회귀 검사 `a1e6161`, 최종 통합 검증 `d6de9f7`.
+- 완료 — Phase 1–10 및 `origin/main` 병합·리뷰 반영·릴리스 패키지 검증 완료.
+- 다음 — PR #141 CI 통과 확인 후 병합 및 릴리스 진행.
+- 차단 사항 없음. 후속 구현 `5ac645f`, 회귀 검사 `a1e6161`, 최종 통합 검증 `d6de9f7`, `origin/main` 병합 및 리뷰 반영 완료.

@@ -94,6 +94,9 @@ export default defineConfig({
       // The concurrent build has its own runner (`pnpm test:concurrent`); its
       // specs only make sense under the concurrent alias table.
       '**/lithentConcurrent/**',
+      // lithent/helper runs in its own package (`pnpm --filter lithent-helper
+      // test`), where `@` points at helper/src.
+      '**/helper/**',
       // lithent/element runs in its own package (`pnpm --filter
       // lithent-element test`), where `@` points at element/src.
       '**/element/**',

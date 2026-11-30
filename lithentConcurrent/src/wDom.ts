@@ -12,7 +12,7 @@ import {
   MountProps,
 } from '@/types';
 
-import { startWork, commitEffects } from '@/diff';
+import { startWork, commitEffects, errParent } from '@/diff';
 import type { Effects, Work } from '@/diff';
 import { wDomUpdate } from '@/render';
 import { execMountedQueue } from '@/hook/mountCallback';
@@ -25,6 +25,7 @@ import {
   getComponentSubInfo,
   wdomSymbol,
   lmountComponentSet,
+  renderErrorHook,
 } from '@/utils/universalRef';
 import {
   setRedrawAction,
@@ -354,7 +355,16 @@ export const replaceWDom = (
     }
   }
 
-  runPass(startPass(tag, props, children, originalWDom));
+  let pass: Pass;
+  try {
+    pass = startPass(tag, props, children, originalWDom);
+  } catch (error) {
+    if (!renderErrorHook) throw error;
+    renderErrorHook(error, originalWDom, errParent);
+    return;
+  }
+
+  runPass(pass);
 };
 
 /** Whether `ancestor` renders a subtree that contains `descendant`. */
@@ -424,39 +434,50 @@ const beginAttempt = (pass: Pass) => {
  */
 const runPass = (pass: Pass) => {
   for (;;) {
-    const built = withBuildContext(pass, () =>
-      pass.work.advance(interruptible(pass) ? wantsPause : undefined)
-    );
+    let newWDomTree: WDom;
+    try {
+      const built = withBuildContext(pass, () =>
+        pass.work.advance(interruptible(pass) ? wantsPause : undefined)
+      );
 
-    if (!built) {
-      // Out of slice. The stack holds the resume point.
-      pausedPass = pass;
-      scheduleWork(() => {
-        pausedPass = null;
-        resumePass(pass);
-      });
+      if (!built) {
+        // Out of slice. The stack holds the resume point.
+        pausedPass = pass;
+        scheduleWork(() => {
+          pausedPass = null;
+          resumePass(pass);
+        });
+        return;
+      }
+
+      newWDomTree = finishTree(pass, built);
+
+      // A build that already did something observable is committed as it is.
+      // Mounting one (DC-7): its new components are registered in `componentMap`,
+      // and discarding it would orphan those entries or run the mounters twice.
+      // One that fired an `updateCallback`: the effect ran during the build and a
+      // rebuild would run it a second time.
+      const retryable =
+        !pass.trace.mounted &&
+        pass.attempt < MAX_STORE_RETRY &&
+        !buildRanUpdateEffects(pass.trace.snapshots);
+
+      if (retryable && storeVersion() !== pass.startVersion) {
+        restoreHookState(pass.trace.snapshots);
+        pass.attempt += 1;
+        beginAttempt(pass);
+        continue;
+      }
+
+      renderErrorHook && renderErrorHook();
+    } catch (error) {
+      if (!renderErrorHook) throw error;
+      renderErrorHook(error, pass.originalWDom, errParent);
       return;
     }
 
-    const newWDomTree = finishTree(pass, built);
-
-    // A build that already did something observable is committed as it is.
-    // Mounting one (DC-7): its new components are registered in `componentMap`,
-    // and discarding it would orphan those entries or run the mounters twice.
-    // One that fired an `updateCallback`: the effect ran during the build and a
-    // rebuild would run it a second time.
-    const retryable =
-      !pass.trace.mounted &&
-      pass.attempt < MAX_STORE_RETRY &&
-      !buildRanUpdateEffects(pass.trace.snapshots);
-
-    if (retryable && storeVersion() !== pass.startVersion) {
-      restoreHookState(pass.trace.snapshots);
-      pass.attempt += 1;
-      beginAttempt(pass);
-      continue;
-    }
-
+    // Commit runs outside the build try/catch (matching base core's wDomUpdate),
+    // so mountCallback / mountReadyCallback / post-update errors are not caught.
     commit(pass.effects, newWDomTree);
     return;
   }
@@ -647,7 +668,13 @@ const makeNode = (
     // Drawn right away, without a diff. Later updates sync the instance's
     // props and children in place, so it gets copies; the node keeps the
     // untouched description to be drawn again elsewhere (cloneWDom).
-    const node = copyResolver(componetMakeResolver).resolve();
+    let node: WDom;
+    try {
+      node = copyResolver(componetMakeResolver).resolve();
+    } catch (error) {
+      if (!renderErrorHook) throw error;
+      node = renderErrorHook(error) as WDom;
+    }
     node.rs = componetMakeResolver;
     return node;
   }

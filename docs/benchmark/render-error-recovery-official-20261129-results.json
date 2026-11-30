@@ -1,0 +1,1120 @@
+{
+  "tool": "experiments/memo-free-rows/official-prepare.mjs, official-run.mjs, official-analyze.py, official-weighted-ci.py; diagnostics in tools-20261129/ of the archive",
+  "source": "official-results.json, weighted-ci.txt, replace1k-minor-gc.txt and diag-summary.txt in render-error-recovery-official-20261129-evidence.tar.gz (SHA-256 e99f85795ee329ba6497b3c060fe88dbc19a1a3fff5c1ed5a7269ad472a09415)",
+  "evidence": "https://github.com/superlucky84/lithent/releases/download/benchmark-evidence/render-error-recovery-official-20261129-evidence.tar.gz",
+  "date": "2026-11-29",
+  "design": "docs/render-error-recovery/DESIGN.md §5.1-5.2",
+  "app": "a: the listed js-framework-benchmark lithent app (cacheUpdate rows, no row components)",
+  "samples": "CPU: 15 per app per scenario per round (select 25), 4 rounds; memory: 3 per app per scenario per round, 2 rounds. Odd rounds prepared order, even rounds reversed.",
+  "bootstrap": "4000 resamples, seed 1, independent samples within each round; excludes session-to-session/systematic uncertainty",
+  "unit": "percent change of the pooled median against base; 95% bootstrap interval. active = main-thread work in the official window.",
+  "runs": {
+    "o1e": {
+      "label": "O1e (option-o1e.patch) vs base a52e545",
+      "staging": "o1e-20261129",
+      "analysisSha256": "fa05fc2450c24a412a219590eed732f379b27395ca0206d9809343e06cbde4fe",
+      "tracesAudited": 1160,
+      "versions": {
+        "node": "v24.22.1",
+        "coreVite": "8.3.6",
+        "appVite": "5.4.21",
+        "benchmark": "f75f497ce16c877db630dea7508592faf0bf74c6"
+      },
+      "chrome": "Chrome/158.0.8127.38",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memoryGB": 24
+      },
+      "rounds": {
+        "cpu-1": {
+          "startedAt": "2026-11-29T07:31:47.607Z",
+          "finishedAt": "2026-11-29T07:39:21.451Z",
+          "order": "base,o1e",
+          "load1mStart": 2.11,
+          "load1mEnd": 2.12
+        },
+        "cpu-2": {
+          "startedAt": "2026-11-29T07:39:37.466Z",
+          "finishedAt": "2026-11-29T07:47:09.234Z",
+          "order": "o1e,base",
+          "load1mStart": 2.1,
+          "load1mEnd": 1.95
+        },
+        "cpu-3": {
+          "startedAt": "2026-11-29T07:47:24.656Z",
+          "finishedAt": "2026-11-29T07:54:56.981Z",
+          "order": "base,o1e",
+          "load1mStart": 1.82,
+          "load1mEnd": 2.4
+        },
+        "cpu-4": {
+          "startedAt": "2026-11-29T07:55:11.729Z",
+          "finishedAt": "2026-11-29T08:02:43.318Z",
+          "order": "o1e,base",
+          "load1mStart": 2.17,
+          "load1mEnd": 1.63
+        },
+        "mem-1": {
+          "startedAt": "2026-11-29T08:02:57.980Z",
+          "finishedAt": "2026-11-29T08:09:28.816Z",
+          "order": "base,o1e",
+          "load1mStart": 1.49,
+          "load1mEnd": 1.56
+        },
+        "mem-2": {
+          "startedAt": "2026-11-29T08:09:33.658Z",
+          "finishedAt": "2026-11-29T08:16:10.106Z",
+          "order": "o1e,base",
+          "load1mStart": 1.52,
+          "load1mEnd": 1.2
+        }
+      },
+      "variants": {
+        "base": {
+          "revision": "a52e54559fab65761e4612abbf79bda998bedd46",
+          "worktree": false,
+          "appRaw": 14809,
+          "appBrotli": 5804,
+          "coreBrotli": 5295
+        },
+        "o1e": {
+          "revision": "ef635156dd2875c322c0613ca400dc580887f8c3",
+          "worktree": true,
+          "appRaw": 15087,
+          "appBrotli": 5918,
+          "coreBrotli": 5408
+        }
+      },
+      "weighted": {
+        "total": {
+          "change": -0.23,
+          "low": -1.12,
+          "high": 0.6,
+          "shareAtOrBelow3.00": 100.0,
+          "shareAtOrBelow1.00": 99.7
+        },
+        "script": {
+          "change": 1.26,
+          "low": -0.25,
+          "high": 2.58,
+          "shareAtOrBelow3.00": 99.7,
+          "shareAtOrBelow1.00": 37.8
+        },
+        "active": {
+          "change": 0.31,
+          "low": -0.14,
+          "high": 0.76,
+          "shareAtOrBelow3.00": 100.0,
+          "shareAtOrBelow1.00": 99.9
+        }
+      },
+      "weightedPerRound": {
+        "cpu-1": {
+          "total": 0.76,
+          "script": 0.03,
+          "active": 0.85
+        },
+        "cpu-2": {
+          "total": 0.85,
+          "script": 1.33,
+          "active": 0.4
+        },
+        "cpu-3": {
+          "total": -0.52,
+          "script": 1.52,
+          "active": 0.38
+        },
+        "cpu-4": {
+          "total": -1.47,
+          "script": 1.39,
+          "active": -0.15
+        }
+      },
+      "scenarios": {
+        "01_run1k": {
+          "total": {
+            "change": -0.66,
+            "low": -1.27,
+            "high": 0.27
+          },
+          "script": {
+            "change": 1.6,
+            "low": 0.68,
+            "high": 2.16
+          },
+          "active": {
+            "change": -0.66,
+            "low": -1.28,
+            "high": 0.27
+          },
+          "perRoundTotal": {
+            "cpu-1": -1.45,
+            "cpu-2": 0.36,
+            "cpu-3": 0.14,
+            "cpu-4": -0.65
+          },
+          "ms": {
+            "base": {
+              "total": 23.243,
+              "script": 5.373,
+              "paint": 17.303
+            },
+            "o1e": {
+              "total": 23.09,
+              "script": 5.46,
+              "paint": 17.151
+            }
+          }
+        },
+        "02_replace1k": {
+          "total": {
+            "change": 2.02,
+            "low": 1.47,
+            "high": 2.71
+          },
+          "script": {
+            "change": 9.74,
+            "low": 8.83,
+            "high": 10.46
+          },
+          "active": {
+            "change": 2.02,
+            "low": 1.47,
+            "high": 2.71
+          },
+          "perRoundTotal": {
+            "cpu-1": 1.89,
+            "cpu-2": 1.15,
+            "cpu-3": 1.77,
+            "cpu-4": 2.92
+          },
+          "ms": {
+            "base": {
+              "total": 24.88,
+              "script": 6.968,
+              "paint": 17.263
+            },
+            "o1e": {
+              "total": 25.383,
+              "script": 7.646,
+              "paint": 17.212
+            }
+          }
+        },
+        "03_update10th1k_x16": {
+          "total": {
+            "change": -0.55,
+            "low": -2.11,
+            "high": 1.44
+          },
+          "script": {
+            "change": 2.04,
+            "low": -2.41,
+            "high": 7.27
+          },
+          "active": {
+            "change": -0.38,
+            "low": -1.99,
+            "high": 1.44
+          },
+          "perRoundTotal": {
+            "cpu-1": 0.26,
+            "cpu-2": 1.16,
+            "cpu-3": -0.36,
+            "cpu-4": -2.46
+          },
+          "ms": {
+            "base": {
+              "total": 13.559,
+              "script": 3.236,
+              "paint": 9.082
+            },
+            "o1e": {
+              "total": 13.485,
+              "script": 3.302,
+              "paint": 8.977
+            }
+          }
+        },
+        "04_select1k": {
+          "total": {
+            "change": 0.26,
+            "low": -2.75,
+            "high": 3.52
+          },
+          "script": {
+            "change": 0.36,
+            "low": -3.55,
+            "high": 5.88
+          },
+          "active": {
+            "change": 2.43,
+            "low": -1.0,
+            "high": 5.09
+          },
+          "perRoundTotal": {
+            "cpu-1": 4.32,
+            "cpu-2": -0.64,
+            "cpu-3": 0.07,
+            "cpu-4": -4.05
+          },
+          "ms": {
+            "base": {
+              "total": 4.547,
+              "script": 1.808,
+              "paint": 1.982
+            },
+            "o1e": {
+              "total": 4.559,
+              "script": 1.815,
+              "paint": 2.068
+            }
+          }
+        },
+        "05_swap1k": {
+          "total": {
+            "change": 0.34,
+            "low": -1.48,
+            "high": 2.2
+          },
+          "script": {
+            "change": -3.29,
+            "low": -8.3,
+            "high": 2.88
+          },
+          "active": {
+            "change": 0.98,
+            "low": -1.11,
+            "high": 2.53
+          },
+          "perRoundTotal": {
+            "cpu-1": -1.42,
+            "cpu-2": 0.63,
+            "cpu-3": -0.12,
+            "cpu-4": 0.19
+          },
+          "ms": {
+            "base": {
+              "total": 14.517,
+              "script": 2.687,
+              "paint": 10.662
+            },
+            "o1e": {
+              "total": 14.566,
+              "script": 2.599,
+              "paint": 10.603
+            }
+          }
+        },
+        "06_remove-one-1k": {
+          "total": {
+            "change": -0.84,
+            "low": -1.82,
+            "high": 0.34
+          },
+          "script": {
+            "change": -3.53,
+            "low": -11.86,
+            "high": 3.87
+          },
+          "active": {
+            "change": 0.48,
+            "low": -1.04,
+            "high": 1.3
+          },
+          "perRoundTotal": {
+            "cpu-1": 0.14,
+            "cpu-2": -1.66,
+            "cpu-3": -0.84,
+            "cpu-4": -0.13
+          },
+          "ms": {
+            "base": {
+              "total": 10.887,
+              "script": 0.893,
+              "paint": 9.162
+            },
+            "o1e": {
+              "total": 10.796,
+              "script": 0.861,
+              "paint": 9.175
+            }
+          }
+        },
+        "07_create10k": {
+          "total": {
+            "change": -0.17,
+            "low": -0.56,
+            "high": 0.29
+          },
+          "script": {
+            "change": -0.22,
+            "low": -0.78,
+            "high": 0.49
+          },
+          "active": {
+            "change": -0.17,
+            "low": -0.57,
+            "high": 0.29
+          },
+          "perRoundTotal": {
+            "cpu-1": 0.89,
+            "cpu-2": -0.67,
+            "cpu-3": -0.02,
+            "cpu-4": -0.68
+          },
+          "ms": {
+            "base": {
+              "total": 254.974,
+              "script": 52.232,
+              "paint": 196.454
+            },
+            "o1e": {
+              "total": 254.532,
+              "script": 52.117,
+              "paint": 195.996
+            }
+          }
+        },
+        "08_create1k-after1k_x2": {
+          "total": {
+            "change": -0.16,
+            "low": -0.73,
+            "high": 0.7
+          },
+          "script": {
+            "change": -0.02,
+            "low": -0.6,
+            "high": 0.69
+          },
+          "active": {
+            "change": -0.16,
+            "low": -0.73,
+            "high": 0.7
+          },
+          "perRoundTotal": {
+            "cpu-1": 0.24,
+            "cpu-2": 0.55,
+            "cpu-3": -0.93,
+            "cpu-4": 0.64
+          },
+          "ms": {
+            "base": {
+              "total": 27.015,
+              "script": 6.159,
+              "paint": 19.962
+            },
+            "o1e": {
+              "total": 26.973,
+              "script": 6.158,
+              "paint": 19.966
+            }
+          }
+        },
+        "09_clear1k_x8": {
+          "total": {
+            "change": -2.9,
+            "low": -9.89,
+            "high": 5.01
+          },
+          "script": {
+            "change": -0.14,
+            "low": -2.55,
+            "high": 2.18
+          },
+          "active": {
+            "change": 1.01,
+            "low": -2.14,
+            "high": 3.12
+          },
+          "perRoundTotal": {
+            "cpu-1": 3.76,
+            "cpu-2": 7.36,
+            "cpu-3": -4.75,
+            "cpu-4": -11.27
+          },
+          "ms": {
+            "base": {
+              "total": 10.509,
+              "script": 7.558,
+              "paint": 1.178
+            },
+            "o1e": {
+              "total": 10.204,
+              "script": 7.547,
+              "paint": 1.132
+            }
+          }
+        }
+      },
+      "memory": {
+        "21_ready-memory": {
+          "changePooled": -1.49,
+          "perRound": {
+            "mem-1": 6.62,
+            "mem-2": -1.05
+          },
+          "mb": {
+            "base": 0.644,
+            "o1e": 0.634
+          }
+        },
+        "22_run-memory": {
+          "changePooled": -2.05,
+          "perRound": {
+            "mem-1": -1.92,
+            "mem-2": -2.18
+          },
+          "mb": {
+            "base": 3.529,
+            "o1e": 3.457
+          }
+        },
+        "23_update5-memory": {
+          "changePooled": 1.3,
+          "perRound": {
+            "mem-1": 1.08,
+            "mem-2": 1.45
+          },
+          "mb": {
+            "base": 3.573,
+            "o1e": 3.619
+          }
+        },
+        "25_run-clear-memory": {
+          "changePooled": 6.33,
+          "perRound": {
+            "mem-1": 10.96,
+            "mem-2": 1.7
+          },
+          "mb": {
+            "base": 0.83,
+            "o1e": 0.882
+          }
+        },
+        "26_run-10k-memory": {
+          "changePooled": 0.07,
+          "perRound": {
+            "mem-1": -0.04,
+            "mem-2": 0.17
+          },
+          "mb": {
+            "base": 27.916,
+            "o1e": 27.935
+          }
+        }
+      }
+    },
+    "o1g": {
+      "label": "O1g (option-o1g.patch: O1e with bind for the deferred operations) vs base a52e545",
+      "staging": "o1g-20261129",
+      "analysisSha256": "fa05fc2450c24a412a219590eed732f379b27395ca0206d9809343e06cbde4fe",
+      "tracesAudited": 1160,
+      "versions": {
+        "node": "v24.22.1",
+        "coreVite": "8.3.6",
+        "appVite": "5.4.21",
+        "benchmark": "f75f497ce16c877db630dea7508592faf0bf74c6"
+      },
+      "chrome": "Chrome/158.0.8127.38",
+      "machine": {
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memoryGB": 24
+      },
+      "rounds": {
+        "cpu-1": {
+          "startedAt": "2026-11-29T08:31:51.031Z",
+          "finishedAt": "2026-11-29T08:39:22.964Z",
+          "order": "base,o1g",
+          "load1mStart": 4.67,
+          "load1mEnd": 1.55
+        },
+        "cpu-2": {
+          "startedAt": "2026-11-29T08:39:39.054Z",
+          "finishedAt": "2026-11-29T08:47:11.313Z",
+          "order": "o1g,base",
+          "load1mStart": 1.51,
+          "load1mEnd": 2.29
+        },
+        "cpu-3": {
+          "startedAt": "2026-11-29T08:47:15.203Z",
+          "finishedAt": "2026-11-29T08:54:46.600Z",
+          "order": "base,o1g",
+          "load1mStart": 2.19,
+          "load1mEnd": 1.69
+        },
+        "cpu-4": {
+          "startedAt": "2026-11-29T08:55:00.891Z",
+          "finishedAt": "2026-11-29T09:02:32.641Z",
+          "order": "o1g,base",
+          "load1mStart": 1.53,
+          "load1mEnd": 1.85
+        },
+        "mem-1": {
+          "startedAt": "2026-11-29T09:02:48.818Z",
+          "finishedAt": "2026-11-29T09:09:18.483Z",
+          "order": "base,o1g",
+          "load1mStart": 1.98,
+          "load1mEnd": 1.39
+        },
+        "mem-2": {
+          "startedAt": "2026-11-29T09:09:22.844Z",
+          "finishedAt": "2026-11-29T09:15:51.983Z",
+          "order": "o1g,base",
+          "load1mStart": 1.36,
+          "load1mEnd": 1.88
+        }
+      },
+      "variants": {
+        "base": {
+          "revision": "a52e54559fab65761e4612abbf79bda998bedd46",
+          "worktree": false,
+          "appRaw": 14809,
+          "appBrotli": 5804,
+          "coreBrotli": 5295
+        },
+        "o1g": {
+          "revision": "ccc5f7bc151d5f75ed59866599c78a335d1f9d18",
+          "worktree": false,
+          "appRaw": 15093,
+          "appBrotli": 5924,
+          "coreBrotli": 5416
+        }
+      },
+      "weighted": {
+        "total": {
+          "change": 0.07,
+          "low": -0.98,
+          "high": 1.08,
+          "shareAtOrBelow3.00": 100.0,
+          "shareAtOrBelow1.00": 96.2
+        },
+        "script": {
+          "change": 1.49,
+          "low": 0.54,
+          "high": 2.4,
+          "shareAtOrBelow3.00": 100.0,
+          "shareAtOrBelow1.00": 15.2
+        },
+        "active": {
+          "change": 0.21,
+          "low": -0.25,
+          "high": 0.69,
+          "shareAtOrBelow3.00": 100.0,
+          "shareAtOrBelow1.00": 99.9
+        }
+      },
+      "weightedPerRound": {
+        "cpu-1": {
+          "total": -0.1,
+          "script": 1.24,
+          "active": 0.56
+        },
+        "cpu-2": {
+          "total": 0.08,
+          "script": 0.59,
+          "active": 0.93
+        },
+        "cpu-3": {
+          "total": 1.0,
+          "script": 2.94,
+          "active": 0.0
+        },
+        "cpu-4": {
+          "total": -0.4,
+          "script": 1.67,
+          "active": -0.47
+        }
+      },
+      "scenarios": {
+        "01_run1k": {
+          "total": {
+            "change": 0.53,
+            "low": -0.0,
+            "high": 1.09
+          },
+          "script": {
+            "change": 1.88,
+            "low": 1.43,
+            "high": 2.38
+          },
+          "active": {
+            "change": 0.53,
+            "low": -0.01,
+            "high": 1.08
+          },
+          "perRoundTotal": {
+            "cpu-1": -1.85,
+            "cpu-2": 1.18,
+            "cpu-3": 0.64,
+            "cpu-4": -0.02
+          },
+          "ms": {
+            "base": {
+              "total": 23.21,
+              "script": 5.391,
+              "paint": 17.288
+            },
+            "o1g": {
+              "total": 23.332,
+              "script": 5.492,
+              "paint": 17.357
+            }
+          }
+        },
+        "02_replace1k": {
+          "total": {
+            "change": 0.17,
+            "low": -0.63,
+            "high": 0.86
+          },
+          "script": {
+            "change": 0.65,
+            "low": -0.23,
+            "high": 1.44
+          },
+          "active": {
+            "change": 0.17,
+            "low": -0.63,
+            "high": 0.86
+          },
+          "perRoundTotal": {
+            "cpu-1": -0.31,
+            "cpu-2": 0.1,
+            "cpu-3": 0.53,
+            "cpu-4": 0.9
+          },
+          "ms": {
+            "base": {
+              "total": 24.858,
+              "script": 6.973,
+              "paint": 17.317
+            },
+            "o1g": {
+              "total": 24.899,
+              "script": 7.018,
+              "paint": 17.239
+            }
+          }
+        },
+        "03_update10th1k_x16": {
+          "total": {
+            "change": -0.5,
+            "low": -2.7,
+            "high": 1.96
+          },
+          "script": {
+            "change": 3.48,
+            "low": -2.4,
+            "high": 5.99
+          },
+          "active": {
+            "change": -1.25,
+            "low": -2.84,
+            "high": 1.63
+          },
+          "perRoundTotal": {
+            "cpu-1": 2.49,
+            "cpu-2": -1.31,
+            "cpu-3": -0.92,
+            "cpu-4": -1.38
+          },
+          "ms": {
+            "base": {
+              "total": 13.48,
+              "script": 3.202,
+              "paint": 8.985
+            },
+            "o1g": {
+              "total": 13.413,
+              "script": 3.314,
+              "paint": 9.009
+            }
+          }
+        },
+        "04_select1k": {
+          "total": {
+            "change": 3.07,
+            "low": -0.08,
+            "high": 6.35
+          },
+          "script": {
+            "change": -2.93,
+            "low": -8.74,
+            "high": 1.89
+          },
+          "active": {
+            "change": 0.3,
+            "low": -2.12,
+            "high": 4.32
+          },
+          "perRoundTotal": {
+            "cpu-1": 2.86,
+            "cpu-2": 1.56,
+            "cpu-3": 2.62,
+            "cpu-4": 3.41
+          },
+          "ms": {
+            "base": {
+              "total": 4.492,
+              "script": 1.807,
+              "paint": 1.966
+            },
+            "o1g": {
+              "total": 4.63,
+              "script": 1.754,
+              "paint": 1.993
+            }
+          }
+        },
+        "05_swap1k": {
+          "total": {
+            "change": -0.46,
+            "low": -1.9,
+            "high": 1.56
+          },
+          "script": {
+            "change": 3.9,
+            "low": -3.75,
+            "high": 9.52
+          },
+          "active": {
+            "change": -0.54,
+            "low": -1.96,
+            "high": 1.46
+          },
+          "perRoundTotal": {
+            "cpu-1": 2.0,
+            "cpu-2": -2.0,
+            "cpu-3": -1.63,
+            "cpu-4": -0.61
+          },
+          "ms": {
+            "base": {
+              "total": 14.376,
+              "script": 2.627,
+              "paint": 10.726
+            },
+            "o1g": {
+              "total": 14.309,
+              "script": 2.729,
+              "paint": 10.576
+            }
+          }
+        },
+        "06_remove-one-1k": {
+          "total": {
+            "change": -0.98,
+            "low": -2.42,
+            "high": 0.75
+          },
+          "script": {
+            "change": 3.29,
+            "low": 0.0,
+            "high": 9.28
+          },
+          "active": {
+            "change": -0.15,
+            "low": -1.25,
+            "high": 0.98
+          },
+          "perRoundTotal": {
+            "cpu-1": -1.74,
+            "cpu-2": 0.59,
+            "cpu-3": -1.94,
+            "cpu-4": -0.62
+          },
+          "ms": {
+            "base": {
+              "total": 10.831,
+              "script": 0.882,
+              "paint": 9.18
+            },
+            "o1g": {
+              "total": 10.724,
+              "script": 0.911,
+              "paint": 9.182
+            }
+          }
+        },
+        "07_create10k": {
+          "total": {
+            "change": 0.21,
+            "low": -0.17,
+            "high": 0.59
+          },
+          "script": {
+            "change": 0.68,
+            "low": 0.3,
+            "high": 1.25
+          },
+          "active": {
+            "change": 0.2,
+            "low": -0.17,
+            "high": 0.59
+          },
+          "perRoundTotal": {
+            "cpu-1": 0.41,
+            "cpu-2": 0.46,
+            "cpu-3": 0.54,
+            "cpu-4": -0.42
+          },
+          "ms": {
+            "base": {
+              "total": 253.81,
+              "script": 52.123,
+              "paint": 195.69
+            },
+            "o1g": {
+              "total": 254.33,
+              "script": 52.479,
+              "paint": 195.719
+            }
+          }
+        },
+        "08_create1k-after1k_x2": {
+          "total": {
+            "change": 0.93,
+            "low": 0.37,
+            "high": 1.66
+          },
+          "script": {
+            "change": 1.4,
+            "low": 1.03,
+            "high": 1.86
+          },
+          "active": {
+            "change": 0.93,
+            "low": 0.36,
+            "high": 1.66
+          },
+          "perRoundTotal": {
+            "cpu-1": 1.09,
+            "cpu-2": 1.25,
+            "cpu-3": -0.88,
+            "cpu-4": 1.9
+          },
+          "ms": {
+            "base": {
+              "total": 26.816,
+              "script": 6.123,
+              "paint": 19.827
+            },
+            "o1g": {
+              "total": 27.067,
+              "script": 6.208,
+              "paint": 20.045
+            }
+          }
+        },
+        "09_clear1k_x8": {
+          "total": {
+            "change": -0.97,
+            "low": -10.1,
+            "high": 7.85
+          },
+          "script": {
+            "change": 0.33,
+            "low": -2.29,
+            "high": 2.48
+          },
+          "active": {
+            "change": 0.92,
+            "low": -1.67,
+            "high": 2.76
+          },
+          "perRoundTotal": {
+            "cpu-1": -2.63,
+            "cpu-2": -2.42,
+            "cpu-3": 12.29,
+            "cpu-4": -5.5
+          },
+          "ms": {
+            "base": {
+              "total": 10.456,
+              "script": 7.441,
+              "paint": 1.075
+            },
+            "o1g": {
+              "total": 10.354,
+              "script": 7.466,
+              "paint": 1.181
+            }
+          }
+        }
+      },
+      "memory": {
+        "21_ready-memory": {
+          "changePooled": 0.97,
+          "perRound": {
+            "mem-1": 0.12,
+            "mem-2": 1.84
+          },
+          "mb": {
+            "base": 0.641,
+            "o1g": 0.647
+          }
+        },
+        "22_run-memory": {
+          "changePooled": 0.44,
+          "perRound": {
+            "mem-1": 0.65,
+            "mem-2": 0.22
+          },
+          "mb": {
+            "base": 3.485,
+            "o1g": 3.5
+          }
+        },
+        "23_update5-memory": {
+          "changePooled": 1.35,
+          "perRound": {
+            "mem-1": 0.35,
+            "mem-2": 0.83
+          },
+          "mb": {
+            "base": 3.549,
+            "o1g": 3.597
+          }
+        },
+        "25_run-clear-memory": {
+          "changePooled": -4.35,
+          "perRound": {
+            "mem-1": -2.07,
+            "mem-2": -7.06
+          },
+          "mb": {
+            "base": 0.886,
+            "o1g": 0.847
+          }
+        },
+        "26_run-10k-memory": {
+          "changePooled": 0.13,
+          "perRound": {
+            "mem-1": 0.21,
+            "mem-2": 0.05
+          },
+          "mb": {
+            "base": 27.935,
+            "o1g": 27.972
+          }
+        }
+      }
+    }
+  },
+  "replace1kMinorGc": {
+    "o1e-20261129": {
+      "base": {
+        "perClick": {
+          "2": 54,
+          "4": 6
+        },
+        "eachMsMedian": 0.316
+      },
+      "o1e": {
+        "perClick": {
+          "3": 53,
+          "4": 7
+        },
+        "eachMsMedian": 0.318
+      }
+    },
+    "o1g-20261129": {
+      "base": {
+        "perClick": {
+          "2": 56,
+          "4": 4
+        },
+        "eachMsMedian": 0.317
+      },
+      "o1g": {
+        "perClick": {
+          "2": 52,
+          "4": 8
+        },
+        "eachMsMedian": 0.316
+      }
+    }
+  },
+  "diagnostic": {
+    "staging": "o1e-bind-20261129",
+    "note": "official runner, 02_replace1k and 01_run1k only, 2 rounds x 15 samples; bind = O1g (same bundle as the o1g run)",
+    "items": {
+      "01_run1k": {
+        "base": {
+          "samples": 30,
+          "totalMs": 22.721,
+          "totalChange": 0.0,
+          "scriptMs": 5.367,
+          "scriptChange": 0.0,
+          "perRoundTotal": "+0.00 / +0.00",
+          "minorGcPerClick": {
+            "3": 30
+          }
+        },
+        "o1e": {
+          "samples": 30,
+          "totalMs": 22.91,
+          "totalChange": 0.83,
+          "scriptMs": 5.441,
+          "scriptChange": 1.37,
+          "perRoundTotal": "+0.79 / +1.00",
+          "minorGcPerClick": {
+            "3": 30
+          }
+        },
+        "o1g": {
+          "samples": 30,
+          "totalMs": 22.959,
+          "totalChange": 1.05,
+          "scriptMs": 5.512,
+          "scriptChange": 2.7,
+          "perRoundTotal": "+0.56 / +1.44",
+          "minorGcPerClick": {
+            "3": 30
+          }
+        }
+      },
+      "02_replace1k": {
+        "o1g": {
+          "samples": 30,
+          "totalMs": 24.727,
+          "totalChange": 0.31,
+          "scriptMs": 7.037,
+          "scriptChange": 0.91,
+          "perRoundTotal": "+1.06 / -1.32",
+          "minorGcPerClick": {
+            "2": 26,
+            "4": 4
+          }
+        },
+        "o1e": {
+          "samples": 30,
+          "totalMs": 25.332,
+          "totalChange": 2.77,
+          "scriptMs": 7.665,
+          "scriptChange": 9.91,
+          "perRoundTotal": "+3.04 / +2.06",
+          "minorGcPerClick": {
+            "3": 26,
+            "4": 4
+          }
+        },
+        "base": {
+          "samples": 30,
+          "totalMs": 24.649,
+          "totalChange": 0.0,
+          "scriptMs": 6.974,
+          "scriptChange": 0.0,
+          "perRoundTotal": "+0.00 / +0.00",
+          "minorGcPerClick": {
+            "2": 26,
+            "4": 4
+          }
+        }
+      }
+    }
+  }
+}

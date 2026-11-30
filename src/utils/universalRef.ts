@@ -4,6 +4,7 @@ import {
   CompKey,
   ComponentInfo,
   TagFunction,
+  WDom,
 } from '@/types';
 
 export const wdomSymbol = Symbol.for('lithentWDomSymbol');
@@ -58,6 +59,27 @@ export const initUpdateHookState = (compKey: CompKey): void => {
 export const setComponentMapManualMode = (enabled: boolean): void => {
   componentMapManualMode = enabled;
 };
+
+/**
+ * Low-level 3-mode render error hook for boundary integrations such as
+ * `lithent/helper`'s `<ErrorBoundary>` and `@lithent/router` (docs/error-boundary):
+ * - Mode 1 `(error)`: component threw during first build (`makeNode`).
+ * - Mode 2 `(error, startWDom, errParent)`: redraw failed and rolled back.
+ * - Mode 3 `()`: flush unclaimed first-build errors before commit / render.
+ */
+export type RenderErrorHook = (
+  error?: unknown,
+  wDom?: WDom,
+  parent?: () => WDom | undefined
+) => WDom | void;
+
+export let renderErrorHook: RenderErrorHook | undefined;
+
+export function onRenderError(
+  handler?: RenderErrorHook
+): RenderErrorHook | undefined {
+  return arguments.length ? (renderErrorHook = handler) : renderErrorHook;
+}
 
 export const runUnmountEffects = (compKey: CompKey): void => {
   const subInfo = componentMap.get(compKey);

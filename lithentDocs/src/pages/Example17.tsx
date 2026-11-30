@@ -188,17 +188,19 @@ const TrafficLight = mount(renew => {
             <code class="px-2 py-0.5 bg-gray-200 dark:bg-gray-700 rounded text-xs">
               &lt;svg&gt;
             </code>
-            : SVG container (width, height, viewBox, <strong>xmlns</strong>{' '}
-            attribute)
-            <div class="ml-6 mt-1 p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded">
-              <strong class="text-red-700 dark:text-red-300">
-                ⚠️ Important:
-              </strong>{' '}
-              <code class="px-1 py-0.5 bg-red-100 dark:bg-red-900 rounded text-xs">
+            : SVG container (width, height, viewBox, optional{' '}
+            <strong>xmlns</strong> attribute)
+            <div class="ml-6 mt-1 p-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded">
+              <strong class="text-blue-700 dark:text-blue-300">Note:</strong>{' '}
+              Lithent automatically applies the SVG namespace to{' '}
+              <code class="px-1 py-0.5 bg-blue-100 dark:bg-blue-900 rounded text-xs">
+                &lt;svg&gt;
+              </code>{' '}
+              and its descendants, so{' '}
+              <code class="px-1 py-0.5 bg-blue-100 dark:bg-blue-900 rounded text-xs">
                 xmlns="http://www.w3.org/2000/svg"
               </code>{' '}
-              attribute is <strong>required</strong>. Without this attribute,
-              the browser cannot render SVG correctly.
+              is optional.
             </div>
           </li>
           <li>

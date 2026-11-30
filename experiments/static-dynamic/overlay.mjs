@@ -78,8 +78,8 @@ export function overlay(target) {
   );
   replace(
     'render.ts',
-    '  let element;\n  const { type,',
-    '  materializeBlock(wDom);\n  if (__STATIC_DIAGNOSTIC__) sdMetrics.domCreates++;\n  let element;\n  const { type,'
+    '  let element: HTMLElement | Element | DocumentFragment | Text | undefined;\n  const { type,',
+    '  materializeBlock(wDom);\n  if (__STATIC_DIAGNOSTIC__) sdMetrics.domCreates++;\n  let element: HTMLElement | Element | DocumentFragment | Text | undefined;\n  const { type,'
   );
   replace(
     'render.ts',

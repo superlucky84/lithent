@@ -162,6 +162,8 @@ type Frame = {
  * original. Pairing happens HERE, once, so the keyed Map is built once per node
  * exactly as before — and so a pause between children cannot re-run it.
  */
+export let errParent: (() => WDom | undefined) | undefined;
+
 const beginWork = (
   newWDom: WDom | TagFunctionResolver,
   originalWDom: WDom | undefined,
@@ -176,8 +178,16 @@ const beginWork = (
     newWDom = cloneWDom(newWDom as WDom);
   }
 
+  const parentGetter = parent ? parent.getParent : originalWDom?.getParent;
+  errParent = parentGetter;
+
   const isSameType = sameTypeAs(newWDom, originalWDom);
   const wip = generalize(newWDom, isSameType, originalWDom);
+  if (wip !== originalWDom) {
+    if (wip.getParent && wip.getParent !== parentGetter)
+      renderGate.reparent?.(wip);
+    wip.getParent = parentGetter;
+  }
   const needRerender = addReRenderTypeProperty(wip, isSameType, originalWDom);
   // Set here, not only when complete: it marks the node as taken.
   wip.nr = needRerender;
@@ -278,8 +288,10 @@ const attachToParent = (frame: Frame) => {
     frame.wip.oi = matched;
   }
 
-  if (frame.wip === frame.originalWDom) renderGate.reparent?.(frame.wip);
-  frame.wip.getParent = parent.getParent as () => WDom;
+  if (frame.wip === frame.originalWDom) {
+    renderGate.reparent?.(frame.wip);
+    frame.wip.getParent = parent.getParent as () => WDom;
+  }
   parent.built[slot] = frame.wip;
   parent.cursor = slot + 1;
 };
