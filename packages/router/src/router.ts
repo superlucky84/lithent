@@ -14,7 +14,7 @@ import {
   createMemoryHistory,
 } from './history';
 import type { Action, History, Location } from './history';
-import type { Params, RouteMatch, To } from './types';
+import type { Params, Path, RouteMatch, To } from './types';
 
 export type LoaderFunctionArgs = { params: Params; request: Request };
 export type LoaderFunction = (args: LoaderFunctionArgs) => unknown;
@@ -114,13 +114,16 @@ export type Router = {
   dispose(): void;
 };
 
-const IDLE: Navigation = { state: 'idle' };
-const KEEP = {};
-const MAX_REDIRECTS = 20;
+export const IDLE: Navigation = { state: 'idle' };
+export const KEEP = {};
+export const MAX_REDIRECTS = 20;
 
-type Outcome = { value: unknown } | { error: unknown } | { redirect: Response };
+export type Outcome =
+  | { value: unknown }
+  | { error: unknown }
+  | { redirect: Response };
 
-const toDataRoutes = (
+export const toDataRoutes = (
   routes: RouteObject[],
   parentPath: string[] = [],
   ids = new Set<string>()
@@ -128,9 +131,9 @@ const toDataRoutes = (
   routes.map((route, index) => {
     const treePath = [...parentPath, String(index)];
     const id = route.id || treePath.join('-');
-    if (ids.has(id)) throw new Error(`Duplicate route id "${id}".`);
+    if (ids.has(id)) throw new Error(`Duplicate route id "${id}"`);
     if (route.index && route.children && route.children.length) {
-      throw new Error(`Index route "${id}" has children.`);
+      throw new Error(`Index route "${id}" has children`);
     }
     ids.add(id);
     return {
@@ -140,13 +143,13 @@ const toDataRoutes = (
     };
   });
 
-const normalizeBasename = (basename = '/') =>
+export const normalizeBasename = (basename = '/') =>
   '/' + basename.replace(/^\/+|\/+$/g, '');
 
 const lazyLoads = new WeakMap<DataRoute, Promise<void>>();
 
 /** Fills the route in from its module, once; a failed load is tried again next time. */
-const loadLazy = (route: DataRoute): Promise<void> | void => {
+export const loadLazy = (route: DataRoute): Promise<void> | void => {
   const { lazy } = route;
   if (!lazy) return;
   let load = lazyLoads.get(route);
@@ -161,7 +164,7 @@ const loadLazy = (route: DataRoute): Promise<void> | void => {
   return load;
 };
 
-const settle = async (run: () => unknown): Promise<Outcome> => {
+export const settle = async (run: () => unknown): Promise<Outcome> => {
   try {
     const value = await run();
     if (isRedirectResponse(value)) return { redirect: value };
@@ -193,7 +196,7 @@ const settle = async (run: () => unknown): Promise<Outcome> => {
 };
 
 /** The nearest match at or above `index` with an error view; the root without one. */
-const boundaryIndex = (matches: DataRouteMatch[], index: number) => {
+export const boundaryIndex = (matches: DataRouteMatch[], index: number) => {
   for (let i = index; i >= 0; i--) {
     if (matches[i].route.ErrorBoundary) return i;
   }
@@ -201,6 +204,121 @@ const boundaryIndex = (matches: DataRouteMatch[], index: number) => {
 };
 
 const pathOf = ({ pathname, search }: Location) => pathname + search;
+
+/** Routers that started from server data: they draw what the server drew. */
+export const serverRendered = new WeakSet<Router>();
+
+/** React Router's stand-in when nothing matches: a 404 on the root route. */
+export const notFoundState = (routes: DataRoute[], location: Location) => {
+  const route = routes.find(r => r.index || !r.path || r.path === '/') || {
+    id: '__root__',
+  };
+  return {
+    matches: [{ params: {}, pathname: '', pathnameBase: '', route }],
+    loaderData: {},
+    errors: { [route.id]: notFound(location.pathname) },
+  };
+};
+
+export const appPathname = (basename: string, location: Location) =>
+  stripBasename(location.pathname, basename) || '/';
+
+export const withBasename = (basename: string, path: Path): Path => ({
+  ...path,
+  pathname:
+    basename === '/'
+      ? path.pathname
+      : path.pathname === '/'
+        ? basename
+        : joinPaths([basename, path.pathname]),
+});
+
+/** The href of `to` from `location`: relative paths from it, the basename added. */
+export const hrefFrom = (basename: string, location: Location, to: To) =>
+  createPath(
+    withBasename(basename, resolvePath(to, appPathname(basename, location)))
+  );
+
+/** The matches' loaders (those `rerun` picks) after their lazy modules, all at once. */
+export const runLoaders = (
+  matches: DataRouteMatch[],
+  request: Request,
+  rerun: (match: DataRouteMatch, index: number) => boolean
+) =>
+  Promise.all(
+    matches.map((m, i) =>
+      settle(async () => {
+        await loadLazy(m.route);
+        const { loader } = m.route;
+        return loader && rerun(m, i)
+          ? loader({ params: m.params, request })
+          : KEEP;
+      })
+    )
+  );
+
+/** Loader data and errors from the outcomes; data of routes not run again is kept. */
+export const collect = (
+  matches: DataRouteMatch[],
+  outcomes: Outcome[],
+  previous: Record<string, unknown>
+) => {
+  const loaderData: Record<string, unknown> = {};
+  let errors: Record<string, unknown> | null = null;
+  outcomes.forEach((outcome, i) => {
+    const { id } = matches[i].route;
+    if ('error' in outcome) {
+      const boundary = matches[boundaryIndex(matches, i)].route.id;
+      errors = errors || {};
+      if (!(boundary in errors)) errors[boundary] = outcome.error;
+    } else if ('value' in outcome) {
+      if (outcome.value !== KEEP) loaderData[id] = outcome.value;
+      else if (id in previous) loaderData[id] = previous[id];
+    }
+  });
+  return { loaderData, errors: errors as Record<string, unknown> | null };
+};
+
+export const redirectOf = (outcomes: Outcome[]) => {
+  for (const outcome of outcomes) {
+    if ('redirect' in outcome) return outcome.redirect;
+  }
+  return undefined;
+};
+
+/**
+ * Where a redirect goes, as a URL: a path starting with `/` is in the app and
+ * gets the basename (as in React Router), a relative one starts from `from`.
+ */
+export const redirectUrl = (
+  response: Response,
+  basename: string,
+  origin: string,
+  from: Location
+) => {
+  const target = response.headers.get('Location') as string;
+  const inApp = target.charAt(0) === '/' && target.charAt(1) !== '/';
+  return new URL(
+    inApp ? createPath(withBasename(basename, resolvePath(target))) : target,
+    origin + createPath(from)
+  );
+};
+
+/** Errors from hydration data back to objects (serializeHydrationData). */
+const revive = (errors: Record<string, unknown>) => {
+  const revived: Record<string, unknown> = {};
+  for (const id in errors) {
+    const e = errors[id] as Record<string, never>;
+    revived[id] = !e
+      ? e
+      : e.__type === 'Error'
+        ? new Error(e.message)
+        : e.__type === 'RouteErrorResponse'
+          ? new ErrorResponse(e.status, e.statusText, e.data, e.internal)
+          : e;
+  }
+  return revived;
+};
 
 /**
  * The router: state, navigation and loaders, without anything drawn. The
@@ -222,31 +340,6 @@ export const createRouter = ({
 
   const match = (location: Location) =>
     matchRoutes(dataRoutes, location, basename);
-
-  /** React Router's stand-in when nothing matches: a 404 on the root route. */
-  const notFoundState = (location: Location) => {
-    const route = dataRoutes.find(
-      r => r.index || !r.path || r.path === '/'
-    ) || { id: '__root__' };
-    return {
-      matches: [{ params: {}, pathname: '', pathnameBase: '', route }],
-      loaderData: {},
-      errors: { [route.id]: notFound(location.pathname) },
-    };
-  };
-
-  const appPathname = (location: Location) =>
-    stripBasename(location.pathname, basename) || '/';
-
-  const withBasename = (path: ReturnType<typeof resolvePath>) => ({
-    ...path,
-    pathname:
-      basename === '/'
-        ? path.pathname
-        : path.pathname === '/'
-          ? basename
-          : joinPaths([basename, path.pathname]),
-  });
 
   const emit = (next: Partial<RouterState>, final: boolean) => {
     state = { ...state, ...next };
@@ -282,7 +375,7 @@ export const createRouter = ({
       );
     };
 
-    if (!matches) return commit(notFoundState(location));
+    if (!matches) return commit(notFoundState(dataRoutes, location));
 
     const previous = state;
     if (
@@ -306,75 +399,50 @@ export const createRouter = ({
     const sameUrl =
       previous.initialized && pathOf(previous.location) === pathOf(location);
 
-    const outcomes = await Promise.all(
-      matches.map((m, i) => {
-        const before = previous.matches[i];
-        const rerun =
-          !previous.initialized ||
-          !before ||
-          before.route.id !== m.route.id ||
-          before.pathname !== m.pathname ||
-          searchChanged ||
-          sameUrl;
-        return settle(async () => {
-          await loadLazy(m.route);
-          const { loader } = m.route;
-          return loader && rerun ? loader({ params: m.params, request }) : KEEP;
-        });
-      })
-    );
+    const outcomes = await runLoaders(matches, request, (m, i) => {
+      const before = previous.matches[i];
+      return (
+        !previous.initialized ||
+        !before ||
+        before.route.id !== m.route.id ||
+        before.pathname !== m.pathname ||
+        searchChanged ||
+        sameUrl
+      );
+    });
 
     if (own.signal.aborted) return;
 
-    for (const outcome of outcomes) {
-      if ('redirect' in outcome) {
-        const redirects = (options.redirects || 0) + 1;
-        const target = outcome.redirect.headers.get('Location') as string;
-        if (redirects > MAX_REDIRECTS) {
-          return commit({
-            matches,
-            loaderData: previous.loaderData,
-            errors: {
-              [matches[boundaryIndex(matches, 0)].route.id]: new Error(
-                `More than ${MAX_REDIRECTS} redirects, the last to "${target}".`
-              ),
-            },
-          });
-        }
-        const url = new URL(target, history.origin + createPath(location));
-        if (url.origin !== history.origin) {
-          if (typeof window !== 'undefined') window.location.replace(url.href);
-          return;
-        }
-        controller = null;
-        // The location that redirected was never shown: a push stays a push
-        // (as in React Router), so the page before it stays in the history.
-        return startNavigation(
-          createLocation(url.pathname + url.search + url.hash),
-          action === 'PUSH' ? 'PUSH' : 'REPLACE',
-          { redirects }
-        );
+    const redirect = redirectOf(outcomes);
+    if (redirect) {
+      const redirects = (options.redirects || 0) + 1;
+      const url = redirectUrl(redirect, basename, history.origin, location);
+      if (redirects > MAX_REDIRECTS) {
+        return commit({
+          matches,
+          loaderData: previous.loaderData,
+          errors: {
+            [matches[boundaryIndex(matches, 0)].route.id]: new Error(
+              `Too many redirects, the last to "${url.href}".`
+            ),
+          },
+        });
       }
+      if (url.origin !== history.origin) {
+        if (typeof window !== 'undefined') window.location.replace(url.href);
+        return;
+      }
+      controller = null;
+      // The location that redirected was never shown: a push stays a push
+      // (as in React Router), so the page before it stays in the history.
+      return startNavigation(
+        createLocation(url.pathname + url.search + url.hash),
+        action === 'PUSH' ? 'PUSH' : 'REPLACE',
+        { redirects }
+      );
     }
 
-    const loaderData: Record<string, unknown> = {};
-    const errors: Record<string, unknown> = {};
-    let failed = false;
-    outcomes.forEach((outcome, i) => {
-      const { id } = matches[i].route;
-      if ('error' in outcome) {
-        const boundary = matches[boundaryIndex(matches, i)].route.id;
-        if (!(boundary in errors)) errors[boundary] = outcome.error;
-        failed = true;
-      } else if ('value' in outcome) {
-        if (outcome.value !== KEEP) loaderData[id] = outcome.value;
-        else if (id in previous.loaderData) {
-          loaderData[id] = previous.loaderData[id];
-        }
-      }
-    });
-
-    commit({ matches, loaderData, errors: failed ? errors : null });
+    commit({ matches, ...collect(matches, outcomes, previous.loaderData) });
   };
 
   const initialLocation = history.location;
@@ -394,9 +462,12 @@ export const createRouter = ({
       ? {
           matches: initialMatches,
           loaderData: (hydrationData && hydrationData.loaderData) || {},
-          errors: (hydrationData && hydrationData.errors) || null,
+          errors:
+            hydrationData && hydrationData.errors
+              ? revive(hydrationData.errors)
+              : null,
         }
-      : notFoundState(initialLocation)),
+      : notFoundState(dataRoutes, initialLocation)),
   };
 
   const ready = needsLoad
@@ -409,7 +480,7 @@ export const createRouter = ({
 
   const unlisten = history.listen(location => startNavigation(location, 'POP'));
 
-  return {
+  const router: Router = {
     get state() {
       return state;
     },
@@ -424,7 +495,10 @@ export const createRouter = ({
         history.go(to);
         return Promise.resolve();
       }
-      const path = withBasename(resolvePath(to, appPathname(state.location)));
+      const path = withBasename(
+        basename,
+        resolvePath(to, appPathname(basename, state.location))
+      );
       const location = createLocation(path, options.state);
       const replace =
         options.replace == null
@@ -432,8 +506,7 @@ export const createRouter = ({
           : options.replace;
       return startNavigation(location, replace ? 'REPLACE' : 'PUSH', options);
     },
-    createHref: to =>
-      createPath(withBasename(resolvePath(to, appPathname(state.location)))),
+    createHref: to => hrefFrom(basename, state.location, to),
     ready: () => ready,
     dispose() {
       unlisten();
@@ -441,6 +514,8 @@ export const createRouter = ({
       subscribers.clear();
     },
   };
+  if (hydrationData) serverRendered.add(router);
+  return router;
 };
 
 export type BrowserRouterOptions = Omit<RouterOptions, 'routes' | 'history'>;

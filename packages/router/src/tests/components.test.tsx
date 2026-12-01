@@ -382,7 +382,7 @@ describe('one RouterProvider per document (DC-20)', () => {
     await settle();
     expect(() =>
       render(<RouterProvider router={make()} />, document.createElement('div'))
-    ).toThrow('A RouterProvider is already mounted');
+    ).toThrow('One RouterProvider per document');
     unmount();
     const second = document.createElement('div');
     const unmountSecond = render(<RouterProvider router={make()} />, second);

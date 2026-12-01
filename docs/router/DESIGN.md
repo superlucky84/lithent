@@ -258,9 +258,12 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
     저장소는 `sessionStorage`(새로고침 뒤에도 복원, 탭마다 따로). 쓸 수 없으면(사파리 개인 모드 등) 메모리로.
   - 새 화면이 커밋된 뒤: PUSH·REPLACE는 `preventScrollReset`이 아니면 hash가 가리키는 요소로, 없으면 맨 위로. POP은 저장한 위치로,
     없으면 hash 요소 / 맨 위. hash만 바뀐 이동은 그 요소로. concurrent `deferRender`로 그리면 그 커밋 뒤.
-  - 첫 로드(새로고침 포함): 저장한 위치가 있으면 마운트 때 복원한다. RR은 서버 렌더에 인라인 스크립트를 넣어 hydration 전에
-    복원하는데, CSP nonce와 함께 Phase 4에서 정한다.
-- 서버 렌더에서는 아무것도 그리지 않는다(Phase 4에서 인라인 스크립트를 정하기 전까지).
+  - 첫 로드(새로고침 포함): 저장한 위치가 있으면 마운트 때 복원한다.
+- **서버 렌더 (2026-12-01 확정, 사용자 "A로 진행해줘")**: RR처럼 짧은 인라인 `<script>`를 그려, HTML을 받자마자 hydration 전에 저장한
+  위치로 복원한다(새로고침 때 맨 위에 보였다가 튀지 않게). CSP를 쓰는 사이트는 `<ScrollRestoration nonce={…} />`로 nonce를 붙인다.
+  서버 데이터로 시작한 라우터(`StaticRouterProvider`, `hydrationData`가 있는 브라우저 라우터)일 때만 그려서 서버 HTML과 hydration이
+  같은 요소를 가진다. SSR 없이 쓰는 앱에는 스크립트가 없다. 스크립트 내용은 처음 그릴 때 정해 바뀌지 않는다(다시 실행되지 않는다).
+  버린 대안: 마운트 때만 복원(새로고침 때 한 번 튈 수 있다).
 - 템플릿(express·basic)은 루트에 기본으로 넣는다(§13).
 
 ## 7. 오류·리다이렉트
@@ -448,6 +451,9 @@ const script = `window.__lithentRouterState = ${serializeHydrationData(context)}
 - loader를 모두 끝낸 뒤 동기 렌더를 한다. 데이터는 `context`를 통해 props·라우트 context로만 전달하므로
   **전역(`globalThis.pagedata`)이 없다**(DC-10). `getPreloadData()` 같은 전역 호환 함수도 두지 않는다. 동시 요청이 서로의 데이터를 볼 수 없다(RQ-9). create-lithent-templates DC-12
   ("렌더가 동기라 전역으로 충분")를 이 기능 범위에서 다시 열어 바꾼다.
+- 구현(2026-12-01, Phase 4): `@lithent/router/server`(`src/server.tsx`). `query()`는 redirect를 `Response`로(앱 안 경로는 basename을 붙인
+  `Location`, RR과 같음 — 브라우저 라우터도 같다), 그 밖에는 context(`statusCode`: 200 / 배정된 오류의 status / 500, 매치 없음 404).
+  서버 렌더 중 라우트의 render 오류는 오류 화면을 그리고 `context.statusCode`를 500으로 올리므로, 응답 status는 렌더한 **뒤에** 읽는다.
 - `serializeHydrationData`는 템플릿 `serializeForScript`와 같은 이스케이프(`<` `>` `&` U+2028 U+2029)를 쓴다.
   `Error`는 운영 빌드에서 메시지를 숨기고, `data()` 오류는 `{ status, statusText, data }`를 보낸다.
 - loader 실행 위치(DC-4 확정): 1차는 **같은 loader가 SSR에서는 서버, 클라이언트 이동에서는 브라우저**에서 돈다.
@@ -463,6 +469,7 @@ hydration(<RouterProvider router={router} />, document.documentElement);
 ```
 
 - `hydrationData`에 있는 라우트의 loader는 실행하지 않는다(RQ-9). 없는 라우트(데이터가 없는 라우트)는 그대로 둔다.
+- 오류는 `serializeHydrationData`가 남긴 종류대로 `ErrorResponse`·`Error`로 되살린다(`isRouteErrorResponse`가 그대로 맞는다).
 
 ### 9.3 Express 연결 (DC-16 제안)
 
@@ -581,6 +588,10 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   | 라우터 핵심 (`createBrowserRouter`, `redirect`, `data`, `isRouteErrorResponse`) | 6,606B | 9,695 / 4,288 / 3,921B |
   | 보통 앱 (위 + `RouterProvider`·`Outlet`·`Link`·`NavLink`·`useParams`·`useNavigation`·`useRouteLoaderData`·`ScrollRestoration`) | 6,752B | 14,926 / **6,337** / 5,804B |
   | 전부 | 7,197B | 16,269 / 6,781 / 6,189B |
+
+  - Phase 4 뒤(2026-12-01): 보통 앱 brotli **5,999B**(예산 6,000B, 여유 1B), 전부 6,408B, 핵심만 4,096B, 매칭만 1,630B. 브라우저 번들에
+    hydration 오류 되살리기·redirect basename·스크롤 스크립트 hydration 처리·서버 render 오류 연결이 들어갔고(약 +195B), 스크롤 스크립트
+    본문은 서버에서만 만들어 브라우저 번들에서 뺐다. 오류 메시지 넷을 더 줄였다.
 
   - 한 일(기능·결정은 그대로): 최상위 `mount()`에 `/*#__PURE__*/`(안 쓰는 부분이 빠진다 — 매칭만·핵심만이 크게 준 이유),
     `errors.ts` 클래스를 `declare` 필드로(es2020 대상의 `defineProperty`·`Symbol.toPrimitive` 도우미 약 500B 제거), `Link`·`NavLink`의

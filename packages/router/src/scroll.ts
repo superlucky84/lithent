@@ -1,8 +1,9 @@
-import { mount, mountCallback, updateCallback } from 'lithent';
-import { appLocation, routerOf } from './context';
+import { h, mount, mountCallback, updateCallback } from 'lithent';
+import { appLocation, routerOf, scrollScripts } from './context';
 import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
 import type { Location } from './history';
+import { serverRendered } from './router';
 import type { RouterState } from './router';
 
 export type ScrollRestorationProps = {
@@ -10,6 +11,8 @@ export type ScrollRestorationProps = {
   getKey?: (location: Location, matches: UIMatch[]) => string;
   /** The `sessionStorage` key positions are kept under. */
   storageKey?: string;
+  /** Put on the inline script of a server-rendered page, for a Content Security Policy. */
+  nonce?: string;
 };
 
 type Positions = Record<string, [number, number]>;
@@ -26,21 +29,39 @@ const STORAGE_KEY = 'lithent-router-scroll-positions';
 export const ScrollRestoration = /*#__PURE__*/ mount<ScrollRestorationProps>(
   (_renew, props) => {
     const router = routerOf('ScrollRestoration');
-    if (typeof window === 'undefined') return () => null;
-
     const storageKey = props.storageKey || STORAGE_KEY;
-    let positions: Positions = {};
-    try {
-      positions = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
-    } catch {
-      // No storage (private mode, blocked): positions live in memory.
-    }
     const keyOf = (state: RouterState) => {
       const location = appLocation(router, state.location);
       return props.getKey
         ? props.getKey(location, uiMatches(state))
         : location.key;
     };
+    // A server-rendered page has an inline script that restores the position
+    // before hydration (DC-18). Its text is made on the server only; the
+    // browser hydrates the same element and leaves the text alone.
+    const make = scrollScripts.get(router);
+    const script = serverRendered.has(router)
+      ? h(
+          'script',
+          make
+            ? {
+                nonce: props.nonce,
+                innerHTML: make(
+                  storageKey,
+                  props.getKey ? keyOf(router.state) : null
+                ),
+              }
+            : { nonce: props.nonce }
+        )
+      : null;
+    if (typeof window === 'undefined') return () => script;
+
+    let positions: Positions = {};
+    try {
+      positions = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
+    } catch {
+      // No storage (private mode, blocked): positions live in memory.
+    }
     const save = (state: RouterState) => {
       positions[keyOf(state)] = [window.scrollX, window.scrollY];
       try {
@@ -99,6 +120,6 @@ export const ScrollRestoration = /*#__PURE__*/ mount<ScrollRestorationProps>(
       }
     });
 
-    return () => null;
+    return () => script;
   }
 );

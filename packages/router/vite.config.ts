@@ -48,9 +48,14 @@ export default defineConfig({
     sourcemap: true,
     lib: {
       formats: ['es', 'cjs'],
-      entry: resolve(import.meta.dirname, 'src/index.ts'),
-      fileName: format =>
-        format === 'cjs' ? 'lithentRouter.cjs' : 'lithentRouter.mjs',
+      entry: {
+        lithentRouter: resolve(import.meta.dirname, 'src/index.ts'),
+        // `@lithent/router/server`: createStaticHandler, StaticRouterProvider,
+        // serializeHydrationData (docs/router DESIGN §9.1).
+        server: resolve(import.meta.dirname, 'src/server.tsx'),
+      },
+      fileName: (format, entryName) =>
+        `${entryName}.${format === 'cjs' ? 'cjs' : 'mjs'}`,
     },
     rolldownOptions: {
       external: [/^lithent(\/.*)?$/],

@@ -15,6 +15,7 @@ import {
   findContext,
   getMountedRouter,
   registerContext,
+  renderErrorHandlers,
   resolveTo,
   routerOf,
   setMountedRouter,
@@ -105,6 +106,7 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
             resets.add(reset);
             return h(asTag(View), { error, params });
           },
+          onError: renderErrorHandlers.get(router),
         },
         element
       )
@@ -130,7 +132,7 @@ const RouteRenderer: TagFunction = /*#__PURE__*/ mount<RouteContext>(
   }
 ) as unknown as TagFunction;
 
-const drawRoute = (
+export const drawRoute = (
   router: Router,
   index: number,
   resets: Set<() => void>
@@ -158,7 +160,7 @@ export const RouterProvider = /*#__PURE__*/ mount<{ router: Router }>(
     const { router } = props;
     const alreadyMounted = () =>
       new Error(
-        'A RouterProvider is already mounted: one per document. Unmount the previous one first.'
+        'One RouterProvider per document: unmount the other one first.'
       );
     if (getMountedRouter()) throw alreadyMounted();
     const resets = new Set<() => void>();

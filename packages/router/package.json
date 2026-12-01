@@ -17,6 +17,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/lithentRouter.cjs"
       }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.mjs"
+      },
+      "require": {
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
+      }
     }
   },
   "scripts": {

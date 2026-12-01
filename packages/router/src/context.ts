@@ -22,6 +22,21 @@ const byComponent = new WeakMap<CompKey, RouteContext>();
 let mounted: Router | null = null;
 
 /**
+ * The inline scroll script of a server render, made on the server only: the
+ * browser hydrates the same `<script>` element and leaves its text alone.
+ */
+export const scrollScripts = new WeakMap<
+  Router,
+  (storageKey: string, key: string | null) => string
+>();
+
+/** Called with a render error a route's error view took (the server sets the status). */
+export const renderErrorHandlers = new WeakMap<
+  Router,
+  (error: unknown) => void
+>();
+
+/**
  * The route being drawn right now. A route component and everything it makes
  * at once (a first build, a new route, a server render) is drawn inside its
  * route's render, so this is exact there.

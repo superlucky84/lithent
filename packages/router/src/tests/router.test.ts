@@ -95,7 +95,7 @@ describe('createRouter: first location', () => {
         { id: 'x', path: '/' },
         { id: 'x', path: '/y' },
       ])
-    ).toThrow('Duplicate route id "x".');
+    ).toThrow('Duplicate route id "x"');
   });
 });
 
@@ -269,6 +269,24 @@ describe('createRouter: redirects, errors and data()', () => {
     expect(router.state.location.search).toBe('?from=thrown');
   });
 
+  it('a redirect to a path in the app stays under the basename', async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/',
+          children: [
+            { path: 'old', loader: () => redirect('/new') },
+            { path: 'new', loader: () => 'new' },
+          ],
+        },
+      ],
+      { basename: '/app', initialEntries: ['/app'] }
+    );
+    await router.navigate('/old');
+    expect(router.state.location.pathname).toBe('/app/new');
+    expect(router.state.loaderData['0-1']).toBe('new');
+  });
+
   it('stops a redirect loop with an error', async () => {
     const router = createMemoryRouter([
       {
@@ -279,7 +297,7 @@ describe('createRouter: redirects, errors and data()', () => {
     ]);
     await router.navigate('/loop');
     const errors = router.state.errors!;
-    expect(String(errors['0'])).toContain('More than 20 redirects');
+    expect(String(errors['0'])).toContain('Too many redirects');
   });
 
   it('gives a loader error to the nearest route with an error view, or the root', async () => {

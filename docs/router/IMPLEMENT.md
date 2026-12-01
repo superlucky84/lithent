@@ -10,7 +10,7 @@
 | 1 | 스파이크: 위험한 가정 확인 | done |
 | 2 | 패키지 골격, 경로·매칭 | done |
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | done |
-| 4 | SSR·hydration | todo |
+| 4 | SSR·hydration | done |
 | 5 | config 헬퍼 + Vite 플러그인 | todo |
 | 6 | `flatRoutes()` | todo |
 | 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | todo |
@@ -184,20 +184,48 @@ Files:
 - `docs/router/IMPLEMENT.md` (modified)
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 
-## Phase 4 — SSR·hydration: todo
+## Phase 4 — SSR·hydration: done
 
 Refs: RQ-9, RQ-17, DC-4, DC-10
 
 진입 기준: Phase 3 완료.
 
-- [ ] `createStaticHandler(routes).query(request)`: 매칭, loader, redirect → `Response`, 상태 코드
-- [ ] `StaticRouterProvider`, `serializeHydrationData`(이스케이프, 운영 오류 숨김)
-- [ ] 클라이언트 `hydrationData`, `router.ready()`, hydration에서 loader 미실행
-- [ ] 테스트: 동시 요청 두 개가 겹쳐도 각자 데이터만 렌더, `</script>` 포함 데이터, hydration 뒤 첫 이동에서만 loader 실행,
-  서버 렌더·hydration에서 읽기 함수의 첫 render 값(RQ-17)
+- [x] `createStaticHandler(routes, { basename }).query(request)`: 매칭, loader, redirect → `Response`(앱 안 경로는 basename을 붙인
+  `Location`), 상태 코드(200 / 배정된 오류의 status / 500, 매치 없음 404). 서버 진입점 `src/server.tsx` → `@lithent/router/server`
+  (빌드 entry 두 개, 공유 chunk, `package.json` `exports["./server"]`)
+- [x] `StaticRouterProvider`(요청 하나의 context를 props로만 — DC-10, 전역 없음), `serializeHydrationData`(`<` `>` `&` U+2028 U+2029
+  이스케이프, `ErrorResponse`·`Error`의 종류 유지, 운영(`NODE_ENV=production`)에서 `Error` 메시지 숨김)
+- [x] 클라이언트 `hydrationData`(오류는 `ErrorResponse`·`Error`로 되살림), `router.ready()`(lazy만), hydration에서 loader 미실행
+- [x] `ScrollRestoration` 서버 렌더 인라인 스크립트와 `nonce`(DC-18 남은 부분, 2026-12-01 사용자 A): 서버 데이터로 시작한 라우터에서만.
+  스크립트 본문은 서버에서만 만든다(`server.tsx`가 정적 라우터에 등록) — 브라우저는 hydration 때 같은 `<script nonce>`를 내용 없이 그리고,
+  hydration은 짝 없는 내용(이미 실행된 본문)을 그대로 둔다. 본문이 브라우저 번들에 들어가지 않는다
+- [x] 서버 렌더 중 render 오류 → 오류 화면과 응답 status 500(DESIGN §7.4): 정적 라우터가 helper `<ErrorBoundary>`의 `onError`로 status를 올린다
+- [x] 테스트: 동시 요청 두 개가 겹쳐도 각자 데이터만 렌더, `</script>` 포함 데이터, hydration 뒤 첫 이동에서만 loader 실행,
+  서버 렌더·hydration에서 읽기 함수의 첫 render 값(RQ-17) — `src/tests/server.test.tsx` 11개
+- 함께 고친 것: 브라우저 라우터의 loader redirect도 `/`로 시작하는 앱 경로에 basename을 붙인다(RR과 같음 — 전에는 basename 밖으로 나갔다).
+  테스트 1개. redirect 처리·loader 실행·결과 모으기·404를 모듈 수준 함수로 꺼내 서버와 브라우저가 같이 쓴다
+- 크기(DC-15, 보통 앱 조합 brotli): Phase 3 끝 5,804B → **5,999B**(예산 6,000B, 여유 1B). 브라우저 번들에 들어간 것: hydration 오류 되살리기,
+  redirect basename, 스크롤 스크립트 hydration 처리, 서버 render 오류 연결. 맞추려고 오류 메시지 넷을 더 줄였다(RouterProvider 중복,
+  redirect 반복, 라우트 id 중복, index 자식). 남은 단계(Phase 5·6·7)는 빌드·서버 쪽이라 브라우저 번들에 거의 더하지 않는다
+- 결과 (2026-12-01): 패키지 테스트 109개(+서버 11, +redirect basename 1) 두 코어 통과, `tsc --noEmit` 통과. `lithent/ssr`는 바꾸지 않았다.
 
 기본 테스트: 패키지 테스트 두 코어, `lithent/ssr` 테스트 변화 없음.
-완료 기준: RQ-9·RQ-17(서버 렌더·hydration) 테스트 통과.
+완료 기준: RQ-9·RQ-17(서버 렌더·hydration) 테스트 통과. — 충족 (2026-12-01)
+
+Files:
+- `packages/router/src/server.tsx` (added)
+- `packages/router/src/tests/server.test.tsx` (added)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/context.ts` (modified)
+- `packages/router/src/scroll.ts` (modified)
+- `packages/router/src/tests/router.test.ts` (modified)
+- `packages/router/src/tests/components.test.tsx` (modified)
+- `packages/router/vite.config.ts` (modified)
+- `packages/router/package.json` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 ## Phase 5 — config 헬퍼 + Vite 플러그인: todo
 
@@ -338,6 +366,8 @@ Refs: RQ-13, RQ-15, DC-17
   끝났다. 다음: Phase 3 구현.
 - 2026-12-01: **Phase 3 완료.** DC-21(`HydrateFallback`)·DC-15(보통 앱 brotli 6,000B, 크기 작업 뒤 5,804B) 확정. 패키지 테스트 97개 두 코어
   통과. 다음: Phase 4(SSR·hydration).
+- 2026-12-01: **Phase 4 완료.** 스크롤 새로고침 복원은 서버 렌더 인라인 스크립트 + `nonce`(사용자 A). 서버 진입점 `@lithent/router/server`.
+  패키지 테스트 109개 두 코어 통과. 크기 5,999B / 6,000B(여유 1B). 다음: Phase 5(config 헬퍼 + Vite 플러그인).
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: `00b972d` 다음 커밋 (Phase 3 완료 기록)
+- 기준 커밋: `717fe41` 다음 커밋 (Phase 4 완료)
