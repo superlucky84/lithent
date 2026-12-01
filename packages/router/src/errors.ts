@@ -8,10 +8,14 @@ const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 
 /** A value with a status and headers, returned or thrown by a loader. */
 export class DataWithResponseInit<T = unknown> {
-  constructor(
-    readonly data: T,
-    readonly init: ResponseInit = {}
-  ) {}
+  // Declared, not class fields: fields would bring a defineProperty helper
+  // into the bundle for the es2020 target.
+  declare readonly data: T;
+  declare readonly init: ResponseInit;
+  constructor(data: T, init: ResponseInit = {}) {
+    this.data = data;
+    this.init = init;
+  }
 }
 
 export const data = <T>(value: T, init?: number | ResponseInit) =>
@@ -39,13 +43,19 @@ export const isRedirectResponse = (value: unknown): value is Response =>
 
 /** The error a route gets for a thrown `data()`, a thrown response or a 404. */
 export class ErrorResponse {
-  readonly internal: boolean;
+  declare readonly status: number;
+  declare readonly statusText: string;
+  declare readonly data: unknown;
+  declare readonly internal: boolean;
   constructor(
-    readonly status: number,
-    readonly statusText = '',
-    readonly data: unknown = undefined,
+    status: number,
+    statusText = '',
+    data?: unknown,
     internal = false
   ) {
+    this.status = status;
+    this.statusText = statusText;
+    this.data = data;
     this.internal = internal;
   }
 }

@@ -128,8 +128,7 @@ const flattenRoutes = <R extends MatchableRoute>(
     if (meta.relativePath.startsWith('/')) {
       if (!meta.relativePath.startsWith(parentPath)) {
         throw new Error(
-          `@lithent/router: absolute route path "${meta.relativePath}" nested under "${parentPath}" ` +
-            'must start with the parent path. Make the child path relative or change the parent.'
+          `Route path "${meta.relativePath}" must start with the parent path "${parentPath}" or be relative.`
         );
       }
       meta.relativePath = meta.relativePath.slice(parentPath.length);

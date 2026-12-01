@@ -144,7 +144,8 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7,
   컴포넌트·읽기 함수·`ScrollRestoration`·`redirect`·`data`) min 16,102B / gzip 6,752B / brotli 6,150B, 전부 gzip 7,197B. 모듈별 min:
   router 4,073 · match 3,117 · components 2,826 · hooks 1,323 · scroll 1,176 · history 1,058 · path 1,022 · context 906 · errors 810.
   배포 파일이 한 파일이고 최상위 `mount()`·`new WeakMap()`이 부수 효과로 보여, 매칭만 가져와도 gzip 4,098B가 된다. 제안 예산 4.0KB를
-  넘으므로 **DC-15 사용자 결정 대기**
+  넘어 사용자에게 물었다 → **B: 크기 작업 뒤 결과로 예산**(2026-12-01). 크기 작업 뒤: 보통 앱 gzip **6,337B**(−415B), 전부 6,781B,
+  매칭만 1,748B, 핵심만 4,288B(DESIGN §14.1 표). 예산 숫자 확정 대기
 - [x] 테스트: `lithent/test`로 컴포넌트 테스트, 연속 이동·중단, 대기 중 이전 화면 유지, params만 바뀔 때 인스턴스 유지·props 갱신과 keyed 자식 초기화(DC-7), `lmount` 읽기 함수
   (2026-12-01: 코어 `render` + jsdom으로 작성 — `lithent/test`를 쓰지 않은 것은 라우터가 마운트·구독 순서를 직접 보아야 해서다)
 - [x] RQ-17 테스트: 읽기 함수마다 첫 빌드와 **업데이트 중 늦은 마운트**(`{open && <Panel />}`, 이미 있는 하위 라우트 뒤에 붙는 순서 포함)에서

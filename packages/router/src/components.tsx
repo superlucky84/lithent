@@ -24,12 +24,7 @@ import type { RouteContext } from './context';
 import { useLocation, useNavigation, uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
 import type { DataWithResponseInit } from './errors';
-import type {
-  LoaderFunction,
-  NavigateOptions,
-  Router,
-  RouteComponent,
-} from './router';
+import type { LoaderFunction, Router, RouteComponent } from './router';
 import type { Params, To } from './types';
 
 // The router's components, drawn with lithent (docs/router DESIGN §6, §7.4).
@@ -59,7 +54,7 @@ const asTag = (component: RouteComponent | TagFunction) =>
   component as unknown as TagFunction;
 
 /** Drawn for an error no route has an `ErrorBoundary` for. */
-const DefaultErrorView = mount<{ error: unknown }>(
+const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
   () =>
     ({ error }) =>
       isRouteErrorResponse(error) ? (
@@ -122,16 +117,18 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
  * route component is made inside this render, with the route context on the
  * stack, so everything it makes at once knows where it is.
  */
-const RouteRenderer: TagFunction = mount<RouteContext>((_renew, props) => {
-  const context: RouteContext = { ...props };
-  registerContext(getComponentKey() as CompKey, context);
-  return (): MiddleStateWDom => {
-    context.router = props.router;
-    context.index = props.index;
-    context.resets = props.resets;
-    return withContext(context, () => drawMatch(context));
-  };
-}) as unknown as TagFunction;
+const RouteRenderer: TagFunction = /*#__PURE__*/ mount<RouteContext>(
+  (_renew, props) => {
+    const context: RouteContext = { ...props };
+    registerContext(getComponentKey() as CompKey, context);
+    return (): MiddleStateWDom => {
+      context.router = props.router;
+      context.index = props.index;
+      context.resets = props.resets;
+      return withContext(context, () => drawMatch(context));
+    };
+  }
+) as unknown as TagFunction;
 
 const drawRoute = (
   router: Router,
@@ -156,48 +153,50 @@ const drawRoute = (
  * mounted at a time (DC-20): with one, the read functions of a component
  * mounted later always know which router to read.
  */
-export const RouterProvider = mount<{ router: Router }>((renew, props) => {
-  const { router } = props;
-  const alreadyMounted = () =>
-    new Error(
-      'A RouterProvider is already mounted. A document can have one at a time: check that the previous one was unmounted.'
-    );
-  if (getMountedRouter()) throw alreadyMounted();
-  const resets = new Set<() => void>();
-  let seen = router.state;
-
-  mountCallback(() => {
+export const RouterProvider = /*#__PURE__*/ mount<{ router: Router }>(
+  (renew, props) => {
+    const { router } = props;
+    const alreadyMounted = () =>
+      new Error(
+        'A RouterProvider is already mounted: one per document. Unmount the previous one first.'
+      );
     if (getMountedRouter()) throw alreadyMounted();
-    setMountedRouter(router);
-    const update = () => {
-      const moved = router.state.location !== seen.location;
-      const changed = router.state !== seen;
-      seen = router.state;
-      if (changed) renew();
-      // A navigation clears the route errors, render errors included: after
-      // the boundaries get the new route elements (docs/router DESIGN §7.4).
-      if (moved) {
-        resets.forEach(reset => reset());
-        resets.clear();
-      }
-    };
-    update();
-    const unsubscribe = router.subscribe(update);
-    return () => {
-      unsubscribe();
-      if (getMountedRouter() === router) setMountedRouter(null);
-    };
-  });
+    const resets = new Set<() => void>();
+    let seen = router.state;
 
-  return () => drawRoute(router, 0, resets);
-});
+    mountCallback(() => {
+      if (getMountedRouter()) throw alreadyMounted();
+      setMountedRouter(router);
+      const update = () => {
+        const moved = router.state.location !== seen.location;
+        const changed = router.state !== seen;
+        seen = router.state;
+        if (changed) renew();
+        // A navigation clears the route errors, render errors included: after
+        // the boundaries get the new route elements (docs/router DESIGN §7.4).
+        if (moved) {
+          resets.forEach(reset => reset());
+          resets.clear();
+        }
+      };
+      update();
+      const unsubscribe = router.subscribe(update);
+      return () => {
+        unsubscribe();
+        if (getMountedRouter() === router) setMountedRouter(null);
+      };
+    });
+
+    return () => drawRoute(router, 0, resets);
+  }
+);
 
 /**
  * The next match. Made at once inside a route, it knows its route from the
  * stack. Made later inside a component already on screen, it finds the route
  * by its parent chain before it is painted and draws then.
  */
-export const Outlet: TagFunction = mount(renew => {
+export const Outlet: TagFunction = /*#__PURE__*/ mount(renew => {
   const key = getComponentKey() as CompKey;
   let context = currentContext();
   if (!context) {
@@ -241,75 +240,49 @@ export type LinkProps = {
 
 type ClickHandler = (event: MouseEvent) => void;
 
-const linkClick =
-  (
-    router: Router,
-    props: LinkProps,
-    target: ReturnType<typeof resolveTo>
-  ): ClickHandler =>
-  event => {
-    const own = props.onClick as ClickHandler | undefined;
-    if (own) own(event);
-    const frame = props.target as string | undefined;
+/**
+ * The `<a>` of a Link or NavLink: the router's own props are taken out, the
+ * rest go on the element. A plain left click navigates without reloading.
+ */
+const anchor = (
+  router: Router,
+  props: LinkProps,
+  target: ReturnType<typeof resolveTo>,
+  children: unknown[],
+  extra?: Record<string, unknown>
+) => {
+  const { to, replace, state, preventScrollReset, onClick, end, ...rest } =
+    props;
+  const click: ClickHandler = event => {
+    if (onClick) (onClick as ClickHandler)(event);
     if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      (frame && frame !== '_self') ||
-      props.download != null ||
-      event.metaKey ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.shiftKey
+      !event.defaultPrevented &&
+      !event.button &&
+      (!rest.target || rest.target === '_self') &&
+      rest.download == null &&
+      !(event.metaKey || event.altKey || event.ctrlKey || event.shiftKey)
     ) {
-      return;
+      event.preventDefault();
+      router.navigate(target, { replace, state, preventScrollReset });
     }
-    event.preventDefault();
-    const options: NavigateOptions = {
-      replace: props.replace,
-      state: props.state,
-      preventScrollReset: props.preventScrollReset,
-    };
-    router.navigate(target, options);
   };
-
-const linkAttributes = (props: LinkProps) => {
-  const attributes: Record<string, unknown> = {};
-  for (const name in props) {
-    if (
-      name !== 'to' &&
-      name !== 'replace' &&
-      name !== 'state' &&
-      name !== 'preventScrollReset' &&
-      name !== 'onClick' &&
-      name !== 'end' &&
-      name !== 'children'
-    ) {
-      attributes[name] = props[name];
-    }
-  }
-  return attributes;
+  return h(
+    'a',
+    { ...rest, ...extra, href: router.createHref(target), onClick: click },
+    ...(children as MiddleStateWDom[])
+  );
 };
 
 /**
  * `<a href>` that navigates without reloading on a plain left click. A
  * relative `to` starts from the route the link is drawn under.
  */
-export const Link = mount<LinkProps>((_renew, props, children) => {
-  const link = useLinkContext();
-  return () => {
-    const router = link.router();
-    const target = link.resolve(props.to);
-    return h(
-      'a',
-      {
-        ...linkAttributes(props),
-        href: router.createHref(target),
-        onClick: linkClick(router, props, target),
-      },
-      ...children
-    );
-  };
-});
+export const Link = /*#__PURE__*/ mount<LinkProps>(
+  (_renew, props, children) => {
+    const link = useLinkContext();
+    return () => anchor(link.router(), props, link.resolve(props.to), children);
+  }
+);
 
 type NavLinkState = { isActive: boolean; isPending: boolean };
 
@@ -331,36 +304,35 @@ const isAt = (pathname: string, target: string, end?: boolean) =>
     pathname.charAt(target.length) === '/');
 
 /** A Link that knows whether it points at the current or the pending location. */
-export const NavLink = mount<NavLinkProps>((_renew, props, children) => {
-  const link = useLinkContext();
-  const location = useLocation();
-  const navigation = useNavigation();
-  return () => {
-    const router = link.router();
-    const target = link.resolve(props.to);
-    const pending = navigation.value;
-    const isActive = isAt(location.value.pathname, target.pathname, props.end);
-    const isPending =
-      pending.state === 'loading' &&
-      isAt(
-        appLocation(router, pending.location).pathname,
+export const NavLink = /*#__PURE__*/ mount<NavLinkProps>(
+  (_renew, props, children) => {
+    const link = useLinkContext();
+    const location = useLocation();
+    const navigation = useNavigation();
+    return () => {
+      const router = link.router();
+      const target = link.resolve(props.to);
+      const pending = navigation.value;
+      const isActive = isAt(
+        location.value.pathname,
         target.pathname,
         props.end
       );
-    const className =
-      typeof props.class === 'function'
-        ? props.class({ isActive, isPending })
-        : props.class;
-    return h(
-      'a',
-      {
-        ...linkAttributes(props as LinkProps),
-        class: className,
+      const isPending =
+        pending.state === 'loading' &&
+        isAt(
+          appLocation(router, pending.location).pathname,
+          target.pathname,
+          props.end
+        );
+      const { class: className } = props;
+      return anchor(router, props as LinkProps, target, children, {
+        class:
+          typeof className === 'function'
+            ? className({ isActive, isPending })
+            : className,
         ...(isActive ? { 'aria-current': 'page' } : null),
-        href: router.createHref(target),
-        onClick: linkClick(router, props as LinkProps, target),
-      },
-      ...children
-    );
-  };
-});
+      });
+    };
+  }
+);

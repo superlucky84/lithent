@@ -95,7 +95,7 @@ describe('createRouter: first location', () => {
         { id: 'x', path: '/' },
         { id: 'x', path: '/y' },
       ])
-    ).toThrow('Two routes have the id "x".');
+    ).toThrow('Duplicate route id "x".');
   });
 });
 

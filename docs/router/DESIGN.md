@@ -572,6 +572,21 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 ### 14.1 크기 (DC-15 제안)
 
 - `@lithent/router` 런타임 entry ≤ 4.0KB gzip(제안). 서버·빌드 entry는 예산을 두지 않는다. 측정 후 확정한다.
+- Phase 3 측정과 크기 작업 (2026-12-01, 사용자 DC-15 "B: 크기 작업을 먼저 하고 그 결과로 예산"): esbuild 0.17.6 minify,
+  `lithent`·`lithent/helper` 외부, 배포 파일(`dist/lithentRouter.mjs`)에서 앱이 가져오는 조합별로 잰다.
+
+  | 조합 | 작업 전 gzip | 작업 뒤 min / gzip / brotli |
+  |---|---|---|
+  | 매칭만 (`matchRoutes`, `matchPath`) | 4,098B | 3,751 / 1,748 / 1,613B |
+  | 라우터 핵심 (`createBrowserRouter`, `redirect`, `data`, `isRouteErrorResponse`) | 6,606B | 9,695 / 4,288 / 3,921B |
+  | 보통 앱 (위 + `RouterProvider`·`Outlet`·`Link`·`NavLink`·`useParams`·`useNavigation`·`useRouteLoaderData`·`ScrollRestoration`) | 6,752B | 14,926 / **6,337** / 5,804B |
+  | 전부 | 7,197B | 16,269 / 6,781 / 6,189B |
+
+  - 한 일(기능·결정은 그대로): 최상위 `mount()`에 `/*#__PURE__*/`(안 쓰는 부분이 빠진다 — 매칭만·핵심만이 크게 준 이유),
+    `errors.ts` 클래스를 `declare` 필드로(es2020 대상의 `defineProperty`·`Symbol.toPrimitive` 도우미 약 500B 제거), `Link`·`NavLink`의
+    `<a>` 코드 하나로, 긴 오류 메시지 줄이기(원인과 대안은 남김).
+  - 모듈별 min(작업 전): router 4,073 · match 3,117 · components 2,826 · hooks 1,323 · scroll 1,176 · history 1,058 · path 1,022 ·
+    context 906 · errors 810. 남은 줄일 곳은 수십 B 단위다. 4.0KB는 순위 매칭·lazy·응답 처리·스크롤 같은 정한 기능을 빼야 닿는다.
 - 런타임 의존성 없음(RQ-15).
 
 ### 14.2 시험

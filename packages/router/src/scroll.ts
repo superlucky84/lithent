@@ -23,7 +23,7 @@ const STORAGE_KEY = 'lithent-router-scroll-positions';
  * and forward return to the saved position. Positions are kept in
  * `sessionStorage`, so a reload restores them too. Draws nothing.
  */
-export const ScrollRestoration = mount<ScrollRestorationProps>(
+export const ScrollRestoration = /*#__PURE__*/ mount<ScrollRestorationProps>(
   (_renew, props) => {
     const router = routerOf('ScrollRestoration');
     if (typeof window === 'undefined') return () => null;

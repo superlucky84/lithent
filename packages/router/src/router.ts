@@ -128,9 +128,9 @@ const toDataRoutes = (
   routes.map((route, index) => {
     const treePath = [...parentPath, String(index)];
     const id = route.id || treePath.join('-');
-    if (ids.has(id)) throw new Error(`Two routes have the id "${id}".`);
+    if (ids.has(id)) throw new Error(`Duplicate route id "${id}".`);
     if (route.index && route.children && route.children.length) {
-      throw new Error(`The index route "${id}" cannot have children.`);
+      throw new Error(`Index route "${id}" has children.`);
     }
     ids.add(id);
     return {
@@ -336,7 +336,7 @@ export const createRouter = ({
             loaderData: previous.loaderData,
             errors: {
               [matches[boundaryIndex(matches, 0)].route.id]: new Error(
-                `More than ${MAX_REDIRECTS} redirects in a row, the last to "${target}".`
+                `More than ${MAX_REDIRECTS} redirects, the last to "${target}".`
               ),
             },
           });
