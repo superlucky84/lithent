@@ -115,11 +115,15 @@ Files:
 
 Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19, DC-20
 
-진입 기준: Phase 2 완료, DC-11·DC-18 확정.
+진입 기준: Phase 2 완료, DC-11(2026-12-01 확정 `ErrorBoundary`)·DC-18 확정, `lithent` 1.27.0 병합(2026-12-01 `acdc5e2`).
 
 - [ ] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
 - [ ] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인)
 - [ ] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse`
+- [ ] render 오류(DC-11, DESIGN §7.4): `Outlet`이 `ErrorBoundary`가 있는 라우트의 요소를 `lithent/helper` `<ErrorBoundary>`로 감싸고
+  라우트의 `ErrorBoundary`를 fallback으로 그린다. 루트는 기본 오류 화면으로 감싼다. 이동 뒤(새 라우트 요소를 넘긴 다음) `reset`.
+  props 타입 `RouteErrorBoundaryProps`. `package.json` peer `lithent` ≥ 1.27.0. 테스트: `experiments/error-boundary/router-pattern-1.27.test.tsx`의
+  10개 시나리오를 실제 라우터로(두 코어)
 - [ ] `RouterProvider`(브라우저 문서당 하나, 두 번째 마운트는 오류), `Outlet`, `Link`, `NavLink`, 라우트 props `{ loaderData, params, matches }`,
   `ErrorBoundary` props `{ error, params }`, 읽기 함수 `useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData(id)`·
   `useSearchParams`·`useNavigate`(DESIGN §6). `useLoaderData`·`useRouteError`는 만들지 않는다(DC-6 고침)
@@ -280,6 +284,9 @@ Refs: RQ-13, RQ-15, DC-17
   결정은 이것으로 대신한다. main을 detached로 받아 빌드·`test:dual` 통과, 라우터 패턴 시험 두 코어 각 10개 통과(DESIGN §7.4).
   다음: 이 브랜치에 main 병합(1.27.0) → DC-11(추천 `ErrorBoundary`) → DC-18 → Phase 3. Phase 3에 넣을 것: `Outlet`이 helper
   `<ErrorBoundary>`로 라우트 요소를 감쌈, 이동 뒤 `reset`, 라우터 오류 props 타입 이름(helper와 겹치지 않게), peer `lithent` ≥ 1.27.0.
+- 2026-12-01: main(1.27.0)을 병합했다(`acdc5e2`, 충돌 없음). 라우터 패키지 테스트 두 코어 45개·타입 검사, base 코어 616개 통과, base 4,845B.
+  **DC-11 확정: `ErrorBoundary`**(사용자). REQUIREMENTS RQ-7을 render 오류까지 넓혔고, Phase 3 작업에 render 오류 항목을 넣었다.
+  다음: DC-18(스크롤) → Phase 3 구현.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: `04589fb` (main `58db772` 병합 뒤, main `6e16815` 1.27.0은 아직 병합 전)
+- 기준 커밋: `acdc5e2` (main `6e16815`, `lithent` 1.27.0 병합)

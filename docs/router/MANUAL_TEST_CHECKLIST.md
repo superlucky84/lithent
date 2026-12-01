@@ -12,4 +12,5 @@
 | M-5 | 개발 서버 | 라우트 컴포넌트를 고치면 HMR로 바뀐다. `routes.ts`에 라우트를 추가하면 새로고침 뒤 새 URL이 열린다. 운영 빌드에서 라우트마다 chunk가 따로 있고 처음 로드에는 매치된 라우트 chunk만 받는다(Network 탭) | 병합 전 | |
 | M-6 | `flatRoutes()` | RR 문서의 flat routes 예시 파일 구조를 그대로 만든 사본에서 `routes.ts`를 `flatRoutes()`로 바꾸면 문서 표의 URL이 모두 열린다. 직접 만든 디렉토리 규칙 함수(문서 예제)를 섞어도 함께 동작한다 | 병합 전 | |
 | M-7 | 문서 사이트 | 라우터 가이드(영어·한국어)가 사이드바에서 열리고, 예시 코드가 템플릿 코드와 같으며, 390px에서 가로 넘침이 없다. RR과 다른 점(`useLoaderData`·`useRouteError` 대체, 문서당 `RouterProvider` 하나의 이유·영향)이 설명돼 있다 | 병합 전 | |
+| M-9 | render 오류 화면 | 레시피 라우트 컴포넌트에 버튼을 눌러 render에서 throw하게 만들면 레시피의 `ErrorBoundary`가 나오고 헤더·레이아웃은 그대로다. 다른 링크로 이동하면 오류 화면이 사라지고, 다시 돌아오면 정상 화면이다. 첫 로드부터 throw하는 라우트는 SSR 응답이 500이고 hydration 뒤 같은 오류 화면이 유지된다(DC-11) | 병합 전 | |
 | M-8 | 발행 뒤 | `npx create-lithent`로 만든 새 express 프로젝트가 npm의 `@lithent/router`로 설치·빌드·실행되고 M-1·M-3을 다시 통과한다 | 발행 후 | |

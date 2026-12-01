@@ -17,7 +17,7 @@ RR의 hook은 렌더할 때마다 다시 호출돼 그 시점의 값을 돌려�
 | Data mode: `createBrowserRouter`, 라우트 객체 | `createBrowserRouter`, 라우트 객체 | core. 플러그인 없이 동작 |
 | Framework mode: `app/routes.ts`, `route`·`index`·`layout`·`prefix` | 같음 (`@lithent/router/routes`) | Vite 플러그인 필요 |
 | `@react-router/fs-routes`의 `flatRoutes()` | `@lithent/router/fs-routes`의 `flatRoutes()` | 규칙 동일 (RQ-12) |
-| 라우트 모듈 `default`·`loader`·`ErrorBoundary`·`handle` | 같음 (오류 화면 이름 DC-11) | `action`·`meta`·`links`는 후속 |
+| 라우트 모듈 `default`·`loader`·`ErrorBoundary`·`handle` | 같음 (DC-11 확정, render 오류도 잡음 — §7.4) | `action`·`meta`·`links`는 후속 |
 | 라우트 컴포넌트 props `loaderData`·`params`·`matches` | 같음 (DC-5) | RR framework mode의 `Route.ComponentProps` |
 | `useParams()`·`useLocation()` 등 hook | 같은 이름, setup에서 호출하고 `.value`로 읽음 (DC-6) | 이름은 같고 호출 시점이 다르다 |
 | `useLoaderData()`·`useRouteError()` | **두지 않는다** — props `loaderData`·`error`, 다른 컴포넌트는 `useRouteLoaderData(id)` (DC-6, RQ-17) | 가장 가까운 라우트를 알아야 하는 읽기 함수는 늦게 마운트될 때 정확할 수 없다 |
@@ -58,7 +58,7 @@ type RouteObject = {
   children?: RouteObject[];
   Component?: TagFunction;
   loader?: LoaderFunction;
-  ErrorBoundary?: TagFunction; // 이름은 DC-11
+  ErrorBoundary?: TagFunction; // 라우트의 오류 화면, props RouteErrorBoundaryProps (DC-11)
   handle?: unknown;
   lazy?: () => Promise<RouteModule>;
 };
@@ -91,8 +91,10 @@ export default mount<RouteProps<typeof loader>>(() => ({ loaderData, params }) =
   </section>
 ));
 
-// 오류 화면은 props { error, params }를 받는다 (useRouteError()는 두지 않는다, DC-6)
-export const ErrorBoundary = mount<ErrorBoundaryProps>(() => ({ error }) =>
+// 오류 화면은 props { error, params }를 받는다 (useRouteError()는 두지 않는다, DC-6).
+// loader·lazy·404 오류와 이 라우트(와 그 아래)의 render 오류가 모두 여기로 온다 (§7, §7.4).
+// props 타입 이름은 lithent/helper의 ErrorBoundaryProps({ fallback, onError })와 겹치지 않게 RouteErrorBoundaryProps.
+export const ErrorBoundary = mount<RouteErrorBoundaryProps>(() => ({ error }) =>
   isRouteErrorResponse(error) && error.status === 404 ? <NotFound /> : <Oops />
 );
 ```
@@ -247,8 +249,12 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
   화면(텍스트)을 그린다.
 - 매치가 없으면 루트 라우트에 `{ status: 404 }` 오류를 배정한다(RR과 같음).
 - 상태 코드: 배정된 오류가 `data()`·404면 그 status, 그 밖의 throw면 500.
-- 범위: loader·lazy·매치 실패만 잡는다. 컴포넌트 렌더 중 throw는 잡지 않는다(코어에 오류 경계가 없다). 이 차이를
-  오류 화면 export 이름과 함께 문서에 적는다(DC-11). 라우터는 render 오류를 감지할 수도 없다: 다시 그리기는 코어가
+- 범위 (2026-12-01, DC-11): loader·lazy·매치 실패는 라우터 상태로 배정하고, 라우트 컴포넌트와 그 아래의 setup·render·갱신 오류는
+  `Outlet`이 라우트 요소를 감싼 `lithent/helper`의 `<ErrorBoundary>`가 받는다(`lithent` 1.27.0, §7.4). 배정 규칙은 둘 다 같다 — 오류 난
+  라우트부터 위로 `ErrorBoundary`가 있는 첫 라우트. `Outlet`은 라우트에 `ErrorBoundary`가 있을 때만 감싸므로 없으면 바깥 라우트의
+  경계로 올라간다. 루트는 라우터의 기본 오류 화면으로 감싼다. 이동하면 라우트 오류를 지운다(경계의 `reset`은 새 라우트 요소를 넘긴 뒤).
+  이벤트 핸들러·타이머·`mountCallback` 오류는 범위 밖(React와 같음).
+- (1.27.0 전의 기록) 컴포넌트 렌더 중 throw는 잡지 않았다(코어에 오류 경계가 없었다). 라우터는 render 오류를 감지할 수도 없다: 다시 그리기는 코어가
   마이크로태스크에서 실행하고 오류는 라우터 코드를 거치지 않고 밖으로 나간다. 커밋 뒤 콜백이 안 불리는 것으로 짐작하거나
   `window`의 `error` 이벤트를 듣는 방법은 기다릴 시간·어느 라우트인지·오류의 출처를 정확히 알 수 없어 쓰지 않는다.
 - 코어의 render 오류 동작 확인 (2026-11-29, Chromium, 빌드된 UMD, 두 코어 — 라우터와 별개인 기존 동작):
@@ -596,11 +602,16 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   비동기·스트리밍 렌더로 가면 전역 방식은 쓸 수 없다. DC-5로 컴포넌트가 이미 props에서 읽으므로 추가 비용이 거의 없다.
   create-lithent-templates DC-12("렌더가 동기라 전역으로 충분")를 이 기능 범위에서 다시 열어 바꾼다. 버린 대안: 이전용으로
   `getPreloadData()` 전역 호환을 남기기.
-- [ ] **DC-11 오류 화면 export 이름** — `TBD`. 코어 오류 경계(§7.1, +267B)를 넣을지에 달렸다. 넣지 않으면 추천 `ErrorView`
+- [x] **DC-11 라우트 오류 화면 export 이름은 `ErrorBoundary`.** (사용자, 2026-12-01 — "메인 병합하고 ErrorBoundary로 진행해줘")
+  근거: `lithent` 1.27.0의 helper `<ErrorBoundary>`로 라우트 안 render 오류까지 RR과 같은 곳에 그리므로(§7.4) 이름과 동작이 같다.
+  RR 라우트 모듈을 옮길 때 export 이름을 바꾸지 않는다. props 타입은 helper의 `ErrorBoundaryProps`와 겹치지 않게
+  `RouteErrorBoundaryProps`(설계자 정리). 버린 대안: `ErrorView`(render 오류를 잡지 못할 때를 위한 이름이었다).
+  아래는 결정 전 기록:
+  코어 오류 경계(§7.1, +267B)를 넣을지에 달렸다. 넣지 않으면 추천 `ErrorView`
   (이름이 render 오류까지 잡는다고 약속하지 않는다, 경계가 생겨도 맞는 이름). 넣으면 `ErrorBoundary`(RR 이름, 동작도 같아진다).
   넣지 않아도 라우터가 새로 만드는 라우트의 오류는 그릴 수 있다(§7.2). 중간안(§7.3, 코어 +45B)이면 라우트 안 render 오류를 모두
   그리므로 `ErrorBoundary`도 동작과 맞는다. **2026-12-01: `lithent` 1.27.0의 helper `<ErrorBoundary>`로 라우트 안 모든 render 오류를
-  그릴 수 있음을 확인(§7.4) → 설계자 추천 `ErrorBoundary`(RR 이름).** 사용자 결정 대기.
+  그릴 수 있음을 확인(§7.4) → 설계자 추천 `ErrorBoundary`(RR 이름).**
 - [ ] **DC-12 앱 디렉토리 기본값** — `TBD`. 제안: `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`(lithent 템플릿 관례). RR 기본은 `app/`이고 옵션으로 바꿀 수 있다.
 - [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.
 - [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.
@@ -672,7 +683,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-8 | 대기 중 이전 화면 유지·중단 테스트 (Phase 3), M-1 |
 | DC-9 | 두 코어 테스트(`auto`·`sync`·`deferred` 각각, `loading` 알림이 sync인지), M-4 |
 | DC-10 | 동시 요청 테스트 (Phase 4) |
-| DC-11 | 오류 배정 테스트 (Phase 3) |
+| DC-11 | 오류 배정 테스트 — loader 오류와 render 오류가 같은 `ErrorBoundary`로, 이동 뒤 해제, 두 코어 (Phase 3), SSR·hydration (Phase 4) |
 | DC-12·DC-13·DC-16 | `check:scaffold` 두 코어 (Phase 9) |
 | DC-14 | basic 빌드·e2e (Phase 9) |
 | DC-15 | 크기 측정 (Phase 7) |
