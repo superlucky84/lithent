@@ -240,3 +240,110 @@ describe('the Vite plugin, on a small project', () => {
     }
   }, 60_000);
 });
+
+describe('the Vite plugin with flatRoutes(), in development', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lithent-router-flat-'));
+  const alias = {
+    '@lithent/router/routes': resolve(__dirname, '../routes.ts'),
+    '@lithent/router/fs-routes': resolve(__dirname, '../fs-routes.ts'),
+  };
+  const write = (file: string, text = 'export default () => null;\n') => {
+    mkdirSync(join(dir, file, '..'), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  const ROUTES = [
+    "import { route } from '@lithent/router/routes';",
+    "import { flatRoutes } from '@lithent/router/fs-routes';",
+    "import { extra } from './extra';",
+    'export default [...(await flatRoutes()), route(extra, "routes/_index.tsx", { id: "hand" })];',
+  ].join('\n');
+
+  beforeAll(() => {
+    write('src/root.tsx');
+    write('src/routes/_index.tsx');
+    write('src/routes/concerts.tsx');
+    write('src/routes/concerts.$city.tsx');
+    write('src/extra.ts', "export const extra = 'by-hand';\n");
+    write('src/routes.ts', ROUTES);
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const ids = (routes: RouteObject[]): string[] =>
+    routes.flatMap(r => [r.id!, ...ids(r.children || [])]);
+
+  it('mixes flatRoutes() with hand-written routes, and follows files as they come and go', async () => {
+    const server = await createServer({
+      root: dir,
+      configFile: false,
+      logLevel: 'silent',
+      resolve: { alias },
+      plugins: [lithentRouter()],
+      server: {
+        middlewareMode: true,
+        watch: { usePolling: true, interval: 20 },
+      },
+      appType: 'custom',
+    });
+    const sent: { type?: string; err?: { message: string } }[] = [];
+    const send = server.ws.send.bind(server.ws);
+    server.ws.send = ((payload: never) => {
+      sent.push(payload);
+      return send(payload);
+    }) as typeof server.ws.send;
+    const waitFor = async (type: string, from: number) => {
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline) {
+        if (sent.slice(from).some(p => p.type === type)) return;
+        await new Promise(r => setTimeout(r, 50));
+      }
+      throw new Error(`no ${type}`);
+    };
+    const routes = async () =>
+      ids((await server.ssrLoadModule(ROUTES_MODULE)).default);
+    try {
+      expect(await routes()).toEqual([
+        'root',
+        'routes/concerts',
+        'routes/concerts.$city',
+        'routes/_index',
+        'hand',
+      ]);
+      const [root] = (await server.ssrLoadModule(ROUTES_MODULE))
+        .default as RouteObject[];
+      const concerts = root.children!.find(r => r.id === 'routes/concerts')!;
+      expect(concerts.path).toBe('concerts');
+      expect(concerts.children![0].path).toBe(':city');
+
+      // A new route file: picked up by flatRoutes(), the page reloads.
+      let from = sent.length;
+      write('src/routes/about.tsx');
+      await waitFor('full-reload', from);
+      expect(await routes()).toContain('routes/about');
+
+      // A file that changes no route: no reload.
+      from = sent.length;
+      write('src/components/card.tsx');
+      await new Promise(r => setTimeout(r, 500));
+      expect(sent.slice(from).some(p => p.type === 'full-reload')).toBe(false);
+
+      // A file routes.ts imports, edited: reload.
+      from = sent.length;
+      write('src/extra.ts', "export const extra = 'by-hand-2';\n");
+      await waitFor('full-reload', from);
+
+      // routes.ts broken while editing: the error is shown, the server stays.
+      from = sent.length;
+      write('src/routes.ts', 'export default [;\n');
+      await waitFor('error', from);
+      // Fixed again: reload. (The watcher drops a second change to the same
+      // file within 50ms, so the fix is saved a little later, as a person would.)
+      await new Promise(r => setTimeout(r, 100));
+      from = sent.length;
+      write('src/routes.ts', ROUTES);
+      await waitFor('full-reload', from);
+      expect(await routes()).toContain('hand');
+    } finally {
+      await server.close();
+    }
+  }, 60_000);
+});

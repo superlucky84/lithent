@@ -38,6 +38,16 @@
         "default": "./dist/routes.cjs"
       }
     },
+    "./fs-routes": {
+      "import": {
+        "types": "./dist/fs-routes.d.ts",
+        "default": "./dist/fs-routes.mjs"
+      },
+      "require": {
+        "types": "./dist/fs-routes.d.cts",
+        "default": "./dist/fs-routes.cjs"
+      }
+    },
     "./vite": {
       "import": {
         "types": "./dist/vite.d.ts",

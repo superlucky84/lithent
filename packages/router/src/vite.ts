@@ -36,6 +36,8 @@ const lithentRouter = ({
   let config: ResolvedConfig;
   let appDir = '';
   let entries: RouteConfigEntry[] = [];
+  let code = '';
+  let dependencies: string[] = []; // routes.ts and what it imports
   let routeFiles = new Map<string, string>(); // absolute file → route id
 
   const routesFile = () => findFile(resolve(appDir, 'routes'));
@@ -44,14 +46,22 @@ const lithentRouter = ({
   const loadRoutes = async () => {
     const file = routesFile();
     if (!file) throw new Error(`@lithent/router: no routes file in ${appDir}.`);
-    const { module } = await runnerImport<{ default: RouteConfig }>(file, {
+    // flatRoutes() reads the app directory from here, as React Router's
+    // reads it from its plugin (src/fs-routes.ts).
+    (globalThis as Record<string, unknown>).__lithentRouterAppDirectory =
+      appDir;
+    const result = await runnerImport<{ default: RouteConfig }>(file, {
       root: config.root,
       configFile: false,
       logLevel: 'error',
       resolve: { alias: config.resolve.alias },
     });
-    entries = await module.default;
+    entries = await result.module.default;
+    dependencies = [file, ...result.dependencies].map(dependency =>
+      normalizePath(resolve(config.root, dependency))
+    );
     routeFiles = new Map();
+    code = toCode();
   };
 
   /** The route objects as code: every module behind `lazy: () => import()`. */
@@ -97,12 +107,30 @@ const lithentRouter = ({
     );
   };
 
-  const reload = async (server: ViteDevServer) => {
-    await loadRoutes();
-    const module = server.moduleGraph.getModuleById(RESOLVED);
-    if (module) server.moduleGraph.invalidateModule(module);
-    server.ws.send({ type: 'full-reload' });
-  };
+  /**
+   * Runs `routes.ts` again and reloads the page when the routes changed, or
+   * `always`. Runs one at a time, in order. An error (a half-edited
+   * `routes.ts`) is shown and the server keeps running.
+   */
+  let queue = Promise.resolve();
+  const reload = (server: ViteDevServer, always: boolean) =>
+    (queue = queue.then(async () => {
+      const before = code;
+      try {
+        await loadRoutes();
+      } catch (error) {
+        const { message, stack = '' } = error as Error;
+        server.config.logger.error(`[lithent-router] ${message}`, {
+          error: error as Error,
+        });
+        server.ws.send({ type: 'error', err: { message, stack } });
+        return;
+      }
+      if (!always && code === before) return;
+      const module = server.moduleGraph.getModuleById(RESOLVED);
+      if (module) server.moduleGraph.invalidateModule(module);
+      server.ws.send({ type: 'full-reload' });
+    }));
 
   return {
     name: 'lithent-router',
@@ -119,21 +147,23 @@ const lithentRouter = ({
     },
     async buildStart() {
       await loadRoutes();
-      const file = routesFile();
-      if (file) this.addWatchFile(file);
+      dependencies.forEach(file => this.addWatchFile(file));
     },
     resolveId: id => (id === ROUTES_MODULE ? RESOLVED : undefined),
-    load: id => (id === RESOLVED ? toCode() : undefined),
+    load: id => (id === RESOLVED ? code : undefined),
     configureServer(server) {
-      // The routes file edited, or a route file added or removed: a full
-      // reload. Edits inside a route file are left to HMR.
+      // `routes.ts` (or a file it imports) edited, or a route file added or
+      // removed: a full reload. A file added or removed elsewhere in the app
+      // directory reloads when the routes change (`flatRoutes()` picks it
+      // up). Edits inside a route file are left to HMR.
       server.watcher.on('change', file => {
-        if (normalizePath(file) === normalizePath(routesFile() || '')) {
-          reload(server);
-        }
+        if (dependencies.includes(normalizePath(file))) reload(server, true);
       });
       const onAddOrRemove = (file: string) => {
-        if (isRouteFile(file)) reload(server);
+        if (isRouteFile(file)) reload(server, true);
+        else if (normalizePath(file).startsWith(normalizePath(appDir) + '/')) {
+          reload(server, false);
+        }
       };
       server.watcher.on('add', onAddOrRemove);
       server.watcher.on('unlink', onAddOrRemove);

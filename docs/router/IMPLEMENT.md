@@ -12,7 +12,7 @@
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | done |
 | 4 | SSR·hydration | done |
 | 5 | config 헬퍼 + Vite 플러그인 | done |
-| 6 | `flatRoutes()` | todo |
+| 6 | `flatRoutes()` | done (DC-22 결정 대기) |
 | 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | todo |
 | 8 | Test Hardening | todo |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | todo |
@@ -267,17 +267,50 @@ Files:
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
-## Phase 6 — `flatRoutes()`: todo
+## Phase 6 — `flatRoutes()`: done
 
-Refs: RQ-12, DC-2
+Refs: RQ-12, DC-2, DC-22
 
-진입 기준: Phase 5 완료.
+진입 기준: Phase 5 완료. — 충족 (2026-12-01)
 
-- [ ] `flatRoutesFromFiles`(순수 함수)와 `flatRoutes`(fs)
-- [ ] 테스트: DESIGN §11 표 전체, `ignoredRouteFiles`, `rootDirectory`, 폴더 안 다른 파일 무시, 이름 충돌 오류
+- [x] `flatRoutesFromFiles`(순수 함수, `src/flat-routes.ts`)와 `flatRoutes`(fs, `src/fs-routes.ts` → `@lithent/router/fs-routes`).
+  RR 8.5.3 `@react-router/fs-routes` 구현(npm 패키지)을 읽고 단계·순서를 그대로 옮겼다. 앱 디렉토리는 플러그인이 넣는 전역,
+  `ignoredRouteFiles`는 Node `path.matchesGlob`(런타임 의존성 없음, RQ-15). DESIGN §11
+- [x] 테스트 `src/tests/fs-routes.test.ts` 11개: DESIGN §11 표 전체, 여러 단계 중첩과 `_` 탈출, `[ ]` 이스케이프·선택 세그먼트,
+  폴더(`route` → `index`, 다른 파일 무시, 확장자 순서), `ignoredRouteFiles`·점 파일, `rootDirectory`, 충돌(id·URL, 앞의 것 사용,
+  경고), 확장자 없는 파일, 플러그인 밖 호출 오류, 만든 경로를 라우터가 RR처럼 매칭(RR `matchRoutes`로도 확인)
+- [x] 플러그인 보강(`src/vite.ts`): `routes.ts`가 가져오는 파일 변경도 새로고침, 앱 디렉토리 안 파일 추가·삭제 시 `routes.ts`를
+  다시 실행해 라우트가 바뀌면 새로고침, 편집 중 `routes.ts` 오류를 오류 화면으로(전에는 처리되지 않은 reject로 개발 서버가 멈출
+  수 있었다), 다시 실행 직렬화. 테스트 1개(`flatRoutes()`와 손으로 쓴 라우트 섞기, 파일 추가 → 새 라우트, 관계없는 파일 → 새로고침
+  없음, 가져오는 파일 수정, `routes.ts` 오류 → 고침)
+- [x] 패키지: 빌드 entry `fs-routes`, `exports["./fs-routes"]`
+- [x] RR과 같은 결과 확인(차등 검사, [experiments/flat-routes-diff](../../experiments/flat-routes-diff/README.md)): RR 8.5.3 구현과
+  무작위 라우트 폴더 40,000개 — config(id·파일·경로·index·중첩·순서), 충돌 경고 수, 오류 메시지가 모두 같다. 여기서 찾아 고친 것 1개
+  (`route`·`index`가 함께 있는 폴더의 쓸 수 없는 이름 → RR과 같은 오류 문구)
+- 음성 대조: `_` 탈출 규칙, 부모 판정(`.`·`/`), 폴더 `index` 대체, 새 파일 새로고침, 가져오는 파일 감시를 하나씩 깨뜨리면 해당 테스트가
+  실패한다. 차등 검사도 `_` 탈출·id 길이 순서·폴더 정렬을 깨뜨린 사본을 처음 몇 번 안에 잡는다
+- 시험 중 알게 된 것: 파일 감시(chokidar)는 같은 파일의 두 번째 변경을 50ms 안에는 버린다. 사람이 저장하는 속도에서는 문제가 없고,
+  테스트는 고친 내용을 100ms 뒤에 저장한다
+- 결과 (2026-12-01): 패키지 테스트 126개(+12) 두 코어 통과, `tsc --noEmit`·eslint 통과, `pnpm test:toolchain` 변화 없음(250개).
+  브라우저 번들 크기 그대로(5,999B). `dist/fs-routes.cjs`도 실행 확인.
+- 남은 결정: **DC-22**(routes 폴더 바로 아래의 모듈이 아닌 파일 — RR과 같게 / 모듈 확장자만). 지금은 RR과 같다. B로 정하면 작은 후속 작업.
 
 기본 테스트: 패키지 테스트.
-완료 기준: RQ-12 테스트 통과.
+완료 기준: RQ-12 테스트 통과. — 충족 (2026-12-01, 수동 확인 M-6은 Phase 9에서)
+
+Files:
+- `packages/router/src/flat-routes.ts` (added)
+- `packages/router/src/fs-routes.ts` (added)
+- `packages/router/src/tests/fs-routes.test.ts` (added)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `packages/router/vite.config.ts` (modified)
+- `packages/router/package.json` (modified)
+- `experiments/flat-routes-diff/README.md` (added)
+- `experiments/flat-routes-diff/harness.mjs` (added)
+- `experiments/flat-routes-diff/setup.sh` (added)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 ## Phase 7 — 배포 연결: todo
 
@@ -397,6 +430,9 @@ Refs: RQ-13, RQ-15, DC-17
   패키지 테스트 109개 두 코어 통과. 크기 5,999B / 6,000B(여유 1B). 다음: Phase 5(config 헬퍼 + Vite 플러그인).
 - 2026-12-01: **DC-12 확정: `src`**(사용자 "좋아 추천안으로"). **Phase 5 완료.** `@lithent/router/routes`·`/vite`, 서버 `routeAssets`.
   패키지 테스트 114개 두 코어 통과, 브라우저 크기 그대로 5,999B. 다음: Phase 6(`flatRoutes()`) — 진입 전 결정 없음.
+- 2026-12-01: **Phase 6 완료.** `@lithent/router/fs-routes`(`flatRoutes()`), RR 8.5.3 구현과 차등 검사 40,000개 같음, 플러그인 개발
+  서버 보강(새 파일, `routes.ts` 오류 처리). 패키지 테스트 126개 두 코어 통과, 브라우저 크기 그대로 5,999B.
+  **결정 대기 (사용자): DC-22**(routes 폴더 바로 아래의 모듈이 아닌 파일, 설계자 추천 B). 그다음: Phase 7(배포 연결).
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: Phase 5 완료 커밋(이 문서를 담은 커밋)
+- 기준 커밋: Phase 6 완료 커밋(이 문서를 담은 커밋)

@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 2 완료** — 확정: DC-1~DC-10, DC-17, DC-19, DC-20 (DC-6은 2026-11-29에 고침, RQ-17). 나머지는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 6 완료** — 확정: DC-1~DC-12, DC-15, DC-17~DC-21 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-13·DC-14·DC-16·DC-22)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -526,6 +526,9 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - 구현(2026-12-01, Phase 5): `@lithent/router/routes`(`src/routes.ts`), `@lithent/router/vite`(`src/vite.ts`, 기본 export가
   플러그인, `ROUTES_MODULE`·`MANIFEST_FILE` 상수). `routes.ts`는 Vite `runnerImport`로 실행하고 앱의 `resolve.alias`를 넘긴다.
   개발 서버: `routes.ts` 변경, 또는 루트·`routes.ts`에 적힌 라우트 파일의 추가·삭제 → 가상 모듈 무효화 + 전체 새로고침.
+  Phase 6에서 보강: `routes.ts`가 가져오는 파일(`runnerImport`의 `dependencies`) 변경도 새로고침, 앱 디렉토리 안 다른 파일의
+  추가·삭제는 `routes.ts`를 다시 실행해 라우트가 바뀌었을 때만 새로고침(`flatRoutes()`가 새 파일을 잡는다). 편집 중 `routes.ts`
+  오류는 개발 서버를 멈추지 않고 오류 화면으로 보낸다(전에는 처리되지 않은 reject였다). 다시 실행은 한 번에 하나씩 순서대로.
   `vite`는 선택 peer 의존성(`^8.0.0`)이다 — data mode만 쓰는 앱은 설치하지 않아도 된다. 브라우저 번들 크기는 그대로(5,999B).
 - 1차 비목표: 라우트 모듈 분리(클라이언트 번들에서 loader 제거) — DC-4 후속과 함께.
 
@@ -551,6 +554,22 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | `concerts.$city/route.tsx` | `/concerts/:city` | 폴더 = 라우트 하나. 폴더 안 다른 파일은 라우트가 아니다 |
 
 - 지금 템플릿 규칙과 다른 점: lithent 템플릿의 `_`는 파라미터였지만 RR에서 `_`는 pathless다. `flatRoutes()`는 RR 규칙만 따른다.
+- 구현(2026-12-01, Phase 6): `@lithent/router/fs-routes`의 `flatRoutes({ ignoredRouteFiles, rootDirectory })`(`src/fs-routes.ts`, RR과 같은
+  인자). 규칙은 순수 함수 `flatRoutesFromFiles(files, { prefix, ignoredRouteFiles, warn })`(`src/flat-routes.ts`, 공개 API 아님)에 있고,
+  RR 8.5.3 `@react-router/fs-routes` 구현의 단계와 순서를 그대로 따른다.
+  - 라우트 id: 파일은 확장자를 뺀 경로(`routes/concerts.$city`), 폴더는 폴더 경로. 폴더는 `route` 모듈, 없으면 `index` 모듈(확장자
+    순서 `.js .jsx .ts .tsx .md .mdx`, 둘 다 있으면 `route`를 쓰고 경고). 부모는 자기 id로 시작하고 다음 글자가 `.`·`/`인 가장 긴
+    다른 id. config 순서도 RR과 같다(id가 긴 것부터).
+  - 충돌: 같은 id, 또는 같은 URL(끝 부분이 pathless인 라우트는 제외)이면 앞의 것만 쓰고 `console.error`로 알린다(RR과 같음).
+  - 앱 디렉토리: 플러그인이 `routes.ts`를 실행하기 전에 `globalThis.__lithentRouterAppDirectory`에 넣는다(RR의
+    `__reactRouterAppDirectory`와 같은 방식). 플러그인 밖에서 부르면 어디서 써야 하는지 알리는 오류를 낸다. routes 폴더가 없으면 `[]`.
+  - `ignoredRouteFiles`: RR은 `minimatch` 패키지를 쓰지만 런타임 의존성을 두지 않으려고(RQ-15) Node 내장 `path.matchesGlob`(Node
+    안의 minimatch)을 쓴다. 기본으로 점 파일(`**/.*`)을 뺀다. 차이: macOS·Windows에서 Node는 대소문자를 구분하지 않는다.
+  - 확장자 없는 파일은 RR에서 내부 오류(빈 id)로 멈추므로 같은 경우에 뜻이 분명한 오류를 낸다.
+  - RR과 같은 결과인지: RR 8.5.3 구현과 무작위 라우트 폴더 40,000개에서 config·충돌 경고 수·오류 메시지가 모두 같았다
+    ([experiments/flat-routes-diff](../../experiments/flat-routes-diff/README.md)). 매칭도 RR `matchRoutes`와 같다 — 예: `/about`은
+    `about.tsx`와 `($lang).about.tsx`의 점수가 같아 앞에 있는 `($lang).about`이 잡힌다(RR도 같다).
+  - routes 폴더 바로 아래 파일은 확장자와 관계없이 라우트다(RR과 같음, `routes/styles.css`도 라우트). DC-22에서 정한다.
 
 ## 12. 디렉토리 규칙 예제 (문서용, DC-2)
 
@@ -699,6 +718,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   아무것도 그리지 않는다. loader가 끝나기 전에 라우트 컴포넌트를 `loaderData` 없이 그리는 일은 없다(RQ-17의 원칙). 근거: RR 라우트
   모듈이 그대로 옮겨지고, SPA(basic 템플릿)에서 로딩 화면을 보여 줄 방법이 분명하다. 버린 대안: (B) 아무것도 그리지 않고 앱이
   `index.html`에 정적 표시를 둔다. SSR(`hydrationData`)에서는 이 상황이 생기지 않는다.
+- [ ] **DC-22 routes 폴더 바로 아래의 모듈이 아닌 파일** — `TBD`. RR `flatRoutes()`는 routes 폴더 바로 아래 파일을 확장자와 관계없이
+  라우트로 본다(§11). `routes/styles.css`는 라우트 `routes/styles`가 되고, `routes/about.css`는 `about.tsx`와 id가 겹쳐 정렬 순서상
+  `about.css`가 이긴다 — 페이지가 비고 경고 한 줄만 남는다. RR 사용자는 `ignoredRouteFiles: ['**/*.css']`로 피한다.
+  (A) RR과 같게 둔다(지금 구현, 차등 검사로 RR과 같음). (B) 라우트 모듈 확장자(`.js .jsx .ts .tsx .md .mdx`, 폴더 라우트와 같은 목록)인
+  파일만 라우트로 본다 — RR에서 동작하는 프로젝트는 결과가 같고, RR에서 깨지는 경우(모듈이 아닌 파일이 라우트가 됨)만 다르다.
+  설계자 추천: B(어떤 경우엔 피해야 하는 동작을 두지 않는다). 비용: RQ-12에 예외 한 줄, 차등 검사는 모듈이 아닌 파일을 빼고 비교.
 - [x] **DC-20 브라우저 문서당 `RouterProvider`는 하나.** (사용자, 2026-11-29 — "앱 하나에서 프로바이더가 2개 생길 가능성은 없어
   보인다, 문서에 잘 설명해 두면 된다") 두 번째 마운트는 오류. 근거·영향·막히는 경우는 §6.2. 여러 라우터가 실제로 필요해지면
   라우터에 묶인 함수를 후속으로 더한다. 사용자 문서(Phase 10)에 이유와 영향을 설명한다.
@@ -769,6 +794,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-18 | 스크롤 테스트 — `<ScrollRestoration>` 없을 때 스크롤 불변, 있을 때 PUSH·REPLACE·POP·hash·`preventScrollReset`·`getKey`·저장소 없음, 두 코어 (Phase 3), M-2 |
 | DC-19 | 스파이크 결과 (Phase 1, §17). 늦게 마운트된 `Outlet`이 같은 갱신 안에서(그리기 전) 채워지는지 테스트 (Phase 3) |
 | DC-20 | 두 번째 `RouterProvider` 마운트가 오류를 내고, 앞의 것을 정리한 뒤에는 마운트되는지 테스트 (Phase 3), 문서 설명 (Phase 10, M-7) |
+| DC-22 | `flatRoutes` 단위 테스트(모듈이 아닌 파일), 차등 검사 (Phase 6 후속), M-6 |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 
