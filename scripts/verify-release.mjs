@@ -448,7 +448,7 @@ for (const resolution of ['Node16', 'NodeNext']) {
 }
 console.log(`Release tarballs: ${packs}`);
 const toolPaths = releasePackages
-  .filter(p => p.name.startsWith('@lithent/'))
+  .filter(p => p.name.startsWith('@lithent/') && p.name !== '@lithent/router')
   .map(p => p.name);
 await writeFile(
   join(consumer, 'tools.mjs'),
@@ -560,6 +560,178 @@ for (const resolution of ['Node16', 'NodeNext']) {
       ' ESM/CJS declarations (skipLibCheck: false)'
   );
 }
+// @lithent/router: every entry point in ESM and CommonJS with the same
+// exports, a server render through the installed lithent (its peer, one core
+// instance), and the declarations under Node16/NodeNext and the README's TSX.
+const routerPaths = [
+  '@lithent/router',
+  '@lithent/router/server',
+  '@lithent/router/routes',
+  '@lithent/router/fs-routes',
+  '@lithent/router/vite',
+];
+const routerProbe = (load, lithent, ssr) => `
+  const assert = require('node:assert/strict');
+  const paths = ${JSON.stringify(routerPaths)};
+  for (const path of paths) {
+    const esm = await import(path);
+    const cjs = require(path);
+    assert(Object.keys(esm).length > 0, path + ' has no exports');
+    assert.deepEqual(Object.keys(cjs).sort(), Object.keys(esm).sort(), path);
+    for (const name of Object.keys(esm))
+      assert.equal(typeof cjs[name], typeof esm[name], path + ':' + name);
+  }
+  const { h, mount } = ${lithent};
+  const { renderToString } = ${ssr};
+  const { Outlet } = ${load}('@lithent/router');
+  const server = ${load}('@lithent/router/server');
+  const Root = mount(() => () => h('main', {}, h(Outlet, {})));
+  const Page = mount((_renew, props) => () => h('p', {}, props.loaderData));
+  const routes = [{ path: '/', Component: Root, children: [
+    { path: ':name', Component: Page, loader: ({ params }) => 'hello ' + params.name },
+  ] }];
+  const context = await server.createStaticHandler(routes).query(new Request('http://localhost/router'));
+  const html = renderToString(h(server.StaticRouterProvider, { context }));
+  assert(html.includes('<main><p>hello router</p></main>'), html);
+  assert.equal(context.statusCode, 200);
+  assert.match(server.serializeHydrationData(context), /hello router/);
+  const missing = await server.createStaticHandler(routes).query(new Request('http://localhost/a/b'));
+  assert.equal(missing.statusCode, 404);
+  const { route, index } = ${load}('@lithent/router/routes');
+  assert.deepEqual(route('a', 'routes/a.tsx', [index('routes/i.tsx')]),
+    { path: 'a', file: 'routes/a.tsx', children: [{ index: true, file: 'routes/i.tsx' }] });
+  await assert.rejects(${load}('@lithent/router/fs-routes').flatRoutes(), /vite plugin/);
+  const plugin = ${load}('@lithent/router/vite').default();
+  assert.equal(plugin.name, 'lithent-router');
+`;
+await writeFile(
+  join(consumer, 'router.mjs'),
+  `import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const imported = {};
+for (const path of ${JSON.stringify(routerPaths)}) imported[path] = await import(path);
+const load = path => imported[path];
+${routerProbe('load', "await import('lithent')", "await import('lithent/ssr')")}
+console.log('PASS installed router (ESM): 5 entry points, CommonJS parity, server render with the installed lithent');
+`
+);
+execFileSync(process.execPath, ['router.mjs'], {
+  cwd: consumer,
+  stdio: 'inherit',
+});
+await writeFile(
+  join(consumer, 'router.cjs'),
+  `(async () => {
+${routerProbe('require', "require('lithent')", "require('lithent/ssr')")}
+  // Directory resolution bypasses exports and exercises the legacy main field.
+  assert.equal(require('./node_modules/@lithent/router'), require('@lithent/router'));
+  console.log('PASS installed router (CommonJS): server render, legacy main');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+`
+);
+execFileSync(process.execPath, ['router.cjs'], {
+  cwd: consumer,
+  stdio: 'inherit',
+});
+const routerNames = ['router', 'server', 'routes', 'fsRoutes', 'vite'];
+const routerUsage = `
+const loader = ({ params }: router.LoaderFunctionArgs) => ({ title: params.name! });
+const props = {} as router.RouteProps<typeof loader>;
+const title: string = props.loaderData.title;
+// @ts-expect-error loader data keeps its type.
+const wrong: number = props.loaderData.title;
+const memory = router.createMemoryRouter([{ path: '/', loader }]);
+const handler: server.StaticHandler = server.createStaticHandler([{ path: '/' }]);
+const entries: routes.RouteConfigEntry[] = [routes.route('a', 'routes/a.tsx')];
+const flat: Promise<routes.RouteConfigEntry[]> = fsRoutes.flatRoutes({ rootDirectory: 'routes' });
+const plugin = vite.default({ appDirectory: 'app' });
+// @ts-expect-error Plugin options must not become any.
+vite.default({ appDirectory: 1 });
+// @ts-expect-error A missing export must not silently become any.
+router.missingExport();
+export { title, wrong, memory, handler, entries, flat, plugin };
+`;
+await writeFile(
+  join(consumer, 'router-types.mts'),
+  routerPaths
+    .map((path, i) => `import * as ${routerNames[i]} from '${path}';`)
+    .join('\n') + routerUsage
+);
+await writeFile(
+  join(consumer, 'router-types.cts'),
+  routerPaths
+    .map((path, i) => `import ${routerNames[i]} = require('${path}');`)
+    .join('\n') + routerUsage
+);
+for (const resolution of ['Node16', 'NodeNext']) {
+  const config = 'router-' + resolution + '.json';
+  await writeFile(
+    join(consumer, config),
+    JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        lib: ['ES2022', 'DOM'],
+        module: resolution,
+        moduleResolution: resolution,
+        strict: true,
+        skipLibCheck: false,
+        noEmit: true,
+        types: ['node'],
+      },
+      files: ['router-types.mts', 'router-types.cts'],
+    })
+  );
+  execFileSync(
+    process.execPath,
+    [resolve(repo, 'node_modules/typescript/bin/tsc'), '-p', config],
+    { cwd: consumer, stdio: 'inherit' }
+  );
+  console.log(
+    'PASS installed router: ' +
+      resolution +
+      ' ESM/CJS declarations of 5 entry points (skipLibCheck: false)'
+  );
+}
+// The README's data mode example, as an app compiles it.
+const readme = await readFile(
+  resolve(repo, 'packages/router/README.md'),
+  'utf8'
+);
+const readmeExample = readme.match(/## Data mode\n\n```tsx\n([\s\S]*?)```/);
+if (!readmeExample) throw new Error('Router README data mode example missing');
+await writeFile(join(consumer, 'router-readme.tsx'), readmeExample[1]);
+await writeFile(
+  join(consumer, 'about.tsx'),
+  "import { mount } from 'lithent';\nexport default mount(() => () => <p>about</p>);\n"
+);
+await writeFile(
+  join(consumer, 'router-readme.json'),
+  JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      lib: ['ES2022', 'DOM'],
+      module: 'ESNext',
+      moduleResolution: 'Bundler',
+      strict: true,
+      skipLibCheck: false,
+      noEmit: true,
+      types: [],
+      jsx: 'react-jsx',
+      jsxImportSource: 'lithent',
+    },
+    files: ['router-readme.tsx', 'about.tsx'],
+  })
+);
+execFileSync(
+  process.execPath,
+  [
+    resolve(repo, 'node_modules/typescript/bin/tsc'),
+    '-p',
+    'router-readme.json',
+  ],
+  { cwd: consumer, stdio: 'inherit' }
+);
+console.log('PASS installed router: README data mode example compiles');
 // A manifest means every archive in this set passed runtime and type consumers.
 const packages = [];
 for (const artifact of artifacts)

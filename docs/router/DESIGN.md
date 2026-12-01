@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 6 완료** — 확정: DC-1~DC-12, DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-13·DC-14·DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 7 완료** — 확정: DC-1~DC-12, DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-13·DC-14·DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -613,6 +613,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 ### 14.1 크기 (DC-15 제안)
 
 - `@lithent/router` 런타임: **보통 앱 조합 brotli ≤ 6,000B (DC-15 확정)**. 처음 제안은 ≤ 4.0KB gzip이었다. 서버·빌드 entry는 예산을 두지 않는다.
+- 검사(Phase 7): `pnpm size`(`scripts/size-report.js`)가 `dist/lithentRouter.mjs`에서 보통 앱 조합을 esbuild(루트 dev 의존성)로 묶고
+  minify(`lithent`·`lithent/*` 외부)해 brotli를 잰다. 넘으면 CI "Runtime size budgets"가 실패한다. 2026-12-01: 5,999B.
 - Phase 3 측정과 크기 작업 (2026-12-01, 사용자 DC-15 "B: 크기 작업을 먼저 하고 그 결과로 예산"): esbuild 0.17.6 minify,
   `lithent`·`lithent/helper` 외부, 배포 파일(`dist/lithentRouter.mjs`)에서 앱이 가져오는 조합별로 잰다.
 
@@ -703,7 +705,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [x] **DC-15 런타임 크기 예산은 보통 앱 조합 brotli 6,000B.** (사용자, 2026-12-01 — 크기 작업을 먼저 하고 결과로 정하기(B), 이어서
   "brotli 6,000B로 진행해줘") 보통 앱 조합(`createBrowserRouter`·`RouterProvider`·`Outlet`·`Link`·`NavLink`·`useParams`·`useNavigation`·
   `useRouteLoaderData`·`ScrollRestoration`·`redirect`·`data`·`isRouteErrorResponse`)을 esbuild로 minify(`lithent` 외부)한 brotli. 크기 작업 뒤
-  5,804B(gzip 6,337B), 여유 약 3%. 단위는 코어·`lithent/element` 검사와 같은 brotli. 검사는 Phase 7에서 `scripts/size-report.js`에 넣는다(§14.1).
+  5,804B(gzip 6,337B), 여유 약 3%. 단위는 코어·`lithent/element` 검사와 같은 brotli. 검사는 Phase 7에서 `scripts/size-report.js`에 넣었다(§14.1, CI `pnpm size`).
   버린 대안: 처음 제안 ≤ 4.0KB gzip(순위 매칭·lazy·응답 처리·스크롤 같은 정한 기능을 빼야 닿는다).
 - [ ] **DC-16 Express 요청 변환 위치** — `TBD`. 제안: 템플릿 안 함수(§9.3). 대안: `@lithent/router/express` 진입점.
 - [x] **DC-17 배포 순서는 라우터 npm 발행 → 템플릿 병합.** (사실 기반, 2026-11-26) 템플릿은 GitHub main에서 바로 배포되므로,

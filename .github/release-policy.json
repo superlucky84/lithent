@@ -63,6 +63,11 @@
       "name": "@lithent/lithent-vite",
       "directory": "packages/lithentVite",
       "baseline": "0.3.4"
+    },
+    {
+      "name": "@lithent/router",
+      "directory": "packages/router",
+      "baseline": "0.1.0"
     }
   ]
 }

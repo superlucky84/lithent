@@ -13,7 +13,7 @@
 | 4 | SSR·hydration | done |
 | 5 | config 헬퍼 + Vite 플러그인 | done |
 | 6 | `flatRoutes()` | done |
-| 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | todo |
+| 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | done |
 | 8 | Test Hardening | todo |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | todo |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | todo |
@@ -315,20 +315,49 @@ Files:
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
-## Phase 7 — 배포 연결: todo
+## Phase 7 — 배포 연결: done
 
 Refs: RQ-14, RQ-15, DC-3, DC-15
 
-진입 기준: Phase 6 완료.
+진입 기준: Phase 6 완료. — 충족 (2026-12-01)
 
-- [ ] `pnpm-workspace.yaml`, 루트 `build:router`·`build:sequence`·`build:parallel` 제외 목록, 테스트 스크립트 연결
-- [ ] 패키지 `exports`(5개 진입점, import·require·타입), `files`, peer 의존성
-- [ ] `.github/release-policy.json`에 패키지 추가, 설치 소비자 검사(ESM·CJS·Node16·NodeNext 타입), CI 산출물
-- [ ] 크기 예산 검사(DC-15)
-- [ ] 신뢰 발행 설정 요청을 사용자에게 남긴다(저장소 관리자 작업)
+- [x] workspace(Phase 2에서 이미 `pnpm-workspace.yaml`), 루트 `build:router`를 `build:sequence` 끝에, `build:parallel`에서 제외,
+  `test:router`(두 코어)를 `test:dual`에 연결 — CI "Both cores and satellites"에서 라우터 테스트가 두 코어로 돈다
+- [x] 패키지: `exports` 5개 진입점(`.`·`/server`·`/routes`·`/fs-routes`·`/vite`, import·require·타입), `files`, peer `lithent ^1.27.0`
+  (helper `ErrorBoundary`), `vite ^8.0.0` 선택 peer, `private` 해제, 패키지 README(데이터 모드·프레임워크 모드·SSR·진입점 표)
+- [x] `.github/release-policy.json`에 `@lithent/router`(baseline 0.1.0 — 버전과 같아 자동 발행되지 않음, `release:plan`에서
+  `bootstrap-baseline` 확인). `scripts/verify-release.mjs`에 라우터 설치 소비자 검사: 5개 진입점 ESM·CJS 같은 export, 설치된
+  `lithent`(peer)로 서버 렌더·404·hydration 데이터, CJS로도 서버 렌더와 legacy main, 헬퍼·`flatRoutes`·플러그인, Node16·NodeNext
+  ESM·CJS 선언(`skipLibCheck: false`), README 데이터 모드 예제 TSX 컴파일. CI 단계 이름 "Nine packed package consumers"
+- [x] 여기서 찾아 고친 것: `@lithent/router/vite`의 CommonJS 선언(`vite.d.cts`)이 ESM 전용 `vite`를 그냥 import해 Node16·NodeNext CJS에서
+  TS1479. `emitDeclarationFormats`의 `esmTypeImports: ['vite']`(`@lithent/lithent-vite`와 같은 방법)로 `resolution-mode: import`.
+  고치기 전 선언으로 되돌리면 새 검사가 TS1479로 실패한다(음성 대조)
+- [x] 크기 예산 검사(DC-15): `scripts/size-report.js`가 보통 앱 조합을 esbuild로 묶어(`lithent` 외부) brotli ≤ 6,000B를 검사.
+  5,999B / 6,000B — 앞의 측정(esbuild 0.17.6)과 같다(0.28.2도 같음). esbuild를 루트 dev 의존성에 넣었다(이미 잠금 파일에 있던 0.28.2)
+- [x] 신뢰 발행: 새 패키지라 npm에 아직 없다. 첫 발행 방식과 Trusted Publisher 연결은 Phase 12 진입 결정으로 넘겼다(RELEASING에 한 줄)
+- 결과 (2026-12-01, Node 22.23 컨테이너): `pnpm build:sequence`, `pnpm test:dual`(라우터 두 코어 126개씩 포함), `pnpm test:toolchain`,
+  release 스크립트 테스트 50개, 신뢰성 mutation 대조 44개 모두 검출, `pnpm verify:release` ALL PASS(9개 패키지), `release:plan`(라우터
+  `bootstrap-baseline`, 발행 0), `pnpm size` 통과. Node 22라 `test:ci`와 mutation 대조는 `--experimental-test-isolation=none`으로
+  돌렸다(RELEASING에 적힌 방법). 경고 하나: 루트 `package.json`(lithent의 소스 경로)이 바뀌어 plan이 "lithent 소스 변경, 이 버전은
+  발행 안 함"을 알린다 — 스크립트·dev 의존성만 바뀌어 발행할 필요는 없다
 
 기본 테스트: `pnpm build`, `pnpm size`(코어 변화 없음), `pnpm verify:release`.
-완료 기준: 설치 소비자 검사 통과, 크기 예산 안.
+완료 기준: 설치 소비자 검사 통과, 크기 예산 안. — 충족 (2026-12-01)
+
+Files:
+- `package.json` (modified)
+- `pnpm-lock.yaml` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/vite.config.ts` (modified)
+- `packages/router/README.md` (added)
+- `.github/release-policy.json` (modified)
+- `.github/workflows/ci.yml` (modified)
+- `scripts/verify-release.mjs` (modified)
+- `scripts/size-report.js` (modified)
+- `CONTRIBUTING.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 ## Phase 8 — Test Hardening: todo
 
@@ -387,7 +416,8 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12,
 
 Refs: RQ-13, RQ-15, DC-17
 
-진입 기준: Phase 11 완료, 신뢰 발행 설정 완료.
+진입 기준: Phase 11 완료, 신뢰 발행 설정 완료, 첫 발행 방식 결정(사용자 — npm에 아직 없는 새 패키지라 Trusted Publisher를
+어떻게 연결할지, release-policy baseline을 어떻게 둘지. Phase 7에서 넘김).
 
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → `@lithent/router` 0.1.0 발행
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합
@@ -436,6 +466,9 @@ Refs: RQ-13, RQ-15, DC-17
 - 2026-12-01: **Phase 6 완료.** `@lithent/router/fs-routes`(`flatRoutes()`), RR 8.5.3 구현과 차등 검사 40,000개 같음, 플러그인 개발
   서버 보강(새 파일, `routes.ts` 오류 처리). 패키지 테스트 126개 두 코어 통과, 브라우저 크기 그대로 5,999B.
   **DC-22 확정: B**(라우트 모듈만 라우트). 다음: Phase 7(배포 연결) — 진입 전 결정 없음.
+- 2026-12-01: **DC-22 확정 B**, **Phase 7 완료.** 루트 빌드·`test:dual` 연결, `private` 해제·peer `lithent ^1.27.0`·README,
+  release-policy 등록(baseline 0.1.0, 자동 발행 없음), 설치 소비자 검사(9개 패키지 ALL PASS — 라우터 CJS 타입 버그 하나 찾아 고침),
+  `pnpm size`에 라우터 5,999B / 6,000B. 다음: Phase 8(Test Hardening) — 진입 전 결정 없음. Phase 12 전에 첫 발행 방식 결정이 필요하다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: Phase 6 완료 커밋(이 문서를 담은 커밋)
+- 기준 커밋: Phase 7 완료 커밋(이 문서를 담은 커밋)

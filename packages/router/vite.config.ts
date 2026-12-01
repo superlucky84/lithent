@@ -35,8 +35,12 @@ export default defineConfig({
     dts({
       outDir: ['dist'],
       exclude: ['src/tests/**'],
+      // `vite` is ESM-only and imported for types (src/vite.ts): the
+      // CommonJS declarations read it with `resolution-mode: import`.
       afterBuild: () =>
-        emitDeclarationFormats(resolve(import.meta.dirname, 'dist')),
+        emitDeclarationFormats(resolve(import.meta.dirname, 'dist'), {
+          esmTypeImports: ['vite'],
+        }),
     }),
   ],
   resolve: {
