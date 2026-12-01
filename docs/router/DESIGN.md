@@ -352,6 +352,35 @@ render 오류까지 오류 화면으로 그리려면 코어가 오류를 잡아 
   잡히지만 자식의 갱신 오류는 남는다.
 - DC-11과의 관계: 이 범위면 라우트의 오류 화면이 RR의 `ErrorBoundary`와 같은 오류를 같은 곳에 그린다.
 
+### 7.4 `lithent` 1.27.0의 오류 경계로 확인 (2026-12-01, 사용자 "이 코어면 제대로 된 방식으로 경계 처리할 수 있을 것 같은데 파악해봐")
+
+main `6e16815`(PR #143 `feat/error-boundary-hook`, `lithent` 1.27.0 / `lithent-concurrent` 0.3.0, 문서 `docs/error-boundary/`):
+코어에는 3-모드 `onRenderError`와 `errParent`만 있다 — diff가 자식을 비교하기 **전에** 부모 연결을 붙이고 컴포넌트 실행 직전에 부모
+getter를 한 줄 기록하므로, 노드별 try/catch 없이 실패 위치를 정확히 안다. 경계 상태 머신은 `lithent/helper`의
+`<ErrorBoundary fallback onError>{children}</ErrorBoundary>`(일반 JSX children, 안 쓰면 tree-shake)에 있다. 코어 정리(−147B)로
+base 4,845B(guard 4,900B 안, "~4.9KB" 그대로, SVG 네임스페이스 수정 포함), concurrent 6,974B.
+
+- 이 컨테이너 확인: main 빌드와 `pnpm test:dual` 전부 통과(base 616, concurrent 406, 위성 두 코어).
+- 라우터 패턴 시험: 각 `Outlet`이 라우트 요소를 `<ErrorBoundary>`로 감싸고 라우트의 오류 화면을 fallback으로 그린다 —
+  [../../experiments/error-boundary/router-pattern-1.27.test.tsx](../../experiments/error-boundary/router-pattern-1.27.test.tsx), 두 코어 각 10개 통과:
+  페이지 자기 갱신, 페이지 오류 화면 없음(레이아웃이 받음), 인스턴스를 유지하는 위에서 온 갱신(params 변경), 레이아웃 자신의 render
+  오류(레이아웃 오류 화면, RR과 같음), 오류 화면이 throw(한 단계 위), 첫 렌더(페이지·레이아웃), 이동 뒤 오류 해제, 나눠 그린 갱신
+  (concurrent), 라우트 밖 오류(지금처럼 보고). 라우터는 hook을 직접 등록하지 않는다(docs/error-boundary RQ-5의 합성).
+- 라우터가 할 일과 주의:
+  - 오류 해제: RR처럼 이동하면 라우트 오류를 지운다. `<ErrorBoundary>`의 `reset`은 fallback 인자로만 받으므로 라우터가 보관했다가
+    **새 라우트 요소를 넘긴 뒤** 부른다. 먼저 부르면 경계가 이전 children을 다시 그려 또 실패한다(시험에서 확인). helper에
+    `resetKeys` 같은 prop이 생기면 더 간단하다(코어 0B, helper 후속 제안).
+  - loader·lazy·404 오류는 지금 설계대로 라우터 상태에 배정하고 같은 오류 화면 컴포넌트를 `{ error, params }`로 직접 그린다.
+    render 오류는 `<ErrorBoundary>`가 같은 컴포넌트를 fallback으로 그린다 — 두 경로가 같은 화면이다.
+  - 서버 렌더에서 render 오류는 `onError`로 알 수 있으므로 응답 status를 500으로 할 수 있다(Phase 4).
+  - 경계를 쓰는 앱에서는 모듈 최상위 JSX가 그 줄이 아니라 다음 render에서 throw한다(docs/error-boundary DESIGN §3.3). 라우트는
+    `Component`(함수)로 받으므로 라우트 정의에는 영향이 없다.
+  - 이름 겹침: 라우트 모듈의 `ErrorBoundary` export와 props 타입(`{ error, params }`)이 helper의 `ErrorBoundary`·`ErrorBoundaryProps`
+    (`{ fallback, onError }`)와 같은 이름이다. 라우터 타입은 다른 이름(예: `RouteErrorBoundaryProps`)으로 하고 문서에 alias import 예를 둔다.
+  - 라우터는 `lithent` ≥ 1.27.0(`lithent/helper` 포함)을 peer로 요구한다.
+- 결론: 1.27.0이면 라우터가 코어·hook을 건드리지 않고 RR과 같은 범위(라우트 안 모든 render 오류 + 데이터 오류)를 정확하게 처리한다.
+  §7.1~7.3의 대안(B+·중간안·A)은 필요 없어졌다(실험 기록으로 남긴다).
+
 ## 8. 두 코어 (DC-9 확정)
 
 - `import * as core from 'lithent'`로 받은 뒤 `core.deferRender`가 있으면 concurrent로 본다. `lithent/test`가 `whenIdle`을
@@ -570,7 +599,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [ ] **DC-11 오류 화면 export 이름** — `TBD`. 코어 오류 경계(§7.1, +267B)를 넣을지에 달렸다. 넣지 않으면 추천 `ErrorView`
   (이름이 render 오류까지 잡는다고 약속하지 않는다, 경계가 생겨도 맞는 이름). 넣으면 `ErrorBoundary`(RR 이름, 동작도 같아진다).
   넣지 않아도 라우터가 새로 만드는 라우트의 오류는 그릴 수 있다(§7.2). 중간안(§7.3, 코어 +45B)이면 라우트 안 render 오류를 모두
-  그리므로 `ErrorBoundary`도 동작과 맞는다.
+  그리므로 `ErrorBoundary`도 동작과 맞는다. **2026-12-01: `lithent` 1.27.0의 helper `<ErrorBoundary>`로 라우트 안 모든 render 오류를
+  그릴 수 있음을 확인(§7.4) → 설계자 추천 `ErrorBoundary`(RR 이름).** 사용자 결정 대기.
 - [ ] **DC-12 앱 디렉토리 기본값** — `TBD`. 제안: `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`(lithent 템플릿 관례). RR 기본은 `app/`이고 옵션으로 바꿀 수 있다.
 - [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.
 - [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.

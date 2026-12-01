@@ -276,6 +276,10 @@ Refs: RQ-13, RQ-15, DC-17
   A(+267B, JSX children). 중간안이면 이어서 guard(4,950B로 올림 또는 25B 줄임), 등록 위치(공유 모듈 / 각 코어 — 사용자가 공유 모듈
   수정을 물었다), API 이름·문서(라우터용 저수준), `lithent` 1.27.0·`lithent-concurrent` 0.3.0 선발행, 별도 코어 작업 문서.
   그 뒤 DC-11(중간안·A면 `ErrorBoundary`, B면 `ErrorView`) → DC-18 → Phase 3 구현.
+- 2026-12-01: 사용자가 main에 오류 경계를 넣고 `lithent` 1.27.0 / `lithent-concurrent` 0.3.0으로 발행했다(PR #143, main `6e16815`). 위의 방식
+  결정은 이것으로 대신한다. main을 detached로 받아 빌드·`test:dual` 통과, 라우터 패턴 시험 두 코어 각 10개 통과(DESIGN §7.4).
+  다음: 이 브랜치에 main 병합(1.27.0) → DC-11(추천 `ErrorBoundary`) → DC-18 → Phase 3. Phase 3에 넣을 것: `Outlet`이 helper
+  `<ErrorBoundary>`로 라우트 요소를 감쌈, 이동 뒤 `reset`, 라우터 오류 props 타입 이름(helper와 겹치지 않게), peer `lithent` ≥ 1.27.0.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: `71b5fed` (main `58db772` 병합 뒤)
+- 기준 커밋: `04589fb` (main `58db772` 병합 뒤, main `6e16815` 1.27.0은 아직 병합 전)
