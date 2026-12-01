@@ -12,7 +12,7 @@
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | done |
 | 4 | SSR·hydration | done |
 | 5 | config 헬퍼 + Vite 플러그인 | done |
-| 6 | `flatRoutes()` | done (DC-22 결정 대기) |
+| 6 | `flatRoutes()` | done |
 | 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | todo |
 | 8 | Test Hardening | todo |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | todo |
@@ -278,7 +278,8 @@ Refs: RQ-12, DC-2, DC-22
   `ignoredRouteFiles`는 Node `path.matchesGlob`(런타임 의존성 없음, RQ-15). DESIGN §11
 - [x] 테스트 `src/tests/fs-routes.test.ts` 11개: DESIGN §11 표 전체, 여러 단계 중첩과 `_` 탈출, `[ ]` 이스케이프·선택 세그먼트,
   폴더(`route` → `index`, 다른 파일 무시, 확장자 순서), `ignoredRouteFiles`·점 파일, `rootDirectory`, 충돌(id·URL, 앞의 것 사용,
-  경고), 확장자 없는 파일, 플러그인 밖 호출 오류, 만든 경로를 라우터가 RR처럼 매칭(RR `matchRoutes`로도 확인)
+  경고), 라우트 모듈만 라우트(DC-22: CSS·JSON·확장자 없는 파일, `about.css` + `about.tsx`), 플러그인 밖 호출 오류, 만든 경로를
+  라우터가 RR처럼 매칭(RR `matchRoutes`로도 확인)
 - [x] 플러그인 보강(`src/vite.ts`): `routes.ts`가 가져오는 파일 변경도 새로고침, 앱 디렉토리 안 파일 추가·삭제 시 `routes.ts`를
   다시 실행해 라우트가 바뀌면 새로고침, 편집 중 `routes.ts` 오류를 오류 화면으로(전에는 처리되지 않은 reject로 개발 서버가 멈출
   수 있었다), 다시 실행 직렬화. 테스트 1개(`flatRoutes()`와 손으로 쓴 라우트 섞기, 파일 추가 → 새 라우트, 관계없는 파일 → 새로고침
@@ -293,7 +294,8 @@ Refs: RQ-12, DC-2, DC-22
   테스트는 고친 내용을 100ms 뒤에 저장한다
 - 결과 (2026-12-01): 패키지 테스트 126개(+12) 두 코어 통과, `tsc --noEmit`·eslint 통과, `pnpm test:toolchain` 변화 없음(250개).
   브라우저 번들 크기 그대로(5,999B). `dist/fs-routes.cjs`도 실행 확인.
-- 남은 결정: **DC-22**(routes 폴더 바로 아래의 모듈이 아닌 파일 — RR과 같게 / 모듈 확장자만). 지금은 RR과 같다. B로 정하면 작은 후속 작업.
+- [x] **DC-22 확정: B**(사용자 "추천안으로 해줘") — routes 폴더 바로 아래 파일은 라우트 모듈만 라우트(RQ-12 예외 한 줄). 차등 검사는
+  RR 쪽에서 모듈이 아닌 파일을 뺀 폴더로 실행: 40,000개 같음(빼지 않으면 처음 실행에서 다름 — 규칙이 실제로 다르게 동작함을 확인)
 
 기본 테스트: 패키지 테스트.
 완료 기준: RQ-12 테스트 통과. — 충족 (2026-12-01, 수동 확인 M-6은 Phase 9에서)
@@ -302,6 +304,7 @@ Files:
 - `packages/router/src/flat-routes.ts` (added)
 - `packages/router/src/fs-routes.ts` (added)
 - `packages/router/src/tests/fs-routes.test.ts` (added)
+- `docs/router/REQUIREMENTS.md` (modified)
 - `packages/router/src/vite.ts` (modified)
 - `packages/router/src/tests/vite.test.ts` (modified)
 - `packages/router/vite.config.ts` (modified)
@@ -432,7 +435,7 @@ Refs: RQ-13, RQ-15, DC-17
   패키지 테스트 114개 두 코어 통과, 브라우저 크기 그대로 5,999B. 다음: Phase 6(`flatRoutes()`) — 진입 전 결정 없음.
 - 2026-12-01: **Phase 6 완료.** `@lithent/router/fs-routes`(`flatRoutes()`), RR 8.5.3 구현과 차등 검사 40,000개 같음, 플러그인 개발
   서버 보강(새 파일, `routes.ts` 오류 처리). 패키지 테스트 126개 두 코어 통과, 브라우저 크기 그대로 5,999B.
-  **결정 대기 (사용자): DC-22**(routes 폴더 바로 아래의 모듈이 아닌 파일, 설계자 추천 B). 그다음: Phase 7(배포 연결).
+  **DC-22 확정: B**(라우트 모듈만 라우트). 다음: Phase 7(배포 연결) — 진입 전 결정 없음.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 6 완료 커밋(이 문서를 담은 커밋)

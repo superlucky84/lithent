@@ -56,6 +56,8 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - 2026-12-01: 라우트의 오류 화면 export 이름은 RR과 같은 `ErrorBoundary`다(DC-11). 사용자가 코어에 오류 경계 지원을 넣어
   `lithent` 1.27.0으로 발행했으므로, 라우트 컴포넌트의 render 오류도 이 오류 화면으로 그린다(RQ-7 범위 확장).
 - 2026-12-01: 파일 기반 설정의 앱 디렉토리 기본값은 `src`다(`src/root.tsx`, `src/routes.ts`, DC-12). `appDirectory`로 바꿀 수 있다.
+- 2026-12-01: `flatRoutes()`는 routes 폴더 바로 아래의 라우트 모듈(`.js .jsx .ts .tsx .md .mdx`)만 라우트로 본다(DC-22). RR은 CSS 같은
+  파일도 라우트로 보아 `about.css`가 `about.tsx` 자리를 차지할 수 있다. RR에서 동작하는 프로젝트의 결과는 같다(RQ-12 예외).
 - 2026-12-01: 라우터 런타임 크기 예산은 보통 앱 조합 brotli 6,000B다(DC-15, 기능을 빼지 않는 크기 작업 뒤 결과로 정함).
 - 2026-12-01: SSR 데이터 없이 처음 열 때 loader를 기다리는 동안은 RR처럼 라우트 모듈의 `HydrateFallback`을 그린다(DC-21).
 - 2026-12-01: 스크롤은 RR처럼 `<ScrollRestoration />`을 넣었을 때만 다루고, 위치는 새로고침 뒤에도 복원한다. 템플릿에는 기본으로
@@ -78,7 +80,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-9 | SSR: 서버가 요청 하나로 매칭·loader·렌더를 한다. loader 데이터는 **요청별로** 전달한다(전역 없음). 상태 코드 200·404·500과 3xx 리다이렉트. 응답 HTML에 라우트별 loader 데이터를 안전하게 직렬화하고(`</script>` 차단), 클라이언트 hydration은 loader를 다시 실행하지 않는다 | 단위 테스트(동시 요청 두 개가 서로의 데이터를 보지 않음 포함), M-3 |
 | RQ-10 | 두 코어: base와 `lithent-concurrent`에서 같은 API로 동작한다. concurrent에서는 이동 뒤 새 화면을 빌드하는 동안 입력이 막히지 않는다(DC-9) | 두 코어 테스트 실행, M-4 |
 | RQ-11 | config: `routes.ts`에서 `route`·`index`·`layout`·`prefix`로 URL과 파일을 연결한다. 파일 위치는 사용자가 정한다. Vite 플러그인이 라우트마다 chunk를 만들고, 서버와 클라이언트가 같이 쓰는 라우트 모듈과 manifest를 만든다 | 픽스처 프로젝트 빌드 테스트, M-5 |
-| RQ-12 | `flatRoutes()`: RR `@react-router/fs-routes`와 같은 결과를 낸다 — 점(`.`) 중첩, `$param`, `_index`, `_` pathless, 세그먼트 끝 `_` 중첩 탈출, `$` splat, `($opt)`, `[ ]` 이스케이프, 폴더 + `route.tsx`(폴더 안 다른 파일은 라우트 아님), `ignoredRouteFiles`, `rootDirectory` | RR 문서 예시를 옮긴 단위 테스트, M-6 |
+| RQ-12 | `flatRoutes()`: RR `@react-router/fs-routes`와 같은 결과를 낸다 — 점(`.`) 중첩, `$param`, `_index`, `_` pathless, 세그먼트 끝 `_` 중첩 탈출, `$` splat, `($opt)`, `[ ]` 이스케이프, 폴더 + `route.tsx`(폴더 안 다른 파일은 라우트 아님), `ignoredRouteFiles`, `rootDirectory`. 예외 하나(DC-22): routes 폴더 바로 아래 파일은 라우트 모듈(`.js .jsx .ts .tsx .md .mdx`)만 라우트다 — RR은 `styles.css` 같은 파일도 라우트로 본다 | RR 문서 예시를 옮긴 단위 테스트, M-6 |
 | RQ-13 | 템플릿: express 템플릿이 라우터로 옮겨 간다. URL, 404·500 응답, 쿼리 직렬화 안전성(create-lithent-templates M-4), 즐겨찾기, `<title>`이 지금과 같게 동작하고 `.mdx` 라우트 파일도 쓸 수 있다. `route.ts`·`routeStore.ts`·`sortFiles.js`·`getScriptPath` 검색은 없어진다. basic은 DC-14 | `check:scaffold`(두 코어), e2e, M-3 |
 | RQ-14 | 코어 무변경: `lithent` 코어의 크기·API를 바꾸지 않는다. 라우터 런타임 크기 예산은 DC-15 | `pnpm size`, 코어 소스 diff 없음, 라우터 크기 측정 |
 | RQ-15 | 배포: ESM·CommonJS, `.d.ts`·`.d.cts`. 런타임 의존성 없음(peer: `lithent`, 플러그인 entry만 `vite`) | 설치 소비자 검사(ESM·CJS·타입) |

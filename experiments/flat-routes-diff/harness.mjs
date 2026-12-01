@@ -1,6 +1,8 @@
 // Differential check: React Router's flatRoutes (8.5.3) vs @lithent/router's,
-// on random route folders. Usage: node harness.mjs <rr-fs-routes.mjs> <fs-routes.mjs> <work dir> <runs> <seed>
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+// on random route folders. Ours runs on the whole tree; React Router on the
+// same tree without the files directly in the routes directory that are not
+// route modules, which only ours leaves out (DC-22). Usage: node harness.mjs <rr-fs-routes.mjs> <fs-routes.mjs> <work dir> <runs> <seed>
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const [rrPath, ourPath, work, runs = '2000', seedArg = '1'] = process.argv.slice(2);
@@ -53,8 +55,14 @@ for (let run = 0; run < Number(runs); run++) {
   const options = { rootDirectory, ignoredRouteFiles: pick(IGNORES) };
   globalThis.__reactRouterAppDirectory = app;
   globalThis.__lithentRouterAppDirectory = app;
-  const a = await capture(() => rr.flatRoutes(options));
   const b = await capture(() => ours.flatRoutes(options));
+  const routesDir = join(app, rootDirectory);
+  for (const entry of readdirSync(routesDir, { withFileTypes: true })) {
+    if (entry.isFile() && !/\.(js|jsx|ts|tsx|md|mdx)$/.test(entry.name)) {
+      rmSync(join(routesDir, entry.name));
+    }
+  }
+  const a = await capture(() => rr.flatRoutes(options));
   if (a.thrown || b.thrown) {
     if (a.thrown && b.thrown && a.thrown === b.thrown) { bothThrew++; reasons[a.thrown.slice(0,60)+' || '+b.thrown.slice(0,60)] = (reasons[a.thrown.slice(0,60)+' || '+b.thrown.slice(0,60)]||0)+1; continue; }
     console.log('MISMATCH (throw)', run, { rr: a.thrown, ours: b.thrown }); process.exit(1);

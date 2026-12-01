@@ -272,28 +272,56 @@ describe('flatRoutes rules (React Router flat routes, DESIGN §11)', () => {
     expect(warnings[0]).toContain('routes/b/route.ts');
   });
 
-  it('ignoredRouteFiles and dotfiles; any other file in the routes directory is a route, as in React Router', () => {
+  it('ignoredRouteFiles and dotfiles', () => {
     const files = [
       'routes/about.tsx',
       'routes/about.test.tsx',
-      'routes/styles.css',
-      'routes/.DS_Store',
+      'routes/.DS_Store.tsx',
       'routes/.hidden/route.tsx',
     ];
     expect(Object.keys(flatten(flatRoutesFromFiles(files))).sort()).toEqual([
       'routes/about',
       'routes/about.test',
-      'routes/styles',
     ]);
     expect(
       Object.keys(
         flatten(
-          flatRoutesFromFiles(files, {
-            ignoredRouteFiles: ['**/*.test.*', '**/*.css'],
-          })
+          flatRoutesFromFiles(files, { ignoredRouteFiles: ['**/*.test.*'] })
         )
       )
     ).toEqual(['routes/about']);
+  });
+
+  it('only route modules are routes: CSS, data and files without an extension are not (DC-22)', () => {
+    const { warnings, warn } = quiet();
+    const routes = flatten(
+      flatRoutesFromFiles(
+        [
+          'routes/about.css',
+          'routes/about.tsx',
+          'routes/styles.css',
+          'routes/data.json',
+          'routes/LICENSE',
+          'routes/guide.md',
+          'routes/intro.mdx',
+          'routes/legacy.js',
+          'routes/old.jsx',
+          'routes/util.ts',
+        ],
+        { warn }
+      )
+    );
+    expect(Object.keys(routes).sort()).toEqual([
+      'routes/about',
+      'routes/guide',
+      'routes/intro',
+      'routes/legacy',
+      'routes/old',
+      'routes/util',
+    ]);
+    // In React Router `about.css` comes first and takes the id: an empty page.
+    expect(routes['routes/about'].file).toBe('routes/about.tsx');
+    expect(warnings).toEqual([]);
   });
 
   it('collisions: the first route keeps the id or the URL, and each is reported', () => {
@@ -322,12 +350,6 @@ describe('flatRoutes rules (React Router flat routes, DESIGN §11)', () => {
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).toMatch(/^Route id collision: "routes\/about"/);
     expect(warnings[1]).toMatch(/^Route path collision: "\/team"/);
-  });
-
-  it('a file without an extension is an error, not a route with an empty id', () => {
-    expect(() => flatRoutesFromFiles(['routes/LICENSE'])).toThrow(
-      'Route file "routes/LICENSE" has no extension.'
-    );
   });
 });
 

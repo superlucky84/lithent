@@ -6,8 +6,11 @@ import type { RouteConfigEntry } from './routes';
 // directory so the rules can be tested without a file system. The steps and
 // their order follow React Router's own implementation, so the routes, their
 // ids, their nesting and which file wins a collision come out the same.
+// One difference (DC-22): only route modules (ROUTE_EXTENSIONS) are routes.
+// React Router also takes `styles.css` or `LICENSE` as routes; such a route
+// draws nothing, and `about.css` would even take `about.tsx`'s place.
 
-/** Extensions a folder's `route` or `index` module may have, in lookup order. */
+/** Extensions of route modules, in the order a folder's `route` or `index` module is looked up. */
 export const ROUTE_EXTENSIONS = ['.js', '.jsx', '.ts', '.tsx', '.md', '.mdx'];
 
 export type FlatRoutesFromFilesOptions = {
@@ -153,15 +156,15 @@ export const flatRoutesFromFiles = (
     }
   }
 
-  // A file is a route module; a folder is one through its `route` module, or
-  // else its `index` module. Other files in a folder are not routes.
+  // A route module is a route; a folder is one through its `route` module, or
+  // else its `index` module. Other files are not routes.
   const modules: string[] = [];
   for (const name of [...top.keys()].sort()) {
     const inside = top.get(name);
     const path = `${prefix}/${name}`;
     if (isIgnored(path)) continue;
     if (!inside) {
-      modules.push(path);
+      if (ROUTE_EXTENSIONS.includes(posix.extname(name))) modules.push(path);
       continue;
     }
     const find = (base: string) =>
@@ -190,7 +193,6 @@ export const flatRoutesFromFiles = (
   const idCollisions = new Map<string, string[]>();
   for (const file of modules) {
     const ext = posix.extname(file);
-    if (!ext) throw new Error(`Route file "${file}" has no extension.`);
     const id =
       posix.dirname(file) === prefix
         ? file.slice(0, -ext.length)
