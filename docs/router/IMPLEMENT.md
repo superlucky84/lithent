@@ -115,7 +115,7 @@ Files:
 
 Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19, DC-20
 
-진입 기준: Phase 2 완료, DC-11(2026-12-01 확정 `ErrorBoundary`)·DC-18 확정, `lithent` 1.27.0 병합(2026-12-01 `acdc5e2`).
+진입 기준: Phase 2 완료, DC-11(2026-12-01 확정 `ErrorBoundary`)·DC-18(2026-12-01 확정 `<ScrollRestoration>`) 확정, `lithent` 1.27.0 병합(2026-12-01 `acdc5e2`). — 충족
 
 - [ ] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
 - [ ] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인)
@@ -127,7 +127,9 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7,
 - [ ] `RouterProvider`(브라우저 문서당 하나, 두 번째 마운트는 오류), `Outlet`, `Link`, `NavLink`, 라우트 props `{ loaderData, params, matches }`,
   `ErrorBoundary` props `{ error, params }`, 읽기 함수 `useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData(id)`·
   `useSearchParams`·`useNavigate`(DESIGN §6). `useLoaderData`·`useRouteError`는 만들지 않는다(DC-6 고침)
-- [ ] 우선순위 `auto`·`sync`·`deferred`(DESIGN §8), 스크롤(DC-18)
+- [ ] 우선순위 `auto`·`sync`·`deferred`(DESIGN §8)
+- [ ] `<ScrollRestoration getKey?>`(DC-18, DESIGN §6.4): 없으면 스크롤 불변. 있으면 `history.scrollRestoration='manual'`, 이동 직전·`pagehide`에
+  위치 저장(`sessionStorage`, 못 쓰면 메모리), 커밋 뒤 PUSH·REPLACE 맨 위/hash 요소/`preventScrollReset`, POP 복원, 첫 로드 복원, 두 코어 테스트
 - [ ] 크기 측정 → DC-15 확정
 - [ ] 테스트: `lithent/test`로 컴포넌트 테스트, 연속 이동·중단, 대기 중 이전 화면 유지, params만 바뀔 때 인스턴스 유지·props 갱신과 keyed 자식 초기화(DC-7), `lmount` 읽기 함수
 - [ ] RQ-17 테스트: 읽기 함수마다 첫 빌드와 **업데이트 중 늦은 마운트**(`{open && <Panel />}`, 이미 있는 하위 라우트 뒤에 붙는 순서 포함)에서
@@ -211,7 +213,7 @@ Refs: RQ-13, DC-7, DC-8, DC-13, DC-14, DC-16, DC-17
 
 진입 기준: Phase 8 완료, DC-13·DC-14·DC-16 확정. 템플릿 변경은 이 단계에서 브랜치에만 두고, 병합은 Phase 12의 발행 뒤에 한다(DC-17).
 
-- [ ] express: DESIGN §13.1 대응표대로 옮긴다. 개발 중에는 workspace 링크로 라우터를 쓴다
+- [ ] express: DESIGN §13.1 대응표대로 옮긴다(루트에 `<ScrollRestoration />`, DC-18). 개발 중에는 workspace 링크로 라우터를 쓴다
 - [ ] basic: DC-14에 따른다
 - [ ] `scripts/check-scaffold.mjs`: 라우터 구조에 맞게 고치고 기존 검사(SSR 200·404, 쿼리 직렬화, CSS) 유지
 - [ ] e2e: 이동, 뒤로·앞으로, 대기 표시기, 404·500
@@ -287,6 +289,8 @@ Refs: RQ-13, RQ-15, DC-17
 - 2026-12-01: main(1.27.0)을 병합했다(`acdc5e2`, 충돌 없음). 라우터 패키지 테스트 두 코어 45개·타입 검사, base 코어 616개 통과, base 4,845B.
   **DC-11 확정: `ErrorBoundary`**(사용자). REQUIREMENTS RQ-7을 render 오류까지 넓혔고, Phase 3 작업에 render 오류 항목을 넣었다.
   다음: DC-18(스크롤) → Phase 3 구현.
+- 2026-12-01: **DC-18 확정: B — `<ScrollRestoration />`을 넣었을 때만**(사용자). RQ-18, DESIGN §6.4, 템플릿 기본 포함. Phase 3 진입 결정이 모두
+  끝났다. 다음: Phase 3 구현.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: `acdc5e2` (main `6e16815`, `lithent` 1.27.0 병합)

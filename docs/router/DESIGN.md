@@ -153,7 +153,7 @@ navigate(to) / popstate:
   오류 → 그 라우트와 위쪽에서 가장 가까운 오류 화면에 배정 (§7)
   PUSH·REPLACE면 history.pushState / replaceState  (POP은 이미 바뀌어 있음)
   state 갱신, navigation = idle → 알림 (DC-9의 우선순위)
-  스크롤 (DC-18)
+  스크롤: 마운트된 <ScrollRestoration>이 있을 때만, 새 화면이 커밋된 뒤 (DC-18, §6.4)
 ```
 
 - 커밋 전까지 이전 화면이 그대로 있다. 표시기는 `useNavigation()`으로 그린다(RQ-6).
@@ -239,6 +239,26 @@ const navigate = useNavigate();      // 함수. 구독하지 않는다
 - 상대 `to`는 RR 기본값(`relative="route"`)처럼 그 라우트의 경로를 기준으로 푼다.
 - `<NavLink end?>`: `location.pathname`이 `to`와 같거나 세그먼트 경계로 시작하면 활성이다. `end`면 같을 때만.
   `class`는 문자열 또는 `({ isActive, isPending }) => string`. 활성이면 `aria-current="page"`.
+
+### 6.4 ScrollRestoration (DC-18 확정: RR과 같음)
+
+```tsx
+// src/root.tsx — 루트 레이아웃에 한 번
+<ScrollRestoration getKey={(location, matches) => location.pathname} />  // getKey는 선택, 기본은 location.key
+```
+
+- **넣었을 때만** 라우터가 스크롤을 다룬다. 넣지 않으면 라우터는 스크롤을 건드리지 않는다(브라우저 기본). 스크롤을 직접 관리하는
+  앱(가상 스크롤, 따로 있는 스크롤 컨테이너)은 넣지 않으면 된다.
+- 동작 (RR과 같음):
+  - 마운트되면 `history.scrollRestoration = 'manual'`, 정리되면 원래 값으로.
+  - 이동하기 직전과 `pagehide` 때 현재 `scrollX/scrollY`를 `getKey(location, matches)`(기본 `location.key`) 아래 저장한다.
+    저장소는 `sessionStorage`(새로고침 뒤에도 복원, 탭마다 따로). 쓸 수 없으면(사파리 개인 모드 등) 메모리로.
+  - 새 화면이 커밋된 뒤: PUSH·REPLACE는 `preventScrollReset`이 아니면 hash가 가리키는 요소로, 없으면 맨 위로. POP은 저장한 위치로,
+    없으면 hash 요소 / 맨 위. hash만 바뀐 이동은 그 요소로. concurrent `deferRender`로 그리면 그 커밋 뒤.
+  - 첫 로드(새로고침 포함): 저장한 위치가 있으면 마운트 때 복원한다. RR은 서버 렌더에 인라인 스크립트를 넣어 hydration 전에
+    복원하는데, CSP nonce와 함께 Phase 4에서 정한다.
+- 서버 렌더에서는 아무것도 그리지 않는다(Phase 4에서 인라인 스크립트를 정하기 전까지).
+- 템플릿(express·basic)은 루트에 기본으로 넣는다(§13).
 
 ## 7. 오류·리다이렉트
 
@@ -521,7 +541,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 | 지금 | 이후 |
 |---|---|
-| `src/layout.tsx` | `src/root.tsx` — html·head·body, Header, `<Outlet />`, 즐겨찾기 로드, 이동 표시기 |
+| `src/layout.tsx` | `src/root.tsx` — html·head·body, Header, `<Outlet />`, `<ScrollRestoration />`(DC-18), 즐겨찾기 로드, 이동 표시기 |
 | `src/pages/index.tsx` | `src/routes/home.tsx` |
 | `src/pages/index._category.tsx` | `src/routes/category.tsx` (`routes.ts`의 `:category`) |
 | `src/pages/index._category._recipe.tsx` | `src/routes/recipe.tsx` (`:category/:recipe`, category의 자식이 아님) |
@@ -619,8 +639,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [ ] **DC-16 Express 요청 변환 위치** — `TBD`. 제안: 템플릿 안 함수(§9.3). 대안: `@lithent/router/express` 진입점.
 - [x] **DC-17 배포 순서는 라우터 npm 발행 → 템플릿 병합.** (사실 기반, 2026-11-26) 템플릿은 GitHub main에서 바로 배포되므로,
   발행 전에 병합하면 새 프로젝트가 없는 패키지를 설치하려다 실패한다.
-- [ ] **DC-18 스크롤** — `TBD`. 제안: PUSH·REPLACE는 맨 위(`preventScrollReset`으로 끔), hash는 그 요소, POP은 history key별로
-  메모리에 저장한 위치 복원(새로고침하면 사라짐).
+- [x] **DC-18 스크롤은 RR처럼 `<ScrollRestoration />`을 넣었을 때만 다룬다(B).** (사용자, 2026-12-01 — "그래 B로 진행해줘")
+  동작은 RR과 같다: PUSH·REPLACE는 맨 위(`preventScrollReset`으로 끔), hash는 그 요소, POP은 저장한 위치. 위치는 `getKey`(기본
+  `location.key`)로 `sessionStorage`에 저장해 새로고침 뒤에도 복원한다. 템플릿은 루트에 기본으로 넣는다. §6.4.
+  근거: RR에서 옮기는 코드의 루트 `<ScrollRestoration />`이 그대로 동작하고, 새로고침 뒤 복원까지 되며, 스크롤을 직접 관리하는
+  앱은 넣지 않으면 되어 끄는 방법을 찾을 필요가 없다. 안 쓰면 번들에서 빠진다. 버린 대안: (A) 라우터가 기본으로 처리하고 위치는
+  메모리에만 저장(처음 제안 — 새로고침하면 위치를 잃고, 직접 관리하는 앱은 끄는 옵션을 찾아야 한다).
 - [x] **DC-20 브라우저 문서당 `RouterProvider`는 하나.** (사용자, 2026-11-29 — "앱 하나에서 프로바이더가 2개 생길 가능성은 없어
   보인다, 문서에 잘 설명해 두면 된다") 두 번째 마운트는 오류. 근거·영향·막히는 경우는 §6.2. 여러 라우터가 실제로 필요해지면
   라우터에 묶인 함수를 후속으로 더한다. 사용자 문서(Phase 10)에 이유와 영향을 설명한다.
@@ -688,7 +712,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-14 | basic 빌드·e2e (Phase 9) |
 | DC-15 | 크기 측정 (Phase 7) |
 | DC-17 | 릴리스 순서 (Phase 12) |
-| DC-18 | 스크롤 테스트, M-2 |
+| DC-18 | 스크롤 테스트 — `<ScrollRestoration>` 없을 때 스크롤 불변, 있을 때 PUSH·REPLACE·POP·hash·`preventScrollReset`·`getKey`·저장소 없음, 두 코어 (Phase 3), M-2 |
 | DC-19 | 스파이크 결과 (Phase 1, §17). 늦게 마운트된 `Outlet`이 같은 갱신 안에서(그리기 전) 채워지는지 테스트 (Phase 3) |
 | DC-20 | 두 번째 `RouterProvider` 마운트가 오류를 내고, 앞의 것을 정리한 뒤에는 마운트되는지 테스트 (Phase 3), 문서 설명 (Phase 10, M-7) |
 
