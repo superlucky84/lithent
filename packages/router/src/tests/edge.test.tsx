@@ -8,6 +8,7 @@ import {
   createMemoryRouter,
   redirect,
   useNavigate,
+  useNavigation,
   useParams,
 } from '../index';
 import type {
@@ -480,6 +481,40 @@ describe('components at the edges', () => {
     expect(router.state.location.pathname).toBe('/after');
     expect(host.textContent).toBe('after');
     expect(thrown).toEqual([]);
+  });
+});
+
+describe('read functions between setup and mount (RQ-17)', () => {
+  it('a navigation that starts after a component read the state, before it mounted, still reaches it', async () => {
+    const wait = deferred<string>();
+    // Navigates as soon as it mounts, like a redirecting component.
+    const Redirect = mount(() => {
+      const navigate = useNavigate();
+      mountCallback(() => {
+        navigate('/slow');
+      });
+      return () => null;
+    });
+    const Status = mount(() => {
+      const navigation = useNavigation();
+      return () => <i>{navigation.value.state}</i>;
+    });
+    const Page = mount(() => () => (
+      <div>
+        <Redirect />
+        <Status />
+      </div>
+    ));
+    const router = createMemoryRouter([
+      { path: '/', Component: Page },
+      { path: '/slow', Component: Page, loader: () => wait.promise },
+    ]);
+    const { host } = await show(router);
+    expect(router.state.navigation.state).toBe('loading');
+    expect(host.querySelector('i')!.textContent).toBe('loading');
+    wait.resolve('done');
+    await settle();
+    expect(host.querySelector('i')!.textContent).toBe('idle');
   });
 });
 
