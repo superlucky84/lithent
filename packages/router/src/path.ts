@@ -14,7 +14,11 @@ export const normalizePathname = (pathname: string): string =>
   pathname.replace(/\/+$/, '').replace(/^\/*/, '/');
 
 const normalizeSearch = (search: string): string =>
-  !search || search === '?' ? '' : search.startsWith('?') ? search : `?${search}`;
+  !search || search === '?'
+    ? ''
+    : search.startsWith('?')
+      ? search
+      : `?${search}`;
 
 const normalizeHash = (hash: string): string =>
   !hash || hash === '#' ? '' : hash.startsWith('#') ? hash : `#${hash}`;
@@ -46,12 +50,16 @@ export const createPath = ({
   hash = '',
 }: Partial<Path>): string => {
   let url = pathname;
-  if (search && search !== '?') url += search.startsWith('?') ? search : `?${search}`;
+  if (search && search !== '?')
+    url += search.startsWith('?') ? search : `?${search}`;
   if (hash && hash !== '#') url += hash.startsWith('#') ? hash : `#${hash}`;
   return url;
 };
 
-const resolvePathname = (relativePath: string, fromPathname: string): string => {
+const resolvePathname = (
+  relativePath: string,
+  fromPathname: string
+): string => {
   const segments = fromPathname.replace(/\/+$/, '').split('/');
 
   relativePath.split('/').forEach(segment => {
@@ -83,7 +91,11 @@ export const resolvePath = (to: To, fromPathname = '/'): Path => {
       : resolvePathname(toPathname, fromPathname)
     : fromPathname;
 
-  return { pathname, search: normalizeSearch(search), hash: normalizeHash(hash) };
+  return {
+    pathname,
+    search: normalizeSearch(search),
+    hash: normalizeHash(hash),
+  };
 };
 
 /**
@@ -91,7 +103,10 @@ export const resolvePath = (to: To, fromPathname = '/'): Path => {
  * pathname is outside the basename (compared without case, at a segment
  * boundary: `/app` does not own `/application`).
  */
-export const stripBasename = (pathname: string, basename: string): string | null => {
+export const stripBasename = (
+  pathname: string,
+  basename: string
+): string | null => {
   if (basename === '/') return pathname;
   if (!pathname.toLowerCase().startsWith(basename.toLowerCase())) return null;
 

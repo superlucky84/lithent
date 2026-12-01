@@ -1,5 +1,4 @@
 import * as core from 'lithent';
-import type { TagFunction } from 'lithent';
 import { matchRoutes } from './match';
 import { createPath, joinPaths, resolvePath, stripBasename } from './path';
 import {
@@ -20,11 +19,18 @@ import type { Params, RouteMatch, To } from './types';
 export type LoaderFunctionArgs = { params: Params; request: Request };
 export type LoaderFunction = (args: LoaderFunctionArgs) => unknown;
 
+/**
+ * A component a route draws: anything `mount` or `lmount` made, whatever
+ * its props type (`mount<RouteProps<typeof loader>>`).
+ */
+export type RouteComponent = (props: never, children?: never) => unknown;
+
 /** What a route's `lazy()` resolves to: a route module. */
 export type RouteModule = {
-  default?: TagFunction;
+  default?: RouteComponent;
   loader?: LoaderFunction;
-  ErrorBoundary?: TagFunction;
+  ErrorBoundary?: RouteComponent;
+  HydrateFallback?: RouteComponent;
   handle?: unknown;
 };
 
@@ -35,10 +41,12 @@ export type RouteObject = {
   index?: boolean;
   caseSensitive?: boolean;
   children?: RouteObject[];
-  Component?: TagFunction;
+  Component?: RouteComponent;
   loader?: LoaderFunction;
   /** The route's error view (docs/router DC-11). */
-  ErrorBoundary?: TagFunction;
+  ErrorBoundary?: RouteComponent;
+  /** Drawn while the first location's loaders run, without server data (DC-21). */
+  HydrateFallback?: RouteComponent;
   handle?: unknown;
   lazy?: () => Promise<RouteModule>;
 };

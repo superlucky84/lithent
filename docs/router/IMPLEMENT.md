@@ -125,8 +125,8 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7,
   라우트 또는 루트, 매치 없음은 루트에 404 `ErrorResponse`, `data()` 반환·throw, Response 본문 JSON/텍스트). 기본 오류 화면은 컴포넌트 단계
 - 라우터 핵심 테스트 `src/tests/router.test.ts` 22개(첫 로드·hydration 데이터·id, 이동·재실행 기준·중단·hash·POP·상대 경로·state,
   redirect·연쇄 상한·오류 배정·`data()`·404, lazy 병렬·실패, basename·브라우저 history·dispose), 두 코어 통과. 패키지 전체 67개
-- 컴포넌트 단계에서 정할 것: 첫 로드 loader 대기 중 그릴 것(RR `HydrateFallback`에 해당 — 설계에 없음, 사용자 결정 필요),
-  라우트 `Component` 타입(`TagFunction`은 props 타입이 있는 `mount<RouteProps<…>>`를 받지 못한다)
+- 첫 로드 loader 대기 중 그릴 것: **DC-21 확정(2026-12-01) — RR처럼 라우트의 `HydrateFallback`**. 컴포넌트 단계에서 구현
+- 컴포넌트 단계에서 정리할 것: 라우트 `Component` 타입(`TagFunction`은 props 타입이 있는 `mount<RouteProps<…>>`를 받지 못한다)
 - [ ] render 오류(DC-11, DESIGN §7.4): `Outlet`이 `ErrorBoundary`가 있는 라우트의 요소를 `lithent/helper` `<ErrorBoundary>`로 감싸고
   라우트의 `ErrorBoundary`를 fallback으로 그린다. 루트는 기본 오류 화면으로 감싼다. 이동 뒤(새 라우트 요소를 넘긴 다음) `reset`.
   props 타입 `RouteErrorBoundaryProps`. `package.json` peer `lithent` ≥ 1.27.0. 테스트: `experiments/error-boundary/router-pattern-1.27.test.tsx`의

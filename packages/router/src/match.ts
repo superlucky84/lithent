@@ -42,7 +42,10 @@ const isSplat = (segment: string) => segment === '*';
  * Segment count, plus 10 per static segment, 3 per `:param`, 1 per empty
  * segment, +2 for an index route and −2 when there is a splat.
  */
-export const computeScore = (path: string, index: boolean | undefined): number => {
+export const computeScore = (
+  path: string,
+  index: boolean | undefined
+): number => {
   const segments = path.split('/');
   let score = segments.length;
   if (segments.some(isSplat)) score += splatPenalty;
@@ -64,7 +67,8 @@ export const computeScore = (path: string, index: boolean | undefined): number =
 
 /** Ties go to declaration order, but only between siblings. */
 const compareIndexes = (a: number[], b: number[]): number => {
-  const siblings = a.length === b.length && a.slice(0, -1).every((n, i) => n === b[i]);
+  const siblings =
+    a.length === b.length && a.slice(0, -1).every((n, i) => n === b[i]);
   return siblings ? a[a.length - 1] - b[b.length - 1] : 0;
 };
 
@@ -101,7 +105,9 @@ export const explodeOptionalSegments = (path: string): string[] => {
   );
   if (isOptional) result.push(...restExploded);
 
-  return result.map(exploded => (path.startsWith('/') && exploded === '' ? '/' : exploded));
+  return result.map(exploded =>
+    path.startsWith('/') && exploded === '' ? '/' : exploded
+  );
 };
 
 const flattenRoutes = <R extends MatchableRoute>(
@@ -112,7 +118,8 @@ const flattenRoutes = <R extends MatchableRoute>(
 ): RouteBranch<R>[] => {
   const flattenRoute = (route: R, index: number, relativePath?: string) => {
     const meta: RouteMeta<R> = {
-      relativePath: relativePath === undefined ? route.path || '' : relativePath,
+      relativePath:
+        relativePath === undefined ? route.path || '' : relativePath,
       caseSensitive: route.caseSensitive === true,
       childrenIndex: index,
       route,
@@ -176,10 +183,13 @@ const compilePath = (
       .replace(/\/*\*?$/, '') // trailing "/" and "/*" are handled below
       .replace(/^\/*/, '/') // exactly one leading "/"
       .replace(/[\\.*+^${}|()[\]]/g, '\\$&') // escape regex characters
-      .replace(/\/:([\w-]+)(\?)?/g, (_: string, paramName: string, isOptional?: string) => {
-        params.push({ paramName, isOptional: isOptional != null });
-        return isOptional ? '/?([^\\/]+)?' : '/([^\\/]+)';
-      });
+      .replace(
+        /\/:([\w-]+)(\?)?/g,
+        (_: string, paramName: string, isOptional?: string) => {
+          params.push({ paramName, isOptional: isOptional != null });
+          return isOptional ? '/?([^\\/]+)?' : '/([^\\/]+)';
+        }
+      );
 
   if (path.endsWith('*')) {
     params.push({ paramName: '*' });
@@ -202,8 +212,14 @@ export const matchPath = (
   pathname: string
 ): PathMatch | null => {
   const full: PathPattern =
-    typeof pattern === 'string' ? { path: pattern, caseSensitive: false, end: true } : pattern;
-  const [matcher, compiledParams] = compilePath(full.path, full.caseSensitive, full.end ?? true);
+    typeof pattern === 'string'
+      ? { path: pattern, caseSensitive: false, end: true }
+      : pattern;
+  const [matcher, compiledParams] = compilePath(
+    full.path,
+    full.caseSensitive,
+    full.end ?? true
+  );
 
   const found = pathname.match(matcher);
   if (!found) return null;
@@ -221,7 +237,8 @@ export const matchPath = (
           .slice(0, matchedPathname.length - splat.length)
           .replace(/(.)\/+$/, '$1');
       }
-      memo[paramName] = isOptional && !value ? undefined : (value || '').replace(/%2F/g, '/');
+      memo[paramName] =
+        isOptional && !value ? undefined : (value || '').replace(/%2F/g, '/');
       return memo;
     },
     {}
@@ -257,7 +274,9 @@ const matchRouteBranch = <R extends MatchableRoute>(
     const meta = branch.routesMeta[i];
     const end = i === branch.routesMeta.length - 1;
     const remaining =
-      matchedPathname === '/' ? pathname : pathname.slice(matchedPathname.length) || '/';
+      matchedPathname === '/'
+        ? pathname
+        : pathname.slice(matchedPathname.length) || '/';
 
     const found = matchPath(
       { path: meta.relativePath, caseSensitive: meta.caseSensitive, end },
@@ -270,7 +289,9 @@ const matchRouteBranch = <R extends MatchableRoute>(
       // One shared object: a parent match also carries its children's params.
       params: matchedParams as Params,
       pathname: joinPaths([matchedPathname, found.pathname]),
-      pathnameBase: normalizePathname(joinPaths([matchedPathname, found.pathnameBase])),
+      pathnameBase: normalizePathname(
+        joinPaths([matchedPathname, found.pathnameBase])
+      ),
       route: meta.route,
     });
 

@@ -59,6 +59,7 @@ type RouteObject = {
   Component?: TagFunction;
   loader?: LoaderFunction;
   ErrorBoundary?: TagFunction; // 라우트의 오류 화면, props RouteErrorBoundaryProps (DC-11)
+  HydrateFallback?: TagFunction; // 첫 로드에서 loader를 기다리는 동안 (DC-21)
   handle?: unknown;
   lazy?: () => Promise<RouteModule>;
 };
@@ -647,6 +648,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   근거: RR에서 옮기는 코드의 루트 `<ScrollRestoration />`이 그대로 동작하고, 새로고침 뒤 복원까지 되며, 스크롤을 직접 관리하는
   앱은 넣지 않으면 되어 끄는 방법을 찾을 필요가 없다. 안 쓰면 번들에서 빠진다. 버린 대안: (A) 라우터가 기본으로 처리하고 위치는
   메모리에만 저장(처음 제안 — 새로고침하면 위치를 잃고, 직접 관리하는 앱은 끄는 옵션을 찾아야 한다).
+- [x] **DC-21 첫 로드에서 loader를 기다리는 동안 그릴 것은 RR처럼 라우트 모듈의 `HydrateFallback` export(A).** (사용자, 2026-12-01 —
+  "그래 A로 진행해줘") SSR 데이터 없이 처음 열 때(라우터 `initialized: false`), loader가 있는데 데이터가 아직 없는 첫 매치에서 그 라우트의
+  `HydrateFallback`을 그리고 그 아래는 그리지 않는다. loader 없는 위쪽 라우트는 평소대로 그린다(RR과 같음). `HydrateFallback`이 없으면
+  아무것도 그리지 않는다. loader가 끝나기 전에 라우트 컴포넌트를 `loaderData` 없이 그리는 일은 없다(RQ-17의 원칙). 근거: RR 라우트
+  모듈이 그대로 옮겨지고, SPA(basic 템플릿)에서 로딩 화면을 보여 줄 방법이 분명하다. 버린 대안: (B) 아무것도 그리지 않고 앱이
+  `index.html`에 정적 표시를 둔다. SSR(`hydrationData`)에서는 이 상황이 생기지 않는다.
 - [x] **DC-20 브라우저 문서당 `RouterProvider`는 하나.** (사용자, 2026-11-29 — "앱 하나에서 프로바이더가 2개 생길 가능성은 없어
   보인다, 문서에 잘 설명해 두면 된다") 두 번째 마운트는 오류. 근거·영향·막히는 경우는 §6.2. 여러 라우터가 실제로 필요해지면
   라우터에 묶인 함수를 후속으로 더한다. 사용자 문서(Phase 10)에 이유와 영향을 설명한다.

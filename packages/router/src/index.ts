@@ -7,6 +7,16 @@ export {
 } from './router';
 export { createBrowserHistory, createMemoryHistory } from './history';
 export { redirect, data, isRouteErrorResponse, ErrorResponse } from './errors';
+export { RouterProvider, Outlet, Link, NavLink } from './components';
+export {
+  useParams,
+  useLocation,
+  useNavigation,
+  useMatches,
+  useRouteLoaderData,
+  useSearchParams,
+  useNavigate,
+} from './hooks';
 
 export type {
   Params,
@@ -19,6 +29,14 @@ export type {
 } from './types';
 export type { Action, History, Location } from './history';
 export type {
+  RouteProps,
+  RouteErrorBoundaryProps,
+  LinkProps,
+  NavLinkProps,
+} from './components';
+export type { UIMatch } from './hooks';
+export type {
+  RouteComponent,
   LoaderFunction,
   LoaderFunctionArgs,
   RouteModule,

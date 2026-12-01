@@ -55,6 +55,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - 2026-11-29: concurrent 코어에서는 이동 후 새 화면을 기본으로 `deferRender`로 그린다(`priority: 'auto'`, DC-9).
 - 2026-12-01: 라우트의 오류 화면 export 이름은 RR과 같은 `ErrorBoundary`다(DC-11). 사용자가 코어에 오류 경계 지원을 넣어
   `lithent` 1.27.0으로 발행했으므로, 라우트 컴포넌트의 render 오류도 이 오류 화면으로 그린다(RQ-7 범위 확장).
+- 2026-12-01: SSR 데이터 없이 처음 열 때 loader를 기다리는 동안은 RR처럼 라우트 모듈의 `HydrateFallback`을 그린다(DC-21).
 - 2026-12-01: 스크롤은 RR처럼 `<ScrollRestoration />`을 넣었을 때만 다루고, 위치는 새로고침 뒤에도 복원한다. 템플릿에는 기본으로
   넣는다(DC-18, RQ-18).
 
@@ -71,7 +72,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-5 | 데이터: 라우트 `loader({ params, request })`. 매치된 라우트들의 loader를 병렬 실행한다. 이동할 때 다시 실행하는 기준은 RR 기본값(새 라우트, 그 라우트의 경로 변경, search 변경, 같은 URL로 이동. hash만 바뀌면 실행하지 않음) | 단위 테스트 |
 | RQ-6 | 대기 상태: loader가 끝날 때까지 **이전 화면을 유지**하고 `navigation.state`(`idle`·`loading`)와 대상 location을 노출한다. push 이동의 URL은 커밋할 때 바뀐다. 연속 이동은 마지막 것만 커밋하고 앞선 loader는 `request.signal`로 중단한다 | 단위 테스트, M-1 |
 | RQ-7 | 리다이렉트·오류: loader가 `redirect()`를 반환하거나 throw하면 그 주소로 replace 이동한다(연쇄 상한 있음). loader·lazy 오류, 매치 없음(404), **라우트 컴포넌트와 그 아래의 setup·render·갱신 오류**는 가장 가까운 라우트의 `ErrorBoundary` export로 그린다(render 오류는 `lithent` 1.27.0 `lithent/helper`의 `<ErrorBoundary>`, DC-11). 이동하면 라우트 오류는 지워진다. 이벤트 핸들러·타이머·`mountCallback` 오류는 범위 밖(React와 같음) | 단위 테스트(두 코어 + SSR) |
-| RQ-8 | 코드 스플리팅: 라우트 `lazy: () => import()`. 라우트 모듈은 `default`(컴포넌트), `loader`, `ErrorBoundary`, `handle`을 export한다. 매치된 라우트들의 lazy 모듈은 병렬로 받는다 | 단위 테스트, 빌드 결과에서 라우트별 chunk 확인 |
+| RQ-8 | 코드 스플리팅: 라우트 `lazy: () => import()`. 라우트 모듈은 `default`(컴포넌트), `loader`, `ErrorBoundary`, `HydrateFallback`(DC-21), `handle`을 export한다. 매치된 라우트들의 lazy 모듈은 병렬로 받는다 | 단위 테스트, 빌드 결과에서 라우트별 chunk 확인 |
 | RQ-9 | SSR: 서버가 요청 하나로 매칭·loader·렌더를 한다. loader 데이터는 **요청별로** 전달한다(전역 없음). 상태 코드 200·404·500과 3xx 리다이렉트. 응답 HTML에 라우트별 loader 데이터를 안전하게 직렬화하고(`</script>` 차단), 클라이언트 hydration은 loader를 다시 실행하지 않는다 | 단위 테스트(동시 요청 두 개가 서로의 데이터를 보지 않음 포함), M-3 |
 | RQ-10 | 두 코어: base와 `lithent-concurrent`에서 같은 API로 동작한다. concurrent에서는 이동 뒤 새 화면을 빌드하는 동안 입력이 막히지 않는다(DC-9) | 두 코어 테스트 실행, M-4 |
 | RQ-11 | config: `routes.ts`에서 `route`·`index`·`layout`·`prefix`로 URL과 파일을 연결한다. 파일 위치는 사용자가 정한다. Vite 플러그인이 라우트마다 chunk를 만들고, 서버와 클라이언트가 같이 쓰는 라우트 모듈과 manifest를 만든다 | 픽스처 프로젝트 빌드 테스트, M-5 |
