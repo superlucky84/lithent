@@ -53,12 +53,19 @@ export default defineConfig({
         // `@lithent/router/server`: createStaticHandler, StaticRouterProvider,
         // serializeHydrationData (docs/router DESIGN §9.1).
         server: resolve(import.meta.dirname, 'src/server.tsx'),
+        // `@lithent/router/routes` and `@lithent/router/vite`: the routes.ts
+        // helpers and the Vite plugin (DESIGN §10).
+        routes: resolve(import.meta.dirname, 'src/routes.ts'),
+        vite: resolve(import.meta.dirname, 'src/vite.ts'),
       },
       fileName: (format, entryName) =>
         `${entryName}.${format === 'cjs' ? 'cjs' : 'mjs'}`,
     },
     rolldownOptions: {
-      external: [/^lithent(\/.*)?$/],
+      external: [/^lithent(\/.*)?$/, /^vite$/, /^node:/],
+      // `@lithent/router/vite` has a default export (the plugin) and named
+      // constants; CommonJS callers read `.default`.
+      output: { exports: 'named' },
     },
   },
   test: {

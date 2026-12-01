@@ -11,7 +11,7 @@
 | 2 | 패키지 골격, 경로·매칭 | done |
 | 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | done |
 | 4 | SSR·hydration | done |
-| 5 | config 헬퍼 + Vite 플러그인 | todo |
+| 5 | config 헬퍼 + Vite 플러그인 | done |
 | 6 | `flatRoutes()` | todo |
 | 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | todo |
 | 8 | Test Hardening | todo |
@@ -227,18 +227,45 @@ Files:
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
-## Phase 5 — config 헬퍼 + Vite 플러그인: todo
+## Phase 5 — config 헬퍼 + Vite 플러그인: done
 
 Refs: RQ-11, DC-2, DC-12
 
-진입 기준: Phase 4 완료, DC-12 확정.
+진입 기준: Phase 4 완료, DC-12 확정. — 충족(DC-12 2026-12-01 `src`)
 
-- [ ] `@lithent/router/routes`: `route`·`index`·`layout`·`prefix`, `RouteConfig` 타입, 라우트 id 규칙
-- [ ] `@lithent/router/vite`: `routes.ts` 실행, 가상 모듈, 운영 manifest, `routes.ts` 변경 시 새로고침
-- [ ] 테스트: 임시 디렉토리 픽스처 프로젝트 `vite build` → 라우트별 chunk, manifest, SSR import 동작. 손으로 만든 규칙 함수를 섞은 config
+- [x] `@lithent/router/routes`(`src/routes.ts`): `route`·`index`·`layout`·`prefix`(RR 이름·인자, `prefix`는 index를 index로 두고
+  layout은 children으로 넘김), `RouteConfig`·`RouteConfigEntry` 타입. 라우트 id 규칙: 항목의 `id`, 없으면 `appDirectory` 기준
+  파일 경로에서 확장자를 뺀 값, 루트는 `root`
+- [x] `@lithent/router/vite`(`src/vite.ts`, 기본 export가 플러그인): `routes.ts`를 `runnerImport`로 실행(앱 `resolve.alias` 전달),
+  가상 모듈 `virtual:lithent-router/routes`(루트 아래 children, 모든 모듈 `lazy`), 클라이언트 빌드에서 `lithent-router-manifest.json`
+  (라우트 id → `{ file, imports(전이), css }`), 개발 서버에서 `routes.ts` 변경·라우트 파일 추가/삭제 → 전체 새로고침,
+  `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`
+- [x] 서버 `routeAssets(manifest, context, base)`(`@lithent/router/server`): 매치된 라우트의 `{ modules, styles }` — preload·CSS 링크용
+- [x] DESIGN §8의 남은 확인: 플러그인 `config` 훅이 넣은 Vitest `server.deps.inline`이 적용된다(Vitest 4.1.12, 작은 실험으로
+  플러그인 없으면 base, 있으면 alias한 코어). 그래서 플러그인이 함께 넣는다
+- [x] 패키지: 빌드 entry `routes`·`vite` 추가(`vite`·`node:` 외부, `output.exports: 'named'`), `exports["./routes"]`·`["./vite"]`,
+  `vite`는 선택 peer(`^8.0.0`)와 dev 의존성(`pnpm-lock.yaml` 3줄)
+- [x] 테스트 `src/tests/vite.test.ts` 5개(node 환경): 헬퍼 결과 형식, 임시 디렉토리 픽스처를 클라이언트 `vite build` → 라우트마다
+  chunk 5개(루트 포함)·manifest(공유 chunk가 두 라우트의 `imports`에, CSS) → SSR `vite build` 결과를 import해 `createStaticHandler`로
+  loader 실행·`routeAssets`, 손으로 만든 규칙 함수를 섞은 `routes.ts`, 개발 서버에서 `routes.ts` 수정 → `full-reload`와 새 라우트
+- 음성 대조: CSS 수집·전이 import 수집·새로고침 전송·Vitest inline을 하나씩 깨뜨리면 해당 테스트가 실패한다
+- 결과 (2026-12-01): 패키지 테스트 114개 두 코어 통과, `tsc --noEmit`·eslint 통과, `pnpm test:toolchain` 변화 없음(250개 통과).
+  브라우저 번들 크기 그대로(보통 앱 조합 brotli 5,999B).
 
 기본 테스트: 패키지 테스트, `pnpm test:toolchain` 변화 없음.
-완료 기준: RQ-11 테스트 통과.
+완료 기준: RQ-11 테스트 통과. — 충족 (2026-12-01, 수동 확인 M-5는 Phase 9 템플릿에서)
+
+Files:
+- `packages/router/src/routes.ts` (added)
+- `packages/router/src/vite.ts` (added)
+- `packages/router/src/tests/vite.test.ts` (added)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/vite.config.ts` (modified)
+- `packages/router/package.json` (modified)
+- `pnpm-lock.yaml` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 ## Phase 6 — `flatRoutes()`: todo
 
@@ -368,6 +395,8 @@ Refs: RQ-13, RQ-15, DC-17
   통과. 다음: Phase 4(SSR·hydration).
 - 2026-12-01: **Phase 4 완료.** 스크롤 새로고침 복원은 서버 렌더 인라인 스크립트 + `nonce`(사용자 A). 서버 진입점 `@lithent/router/server`.
   패키지 테스트 109개 두 코어 통과. 크기 5,999B / 6,000B(여유 1B). 다음: Phase 5(config 헬퍼 + Vite 플러그인).
+- 2026-12-01: **DC-12 확정: `src`**(사용자 "좋아 추천안으로"). **Phase 5 완료.** `@lithent/router/routes`·`/vite`, 서버 `routeAssets`.
+  패키지 테스트 114개 두 코어 통과, 브라우저 크기 그대로 5,999B. 다음: Phase 6(`flatRoutes()`) — 진입 전 결정 없음.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: `717fe41` 다음 커밋 (Phase 4 완료)
+- 기준 커밋: Phase 5 완료 커밋(이 문서를 담은 커밋)

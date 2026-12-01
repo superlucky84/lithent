@@ -18,6 +18,7 @@ import {
   toDataRoutes,
 } from './router';
 import type { DataRouteMatch, RouteObject, Router } from './router';
+import type { RouteManifest } from './vite';
 
 // `@lithent/router/server`: one request's data, drawn and handed to the
 // browser (docs/router DESIGN §9.1). Nothing here is global: every request
@@ -183,4 +184,25 @@ export const serializeHydrationData = (context: StaticHandlerContext) => {
     /[<>&\u2028\u2029]/g,
     c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
   );
+};
+
+/**
+ * The client files a matched page needs, from the Vite plugin's manifest
+ * (`lithent-router-manifest.json`): module scripts to preload, with what
+ * they import, and stylesheets. Paths start with `base`.
+ */
+export const routeAssets = (
+  manifest: RouteManifest,
+  context: StaticHandlerContext,
+  base = '/'
+) => {
+  const modules = new Set<string>();
+  const styles = new Set<string>();
+  for (const { route } of context.matches) {
+    const entry = manifest[route.id];
+    if (!entry) continue;
+    [entry.file, ...entry.imports].forEach(file => modules.add(base + file));
+    entry.css.forEach(file => styles.add(base + file));
+  }
+  return { modules: [...modules], styles: [...styles] };
 };

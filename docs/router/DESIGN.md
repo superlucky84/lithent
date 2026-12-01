@@ -36,7 +36,7 @@ TanStack Router에서는 기능 단위로만 가져온다(search 스키마, load
 | 진입점 | 실행 위치 | 내용 |
 |---|---|---|
 | `@lithent/router` | 브라우저·서버 | `createBrowserRouter`, `createMemoryRouter`, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `use*`, `redirect`, `data`, `isRouteErrorResponse`, 타입 |
-| `@lithent/router/server` | 서버 | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData` |
+| `@lithent/router/server` | 서버 | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets` |
 | `@lithent/router/routes` | Node(빌드) | `route`, `index`, `layout`, `prefix`, `RouteConfig` 타입 |
 | `@lithent/router/fs-routes` | Node(빌드) | `flatRoutes()` |
 | `@lithent/router/vite` | Node(빌드) | Vite 플러그인 |
@@ -428,7 +428,9 @@ base 4,845B(guard 4,900B 안, "~4.9KB" 그대로, SVG 네임스페이스 수정 
   사전 번들, `vite build`)에서는 `node_modules` 안 라우터에도 닿는다. **Vite SSR(`ssrLoadModule`)과 Vitest는 기본으로 의존성을
   외부 모듈로 실행해서 닿지 않는다** — 앱 코드는 concurrent, 라우터는 base가 되어 두 코어가 섞인다. 대응:
   - `@lithent/router/vite` 플러그인이 `ssr.noExternal`에 `@lithent/router`를 넣는다(§10.2).
-  - Vitest는 `test.server.deps.inline: ['@lithent/router']`를 문서로 안내한다(플러그인이 설정할 수 있는지는 Phase 5에서 확인).
+  - Vitest는 `test.server.deps.inline: ['@lithent/router']`가 필요하다. **Phase 5 확인(2026-12-01, Vitest 4.1.12)**: 플러그인의
+    `config` 훅이 넣은 값도 적용된다(같은 alias에서 플러그인 없이 base, 있으면 alias한 코어). 그래서 플러그인이 함께 넣는다.
+    플러그인을 쓰지 않는 data mode 앱은 이 한 줄을 직접 쓴다(문서 안내).
   - 같은 원리라면 `lithent/ssr`·`lithent/test` 같은 설치된 하위 경로도 영향을 받을 수 있다 — 이 스파이크에서는 확인하지 못했다
     (symlink 배치 때문, §17). 후속 과제로 기록한다.
 
@@ -437,7 +439,7 @@ base 4,845B(guard 4,900B 안, "~4.9KB" 그대로, SVG 네임스페이스 수정 
 ### 9.1 서버
 
 ```ts
-import { createStaticHandler, StaticRouterProvider, serializeHydrationData } from '@lithent/router/server';
+import { createStaticHandler, StaticRouterProvider, serializeHydrationData, routeAssets } from '@lithent/router/server';
 import { renderToString } from 'lithent/ssr';
 
 const handler = createStaticHandler(routes, { basename });
@@ -446,6 +448,7 @@ if (context instanceof Response) return sendRedirect(context);   // 3xx
 const html = renderToString(<StaticRouterProvider context={context} />);   // 동기
 const script = `window.__lithentRouterState = ${serializeHydrationData(context)}`;
 // status: context.statusCode
+const { modules, styles } = routeAssets(manifest, context);   // 운영: 플러그인 manifest로 preload·CSS (§10.2)
 ```
 
 - loader를 모두 끝낸 뒤 동기 렌더를 한다. 데이터는 `context`를 통해 props·라우트 context로만 전달하므로
@@ -479,7 +482,7 @@ hydration(<RouterProvider router={router} />, document.documentElement);
 
 ## 10. config 헬퍼·Vite 플러그인
 
-### 10.1 `routes.ts` (DC-12 제안: `src/`)
+### 10.1 `routes.ts` (DC-12 확정: `src/`)
 
 ```ts
 // src/routes.ts — 빌드·개발 시 Node에서 실행된다
@@ -509,11 +512,21 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - Vite의 모듈 러너로 `routes.ts`를 Node에서 실행해 `RouteConfigEntry[]`를 얻는다.
 - 가상 모듈 `virtual:lithent-router/routes`: `{ id, path, index, lazy: () => import('/src/routes/category.tsx'), children }`
   트리를 export한다. 서버(`ssrLoadModule`·운영 빌드)와 클라이언트가 같은 모듈을 쓴다(RQ-2·RQ-11).
-- 운영 빌드: Vite `build.manifest`로 라우트 id → `{ file, css[], imports[] }`를 만든다. 서버는 매치된 라우트의 chunk를
-  `<link rel="modulepreload">`와 CSS로 넣는다. 지금의 `getScriptPath` 검색과 페이지별 lib entry가 없어진다.
+- 운영 빌드: 플러그인이 클라이언트 빌드의 `generateBundle`에서 `lithent-router-manifest.json`을 직접 쓴다(Vite `build.manifest`
+  설정이 필요 없다). 형식은 라우트 id → `{ file, imports[], css[] }`이고, `imports`는 그 chunk가 정적으로 가져오는 chunk 전부
+  (전이), `css`는 그 chunk들의 CSS 전부다. 서버는 `routeAssets(manifest, context, base)`(`@lithent/router/server`)로 매치된
+  라우트의 `{ modules, styles }`를 받아 `<link rel="modulepreload">`와 `<link rel="stylesheet">`로 넣는다. 지금의 `getScriptPath`
+  검색과 페이지별 lib entry가 없어진다.
+- 가상 모듈의 라우트 id: `routes.ts` 항목의 `id`, 없으면 `appDirectory` 기준 파일 경로에서 확장자를 뺀 값. 루트는 `root`.
+  모든 모듈은 `lazy`로 가져오므로 라우트마다 chunk가 따로 생긴다(루트 포함).
 - 개발: 라우트 파일 변경은 `@lithent/lithent-vite`의 HMR이 처리한다. `routes.ts`·라우트 파일 추가·삭제는 전체 새로고침.
-- `config` 훅에서 `ssr.noExternal`에 `@lithent/router`를 더한다. 그래야 Vite SSR에서도 라우터가 사용자 alias를 따라 앱과 같은
-  코어를 쓴다(§8, Phase 1에서 `ssrLoadModule` 기본값은 base, `noExternal`이면 concurrent로 확인).
+- `config` 훅에서 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`를 더한다. 그래야 Vite SSR과 Vitest에서도
+  라우터가 사용자 alias를 따라 앱과 같은 코어를 쓴다(§8, Phase 1에서 `ssrLoadModule` 기본값은 base, `noExternal`이면 concurrent로
+  확인. Vitest는 Phase 5에서 확인).
+- 구현(2026-12-01, Phase 5): `@lithent/router/routes`(`src/routes.ts`), `@lithent/router/vite`(`src/vite.ts`, 기본 export가
+  플러그인, `ROUTES_MODULE`·`MANIFEST_FILE` 상수). `routes.ts`는 Vite `runnerImport`로 실행하고 앱의 `resolve.alias`를 넘긴다.
+  개발 서버: `routes.ts` 변경, 또는 루트·`routes.ts`에 적힌 라우트 파일의 추가·삭제 → 가상 모듈 무효화 + 전체 새로고침.
+  `vite`는 선택 peer 의존성(`^8.0.0`)이다 — data mode만 쓰는 앱은 설치하지 않아도 된다. 브라우저 번들 크기는 그대로(5,999B).
 - 1차 비목표: 라우트 모듈 분리(클라이언트 번들에서 loader 제거) — DC-4 후속과 함께.
 
 ## 11. `flatRoutes()`
@@ -564,7 +577,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | `server.js` + `sortFiles.js` + 페이지별 express 라우트 | catch-all 처리기 하나 (§9.1·§9.3) |
 | `serverHelper/*`의 `getEntries`·`getScriptPath`·`excludeRoutePath` | 플러그인 manifest. `serializeForScript`는 `serializeHydrationData`로 |
 | `src/base/route.ts`, `routeStore.ts`, `data.ts` | 삭제 |
-| `vite.config.js` 페이지별 lib entry | 앱 빌드 + `build.manifest` + 라우터 플러그인 |
+| `vite.config.js` 페이지별 lib entry | 앱 빌드 + 라우터 플러그인(manifest는 플러그인이 쓴다) |
 
 - URL·상태 코드·마크업은 지금과 같게 유지한다(RQ-13). `check:scaffold` 검사는 그대로 통과해야 한다.
 - 템플릿은 `flatRoutes()` 대신 `routes.ts`를 직접 보여 준다(DC-13 제안): 사용자가 어디를 고치면 되는지 한 파일에서 보인다.
@@ -661,7 +674,9 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   넣지 않아도 라우터가 새로 만드는 라우트의 오류는 그릴 수 있다(§7.2). 중간안(§7.3, 코어 +45B)이면 라우트 안 render 오류를 모두
   그리므로 `ErrorBoundary`도 동작과 맞는다. **2026-12-01: `lithent` 1.27.0의 helper `<ErrorBoundary>`로 라우트 안 모든 render 오류를
   그릴 수 있음을 확인(§7.4) → 설계자 추천 `ErrorBoundary`(RR 이름).**
-- [ ] **DC-12 앱 디렉토리 기본값** — `TBD`. 제안: `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`(lithent 템플릿 관례). RR 기본은 `app/`이고 옵션으로 바꿀 수 있다.
+- [x] **DC-12 앱 디렉토리 기본값은 `src`.** (사용자, 2026-12-01 — "좋아 추천안으로") `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`,
+  라우트 파일은 `src/routes/…`. 근거: create-lithent 템플릿과 lithent 프로젝트의 `src/` 관례와 같아 템플릿 이전 때 폴더 구조가 덜 바뀐다.
+  RR에서 오는 프로젝트는 `lithentRouter({ appDirectory: 'app' })` 한 줄이면 된다. 버린 대안: RR 기본값 `app/`.
 - [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.
 - [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.
 - [x] **DC-15 런타임 크기 예산은 보통 앱 조합 brotli 6,000B.** (사용자, 2026-12-01 — 크기 작업을 먼저 하고 결과로 정하기(B), 이어서
