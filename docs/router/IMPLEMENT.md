@@ -9,7 +9,7 @@
 | 0 | 문서 작성, 열린 결정 정리 | done |
 | 1 | 스파이크: 위험한 가정 확인 | done |
 | 2 | 패키지 골격, 경로·매칭 | done |
-| 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | todo |
+| 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | in progress |
 | 4 | SSR·hydration | todo |
 | 5 | config 헬퍼 + Vite 플러그인 | todo |
 | 6 | `flatRoutes()` | todo |
@@ -111,15 +111,22 @@ Files:
 기본 테스트: `pnpm --filter @lithent/router test` (두 코어), 기존 `pnpm test:dual` 변화 없음.
 완료 기준: 매칭 테스트 통과, 코어 소스 diff 없음.
 
-## Phase 3 — 브라우저 라우터: todo
+## Phase 3 — 브라우저 라우터: in progress
 
 Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19, DC-20
 
 진입 기준: Phase 2 완료, DC-11(2026-12-01 확정 `ErrorBoundary`)·DC-18(2026-12-01 확정 `<ScrollRestoration>`) 확정, `lithent` 1.27.0 병합(2026-12-01 `acdc5e2`). — 충족
 
-- [ ] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
-- [ ] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인)
-- [ ] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse`
+- [x] history(browser·memory), 상태와 `subscribe`, 이동 순서(DESIGN §5.2): lazy·loader 병렬, 재실행 기준, 중단, redirect 연쇄 상한
+  (2026-12-01, `src/history.ts`·`src/router.ts`). redirect는 RR처럼 PUSH면 push(DESIGN §5.2 고침). 첫 로드에 loader가 있으면
+  `initialized: false`로 시작(`hydrationData`가 있으면 loader 없이 바로 true). 상태의 `location`은 RR처럼 basename을 포함한다
+- [x] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인). 루트 href는 basename 그대로(`/app`)
+- [ ] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse` — 라우터 핵심 부분 완료(2026-12-01: 가장 가까운 `ErrorBoundary`
+  라우트 또는 루트, 매치 없음은 루트에 404 `ErrorResponse`, `data()` 반환·throw, Response 본문 JSON/텍스트). 기본 오류 화면은 컴포넌트 단계
+- 라우터 핵심 테스트 `src/tests/router.test.ts` 22개(첫 로드·hydration 데이터·id, 이동·재실행 기준·중단·hash·POP·상대 경로·state,
+  redirect·연쇄 상한·오류 배정·`data()`·404, lazy 병렬·실패, basename·브라우저 history·dispose), 두 코어 통과. 패키지 전체 67개
+- 컴포넌트 단계에서 정할 것: 첫 로드 loader 대기 중 그릴 것(RR `HydrateFallback`에 해당 — 설계에 없음, 사용자 결정 필요),
+  라우트 `Component` 타입(`TagFunction`은 props 타입이 있는 `mount<RouteProps<…>>`를 받지 못한다)
 - [ ] render 오류(DC-11, DESIGN §7.4): `Outlet`이 `ErrorBoundary`가 있는 라우트의 요소를 `lithent/helper` `<ErrorBoundary>`로 감싸고
   라우트의 `ErrorBoundary`를 fallback으로 그린다. 루트는 기본 오류 화면으로 감싼다. 이동 뒤(새 라우트 요소를 넘긴 다음) `reset`.
   props 타입 `RouteErrorBoundaryProps`. `package.json` peer `lithent` ≥ 1.27.0. 테스트: `experiments/error-boundary/router-pattern-1.27.test.tsx`의

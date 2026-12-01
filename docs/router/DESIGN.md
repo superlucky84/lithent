@@ -149,7 +149,9 @@ navigate(to) / popstate:
   실행할 loader = 새 라우트 | 그 라우트의 pathname이 바뀐 라우트 | search가 바뀌었으면 전부 | 같은 URL이면 전부
   Promise.allSettled(loader들)
   signal이 중단됐으면 버린다
-  redirect가 있으면: navigate(그 주소, { replace: true }) — 연쇄 20회를 넘으면 오류
+  redirect가 있으면: 그 주소로 이동 — PUSH였으면 push, 첫 로드·POP·REPLACE면 replace (RR과 같음). 연쇄 20회를 넘으면 오류
+    (2026-12-01 고침: 처음엔 늘 replace라고 적었는데, 그러면 /a에서 /b를 눌러 /c로 redirect될 때 /a가 기록에서 사라진다. 보여 준 적 없는
+    /b만 기록에 남지 않으면 되므로 RR처럼 원래 동작을 따른다)
   오류 → 그 라우트와 위쪽에서 가장 가까운 오류 화면에 배정 (§7)
   PUSH·REPLACE면 history.pushState / replaceState  (POP은 이미 바뀌어 있음)
   state 갱신, navigation = idle → 알림 (DC-9의 우선순위)

@@ -1,0 +1,75 @@
+/**
+ * Loader results with a status: `redirect()`, `data()` and the error a route's
+ * `ErrorBoundary` receives for them. Names and shapes follow React Router
+ * (MIT) so route modules move over unchanged (docs/router DESIGN §7).
+ */
+
+const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+
+/** A value with a status and headers, returned or thrown by a loader. */
+export class DataWithResponseInit<T = unknown> {
+  constructor(
+    readonly data: T,
+    readonly init: ResponseInit = {}
+  ) {}
+}
+
+export const data = <T>(value: T, init?: number | ResponseInit) =>
+  new DataWithResponseInit(
+    value,
+    typeof init === 'number' ? { status: init } : init
+  );
+
+/** A redirect response; a loader returns or throws it. */
+export const redirect = (url: string, init: number | ResponseInit = 302) => {
+  const responseInit = typeof init === 'number' ? { status: init } : init;
+  const headers = new Headers(responseInit.headers);
+  headers.set('Location', url);
+  return new Response(null, {
+    ...responseInit,
+    status: responseInit.status || 302,
+    headers,
+  });
+};
+
+export const isRedirectResponse = (value: unknown): value is Response =>
+  value instanceof Response &&
+  REDIRECT_STATUSES.indexOf(value.status) !== -1 &&
+  value.headers.has('Location');
+
+/** The error a route gets for a thrown `data()`, a thrown response or a 404. */
+export class ErrorResponse {
+  readonly internal: boolean;
+  constructor(
+    readonly status: number,
+    readonly statusText = '',
+    readonly data: unknown = undefined,
+    internal = false
+  ) {
+    this.internal = internal;
+  }
+}
+
+export const isRouteErrorResponse = (error: unknown): error is ErrorResponse =>
+  !!error &&
+  typeof error === 'object' &&
+  typeof (error as ErrorResponse).status === 'number' &&
+  typeof (error as ErrorResponse).statusText === 'string' &&
+  typeof (error as ErrorResponse).internal === 'boolean' &&
+  'data' in (error as object);
+
+export const notFound = (pathname: string) =>
+  new ErrorResponse(
+    404,
+    'Not Found',
+    new Error(`No route matches URL "${pathname}"`),
+    true
+  );
+
+/** A response body as data: JSON when it says so, text otherwise. */
+export const readBody = async (response: Response) => {
+  const type = response.headers.get('Content-Type') || '';
+  if (/\bapplication\/json\b/.test(type)) return response.json();
+  const text = await response.text();
+  return text;
+};
