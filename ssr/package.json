@@ -5,6 +5,10 @@
   "description": "lithentSsr",
   "private": true,
   "packageManager": "pnpm@12.15.0",
+  "sideEffects": [
+    "./dist/lithentSsr.umd.js",
+    "./src/tests/**"
+  ],
   "main": "./dist/lithentSsr.cjs",
   "module": "./dist/lithentSsr.mjs",
   "types": "./dist/index.d.ts",
@@ -24,6 +28,9 @@
   "keywords": [
     "lithent"
   ],
+  "dependencies": {
+    "parse5": "^7.1.2"
+  },
   "peerDependencies": {
     "lithent": "^1.21.3"
   },

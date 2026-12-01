@@ -1,5 +1,36 @@
 # Release notes
 
+## 2026-11-30
+
+### lithent 1.27.0 / lithent-concurrent 0.3.0
+
+- Added low-level 3-mode `onRenderError` core hook (`RenderErrorHook`) to both
+  `lithent` and `lithent-concurrent`, and React-style `<ErrorBoundary>`
+  (`ErrorBoundaryProps`) in `lithent/helper` supporting normal JSX children,
+  `reset()`, nested/sibling boundaries, tree-shaking when unused, and SSR
+  `renderToString` / `hydration` flush.
+- Fixed an `updateCallback` slot (`upS`) rollback bug in both cores so
+  `updateCallback` is not skipped after a failed render.
+- Preserved inline SVG namespaces during initial rendering and updates,
+  including HTML content inside `foreignObject` and nested SVG elements.
+- `lithent/ssr` preserves form values and preformatted line breaks on first
+  paint and reuses table rows, columns and event targets during hydration.
+  Distribute the full `ssr/dist` directory when copying ESM files by hand.
+  Bundlers can drop the option HTML parser from hydration-only clients.
+- Cleaned up internal base core helpers without removing features, keeping
+  base UMD brotli under the 4,900B guard while adding `onRenderError` and SVG
+  namespace preservation.
+
+### Template toolchain
+
+- `@lithent/lithent-template-parser` 0.1.4 preserves JavaScript regular
+  expressions, division, callback bindings and meaningful template text.
+  Invalid directives, duplicate attributes and comment-only expressions
+  now produce diagnostics at their original source positions.
+- `@lithent/lithent-template-vite` 0.2.1 propagates template diagnostics and
+  source maps through the Vite build. `@lithent/lithent-vite` 0.4.2 picks up
+  the updated plugin through its pinned workspace dependency.
+
 ## 2026-11-29
 
 ### lithent 1.26.2: recovering from component errors

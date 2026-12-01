@@ -9,7 +9,9 @@ export { nextTickRender } from '@/hook/nextTickRender';
 export { createContext } from '@/hook/context';
 export { createLContext } from '@/hook/lcontext';
 export { unwrapChildren } from '@/utils/children';
+export { ErrorBoundary } from '@/component/errorBoundary';
 
+export type { ErrorBoundaryProps } from '@/component/errorBoundary';
 export type { State } from '@/hook/state';
 export type { Computed } from '@/hook/computed';
 export type {

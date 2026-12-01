@@ -1,3 +1,4 @@
+import { captureFactories, rewriteTemplates } from './callbacks';
 import {
   RootNode,
   TemplateNode,
@@ -8,16 +9,27 @@ import {
   NodeType,
   DirectiveForNode,
 } from '../parser/ast';
+import { Position, positionAfter } from '../parser/tokens';
 import { tokenize } from '../parser/lexer';
 import { parse } from '../parser/parser';
-import { getConditionalGroup, getDirective, transform } from '../transform';
+import {
+  getConditionalGroup,
+  getDirective,
+  transform,
+  type TransformOptions,
+} from '../transform';
 import { scanTemplates } from '../docPipe/scan';
 
 /**
  * Generate JavaScript code from AST
  */
-export function generate(ast: RootNode, options?: GenerateOptions): string {
-  const opts: Required<GenerateOptions> = {
+export function generate(
+  ast: RootNode,
+  options?: GenerateOptions,
+  transformOptions?: TransformOptions
+): string {
+  const opts: GenerationContext = {
+    transformOptions,
     templateFactory: 'h',
     templateFragmentFactory: 'Fragment',
     ...options,
@@ -33,12 +45,16 @@ export interface GenerateOptions {
   templateFragmentFactory?: string;
 }
 
+interface GenerationContext extends Required<GenerateOptions> {
+  transformOptions?: TransformOptions;
+}
+
 /**
  * Generate code for children nodes
  */
 function generateChildren(
   children: TemplateNode[],
-  options: Required<GenerateOptions>
+  options: GenerationContext
 ): string {
   const childrenCode = children
     .map(child => generateNode(child, options))
@@ -59,10 +75,7 @@ function generateChildren(
 /**
  * Generate code for a single node
  */
-function generateNode(
-  node: TemplateNode,
-  options: Required<GenerateOptions>
-): string {
+function generateNode(node: TemplateNode, options: GenerationContext): string {
   switch (node.type) {
     case NodeType.ELEMENT:
       return generateElement(node, options);
@@ -85,7 +98,7 @@ function generateNode(
  */
 function generateElement(
   node: ElementNode,
-  options: Required<GenerateOptions>
+  options: GenerationContext
 ): string {
   // Check if this element has l-for directive
   const forDirective = node.directives.find(
@@ -109,7 +122,7 @@ function generateElement(
  */
 function generateNormalElement(
   node: ElementNode,
-  options: Required<GenerateOptions>
+  options: GenerationContext
 ): string {
   const factory = options.templateFactory;
 
@@ -137,7 +150,7 @@ function generateNormalElement(
  */
 function generateFragment(
   node: FragmentNode,
-  options: Required<GenerateOptions>
+  options: GenerationContext
 ): string {
   const factory = options.templateFactory;
   const fragment = options.templateFragmentFactory;
@@ -156,10 +169,7 @@ function generateFragment(
 /**
  * Generate props object
  */
-function generateProps(
-  node: ElementNode,
-  options: Required<GenerateOptions>
-): string {
+function generateProps(node: ElementNode, options: GenerationContext): string {
   if (node.attributes.length === 0) {
     return 'null';
   }
@@ -180,7 +190,11 @@ function generateProps(
     } else {
       // Dynamic expression
       value = expressionCode(
-        transformExpression(attr.value.expression, options)
+        transformExpression(
+          attr.value.expression,
+          options,
+          attr.expressionStart
+        )
       );
     }
 
@@ -202,9 +216,11 @@ function generateText(node: TextNode): string {
  */
 function generateInterpolation(
   node: InterpolationNode,
-  options: Required<GenerateOptions>
+  options: GenerationContext
 ): string {
-  return expressionCode(transformExpression(node.expression, options));
+  return expressionCode(
+    transformExpression(node.expression, options, node.expressionStart)
+  );
 }
 
 /**
@@ -213,10 +229,14 @@ function generateInterpolation(
 function generateForLoop(
   node: ElementNode,
   directive: DirectiveForNode,
-  options: Required<GenerateOptions>
+  options: GenerationContext
 ): string {
   const { item, index, list } = directive;
-  const listCode = transformExpression(list, options);
+  const listCode = transformExpression(
+    list,
+    options,
+    directive.expressionStart
+  );
 
   // Generate the element code (without the for directive)
   const elementWithoutFor: ElementNode = {
@@ -236,14 +256,17 @@ function generateForLoop(
       },
     };
   }
-  const elementCode = generateElement(elementWithoutFor, options);
-
-  // Generate map function
-  if (index) {
-    return `(${listCode}).map((${item}, ${index}) => ${elementCode})`;
-  } else {
-    return `(${listCode}).map(${item} => ${elementCode})`;
+  const params = index ? `(${item}, ${index})` : item;
+  const callback = (context: GenerationContext) =>
+    `${params} => ${generateElement(elementWithoutFor, context)}`;
+  const factories = [options.templateFactory, options.templateFragmentFactory];
+  const names: string[] = factories.join(' ').match(/[A-Za-z_$][\w$]*/g) ?? [];
+  if (!names.includes(item) && !(index && names.includes(index))) {
+    return `(${listCode}).map(${callback(options)})`;
   }
+
+  const capture = captureFactories(options, JSON.stringify(node));
+  return `(${listCode}).map(${capture.open}${callback(capture.options)}${capture.close})`;
 }
 
 /**
@@ -251,7 +274,7 @@ function generateForLoop(
  */
 function generateConditionalGroup(
   group: any,
-  options: Required<GenerateOptions>
+  options: GenerationContext
 ): string {
   // Start with if condition
   const ifDirective = getDirective(group.if, NodeType.DIRECTIVE_IF);
@@ -267,7 +290,7 @@ function generateConditionalGroup(
   };
 
   delete (ifElementWithoutDirective as any).__conditionalGroup;
-  let code = `(${transformExpression(ifDirective.condition, options)}) ? ${generateElement(ifElementWithoutDirective, options)}`;
+  let code = `(${transformExpression(ifDirective.condition, options, ifDirective.expressionStart)}) ? ${generateElement(ifElementWithoutDirective, options)}`;
 
   // Add else-if conditions
   for (const elseIfNode of group.elseIfs || []) {
@@ -284,7 +307,7 @@ function generateConditionalGroup(
       ),
     };
 
-    code += ` : (${transformExpression(elseIfDirective.condition, options)}) ? ${generateElement(elseIfElementWithoutDirective, options)}`;
+    code += ` : (${transformExpression(elseIfDirective.condition, options, elseIfDirective.expressionStart)}) ? ${generateElement(elseIfElementWithoutDirective, options)}`;
   }
 
   // Add else condition
@@ -301,7 +324,7 @@ function generateConditionalGroup(
     code += ' : null';
   }
 
-  return code;
+  return `(${code})`;
 }
 
 export function formatCode(code: string): string {
@@ -327,51 +350,28 @@ function expressionCode(expression: string): string {
 
 function transformExpression(
   expression: string,
-  options: Required<GenerateOptions>
+  options: GenerationContext,
+  origin?: Position
 ): string {
-  if (!expression.includes('<')) {
-    return expression;
-  }
-
+  if (!expression.includes('<')) return expression;
   const matches = scanTemplates(expression);
-  if (matches.length === 0) {
-    return expression;
-  }
-
-  let result = '';
-  let lastIndex = 0;
-  let changed = false;
-
-  for (const match of matches) {
-    let replacement: string | null = null;
-    try {
-      replacement = compileEmbeddedTemplate(match.snippet, options);
-    } catch {
-      replacement = null;
+  if (!matches.length) return expression;
+  let position = origin;
+  let previous = 0;
+  return rewriteTemplates(
+    expression,
+    matches,
+    options,
+    'expression',
+    (match, scoped) => {
+      if (position)
+        position = positionAfter(position, expression, previous, match.start);
+      previous = match.start;
+      const ast = transform(
+        parse(tokenize(match.snippet, position), true),
+        options.transformOptions
+      );
+      return generateChildren(ast.children, scoped);
     }
-
-    if (!replacement) {
-      result += expression.slice(lastIndex, match.end);
-      lastIndex = match.end;
-      continue;
-    }
-
-    result += expression.slice(lastIndex, match.start) + replacement;
-    lastIndex = match.end;
-    changed = true;
-  }
-
-  result += expression.slice(lastIndex);
-
-  return changed ? result : expression;
-}
-
-function compileEmbeddedTemplate(
-  templateSource: string,
-  options: Required<GenerateOptions>
-): string {
-  const tokens = tokenize(templateSource);
-  const ast = parse(tokens, true);
-  const transformedAst = transform(ast);
-  return generate(transformedAst, options);
+  ).toString();
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { h, mount, Fragment } from 'lithent';
+import { h, mount, Fragment, nextTick } from 'lithent';
+import { hydration } from '../hydration';
 import { renderToString } from '../renderToString';
 
 // ── helpers ──
@@ -127,5 +128,209 @@ describe('renderToString — attribute escaping', () => {
     wrap.innerHTML = render(Comp);
     expect(wrap.children.length).toBe(1);
     expect(wrap.firstElementChild!.getAttribute('title')).toBe(value);
+  });
+});
+
+describe('browser parsing and hydration', () => {
+  it.each([true, false])(
+    'updates existing rows and buttons (explicit tbody = %s)',
+    async explicit => {
+      let rows = [1, 2];
+      let update = () => {};
+      let clicks = 0;
+      const Table = mount(renew => {
+        update = renew;
+        return () => {
+          const children = rows.map(id =>
+            h(
+              'tr',
+              { key: id },
+              h('td', {}, h('button', { onClick: () => clicks++ }, id))
+            )
+          );
+          return h('table', {}, explicit ? h('tbody', {}, children) : children);
+        };
+      });
+      const host = document.createElement('div');
+      host.innerHTML = render(Table);
+      const section = host.querySelector('tbody');
+      expect(section).toBeTruthy();
+      const [one, two] = host.querySelectorAll('tr');
+      const button = two.querySelector('button')!;
+      hydration(h(Table, {}), host);
+      expect(host.querySelector('tbody')).toBe(explicit ? section : null);
+      rows = [2, 3];
+      update();
+      await nextTick();
+      expect(host.querySelector('tr')).toBe(two);
+      expect(host.contains(one)).toBe(false);
+      expect(two.querySelector('button')).toBe(button);
+      button.click();
+      expect(clicks).toBe(1);
+      expect(host.textContent).toBe('23');
+    }
+  );
+
+  it('keeps form values and the first newline through HTML parsing and hydration', () => {
+    const value = '\n<&';
+    const make = () =>
+      h(
+        'div',
+        {},
+        h('textarea', { value }),
+        h('textarea', {}, '\ntext'),
+        h('pre', {}, '\n', 'formatted'),
+        h(
+          'select',
+          { value: 'b c' },
+          h('option', { selected: true }, 'a'),
+          h(
+            'optgroup',
+            { label: 'group' },
+            h('option', {}, ' b  c '),
+            h('option', { value: 'b c' }, 'last')
+          )
+        )
+      );
+    const host = document.createElement('div');
+    const read = () => [
+      ...Array.from(host.querySelectorAll('textarea'), el => el.value),
+      host.querySelector('pre')?.textContent,
+      host.querySelector('select')?.selectedIndex,
+    ];
+    host.innerHTML = renderToString(make());
+    expect(read()).toEqual([value, '\ntext', '\nformatted', 1]);
+    hydration(make(), host);
+    expect(read()).toEqual([value, '\ntext', '\nformatted', 1]);
+  });
+
+  it('reuses mixed-case SVG elements and attaches events across foreignObject', () => {
+    let clicks = 0;
+    const make = () =>
+      h(
+        'svg',
+        {},
+        h('linearGradient', { id: 'gradient' }),
+        h(
+          'foreignObject',
+          {},
+          h('button', { onClick: () => clicks++ }, 'click')
+        )
+      );
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(make());
+    const gradient = host.querySelector('linearGradient');
+    const button = host.querySelector('button')!;
+    const tree = make();
+    hydration(tree, host);
+    expect(tree.children?.[0].el).toBe(gradient);
+    expect(button).toBeInstanceOf(HTMLButtonElement);
+    button.click();
+    expect(clicks).toBe(1);
+  });
+});
+
+describe('restoring SSR child nodes and values', () => {
+  it.each(['only', 'first', 'last'])(
+    'restores an empty %s text node for later updates',
+    async position => {
+      let value = '';
+      let update = () => {};
+      const Widget = mount(renew => {
+        update = renew;
+        return () => {
+          const children =
+            position === 'only'
+              ? [value]
+              : position === 'first'
+                ? [value, h('b', {}, '!')]
+                : [h('b', {}, '!'), value];
+          return h('p', {}, ...children);
+        };
+      });
+      const host = document.createElement('div');
+      host.innerHTML = render(Widget);
+      const sibling = host.querySelector('b');
+      hydration(h(Widget, {}), host);
+      const parent = host.firstElementChild!;
+      const text = position === 'last' ? parent.lastChild : parent.firstChild;
+      expect(text?.nodeType).toBe(Node.TEXT_NODE);
+      for (const next of ['ready', '', 'again']) {
+        value = next;
+        update();
+        await nextTick();
+        expect(text?.textContent).toBe(next);
+        expect(parent.contains(text)).toBe(true);
+        expect(host.querySelector('b')).toBe(sibling);
+      }
+    }
+  );
+
+  it.each([true, false])(
+    'preserves columns and the following button (explicit group %s)',
+    explicit => {
+      let clicks = 0;
+      const make = () =>
+        h(
+          'table',
+          {},
+          explicit
+            ? h('colgroup', {}, h('col', {}), h('col', {}))
+            : [h('col', {}), h('col', {})],
+          h(
+            'tbody',
+            {},
+            h(
+              'tr',
+              {},
+              h('td', {}, h('button', { onClick: () => clicks++ }, 'ok'))
+            )
+          )
+        );
+      const host = document.createElement('div');
+      host.innerHTML = renderToString(make());
+      const columns = [...host.querySelectorAll('col')];
+      const group = host.querySelector('colgroup');
+      const button = host.querySelector('button')!;
+      hydration(make(), host);
+      expect(host.querySelector('colgroup')).toBe(explicit ? group : null);
+      columns.forEach((column, index) =>
+        expect(host.querySelectorAll('col')[index]).toBe(column)
+      );
+      expect(host.querySelector('button')).toBe(button);
+      button.click();
+      expect(clicks).toBe(1);
+    }
+  );
+
+  it.each([
+    ['B', 'B'],
+    ['  B &amp;  C  ', 'B & C'],
+    ['<b>B</b><!-- omit --> C', 'B C'],
+  ])('matches option innerHTML %s on the first paint', (innerHTML, value) => {
+    const host = document.createElement('div');
+    const make = () =>
+      h(
+        'select',
+        { value },
+        h('option', {}, 'A'),
+        h('option', { innerHTML }),
+        h('option', { value }, 'duplicate')
+      );
+    host.innerHTML = renderToString(make());
+    const select = host.querySelector('select')!;
+    expect(select.value).toBe(value);
+    expect(select.selectedIndex).toBe(1);
+    hydration(make(), host);
+    expect(select.selectedIndex).toBe(1);
+  });
+
+  it.each(['\r', '\r\n', '\n', 'A\rB\nC'])('round-trips pre text %j', value => {
+    const host = document.createElement('div');
+    const make = () => h('pre', {}, value, h('b', {}, value));
+    host.innerHTML = renderToString(make());
+    expect(host.textContent).toBe(value + value);
+    hydration(make(), host);
+    expect(host.textContent).toBe(value + value);
   });
 });

@@ -572,6 +572,9 @@ importers:
 
   packages/lithentTemplateParser:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.26.2
+        version: 7.26.8
       magic-string:
         specifier: ^0.30.11
         version: 0.30.19
@@ -670,6 +673,10 @@ importers:
         version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
 
   ssr:
+    dependencies:
+      parse5:
+        specifier: ^7.1.2
+        version: 7.1.2
     devDependencies:
       express:
         specifier: ^4.21.1

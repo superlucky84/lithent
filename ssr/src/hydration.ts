@@ -1,4 +1,4 @@
-import { render } from 'lithent';
+import { onRenderError, render } from 'lithent';
 import type { WDom } from 'lithent';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -36,6 +36,7 @@ type Unit = {
  * still works.
  */
 export function hydration(wDom: WDom, wrapElement: HTMLElement) {
+  onRenderError()?.();
   const list = flatFragmentFromList([wDom]);
 
   if (wrapElement.tagName === 'HTML') {
@@ -53,9 +54,18 @@ export function hydration(wDom: WDom, wrapElement: HTMLElement) {
  */
 function hydrateChildren(list: WDom[], realList: ChildNode[], parent: Node) {
   const units = toUnits(list);
-  const reals = realList.filter(
+  let reals = realList.filter(
     node => node.nodeType === 1 || node.nodeType === 3
   );
+  if (
+    (parent as Element).localName === 'table' &&
+    (parent as Element).namespaceURI !== SVG_NS &&
+    units.some(u => u.tag === 'tr' || u.tag === 'col')
+  ) {
+    reals = unwrapImplicitSections(units, reals, parent).filter(
+      node => node.nodeType === 1 || node.nodeType === 3
+    );
+  }
   const nextReal: (ChildNode | null)[] = [];
   let last: Node | null = null;
 
@@ -113,7 +123,7 @@ function toUnits(list: WDom[]) {
       run.text += String(item.text);
     } else if (item.type === 'e') {
       run = undefined;
-      units.push({ w: [item], tag: String(item.tag).toLowerCase() });
+      units.push({ w: [item], tag: String(item.tag) });
     }
   });
 
@@ -123,8 +133,46 @@ function toUnits(list: WDom[]) {
 function matches(unit: Unit, node: ChildNode) {
   return unit.tag
     ? node.nodeType === 1 &&
-        (node as Element).tagName.toLowerCase() === unit.tag
+        (node as Element).localName ===
+          ((node as Element).namespaceURI === SVG_NS
+            ? unit.tag
+            : unit.tag.toLowerCase())
     : node.nodeType === 3 && !!unit.text;
+}
+
+/**
+ * Match the browser's grouped view of a table before aligning individual
+ * rows and columns. Explicit sections keep their elements and references.
+ */
+function unwrapImplicitSections(
+  units: Unit[],
+  nodes: ChildNode[],
+  parent: Node
+) {
+  const grouped: Unit[] = [];
+  let implicit: Unit | undefined;
+  for (const unit of units) {
+    const section =
+      unit.tag === 'tr' ? 'tbody' : unit.tag === 'col' ? 'colgroup' : undefined;
+    if (
+      implicit &&
+      (implicit.tag === section ||
+        (unit.text !== undefined && !unit.text.trim()))
+    )
+      continue;
+    implicit = section ? { tag: section, w: unit.w } : undefined;
+    grouped.push(implicit || { ...unit });
+  }
+  align(grouped, nodes);
+  for (const unit of grouped) {
+    if (unit.real && (unit.w[0].tag === 'tr' || unit.w[0].tag === 'col')) {
+      const section = unit.real as Element;
+      while (section.firstChild)
+        parent.insertBefore(section.firstChild, section);
+      section.remove();
+    }
+  }
+  return Array.from(parent.childNodes);
 }
 
 /**
@@ -253,7 +301,9 @@ function build(item: WDom, parent: Node, before: Node | null): Node | null {
   } else {
     const svgParent =
       (parent as Element).namespaceURI === SVG_NS &&
-      (parent as Element).localName !== 'foreignObject';
+      !['foreignObject', 'desc', 'title'].includes(
+        (parent as Element).localName
+      );
 
     element =
       tag === 'svg' || svgParent

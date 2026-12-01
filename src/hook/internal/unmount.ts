@@ -1,5 +1,6 @@
 import { WDom } from '@/types';
 import { checkEventKey } from '@/utils/predicator';
+import { updateEvent } from '@/render';
 import {
   componentMap,
   getCurrentComponent,
@@ -25,28 +26,19 @@ export const runUnmountQueueFromWDom = (newWDom: WDom) => {
       componentMap.delete(compKey);
     }
   }
-  recursiveRunUnmount(newWDom);
-};
-
-const recursiveRunUnmount = (wDom: WDom) => {
   // A portal host belongs to the caller and survives removal. Release its
   // handlers while leaving listeners on discarded ordinary DOM untouched.
-  if (wDom.tag === 'portal' && wDom.el) {
-    for (const key in wDom.props) {
+  if (newWDom.tag === 'portal' && newWDom.el) {
+    for (const key in newWDom.props) {
       if (checkEventKey(key)) {
-        wDom.el.removeEventListener(
-          key.slice(2).toLowerCase(),
-          wDom.props[key] as EventListener
+        updateEvent(
+          newWDom.el as HTMLElement,
+          key,
+          undefined,
+          newWDom.props[key] as (e: Event) => void
         );
       }
     }
   }
-  (wDom.children || []).forEach(item => {
-    const childComKey = item.compKey;
-    if (childComKey) {
-      runUnmountQueueFromWDom(item);
-    } else {
-      recursiveRunUnmount(item);
-    }
-  });
+  (newWDom.children || []).forEach(runUnmountQueueFromWDom);
 };

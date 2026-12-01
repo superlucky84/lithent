@@ -58,12 +58,14 @@ Wrap the value in `{}` to bind a JavaScript expression.
 
 ## 3. Text Interpolation
 
-Use `{}` anywhere inside element content to inject expressions.
+Use `{}` anywhere inside element content to inject expressions. A comment may accompany an expression. A comment alone inside braces produces a compile error.
 ```html
 <div>{message}</div>
 <span>Count: {count + 1}</span>
 <p>{user.name} — {user.email}</p>
 ```
+
+A literal less-than sign in body text is preserved unless it opens a tag, fragment, or HTML comment. For example, `<p>1 < 2</p>` renders the text `1 < 2`.
 
 Plain text and interpolations can mix freely:
 ```html
@@ -92,6 +94,7 @@ All Lithent directives use the `l-` prefix.
 Rules:
 - `l-else-if` and `l-else` must immediately follow a sibling `l-if` / `l-else-if`.
 - Whitespace or comments between siblings are allowed.
+- Each element accepts one conditional directive. `l-else` has no value.
 - Expressions always appear inside `{}`.
 
 ### 4.2 `l-for`
@@ -114,7 +117,7 @@ Rules:
 
 Rules:
 - Syntax: `l-for={item in list}` or `l-for={(item, index) in list}`.
-- `item` receives each element, `index` is optional.
+- `item` receives each element, `index` is optional. Both must be valid parameter names in a strict-mode JavaScript module.
 - `list` can be any JavaScript expression that yields an array.
 - When `l-for` and `l-if` share an element, the loop runs first, so the condition can reference `item` and `index`. A following conditional chain is evaluated within that loop.
 
@@ -196,7 +199,7 @@ ForExpression   ::= Identifier 'in' Expression
 
 Children        ::= (Element | Fragment | Text | Interpolation | Comment)*
 
-Text            ::= [^<{]+
+Text            ::= (Character except "{" and the start of markup)+
 Interpolation   ::= '{' Expression '}'
 Comment         ::= '<!--' .* '-->'
 
@@ -217,10 +220,13 @@ The parser emits descriptive errors with line and column numbers for:
 - mismatched or unclosed tags,
 - invalid directive ordering,
 - unterminated interpolations,
-- malformed `l-for` expressions,
+- malformed `l-for` expressions or repeated item/index names,
+- repeated attribute names on one element,
 - unexpected end-of-input.
 
 ---
+
+Unknown punctuation in an attribute name is a compile error. Errors from embedded templates use the coordinates of the enclosing input. Document transforms report one-based positions in the original file.
 
 This specification mirrors the behaviour implemented in the parser source
 (`packages/lithentTemplateParser/src`). Use it as a reference when extending the
