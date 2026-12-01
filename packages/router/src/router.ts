@@ -378,11 +378,12 @@ export const createRouter = ({
     if (!matches) return commit(notFoundState(dataRoutes, location));
 
     const previous = state;
-    if (
-      previous.initialized &&
-      pathOf(previous.location) === pathOf(location) &&
-      previous.location.hash !== location.hash
-    ) {
+    const sameUrl =
+      previous.initialized && pathOf(previous.location) === pathOf(location);
+    // Only the hash: commit without loaders. Dropping the hash is not a hash
+    // change, so it runs the loaders like the same URL (React Router's
+    // isHashChangeOnly).
+    if (sameUrl && location.hash) {
       return commit({
         matches,
         loaderData: previous.loaderData,
@@ -396,20 +397,21 @@ export const createRouter = ({
       signal: own.signal,
     });
     const searchChanged = previous.location.search !== location.search;
-    const sameUrl =
-      previous.initialized && pathOf(previous.location) === pathOf(location);
 
-    const outcomes = await runLoaders(matches, request, (m, i) => {
-      const before = previous.matches[i];
-      return (
-        !previous.initialized ||
-        !before ||
-        before.route.id !== m.route.id ||
-        before.pathname !== m.pathname ||
+    // A loader runs again when its route has no data — a new route, the
+    // first load, or a loader that failed before (React Router's
+    // isNewLoader) — when its pathname changed, the search changed, or the
+    // URL is the same. A route with data was in the previous matches at the
+    // same depth, so `previous.matches[i]` is that route.
+    const outcomes = await runLoaders(
+      matches,
+      request,
+      (m, i) =>
+        !(m.route.id in previous.loaderData) ||
+        previous.matches[i].pathname !== m.pathname ||
         searchChanged ||
         sameUrl
-      );
-    });
+    );
 
     if (own.signal.aborted) return;
 
