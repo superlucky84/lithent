@@ -63,7 +63,8 @@
     "watch": "vite build --watch",
     "test": "vitest run --reporter verbose",
     "test:dev": "vitest",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "check:mutations": "node scripts/check-mutations.mjs"
   },
   "peerDependencies": {
     "lithent": "^1.27.0",

@@ -14,7 +14,7 @@
 | 5 | config 헬퍼 + Vite 플러그인 | done |
 | 6 | `flatRoutes()` | done |
 | 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | done |
-| 8 | Test Hardening | todo |
+| 8 | Test Hardening | done |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | todo |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | todo |
 | 11 | Integration Test | todo |
@@ -359,18 +359,40 @@ Files:
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
-## Phase 8 — Test Hardening: todo
+## Phase 8 — Test Hardening: done
 
 Refs: RQ-1, RQ-2, RQ-4, RQ-5, RQ-6, RQ-7, RQ-9, RQ-12, RQ-17
 
-진입 기준: Phase 7 완료.
+진입 기준: Phase 7 완료. — 충족 (2026-12-01)
 
-- [ ] 경계 사례: 인코딩된 params, 끝 `/`, `basename` 밖 주소, 같은 URL 이동, hash만 바뀌는 이동, 빠른 연속 이동, Error가 아닌 값 throw,
-  redirect 순환, 언마운트 중 이동, loader가 `undefined` 반환
-- [ ] 음성 대조: 순위 규칙·중단·hydration loader 미실행·요청별 데이터·`flatRoutes` 중첩 탈출을 일부러 깨뜨린 사본에서 테스트가 실패하는지 기록
+- [x] 경계 사례 `src/tests/edge.test.tsx` 18개(두 코어): 인코딩된 params(`%2F`는 한 param 안), 끝 `/`와 상대 경로, `basename` 경계·대소문자,
+  같은 URL 이동(REPLACE, loader 전부), hash(새·같은 hash는 loader 없이, hash 지우기는 loader), 빠른 연속 이동 3번(순서 뒤바뀐 완료에도
+  마지막만 커밋, 앞의 둘 abort), 첫 로드 중 이동, 자기 자신으로 redirect(오류로 멈춤), Error가 아닌 값 throw(loader: 문자열·객체·`null`,
+  render: 문자열·객체), loader `undefined`(다음 이동에서 유지, SSR·`serializeHydrationData`·hydration에서 loader 없이 같은 화면),
+  이동 중 `RouterProvider` 언마운트(오류 없음), 언마운트되면서 이동하는 페이지(새 이동이 이김), 현재 주소로 가는 `Link`(REPLACE),
+  setup과 mount 사이에 시작된 이동을 읽기 함수가 따라잡음
+- [x] 여기서 찾아 고친 것 (RR 8.5.3 소스와 대조):
+  - **버그**: loader가 실패해 데이터가 없는 라우트 아래 다른 자식으로 가면 그 라우트 loader를 다시 부르지 않고 데이터 없이 그렸다.
+    RR `isNewLoader`처럼 데이터가 없는 라우트는 늘 다시 부른다. 이 조건이 새 라우트·첫 로드도 덮어 규칙이 짧아졌다(크기 5,999B → 5,978B)
+  - hash 규칙을 RR `isHashChangeOnly`에 맞춤: 같은 hash로 다시 가면 loader 없이, hash를 지우면 loader 실행(전에는 반대였다)
+  - 같은 URL 이동은 `navigate()`도 REPLACE로 둔다 — RR은 `Link`만 REPLACE, `navigate()`는 PUSH. 기록이 늘지 않는 쪽으로 남기고
+    DESIGN §5.2에 RR과 다른 점으로 적었다
+- [x] 음성 대조 `packages/router/scripts/check-mutations.mjs`(`check:mutations`): 12개 — 순위, 중단, hydration loader 미실행(DC-4),
+  요청별 데이터(DC-10), `flatRoutes` `_` 탈출, hash 규칙, 데이터 없는 라우트 재실행, 같은 URL REPLACE, redirect basename, 읽기 함수
+  따라잡기(RQ-17), `RouterProvider` 하나(DC-20), 이동 뒤 render 오류 해제(DC-11). 처음 실행에서 읽기 함수 따라잡기를 지워도 실패하는
+  테스트가 없어 테스트를 하나 더했다. 이후 **base·concurrent 두 코어 모두 12/12 검출**. 깨끗한 `src/`에서만 돌고 끝나면 되돌린다
+- 결과 (2026-12-01): 패키지 테스트 144개(+18) 두 코어 통과, `tsc --noEmit`·eslint 통과, `pnpm size` 5,978B / 6,000B.
 
 기본 테스트: 패키지 테스트 두 코어.
-완료 기준: 음성 대조가 모두 검출된다.
+완료 기준: 음성 대조가 모두 검출된다. — 충족 (2026-12-01)
+
+Files:
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/tests/edge.test.tsx` (added)
+- `packages/router/scripts/check-mutations.mjs` (added)
+- `packages/router/package.json` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 ## Phase 9 — 템플릿 이전: todo
 
@@ -469,6 +491,8 @@ Refs: RQ-13, RQ-15, DC-17
 - 2026-12-01: **DC-22 확정 B**, **Phase 7 완료.** 루트 빌드·`test:dual` 연결, `private` 해제·peer `lithent ^1.27.0`·README,
   release-policy 등록(baseline 0.1.0, 자동 발행 없음), 설치 소비자 검사(9개 패키지 ALL PASS — 라우터 CJS 타입 버그 하나 찾아 고침),
   `pnpm size`에 라우터 5,999B / 6,000B. 다음: Phase 8(Test Hardening) — 진입 전 결정 없음. Phase 12 전에 첫 발행 방식 결정이 필요하다.
+- 2026-12-01: **Phase 8 완료.** 경계 사례 18개(버그 하나 — 데이터 없는 라우트 재실행 — 와 hash 규칙을 RR에 맞춤), 음성 대조 12개
+  두 코어 모두 검출. 패키지 테스트 144개, 크기 5,978B. 다음: Phase 9(템플릿 이전) — **진입 전 결정 필요: DC-13·DC-14·DC-16**.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: Phase 7 완료 커밋(이 문서를 담은 커밋)
+- 기준 커밋: Phase 8 완료 커밋(이 문서를 담은 커밋)

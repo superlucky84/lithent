@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 7 완료** — 확정: DC-1~DC-12, DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-13·DC-14·DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 8 완료** — 확정: DC-1~DC-12, DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-13·DC-14·DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -144,10 +144,15 @@ navigate(to) / popstate:
   next = resolve(to, 현재 위치, basename)
   이전 이동의 AbortController.abort(); 새 controller
   matches' = match(routes, next.pathname)          // 없으면 루트에 404 오류 (§7)
-  hash만 다르면: loader 없이 바로 커밋 (스크롤만)
+  hash만 다르면: loader 없이 바로 커밋 (스크롤만). RR isHashChangeOnly와 같이 pathname·search가 같고 새 주소에 hash가 있을 때다 —
+    같은 hash로 다시 가도 loader 없이, hash를 지우는 이동(/a#x → /a)은 같은 URL이라 loader 전부 (2026-12-01 Phase 8에서 맞춤)
   navigation = { state: 'loading', location: next } → 알림 (sync)
   매치된 라우트의 lazy 모듈을 병렬로 받는다 (signal)
-  실행할 loader = 새 라우트 | 그 라우트의 pathname이 바뀐 라우트 | search가 바뀌었으면 전부 | 같은 URL이면 전부
+  실행할 loader = 데이터가 없는 라우트(새 라우트·첫 로드·전에 loader가 실패한 라우트 — RR isNewLoader) | 그 라우트의 pathname이
+    바뀐 라우트 | search가 바뀌었으면 전부 | 같은 URL이면 전부 (2026-12-01 Phase 8: 전에는 "새 라우트"만 보아, loader가 실패한 라우트
+    아래 다른 자식으로 가면 그 라우트를 다시 부르지 않고 데이터 없이 그렸다)
+  같은 URL로 가는 이동은 REPLACE다(`replace`를 주지 않았을 때). RR의 `Link`와 같고, RR의 `navigate()`는 PUSH해 같은 기록이 하나 더
+    생긴다 — 여기서는 `navigate()`도 REPLACE로 둔다(RR과 다른 점, 기록이 늘지 않는 쪽)
   Promise.allSettled(loader들)
   signal이 중단됐으면 버린다
   redirect가 있으면: 그 주소로 이동 — PUSH였으면 push, 첫 로드·POP·REPLACE면 replace (RR과 같음). 연쇄 20회를 넘으면 오류
@@ -614,7 +619,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 - `@lithent/router` 런타임: **보통 앱 조합 brotli ≤ 6,000B (DC-15 확정)**. 처음 제안은 ≤ 4.0KB gzip이었다. 서버·빌드 entry는 예산을 두지 않는다.
 - 검사(Phase 7): `pnpm size`(`scripts/size-report.js`)가 `dist/lithentRouter.mjs`에서 보통 앱 조합을 esbuild(루트 dev 의존성)로 묶고
-  minify(`lithent`·`lithent/*` 외부)해 brotli를 잰다. 넘으면 CI "Runtime size budgets"가 실패한다. 2026-12-01: 5,999B.
+  minify(`lithent`·`lithent/*` 외부)해 brotli를 잰다. 넘으면 CI "Runtime size budgets"가 실패한다. 2026-12-01: 5,999B → Phase 8에서
+  loader 재실행 규칙을 RR isNewLoader로 고치며 조건이 줄어 **5,978B**(여유 22B).
 - Phase 3 측정과 크기 작업 (2026-12-01, 사용자 DC-15 "B: 크기 작업을 먼저 하고 그 결과로 예산"): esbuild 0.17.6 minify,
   `lithent`·`lithent/helper` 외부, 배포 파일(`dist/lithentRouter.mjs`)에서 앱이 가져오는 조합별로 잰다.
 
@@ -643,6 +649,9 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - 플러그인: 임시 디렉토리의 픽스처 프로젝트를 `vite build`해 chunk와 manifest를 확인한다.
 - 템플릿: `scripts/check-scaffold.mjs`(두 코어)와 Playwright e2e(이동, 뒤로·앞으로, 대기 표시기, 404·500).
 - 음성 대조: 핵심 규칙(순위, 중단, hydration에서 loader 미실행, 요청별 데이터)을 일부러 깨뜨린 사본에서 테스트가 실패하는지 확인한다.
+  Phase 8: `packages/router/scripts/check-mutations.mjs`(`pnpm --filter @lithent/router check:mutations`, `LITHENT_CORE=concurrent`로
+  concurrent 코어)가 12개 규칙을 하나씩 깨뜨리고 해당 테스트가 실패하는지 본 뒤 `src/`를 되돌린다(깨끗한 `src/`에서만 실행).
+  `flatRoutes()`는 RR 구현과의 차등 검사도 있다([experiments/flat-routes-diff](../../experiments/flat-routes-diff/README.md)).
 
 ## 15. 결정
 

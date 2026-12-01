@@ -1,0 +1,181 @@
+// Negative controls for the router's tests (docs/router IMPLEMENT Phase 8):
+// each mutation breaks one rule in src/, the named test files must then
+// fail, and src/ is put back. Run from a clean src/ (it refuses otherwise).
+//
+//   node scripts/check-mutations.mjs            every mutation, base core
+//   LITHENT_CORE=concurrent node scripts/...     the same on the concurrent core
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const vitest = resolve(root, '../../node_modules/.bin/vitest');
+
+const mutations = [
+  {
+    id: 'ranking',
+    rule: 'routes are ranked by score, not declaration order (RR ranking)',
+    file: 'src/match.ts',
+    find: 'a.score !== b.score\n      ? b.score - a.score\n      :',
+    replace: 'false\n      ? 0\n      :',
+    tests: ['src/tests/match.test.ts'],
+  },
+  {
+    id: 'abort',
+    rule: 'a newer navigation drops the older one (abort)',
+    file: 'src/router.ts',
+    find: '    if (own.signal.aborted) return;\n',
+    replace: '',
+    tests: ['src/tests/router.test.ts', 'src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'hydration-no-loader',
+    rule: 'with hydration data the first location runs no loader (DC-4)',
+    file: 'src/router.ts',
+    find: '    !hydrationData &&\n    !!initialMatches',
+    replace: '    !!initialMatches',
+    tests: ['src/tests/router.test.ts', 'src/tests/server.test.tsx'],
+  },
+  {
+    id: 'per-request-data',
+    rule: 'every server render draws its own request (DC-10)',
+    file: 'src/server.tsx',
+    find: '  const router = staticRouter(props.context);',
+    replace:
+      '  const router = ((globalThis as Record<string, Router>).__shared ||=\n    staticRouter(props.context));',
+    tests: ['src/tests/server.test.tsx'],
+  },
+  {
+    id: 'flat-routes-escape',
+    rule: "flatRoutes: a trailing `_` leaves the parent's layout",
+    file: 'src/flat-routes.ts',
+    find: "    if (segment.endsWith('_') && raw.endsWith('_'))\n      segment = segment.slice(0, -1);\n",
+    replace: '',
+    tests: ['src/tests/fs-routes.test.ts'],
+  },
+  {
+    id: 'hash-only',
+    rule: 'only a new hash skips the loaders; dropping it runs them (isHashChangeOnly)',
+    file: 'src/router.ts',
+    find: 'if (sameUrl && location.hash) {',
+    replace: 'if (sameUrl && location.hash !== previous.location.hash) {',
+    tests: ['src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'missing-data',
+    rule: 'a route without data loads again (isNewLoader)',
+    file: 'src/router.ts',
+    find: '!(m.route.id in previous.loaderData) ||',
+    replace:
+      '(!previous.initialized || !previous.matches[i] || previous.matches[i].route.id !== m.route.id) ||',
+    tests: ['src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'same-url-replace',
+    rule: 'the URL on screen is replaced, not pushed again',
+    file: 'src/router.ts',
+    find: '? createPath(path) === createPath(state.location)',
+    replace: '? false',
+    tests: ['src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'redirect-basename',
+    rule: 'a redirect to an app path stays under the basename',
+    file: 'src/router.ts',
+    find: "const inApp = target.charAt(0) === '/' && target.charAt(1) !== '/';",
+    replace: 'const inApp = false;',
+    tests: ['src/tests/router.test.ts', 'src/tests/server.test.tsx'],
+  },
+  {
+    id: 'read-catch-up',
+    rule: 'a read function catches up on what changed before it mounted (RQ-17)',
+    file: 'src/hooks.ts',
+    find: '    update();\n    return router.subscribe(update);',
+    replace: '    return router.subscribe(update);',
+    tests: ['src/tests/components.test.tsx', 'src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'one-provider',
+    rule: 'one RouterProvider per document (DC-20)',
+    file: 'src/components.tsx',
+    find: '    if (getMountedRouter()) throw alreadyMounted();\n',
+    replace: '',
+    count: 2,
+    tests: ['src/tests/components.test.tsx'],
+  },
+  {
+    id: 'error-reset',
+    rule: 'a navigation clears render errors (DC-11)',
+    file: 'src/components.tsx',
+    find: '          resets.forEach(reset => reset());\n',
+    replace: '',
+    tests: ['src/tests/components.test.tsx'],
+  },
+];
+
+const dirty = execFileSync('git', ['status', '--porcelain', '--', 'src'], {
+  cwd: root,
+  encoding: 'utf8',
+});
+if (dirty.trim()) {
+  console.error(
+    'src/ has uncommitted changes; this script edits src/ and puts it back.'
+  );
+  process.exit(2);
+}
+
+const run = tests =>
+  spawnSync(vitest, ['run', ...tests], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 180_000,
+  });
+
+const all = [...new Set(mutations.flatMap(m => m.tests))];
+if (run(all).status !== 0) {
+  console.error('The tests fail without any mutation; fix them first.');
+  process.exit(2);
+}
+console.log(
+  `baseline: ${all.length} test files pass (${process.env.LITHENT_CORE || 'base'} core)`
+);
+
+let restore = null;
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.on(signal, () => {
+    if (restore) restore();
+    process.exit(130);
+  });
+
+let missed = 0;
+for (const mutation of mutations) {
+  const path = join(root, mutation.file);
+  const original = readFileSync(path, 'utf8');
+  const count = original.split(mutation.find).length - 1;
+  if (count !== (mutation.count || 1)) {
+    console.log(
+      `BROKEN ${mutation.id}: the code to mutate appears ${count} times`
+    );
+    missed++;
+    continue;
+  }
+  restore = () => writeFileSync(path, original);
+  try {
+    writeFileSync(path, original.split(mutation.find).join(mutation.replace));
+    const detected = run(mutation.tests).status !== 0;
+    console.log(
+      `${detected ? 'DETECTED' : 'MISSED  '} ${mutation.id}: ${mutation.rule}`
+    );
+    if (!detected) missed++;
+  } finally {
+    restore();
+    restore = null;
+  }
+}
+console.log(
+  missed
+    ? `${missed} of ${mutations.length} mutations not detected`
+    : `all ${mutations.length} mutations detected`
+);
+process.exit(missed ? 1 : 0);
