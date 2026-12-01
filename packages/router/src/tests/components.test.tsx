@@ -837,3 +837,49 @@ describe('render errors in routes, the 1.27.0 probe cases on the real router', (
     expect(host.innerHTML).toBe('<p>x</p>');
   });
 });
+
+describe('priority (DC-9)', () => {
+  const make = (priority: 'auto' | 'sync' | 'deferred') =>
+    createMemoryRouter(
+      [
+        {
+          path: '/',
+          Component: mount(() => () => (
+            <div>
+              <Outlet />
+            </div>
+          )),
+          children: [
+            { index: true, Component: mount(() => () => <p>home</p>) },
+            { path: 'next', Component: mount(() => () => <p>next</p>) },
+          ],
+        },
+      ],
+      { priority }
+    );
+  const c = core as unknown as { whenIdle?: () => Promise<void> };
+
+  it('sync draws the new screen in the next microtask on both cores', async () => {
+    const router = make('sync');
+    const host = await show(router);
+    await router.navigate('/next');
+    await nextTick();
+    expect(host.innerHTML).toBe('<div><p>next</p></div>');
+  });
+
+  it('auto and deferred draw it in the low lane on the concurrent core, at once on base', async () => {
+    for (const priority of ['auto', 'deferred'] as const) {
+      const router = make(priority);
+      const host = await show(router);
+      await router.navigate('/next');
+      await nextTick();
+      expect(host.innerHTML).toBe(
+        c.whenIdle ? '<div><p>home</p></div>' : '<div><p>next</p></div>'
+      );
+      if (c.whenIdle) await c.whenIdle();
+      await settle();
+      expect(host.innerHTML).toBe('<div><p>next</p></div>');
+      cleanups.pop()!();
+    }
+  });
+});

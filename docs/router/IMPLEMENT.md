@@ -9,7 +9,7 @@
 | 0 | 문서 작성, 열린 결정 정리 | done |
 | 1 | 스파이크: 위험한 가정 확인 | done |
 | 2 | 패키지 골격, 경로·매칭 | done |
-| 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | in progress |
+| 3 | 브라우저 라우터 (이동, loader, 오류, 컴포넌트, 읽기 함수) | done |
 | 4 | SSR·hydration | todo |
 | 5 | config 헬퍼 + Vite 플러그인 | todo |
 | 6 | `flatRoutes()` | todo |
@@ -111,7 +111,7 @@ Files:
 기본 테스트: `pnpm --filter @lithent/router test` (두 코어), 기존 `pnpm test:dual` 변화 없음.
 완료 기준: 매칭 테스트 통과, 코어 소스 diff 없음.
 
-## Phase 3 — 브라우저 라우터: in progress
+## Phase 3 — 브라우저 라우터: done
 
 Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7, DC-8, DC-9, DC-11, DC-15, DC-18, DC-19, DC-20
 
@@ -135,27 +135,54 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7,
 - [x] `RouterProvider`(브라우저 문서당 하나, 두 번째 마운트는 오류), `Outlet`, `Link`, `NavLink`, 라우트 props `{ loaderData, params, matches }`,
   `ErrorBoundary` props `{ error, params }`, 읽기 함수 `useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData(id)`·
   `useSearchParams`·`useNavigate`(DESIGN §6). `useLoaderData`·`useRouteError`는 만들지 않는다(DC-6 고침)
-- [ ] 우선순위 `auto`·`sync`·`deferred`(DESIGN §8)
+- [x] 우선순위 `auto`·`sync`·`deferred`(DESIGN §8) — 2026-12-01: `sync`는 두 코어에서 다음 마이크로태스크에 새 화면, `auto`·`deferred`는
+  concurrent에서 낮은 우선순위(다음 마이크로태스크엔 이전 화면, `whenIdle` 뒤 새 화면), base에서는 바로 — 테스트 2개
 - [x] `<ScrollRestoration getKey?>`(DC-18, DESIGN §6.4): 없으면 스크롤 불변. 있으면 `history.scrollRestoration='manual'`, 이동 직전·`pagehide`에
   위치 저장(`sessionStorage`, 못 쓰면 메모리), 커밋 뒤 PUSH·REPLACE 맨 위/hash 요소/`preventScrollReset`, POP 복원, 첫 로드 복원, 두 코어 테스트
   — 2026-12-01 `src/scroll.ts`, 테스트 6개 두 코어 통과. 스크롤은 라우트와 같은 커밋 뒤 마이크로태스크에서 한다(트리에서 새 페이지보다
   앞에 놓여도 hash 요소를 찾도록)
-- [ ] 크기 측정 → DC-15 확정 — 측정(2026-12-01, esbuild 0.17.6 minify, `lithent`·`lithent/helper` 외부): 보통 앱 조합(브라우저 라우터·
+- [x] 크기 측정 → DC-15 확정 — 측정(2026-12-01, esbuild 0.17.6 minify, `lithent`·`lithent/helper` 외부): 보통 앱 조합(브라우저 라우터·
   컴포넌트·읽기 함수·`ScrollRestoration`·`redirect`·`data`) min 16,102B / gzip 6,752B / brotli 6,150B, 전부 gzip 7,197B. 모듈별 min:
   router 4,073 · match 3,117 · components 2,826 · hooks 1,323 · scroll 1,176 · history 1,058 · path 1,022 · context 906 · errors 810.
   배포 파일이 한 파일이고 최상위 `mount()`·`new WeakMap()`이 부수 효과로 보여, 매칭만 가져와도 gzip 4,098B가 된다. 제안 예산 4.0KB를
   넘어 사용자에게 물었다 → **B: 크기 작업 뒤 결과로 예산**(2026-12-01). 크기 작업 뒤: 보통 앱 gzip **6,337B**(−415B), 전부 6,781B,
-  매칭만 1,748B, 핵심만 4,288B(DESIGN §14.1 표). 예산 숫자 확정 대기
+  매칭만 1,748B, 핵심만 4,288B(DESIGN §14.1 표). **DC-15 확정(사용자): 보통 앱 조합 brotli 6,000B**(지금 5,804B). 검사는 Phase 7
 - [x] 테스트: `lithent/test`로 컴포넌트 테스트, 연속 이동·중단, 대기 중 이전 화면 유지, params만 바뀔 때 인스턴스 유지·props 갱신과 keyed 자식 초기화(DC-7), `lmount` 읽기 함수
   (2026-12-01: 코어 `render` + jsdom으로 작성 — `lithent/test`를 쓰지 않은 것은 라우터가 마운트·구독 순서를 직접 보아야 해서다)
 - [x] RQ-17 테스트: 읽기 함수마다 첫 빌드와 **업데이트 중 늦은 마운트**(`{open && <Panel />}`, 이미 있는 하위 라우트 뒤에 붙는 순서 포함)에서
   첫 render 값이 정확한지. 늦게 마운트된 `Outlet`은 같은 갱신 안에서(다음 매크로태스크 전에) 채워지는지
 - [x] DC-20 테스트: 두 번째 `RouterProvider` 마운트는 원인과 대안을 말하는 오류, 앞의 것을 정리한 뒤에는 마운트된다
-- 결과 (2026-12-01): 패키지 테스트 95개(매칭·경로 45, 라우터 핵심 22, 컴포넌트 22, 스크롤 6) 두 코어 통과, `tsc --noEmit` 통과.
-  남은 것: DC-15(크기 예산) 결정과 그에 따른 크기 작업, 우선순위 `sync`·`deferred` 옵션 테스트
+- 결과 (2026-12-01): 패키지 테스트 97개(매칭·경로 45, 라우터 핵심 22, 컴포넌트 24, 스크롤 6) 두 코어 통과, `tsc --noEmit` 통과.
+  코어 소스(`src/`, `lithentConcurrent/src/`) diff 없음(RQ-14). `path.ts`·`path.test.ts`·`match.test.ts`의 변경은 prettier 줄바꿈뿐이고,
+  `match.ts`는 오류 메시지 하나만 줄였다.
+- 진행 중 고친 설계: redirect는 RR처럼 PUSH면 push(DESIGN §5.2), 라우트 컴포넌트 타입은 `RouteComponent`(props 타입이 있는 `mount<…>`를
+  받음), 상태의 `location`은 RR처럼 basename 포함. 새 결정: DC-21(`HydrateFallback`), DC-15 숫자.
+- 다음 단계로 넘긴 것: SSR·hydration에서의 읽기 함수·오류 화면·`ScrollRestoration` 인라인 스크립트(Phase 4), peer `lithent` ≥ 1.27.0과
+  크기 검사(Phase 7).
 
 기본 테스트: 패키지 테스트 두 코어, `pnpm test:dual` 변화 없음.
-완료 기준: RQ-3~RQ-8, RQ-10, RQ-17 테스트 통과, 크기 예산 확정.
+완료 기준: RQ-3~RQ-8, RQ-10, RQ-17 테스트 통과, 크기 예산 확정. — 충족 (2026-12-01)
+
+Files:
+- `packages/router/src/router.ts` (added)
+- `packages/router/src/history.ts` (added)
+- `packages/router/src/errors.ts` (added)
+- `packages/router/src/context.ts` (added)
+- `packages/router/src/hooks.ts` (added)
+- `packages/router/src/components.tsx` (added)
+- `packages/router/src/scroll.ts` (added)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/match.ts` (modified)
+- `packages/router/src/path.ts` (modified)
+- `packages/router/src/tests/router.test.ts` (added)
+- `packages/router/src/tests/components.test.tsx` (added)
+- `packages/router/src/tests/scroll.test.tsx` (added)
+- `packages/router/src/tests/match.test.ts` (modified)
+- `packages/router/src/tests/path.test.ts` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 
 ## Phase 4 — SSR·hydration: todo
 
@@ -309,6 +336,8 @@ Refs: RQ-13, RQ-15, DC-17
   다음: DC-18(스크롤) → Phase 3 구현.
 - 2026-12-01: **DC-18 확정: B — `<ScrollRestoration />`을 넣었을 때만**(사용자). RQ-18, DESIGN §6.4, 템플릿 기본 포함. Phase 3 진입 결정이 모두
   끝났다. 다음: Phase 3 구현.
+- 2026-12-01: **Phase 3 완료.** DC-21(`HydrateFallback`)·DC-15(보통 앱 brotli 6,000B, 크기 작업 뒤 5,804B) 확정. 패키지 테스트 97개 두 코어
+  통과. 다음: Phase 4(SSR·hydration).
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: `acdc5e2` (main `6e16815`, `lithent` 1.27.0 병합)
+- 기준 커밋: `00b972d` 다음 커밋 (Phase 3 완료 기록)

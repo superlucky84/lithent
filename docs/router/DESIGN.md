@@ -571,7 +571,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 ### 14.1 크기 (DC-15 제안)
 
-- `@lithent/router` 런타임 entry ≤ 4.0KB gzip(제안). 서버·빌드 entry는 예산을 두지 않는다. 측정 후 확정한다.
+- `@lithent/router` 런타임: **보통 앱 조합 brotli ≤ 6,000B (DC-15 확정)**. 처음 제안은 ≤ 4.0KB gzip이었다. 서버·빌드 entry는 예산을 두지 않는다.
 - Phase 3 측정과 크기 작업 (2026-12-01, 사용자 DC-15 "B: 크기 작업을 먼저 하고 그 결과로 예산"): esbuild 0.17.6 minify,
   `lithent`·`lithent/helper` 외부, 배포 파일(`dist/lithentRouter.mjs`)에서 앱이 가져오는 조합별로 잰다.
 
@@ -653,7 +653,11 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [ ] **DC-12 앱 디렉토리 기본값** — `TBD`. 제안: `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`(lithent 템플릿 관례). RR 기본은 `app/`이고 옵션으로 바꿀 수 있다.
 - [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.
 - [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.
-- [ ] **DC-15 런타임 크기 예산** — `TBD`. 제안: ≤ 4.0KB gzip. Phase 3 측정 후 확정.
+- [x] **DC-15 런타임 크기 예산은 보통 앱 조합 brotli 6,000B.** (사용자, 2026-12-01 — 크기 작업을 먼저 하고 결과로 정하기(B), 이어서
+  "brotli 6,000B로 진행해줘") 보통 앱 조합(`createBrowserRouter`·`RouterProvider`·`Outlet`·`Link`·`NavLink`·`useParams`·`useNavigation`·
+  `useRouteLoaderData`·`ScrollRestoration`·`redirect`·`data`·`isRouteErrorResponse`)을 esbuild로 minify(`lithent` 외부)한 brotli. 크기 작업 뒤
+  5,804B(gzip 6,337B), 여유 약 3%. 단위는 코어·`lithent/element` 검사와 같은 brotli. 검사는 Phase 7에서 `scripts/size-report.js`에 넣는다(§14.1).
+  버린 대안: 처음 제안 ≤ 4.0KB gzip(순위 매칭·lazy·응답 처리·스크롤 같은 정한 기능을 빼야 닿는다).
 - [ ] **DC-16 Express 요청 변환 위치** — `TBD`. 제안: 템플릿 안 함수(§9.3). 대안: `@lithent/router/express` 진입점.
 - [x] **DC-17 배포 순서는 라우터 npm 발행 → 템플릿 병합.** (사실 기반, 2026-11-26) 템플릿은 GitHub main에서 바로 배포되므로,
   발행 전에 병합하면 새 프로젝트가 없는 패키지를 설치하려다 실패한다.
