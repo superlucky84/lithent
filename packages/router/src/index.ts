@@ -8,6 +8,7 @@ export {
 export { createBrowserHistory, createMemoryHistory } from './history';
 export { redirect, data, isRouteErrorResponse, ErrorResponse } from './errors';
 export { RouterProvider, Outlet, Link, NavLink } from './components';
+export { ScrollRestoration } from './scroll';
 export {
   useParams,
   useLocation,
@@ -35,6 +36,7 @@ export type {
   NavLinkProps,
 } from './components';
 export type { UIMatch } from './hooks';
+export type { ScrollRestorationProps } from './scroll';
 export type {
   RouteComponent,
   LoaderFunction,

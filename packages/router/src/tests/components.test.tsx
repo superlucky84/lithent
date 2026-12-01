@@ -669,7 +669,11 @@ describe('render errors in routes, the 1.27.0 probe cases on the real router', (
             Component: Layout,
             ErrorBoundary: View('layout'),
             children: [
-              { path: 'p', Component: Page, ErrorBoundary: (pageView || undefined) as never },
+              {
+                path: 'p',
+                Component: Page,
+                ErrorBoundary: (pageView || undefined) as never,
+              },
               {
                 path: 'boom',
                 Component: mount(() => () => {

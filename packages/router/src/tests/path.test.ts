@@ -4,11 +4,17 @@ import { joinPaths, normalizePathname, stripBasename } from '../path';
 
 describe('parsePath / createPath', () => {
   it('splits and joins pathname, search and hash', () => {
-    expect(parsePath('/a/b?x=1&y=2#top')).toEqual({ pathname: '/a/b', search: '?x=1&y=2', hash: '#top' });
+    expect(parsePath('/a/b?x=1&y=2#top')).toEqual({
+      pathname: '/a/b',
+      search: '?x=1&y=2',
+      hash: '#top',
+    });
     expect(parsePath('?x=1')).toEqual({ search: '?x=1' });
     expect(parsePath('#h')).toEqual({ hash: '#h' });
     expect(parsePath('')).toEqual({});
-    expect(createPath({ pathname: '/a', search: 'x=1', hash: 'h' })).toBe('/a?x=1#h');
+    expect(createPath({ pathname: '/a', search: 'x=1', hash: 'h' })).toBe(
+      '/a?x=1#h'
+    );
     expect(createPath({ search: '?', hash: '#' })).toBe('/');
   });
 
@@ -34,8 +40,16 @@ describe('resolvePath', () => {
   });
 
   it('normalizes search and hash and keeps them with an empty pathname', () => {
-    expect(resolvePath('?q=1#h', '/a')).toEqual({ pathname: '/a', search: '?q=1', hash: '#h' });
-    expect(resolvePath({ pathname: '/b', search: 'q=1' }, '/a')).toEqual({ pathname: '/b', search: '?q=1', hash: '' });
+    expect(resolvePath('?q=1#h', '/a')).toEqual({
+      pathname: '/a',
+      search: '?q=1',
+      hash: '#h',
+    });
+    expect(resolvePath({ pathname: '/b', search: 'q=1' }, '/a')).toEqual({
+      pathname: '/b',
+      search: '?q=1',
+      hash: '',
+    });
   });
 });
 

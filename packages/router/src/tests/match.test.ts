@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { matchPath, matchRoutes } from '../index';
 import { computeScore, explodeOptionalSegments } from '../match';
 
-type R = { id: string; path?: string; index?: boolean; caseSensitive?: boolean; children?: R[] };
+type R = {
+  id: string;
+  path?: string;
+  index?: boolean;
+  caseSensitive?: boolean;
+  children?: R[];
+};
 
 const ids = (routes: R[], location: string, basename?: string) =>
   matchRoutes(routes, location, basename)?.map(m => m.route.id) ?? null;
@@ -106,7 +112,11 @@ describe('nested routes', () => {
   it('returns matches from the root to the leaf', () => {
     expect(ids(tree, '/')).toEqual(['root', 'home']);
     expect(ids(tree, '/pasta')).toEqual(['root', 'category', 'category-index']);
-    expect(ids(tree, '/pasta/carbonara')).toEqual(['root', 'category', 'recipe']);
+    expect(ids(tree, '/pasta/carbonara')).toEqual([
+      'root',
+      'category',
+      'recipe',
+    ]);
   });
 
   it('a pathless layout adds no segment', () => {
@@ -115,10 +125,21 @@ describe('nested routes', () => {
 
   it('every match shares the full params, pathnames grow per level', () => {
     const matches = matchRoutes(tree, '/pasta/carbonara')!;
-    expect(matches[0].params).toEqual({ category: 'pasta', recipe: 'carbonara' });
+    expect(matches[0].params).toEqual({
+      category: 'pasta',
+      recipe: 'carbonara',
+    });
     expect(matches[0].params).toBe(matches[2].params);
-    expect(matches.map(m => m.pathname)).toEqual(['/', '/pasta', '/pasta/carbonara']);
-    expect(matches.map(m => m.pathnameBase)).toEqual(['/', '/pasta', '/pasta/carbonara']);
+    expect(matches.map(m => m.pathname)).toEqual([
+      '/',
+      '/pasta',
+      '/pasta/carbonara',
+    ]);
+    expect(matches.map(m => m.pathnameBase)).toEqual([
+      '/',
+      '/pasta',
+      '/pasta/carbonara',
+    ]);
   });
 
   it('nothing matches → null', () => {
@@ -126,23 +147,40 @@ describe('nested routes', () => {
   });
 
   it('an index route with children is rejected', () => {
-    expect(() => matchRoutes([{ id: 'x', index: true, children: [{ id: 'y', path: 'y' }] }], '/')).toThrow(
-      /index routes must not have child routes/
-    );
+    expect(() =>
+      matchRoutes(
+        [{ id: 'x', index: true, children: [{ id: 'y', path: 'y' }] }],
+        '/'
+      )
+    ).toThrow(/index routes must not have child routes/);
   });
 
   it('an absolute child path must start with the parent path', () => {
-    const ok: R[] = [{ id: 'p', path: '/a', children: [{ id: 'c', path: '/a/b' }] }];
+    const ok: R[] = [
+      { id: 'p', path: '/a', children: [{ id: 'c', path: '/a/b' }] },
+    ];
     expect(ids(ok, '/a/b')).toEqual(['p', 'c']);
-    const bad: R[] = [{ id: 'p', path: '/a', children: [{ id: 'c', path: '/x' }] }];
-    expect(() => matchRoutes(bad, '/x')).toThrow(/must start with the parent path/);
+    const bad: R[] = [
+      { id: 'p', path: '/a', children: [{ id: 'c', path: '/x' }] },
+    ];
+    expect(() => matchRoutes(bad, '/x')).toThrow(
+      /must start with the parent path/
+    );
   });
 });
 
 describe('path syntax', () => {
   it('optional segments expand present-first', () => {
-    expect(explodeOptionalSegments('/:lang?/about')).toEqual(['/:lang/about', '/about']);
-    expect(explodeOptionalSegments('/a?/b?')).toEqual(['/a/b', '/a', '/b', '/']);
+    expect(explodeOptionalSegments('/:lang?/about')).toEqual([
+      '/:lang/about',
+      '/about',
+    ]);
+    expect(explodeOptionalSegments('/a?/b?')).toEqual([
+      '/a/b',
+      '/a',
+      '/b',
+      '/',
+    ]);
     const tree: R[] = [{ id: 'about', path: '/:lang?/about' }];
     expect(matchRoutes(tree, '/about')![0].params).toEqual({});
     expect(matchRoutes(tree, '/en/about')![0].params).toEqual({ lang: 'en' });
@@ -163,24 +201,39 @@ describe('path syntax', () => {
 
   it('case is ignored unless caseSensitive', () => {
     expect(ids([{ id: 'a', path: '/About' }], '/about')).toEqual(['a']);
-    expect(ids([{ id: 'a', path: '/About', caseSensitive: true }], '/about')).toBeNull();
-    expect(ids([{ id: 'a', path: '/About', caseSensitive: true }], '/About')).toEqual(['a']);
+    expect(
+      ids([{ id: 'a', path: '/About', caseSensitive: true }], '/about')
+    ).toBeNull();
+    expect(
+      ids([{ id: 'a', path: '/About', caseSensitive: true }], '/About')
+    ).toEqual(['a']);
   });
 
   it('params are decoded, an encoded "/" stays inside one param, a bad escape is kept raw', () => {
     const tree: R[] = [{ id: 'user', path: '/users/:name' }];
-    expect(matchRoutes(tree, '/users/john%20doe')![0].params.name).toBe('john doe');
+    expect(matchRoutes(tree, '/users/john%20doe')![0].params.name).toBe(
+      'john doe'
+    );
     expect(matchRoutes(tree, '/users/a%2Fb')![0].params.name).toBe('a/b');
-    expect(matchRoutes(tree, '/users/%E0%A4%A')![0].params.name).toBe('%E0%A4%A');
+    expect(matchRoutes(tree, '/users/%E0%A4%A')![0].params.name).toBe(
+      '%E0%A4%A'
+    );
   });
 
   it('search and hash are not part of matching', () => {
     expect(ids([{ id: 'a', path: '/a' }], '/a?x=1#top')).toEqual(['a']);
-    expect(ids([{ id: 'a', path: '/a' }], { pathname: '/a', search: '?x=1' } as never)).toEqual(['a']);
+    expect(
+      ids([{ id: 'a', path: '/a' }], {
+        pathname: '/a',
+        search: '?x=1',
+      } as never)
+    ).toEqual(['a']);
   });
 
   it('basename is stripped at a segment boundary, case-insensitively', () => {
-    const tree: R[] = [{ id: 'root', path: '/', children: [{ id: 'a', path: 'a' }] }];
+    const tree: R[] = [
+      { id: 'root', path: '/', children: [{ id: 'a', path: 'a' }] },
+    ];
     expect(ids(tree, '/app/a', '/app')).toEqual(['root', 'a']);
     expect(ids(tree, '/APP/a', '/app')).toEqual(['root', 'a']);
     expect(ids(tree, '/app/a', '/app/')).toEqual(['root', 'a']);
@@ -194,9 +247,15 @@ describe('path syntax', () => {
 
 describe('matchPath', () => {
   it('matches whole by default and as a prefix with end: false', () => {
-    expect(matchPath('/a/:id', '/a/7')).toMatchObject({ params: { id: '7' }, pathname: '/a/7' });
+    expect(matchPath('/a/:id', '/a/7')).toMatchObject({
+      params: { id: '7' },
+      pathname: '/a/7',
+    });
     expect(matchPath('/a', '/a/b')).toBeNull();
-    expect(matchPath({ path: '/a', end: false }, '/a/b')).toMatchObject({ pathname: '/a', pathnameBase: '/a' });
+    expect(matchPath({ path: '/a', end: false }, '/a/b')).toMatchObject({
+      pathname: '/a',
+      pathnameBase: '/a',
+    });
     expect(matchPath({ path: '/a', end: false }, '/ab')).toBeNull();
   });
 

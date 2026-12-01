@@ -121,27 +121,37 @@ Refs: RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-10, RQ-14, RQ-17, DC-5, DC-6, DC-7,
   (2026-12-01, `src/history.ts`·`src/router.ts`). redirect는 RR처럼 PUSH면 push(DESIGN §5.2 고침). 첫 로드에 loader가 있으면
   `initialized: false`로 시작(`hydrationData`가 있으면 loader 없이 바로 true). 상태의 `location`은 RR처럼 basename을 포함한다
 - [x] `basename` 정리: 앞 `/` 하나, 끝 `/` 제거(Phase 2에서 `matchRoutes`는 RR처럼 basename을 그대로 쓴다는 것을 확인). 루트 href는 basename 그대로(`/app`)
-- [ ] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse` — 라우터 핵심 부분 완료(2026-12-01: 가장 가까운 `ErrorBoundary`
-  라우트 또는 루트, 매치 없음은 루트에 404 `ErrorResponse`, `data()` 반환·throw, Response 본문 JSON/텍스트). 기본 오류 화면은 컴포넌트 단계
+- [x] 오류 배정, 404, 기본 오류 화면, `redirect`·`data`·`isRouteErrorResponse` (2026-12-01: 가장 가까운 `ErrorBoundary` 라우트 또는 루트,
+  매치 없음은 루트에 404 `ErrorResponse`, `data()` 반환·throw, Response 본문 JSON/텍스트, 어디에도 `ErrorBoundary`가 없으면 기본 오류 화면)
 - 라우터 핵심 테스트 `src/tests/router.test.ts` 22개(첫 로드·hydration 데이터·id, 이동·재실행 기준·중단·hash·POP·상대 경로·state,
   redirect·연쇄 상한·오류 배정·`data()`·404, lazy 병렬·실패, basename·브라우저 history·dispose), 두 코어 통과. 패키지 전체 67개
 - 첫 로드 loader 대기 중 그릴 것: **DC-21 확정(2026-12-01) — RR처럼 라우트의 `HydrateFallback`**. 컴포넌트 단계에서 구현
 - 컴포넌트 단계에서 정리할 것: 라우트 `Component` 타입(`TagFunction`은 props 타입이 있는 `mount<RouteProps<…>>`를 받지 못한다)
-- [ ] render 오류(DC-11, DESIGN §7.4): `Outlet`이 `ErrorBoundary`가 있는 라우트의 요소를 `lithent/helper` `<ErrorBoundary>`로 감싸고
+- [x] render 오류(DC-11, DESIGN §7.4): `Outlet`이 `ErrorBoundary`가 있는 라우트의 요소를 `lithent/helper` `<ErrorBoundary>`로 감싸고
   라우트의 `ErrorBoundary`를 fallback으로 그린다. 루트는 기본 오류 화면으로 감싼다. 이동 뒤(새 라우트 요소를 넘긴 다음) `reset`.
   props 타입 `RouteErrorBoundaryProps`. `package.json` peer `lithent` ≥ 1.27.0. 테스트: `experiments/error-boundary/router-pattern-1.27.test.tsx`의
-  10개 시나리오를 실제 라우터로(두 코어)
-- [ ] `RouterProvider`(브라우저 문서당 하나, 두 번째 마운트는 오류), `Outlet`, `Link`, `NavLink`, 라우트 props `{ loaderData, params, matches }`,
+  10개 시나리오를 실제 라우터로(두 코어) — 2026-12-01 `components.test.tsx`에 9개(라우트 밖 오류 포함) 이식, 두 코어 통과.
+  peer 범위는 Phase 7(배포 연결)에서 `package.json`에 반영한다
+- [x] `RouterProvider`(브라우저 문서당 하나, 두 번째 마운트는 오류), `Outlet`, `Link`, `NavLink`, 라우트 props `{ loaderData, params, matches }`,
   `ErrorBoundary` props `{ error, params }`, 읽기 함수 `useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData(id)`·
   `useSearchParams`·`useNavigate`(DESIGN §6). `useLoaderData`·`useRouteError`는 만들지 않는다(DC-6 고침)
 - [ ] 우선순위 `auto`·`sync`·`deferred`(DESIGN §8)
-- [ ] `<ScrollRestoration getKey?>`(DC-18, DESIGN §6.4): 없으면 스크롤 불변. 있으면 `history.scrollRestoration='manual'`, 이동 직전·`pagehide`에
+- [x] `<ScrollRestoration getKey?>`(DC-18, DESIGN §6.4): 없으면 스크롤 불변. 있으면 `history.scrollRestoration='manual'`, 이동 직전·`pagehide`에
   위치 저장(`sessionStorage`, 못 쓰면 메모리), 커밋 뒤 PUSH·REPLACE 맨 위/hash 요소/`preventScrollReset`, POP 복원, 첫 로드 복원, 두 코어 테스트
-- [ ] 크기 측정 → DC-15 확정
-- [ ] 테스트: `lithent/test`로 컴포넌트 테스트, 연속 이동·중단, 대기 중 이전 화면 유지, params만 바뀔 때 인스턴스 유지·props 갱신과 keyed 자식 초기화(DC-7), `lmount` 읽기 함수
-- [ ] RQ-17 테스트: 읽기 함수마다 첫 빌드와 **업데이트 중 늦은 마운트**(`{open && <Panel />}`, 이미 있는 하위 라우트 뒤에 붙는 순서 포함)에서
+  — 2026-12-01 `src/scroll.ts`, 테스트 6개 두 코어 통과. 스크롤은 라우트와 같은 커밋 뒤 마이크로태스크에서 한다(트리에서 새 페이지보다
+  앞에 놓여도 hash 요소를 찾도록)
+- [ ] 크기 측정 → DC-15 확정 — 측정(2026-12-01, esbuild 0.17.6 minify, `lithent`·`lithent/helper` 외부): 보통 앱 조합(브라우저 라우터·
+  컴포넌트·읽기 함수·`ScrollRestoration`·`redirect`·`data`) min 16,102B / gzip 6,752B / brotli 6,150B, 전부 gzip 7,197B. 모듈별 min:
+  router 4,073 · match 3,117 · components 2,826 · hooks 1,323 · scroll 1,176 · history 1,058 · path 1,022 · context 906 · errors 810.
+  배포 파일이 한 파일이고 최상위 `mount()`·`new WeakMap()`이 부수 효과로 보여, 매칭만 가져와도 gzip 4,098B가 된다. 제안 예산 4.0KB를
+  넘으므로 **DC-15 사용자 결정 대기**
+- [x] 테스트: `lithent/test`로 컴포넌트 테스트, 연속 이동·중단, 대기 중 이전 화면 유지, params만 바뀔 때 인스턴스 유지·props 갱신과 keyed 자식 초기화(DC-7), `lmount` 읽기 함수
+  (2026-12-01: 코어 `render` + jsdom으로 작성 — `lithent/test`를 쓰지 않은 것은 라우터가 마운트·구독 순서를 직접 보아야 해서다)
+- [x] RQ-17 테스트: 읽기 함수마다 첫 빌드와 **업데이트 중 늦은 마운트**(`{open && <Panel />}`, 이미 있는 하위 라우트 뒤에 붙는 순서 포함)에서
   첫 render 값이 정확한지. 늦게 마운트된 `Outlet`은 같은 갱신 안에서(다음 매크로태스크 전에) 채워지는지
-- [ ] DC-20 테스트: 두 번째 `RouterProvider` 마운트는 원인과 대안을 말하는 오류, 앞의 것을 정리한 뒤에는 마운트된다
+- [x] DC-20 테스트: 두 번째 `RouterProvider` 마운트는 원인과 대안을 말하는 오류, 앞의 것을 정리한 뒤에는 마운트된다
+- 결과 (2026-12-01): 패키지 테스트 95개(매칭·경로 45, 라우터 핵심 22, 컴포넌트 22, 스크롤 6) 두 코어 통과, `tsc --noEmit` 통과.
+  남은 것: DC-15(크기 예산) 결정과 그에 따른 크기 작업, 우선순위 `sync`·`deferred` 옵션 테스트
 
 기본 테스트: 패키지 테스트 두 코어, `pnpm test:dual` 변화 없음.
 완료 기준: RQ-3~RQ-8, RQ-10, RQ-17 테스트 통과, 크기 예산 확정.
