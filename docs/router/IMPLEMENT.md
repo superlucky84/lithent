@@ -15,7 +15,7 @@
 | 6 | `flatRoutes()` | done |
 | 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | done |
 | 8 | Test Hardening | done |
-| 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | todo |
+| 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | in progress |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | todo |
 | 11 | Integration Test | todo |
 | 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | todo |
@@ -394,7 +394,7 @@ Files:
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
-## Phase 9 — 템플릿 이전: todo
+## Phase 9 — 템플릿 이전: in progress
 
 Refs: RQ-13, DC-7, DC-8, DC-13, DC-14, DC-16, DC-17
 
@@ -403,8 +403,10 @@ Refs: RQ-13, DC-7, DC-8, DC-13, DC-14, DC-16, DC-17
 - [ ] express: DESIGN §13.1 대응표대로 옮긴다(루트에 `<ScrollRestoration />`, DC-18). 개발 중에는 workspace 링크로 라우터를 쓴다
 - [ ] express 라우트 정의(DC-13 확정 2026-12-02): `src/routes.ts`는 `flatRoutes()`, 손으로 적는 `index`·`route` 방식은 같은 파일 주석
   (주석만 바꾸면 동작, 라우트 id 같음 — 두 방식 모두 `check:scaffold`로 확인). 템플릿 README "라우트 추가·바꾸기" 절
-- [ ] 가상 모듈 타입: `virtual:lithent-router/routes`의 선언이 패키지에 없다(2026-12-02 발견 — TS 앱이 import하면 모듈을 찾지 못한다).
-  `vite/client`처럼 참조할 선언(예: `@lithent/router/virtual`)을 패키지에 넣고 `exports`·설치 소비자 검사에 더한다
+- [x] 가상 모듈 타입: `virtual:lithent-router/routes`의 선언이 패키지에 없었다(2026-12-02 발견). `@lithent/router/virtual`
+  (패키지 루트 `virtual.d.ts`, 타입만, `/// <reference types="@lithent/router/virtual" />`)을 넣고 설치 소비자 검사에 더했다
+- [x] `@lithent/router/node`(DC-16 확정 2026-12-02): `toRequest`·`sendResponse`, 테스트 5개, 빌드 entry·`exports`, 설치 소비자 검사
+  (진입점 6개, `node:http` 서버 렌더). DESIGN §9.3
 - [ ] basic(DC-14 확정 2026-12-02): data mode `src/router.ts`, 파일·라우트 id는 express와 같게(DESIGN §13.2). 프레임워크 모드는
   `vite.config.js`·`src/routes.ts`·`src/router.ts` 주석 — 풀면 동작하는지 빌드·이동으로 확인. 템플릿 README "프레임워크 모드로 바꾸기" 절
 - [ ] `scripts/check-scaffold.mjs`: 라우터 구조에 맞게 고치고 기존 검사(SSR 200·404, 쿼리 직렬화, CSS) 유지
@@ -497,7 +499,7 @@ Refs: RQ-13, RQ-15, DC-17
   release-policy 등록(baseline 0.1.0, 자동 발행 없음), 설치 소비자 검사(9개 패키지 ALL PASS — 라우터 CJS 타입 버그 하나 찾아 고침),
   `pnpm size`에 라우터 5,999B / 6,000B. 다음: Phase 8(Test Hardening) — 진입 전 결정 없음. Phase 12 전에 첫 발행 방식 결정이 필요하다.
 - 2026-12-02: **DC-13 확정: B**(`flatRoutes()`, 손으로 적는 방식은 `routes.ts` 주석 + README 안내). **DC-14 확정: A**(basic은 data mode,
-  프레임워크 모드는 주석 + README 안내). Phase 9 진입 전 남은 결정: DC-16.
+  프레임워크 모드는 주석 + README 안내). **DC-16 확정: C**(`@lithent/router/node`). Phase 9 진입 결정 끝 — Phase 9 시작.
 - 2026-12-01: **Phase 8 완료.** 경계 사례 18개(버그 하나 — 데이터 없는 라우트 재실행 — 와 hash 규칙을 RR에 맞춤), 음성 대조 12개
   두 코어 모두 검출. 패키지 테스트 144개, 크기 5,978B. 다음: Phase 9(템플릿 이전) — **진입 전 결정 필요: DC-13·DC-14·DC-16**.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).

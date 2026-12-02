@@ -56,6 +56,19 @@
         "types": "./dist/vite.d.cts",
         "default": "./dist/vite.cjs"
       }
+    },
+    "./node": {
+      "import": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.mjs"
+      },
+      "require": {
+        "types": "./dist/node.d.cts",
+        "default": "./dist/node.cjs"
+      }
+    },
+    "./virtual": {
+      "types": "./virtual.d.ts"
     }
   },
   "scripts": {
@@ -82,7 +95,8 @@
   "files": [
     "dist",
     "src",
-    "!src/tests"
+    "!src/tests",
+    "virtual.d.ts"
   ],
   "keywords": [
     "lithent",

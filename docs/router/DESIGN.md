@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 8 완료** — 확정: DC-1~DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 8 완료** — 확정: DC-1~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -40,6 +40,8 @@ TanStack Router에서는 기능 단위로만 가져온다(search 스키마, load
 | `@lithent/router/routes` | Node(빌드) | `route`, `index`, `layout`, `prefix`, `RouteConfig` 타입 |
 | `@lithent/router/fs-routes` | Node(빌드) | `flatRoutes()` |
 | `@lithent/router/vite` | Node(빌드) | Vite 플러그인 |
+| `@lithent/router/node` | 서버(Node) | `toRequest`, `sendResponse` — Node `req`/`res`와 웹 `Request`/`Response` 사이 (DC-16) |
+| `@lithent/router/virtual` | 타입만 | `virtual:lithent-router/routes`의 선언 |
 
 - peer: `lithent`(필수), `vite`(선택 — `/vite` 진입점만 사용).
 - 별도 패키지로 두는 이유: 0.x로 코어와 따로 버전을 올린다. Node 전용 코드(fs 스캔, Vite 플러그인)를 `lithent` 패키지에
@@ -479,11 +481,28 @@ hydration(<RouterProvider router={router} />, document.documentElement);
 - `hydrationData`에 있는 라우트의 loader는 실행하지 않는다(RQ-9). 없는 라우트(데이터가 없는 라우트)는 그대로 둔다.
 - 오류는 `serializeHydrationData`가 남긴 종류대로 `ErrorResponse`·`Error`로 되살린다(`isRouteErrorResponse`가 그대로 맞는다).
 
-### 9.3 Express 연결 (DC-16 제안)
+### 9.3 서버 연결 (DC-16 확정: `@lithent/router/node`)
 
-- 템플릿 안에 `req` → Fetch `Request` 변환 함수 하나(URL = protocol + host + `originalUrl`, method, headers)를 둔다.
-  패키지에 express 의존을 넣지 않는다.
+- 라우터의 서버 API는 웹 표준 `Request`/`Response`만 안다. Fetch를 쓰는 서버(Hono, Bun, Deno, Workers)는 변환이 필요 없다.
+  Node `http` 위의 서버(Express, Fastify `request.raw`, Koa `ctx.req`, `node:http`)는 프레임워크와 무관한 진입점 하나를 쓴다:
+
+  ```ts
+  import { toRequest, sendResponse } from '@lithent/router/node';
+  const context = await handler.query(toRequest(req, res, { origin }));
+  if (context instanceof Response) return sendResponse(res, context);        // redirect
+  return sendResponse(res, new Response(html, { status: context.statusCode, headers }));
+  ```
+- `toRequest(req, res?, { origin? })`: URL(origin + Express `originalUrl` 또는 `url`), method, 모든 header(`rawHeaders`, 같은 이름도
+  유지, HTTP/2 의사 header 제외), GET·HEAD가 아니면 body(스트림, `duplex: 'half'`). `res`를 주면 응답을 다 보내기 전에 클라이언트가
+  떠날 때 `request.signal`을 중단한다(loader가 멈출 수 있게). origin 기본값은 소켓(https 여부)과 Host header — 프록시 뒤에서는 서버가
+  믿는 값을 넘긴다(Express: `trust proxy` + `req.protocol`·`req.get('host')`).
+- `sendResponse(res, response)`: status·statusText, header(`Set-Cookie`는 하나씩), body를 스트림으로(backpressure, 클라이언트가
+  떠나면 읽기 취소).
+- Node 내장만 쓴다(express 의존 없음, RQ-15). 브라우저 번들과 무관해 크기 예산 밖.
 - 개발 서버에서는 `vite.middlewares`를 먼저 걸고 그 뒤에 catch-all 처리기를 건다. 지금의 `excludeRoutePath` 목록이 필요 없어진다.
+- 구현(2026-12-02): `src/node.ts`, 테스트 `src/tests/node.test.tsx` 5개(`node:http` 서버로 URL·method·반복 header·body, 프록시
+  origin과 `originalUrl`, 클라이언트가 떠날 때만 중단, status·header·Set-Cookie 둘·스트림 body, 라우터와 함께 페이지·redirect·404).
+  설치 소비자 검사에 진입점 6개와 `node:http` 서버 렌더, `@lithent/router/virtual` 타입을 더했다.
 
 ## 10. config 헬퍼·Vite 플러그인
 
@@ -811,7 +830,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   `useRouteLoaderData`·`ScrollRestoration`·`redirect`·`data`·`isRouteErrorResponse`)을 esbuild로 minify(`lithent` 외부)한 brotli. 크기 작업 뒤
   5,804B(gzip 6,337B), 여유 약 3%. 단위는 코어·`lithent/element` 검사와 같은 brotli. 검사는 Phase 7에서 `scripts/size-report.js`에 넣었다(§14.1, CI `pnpm size`).
   버린 대안: 처음 제안 ≤ 4.0KB gzip(순위 매칭·lazy·응답 처리·스크롤 같은 정한 기능을 빼야 닿는다).
-- [ ] **DC-16 Express 요청 변환 위치** — `TBD`. 제안: 템플릿 안 함수(§9.3). 대안: `@lithent/router/express` 진입점.
+- [x] **DC-16 서버 요청 변환은 프레임워크와 무관한 `@lithent/router/node`(C).** (사용자, 2026-12-02 — express 말고 다른 서버도 지원할
+  경우 어느 쪽이 확장에 좋은지 물은 뒤 "그래 C로 하고 phase 9 진행해줘") `toRequest(req, res?, { origin? })`와
+  `sendResponse(res, response)`, Node 내장만 사용(§9.3). 근거: Express·Fastify·Koa·`node:http`가 모두 같은 Node 요청·응답 위에 있어
+  변환 하나로 덮이고, Fetch 서버는 변환이 필요 없다. 연결 끊김 중단·header·Set-Cookie·body 스트림 같은 까다로운 부분을 한 곳에서
+  고치고 시험한다(RR의 `@react-router/node` + 얇은 `@react-router/express`와 같은 구성). 버린 대안: (A) 템플릿 안 함수(템플릿마다
+  복사, 고친 내용이 배포된 프로젝트에 닿지 않음), (B) `@lithent/router/express`(서버마다 진입점과 의존이 는다).
 - [x] **DC-17 배포 순서는 라우터 npm 발행 → 템플릿 병합.** (사실 기반, 2026-11-26) 템플릿은 GitHub main에서 바로 배포되므로,
   발행 전에 병합하면 새 프로젝트가 없는 패키지를 설치하려다 실패한다.
 - [x] **DC-18 스크롤은 RR처럼 `<ScrollRestoration />`을 넣었을 때만 다룬다(B).** (사용자, 2026-12-01 — "그래 B로 진행해줘")

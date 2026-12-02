@@ -96,6 +96,26 @@ const data = serializeHydrationData(context); // for createBrowserRouter's hydra
 // respond with context.statusCode, read after rendering
 ```
 
+On a Node server (Express, Fastify, Koa, `node:http`), `@lithent/router/node`
+turns its request into a `Request` and sends a `Response` back:
+
+```ts
+import { sendResponse, toRequest } from '@lithent/router/node';
+
+app.use(async (req, res) => {
+  const context = await handler.query(toRequest(req, res));
+  if (context instanceof Response) return sendResponse(res, context);
+  const html = renderToString(<StaticRouterProvider context={context} />);
+  await sendResponse(res, new Response(html, {
+    status: context.statusCode,
+    headers: { 'content-type': 'text/html' },
+  }));
+});
+```
+
+Servers built on `Request` and `Response` (Hono, Bun, Deno, Workers) pass
+their request straight to `query`.
+
 ## Entry points
 
 | Path | Runs in | Contents |
@@ -105,6 +125,8 @@ const data = serializeHydrationData(context); // for createBrowserRouter's hydra
 | `@lithent/router/routes` | Node (build) | `route`, `index`, `layout`, `prefix` |
 | `@lithent/router/fs-routes` | Node (build) | `flatRoutes()` |
 | `@lithent/router/vite` | Node (build) | the Vite plugin (needs `vite` 8) |
+| `@lithent/router/node` | Node server | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http` |
+| `@lithent/router/virtual` | types | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes` |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

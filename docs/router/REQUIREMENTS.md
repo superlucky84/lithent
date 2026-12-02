@@ -56,6 +56,8 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - 2026-12-01: 라우트의 오류 화면 export 이름은 RR과 같은 `ErrorBoundary`다(DC-11). 사용자가 코어에 오류 경계 지원을 넣어
   `lithent` 1.27.0으로 발행했으므로, 라우트 컴포넌트의 render 오류도 이 오류 화면으로 그린다(RQ-7 범위 확장).
 - 2026-12-01: 파일 기반 설정의 앱 디렉토리 기본값은 `src`다(`src/root.tsx`, `src/routes.ts`, DC-12). `appDirectory`로 바꿀 수 있다.
+- 2026-12-02: Node 서버(Express 등)는 `@lithent/router/node`의 `toRequest`·`sendResponse`로 연결한다(DC-16). 프레임워크 의존 없이
+  Node 내장만 쓰며, Fetch 표준 서버는 변환 없이 쓴다.
 - 2026-12-02: basic 템플릿은 data mode 라우터를 쓴다(DC-14). 프레임워크 모드는 주석으로 두어 설정과 주석만 풀면 쓸 수 있다.
 - 2026-12-02: express 템플릿은 `flatRoutes()`로 라우트를 정한다(DC-13). 손으로 적는 `routes.ts`는 같은 파일에 주석으로 두어 주석만 바꾸면
   쓸 수 있고, 템플릿 README에 바꾸는 법을 적는다.

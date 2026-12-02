@@ -63,6 +63,8 @@ export default defineConfig({
         vite: resolve(import.meta.dirname, 'src/vite.ts'),
         // `@lithent/router/fs-routes`: flatRoutes() (DESIGN §11).
         'fs-routes': resolve(import.meta.dirname, 'src/fs-routes.ts'),
+        // `@lithent/router/node`: Node request and response (DC-16).
+        node: resolve(import.meta.dirname, 'src/node.ts'),
       },
       fileName: (format, entryName) =>
         `${entryName}.${format === 'cjs' ? 'cjs' : 'mjs'}`,

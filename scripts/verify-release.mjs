@@ -569,6 +569,7 @@ const routerPaths = [
   '@lithent/router/routes',
   '@lithent/router/fs-routes',
   '@lithent/router/vite',
+  '@lithent/router/node',
 ];
 const routerProbe = (load, lithent, ssr) => `
   const assert = require('node:assert/strict');
@@ -603,6 +604,18 @@ const routerProbe = (load, lithent, ssr) => `
   await assert.rejects(${load}('@lithent/router/fs-routes').flatRoutes(), /vite plugin/);
   const plugin = ${load}('@lithent/router/vite').default();
   assert.equal(plugin.name, 'lithent-router');
+  const http = require('node:http');
+  const node = ${load}('@lithent/router/node');
+  const served = http.createServer(async (req, res) => {
+    const found = await server.createStaticHandler(routes).query(node.toRequest(req, res));
+    await node.sendResponse(res, new Response(renderToString(h(server.StaticRouterProvider, { context: found })), {
+      status: found.statusCode, headers: { 'content-type': 'text/html' } }));
+  });
+  await new Promise(done => served.listen(0, '127.0.0.1', done));
+  const page = await fetch('http://127.0.0.1:' + served.address().port + '/node');
+  assert.equal(page.status, 200);
+  assert((await page.text()).includes('<p>hello node</p>'));
+  await new Promise(done => served.close(done));
 `;
 await writeFile(
   join(consumer, 'router.mjs'),
@@ -612,7 +625,7 @@ const imported = {};
 for (const path of ${JSON.stringify(routerPaths)}) imported[path] = await import(path);
 const load = path => imported[path];
 ${routerProbe('load', "await import('lithent')", "await import('lithent/ssr')")}
-console.log('PASS installed router (ESM): 5 entry points, CommonJS parity, server render with the installed lithent');
+console.log('PASS installed router (ESM): 6 entry points, CommonJS parity, server render with the installed lithent, node:http');
 `
 );
 execFileSync(process.execPath, ['router.mjs'], {
@@ -633,7 +646,7 @@ execFileSync(process.execPath, ['router.cjs'], {
   cwd: consumer,
   stdio: 'inherit',
 });
-const routerNames = ['router', 'server', 'routes', 'fsRoutes', 'vite'];
+const routerNames = ['router', 'server', 'routes', 'fsRoutes', 'vite', 'node'];
 const routerUsage = `
 const loader = ({ params }: router.LoaderFunctionArgs) => ({ title: params.name! });
 const props = {} as router.RouteProps<typeof loader>;
@@ -647,9 +660,10 @@ const flat: Promise<routes.RouteConfigEntry[]> = fsRoutes.flatRoutes({ rootDirec
 const plugin = vite.default({ appDirectory: 'app' });
 // @ts-expect-error Plugin options must not become any.
 vite.default({ appDirectory: 1 });
+const toRequest: (req: import('node:http').IncomingMessage) => Request = node.toRequest;
 // @ts-expect-error A missing export must not silently become any.
 router.missingExport();
-export { title, wrong, memory, handler, entries, flat, plugin };
+export { title, wrong, memory, handler, entries, flat, plugin, toRequest };
 `;
 await writeFile(
   join(consumer, 'router-types.mts'),
@@ -689,7 +703,7 @@ for (const resolution of ['Node16', 'NodeNext']) {
   console.log(
     'PASS installed router: ' +
       resolution +
-      ' ESM/CJS declarations of 5 entry points (skipLibCheck: false)'
+      ' ESM/CJS declarations of 6 entry points (skipLibCheck: false)'
   );
 }
 // The README's data mode example, as an app compiles it.
@@ -700,6 +714,17 @@ const readme = await readFile(
 const readmeExample = readme.match(/## Data mode\n\n```tsx\n([\s\S]*?)```/);
 if (!readmeExample) throw new Error('Router README data mode example missing');
 await writeFile(join(consumer, 'router-readme.tsx'), readmeExample[1]);
+// The virtual routes module, typed through @lithent/router/virtual.
+await writeFile(
+  join(consumer, 'router-virtual.ts'),
+  `/// <reference types="@lithent/router/virtual" />
+import routes from 'virtual:lithent-router/routes';
+import type { RouteObject } from '@lithent/router';
+export const typed: RouteObject[] = routes;
+// @ts-expect-error The routes are route objects, not strings.
+export const wrong: string[] = routes;
+`
+);
 await writeFile(
   join(consumer, 'about.tsx'),
   "import { mount } from 'lithent';\nexport default mount(() => () => <p>about</p>);\n"
@@ -719,7 +744,7 @@ await writeFile(
       jsx: 'react-jsx',
       jsxImportSource: 'lithent',
     },
-    files: ['router-readme.tsx', 'about.tsx'],
+    files: ['router-readme.tsx', 'about.tsx', 'router-virtual.ts'],
   })
 );
 execFileSync(
@@ -731,7 +756,9 @@ execFileSync(
   ],
   { cwd: consumer, stdio: 'inherit' }
 );
-console.log('PASS installed router: README data mode example compiles');
+console.log(
+  'PASS installed router: README data mode example and the virtual routes type compile'
+);
 // A manifest means every archive in this set passed runtime and type consumers.
 const packages = [];
 for (const artifact of artifacts)
