@@ -139,9 +139,8 @@ const flattenRoutes = <R extends MatchableRoute>(
 
     if (route.children && route.children.length > 0) {
       if (route.index === true) {
-        throw new Error(
-          `@lithent/router: index routes must not have child routes (index route at "${path}").`
-        );
+        // Same words as the router's own check (toDataRoutes).
+        throw new Error(`Index route "${path}" has children`);
       }
       flattenRoutes(route.children as R[], branches, routesMeta, path);
     }

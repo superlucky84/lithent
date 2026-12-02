@@ -54,6 +54,9 @@ render(<RouterProvider router={router} />, document.getElementById('root')!);
 
 Route components get `loaderData`, `params` and `matches` as props. A route's
 `ErrorBoundary` draws loader errors and errors thrown while the route renders.
+A root route that draws the whole document puts `<html>` in a `Layout` export,
+as in React Router: its component, error view and fallback are drawn inside it,
+so the document stays when one replaces another.
 
 ## Framework mode
 

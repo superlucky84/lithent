@@ -62,10 +62,19 @@ type RouteObject = {
   loader?: LoaderFunction;
   ErrorBoundary?: TagFunction; // 라우트의 오류 화면, props RouteErrorBoundaryProps (DC-11)
   HydrateFallback?: TagFunction; // 첫 로드에서 loader를 기다리는 동안 (DC-21)
+  Layout?: TagFunction;        // 루트만: Component·ErrorBoundary·HydrateFallback을 children으로 감싸는 문서 (RR 루트 Layout)
   handle?: unknown;
   lazy?: () => Promise<RouteModule>;
 };
+```
 
+- 루트 `Layout`(2026-12-02, Phase 9에서 더함): 루트 컴포넌트가 `<html>`을 그리면, 오류 화면으로 바뀔 때 다른 컴포넌트가 새
+  `<html>`을 만들어 hydration한 문서 안에 `<html>`이 겹친다(jsdom에서 확인 — `<html>` 안에 `<html>`). RR framework mode의 루트
+  `Layout` export처럼 문서(`html`·`head`·`body`)를 `Layout`이 그리고 Component·ErrorBoundary·HydrateFallback은 그 children으로 그려,
+  바뀌는 것은 `<body>` 안뿐이다. 루트가 아닌 라우트의 `Layout`은 쓰지 않는다(RR과 같음). 크기 +수 B(보통 앱 조합 5,968B, 같은 작업에서
+  matchRoutes의 오류 문구를 라우터의 같은 오류 문구와 맞춰 줄임). 테스트 `src/tests/layout.test.tsx`, 음성 대조 `root-layout`.
+
+```ts
 type LoaderFunctionArgs = { params: Params; request: Request };
 type LoaderFunction = (args: LoaderFunctionArgs) => unknown | Promise<unknown>;
 type Params = Readonly<Record<string, string | undefined>>;

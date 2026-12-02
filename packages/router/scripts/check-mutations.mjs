@@ -105,6 +105,14 @@ const mutations = [
     tests: ['src/tests/components.test.tsx'],
   },
   {
+    id: 'root-layout',
+    rule: "the root Layout stays around its component and error view (React Router's root Layout)",
+    file: 'src/components.tsx',
+    find: '  return route.Layout && !index ? h(asTag(route.Layout), {}, element) : element;',
+    replace: '  return element;',
+    tests: ['src/tests/layout.test.tsx'],
+  },
+  {
     id: 'error-reset',
     rule: 'a navigation clears render errors (DC-11)',
     file: 'src/components.tsx',

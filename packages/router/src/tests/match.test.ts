@@ -152,7 +152,7 @@ describe('nested routes', () => {
         [{ id: 'x', index: true, children: [{ id: 'y', path: 'y' }] }],
         '/'
       )
-    ).toThrow(/index routes must not have child routes/);
+    ).toThrow('Index route "/" has children');
   });
 
   it('an absolute child path must start with the parent path', () => {

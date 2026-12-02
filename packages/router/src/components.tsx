@@ -70,7 +70,10 @@ const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
       )
 );
 
-/** What one match draws: its error view, its fallback or its component. */
+/**
+ * What one match draws: its error view, its fallback or its component; for
+ * the root route, inside its `Layout` when it has one.
+ */
 const drawMatch = (context: RouteContext): MiddleStateWDom => {
   const { router, index, resets } = context;
   const { state } = router;
@@ -78,28 +81,30 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
   if (!match) return null;
   const { route, params } = match;
   const View = route.ErrorBoundary || (index ? null : DefaultErrorView);
+  let element: MiddleStateWDom;
 
   if (state.errors && route.id in state.errors) {
-    return View
+    element = View
       ? h(asTag(View), { error: state.errors[route.id], params })
       : null;
-  }
-  if (
+  } else if (
     !state.initialized &&
     (route.lazy || (route.loader && !(route.id in state.loaderData)))
   ) {
-    return route.HydrateFallback ? h(asTag(route.HydrateFallback), {}) : null;
-  }
-  const element: MiddleStateWDom = route.Component
-    ? h(asTag(route.Component), {
-        loaderData: state.loaderData[route.id],
-        params,
-        matches: uiMatches(state),
-      })
-    : h(Outlet, {});
-  // A render error under this route draws its error view in place (DC-11).
-  return View
-    ? h(
+    element = route.HydrateFallback
+      ? h(asTag(route.HydrateFallback), {})
+      : null;
+  } else {
+    element = route.Component
+      ? h(asTag(route.Component), {
+          loaderData: state.loaderData[route.id],
+          params,
+          matches: uiMatches(state),
+        })
+      : h(Outlet, {});
+    // A render error under this route draws its error view in place (DC-11).
+    if (View) {
+      element = h(
         Boundary as unknown as TagFunction,
         {
           fallback: (error: unknown, reset: () => void) => {
@@ -109,8 +114,10 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
           onError: renderErrorHandlers.get(router),
         },
         element
-      )
-    : element;
+      );
+    }
+  }
+  return route.Layout && !index ? h(asTag(route.Layout), {}, element) : element;
 };
 
 /**

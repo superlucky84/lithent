@@ -31,6 +31,7 @@ export type RouteModule = {
   loader?: LoaderFunction;
   ErrorBoundary?: RouteComponent;
   HydrateFallback?: RouteComponent;
+  Layout?: RouteComponent;
   handle?: unknown;
 };
 
@@ -47,6 +48,12 @@ export type RouteObject = {
   ErrorBoundary?: RouteComponent;
   /** Drawn while the first location's loaders run, without server data (DC-21). */
   HydrateFallback?: RouteComponent;
+  /**
+   * Root route only: the document around its component, error view and
+   * fallback, so switching between them keeps `<html>` (React Router's
+   * root `Layout`). It gets them as children.
+   */
+  Layout?: RouteComponent;
   handle?: unknown;
   lazy?: () => Promise<RouteModule>;
 };
