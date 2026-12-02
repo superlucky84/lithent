@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 8 완료** — 확정: DC-1~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 9 완료** — 확정: DC-1~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -665,6 +665,15 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   템플릿 README에 "라우트 추가·바꾸기" 절: 파일 이름 규칙 표, 손으로 적는 방식으로 바꾸는 법(위 주석), 둘을 섞는 법
   (`[...(await flatRoutes()), route('about', 'pages/about.tsx')]`).
 
+- 구현(2026-12-02, Phase 9): 위 대응표대로 옮겼다. 루트는 `Layout`(문서·`handle.title`로 제목·`useNavigation()` 로딩 막대·
+  `ScrollRestoration`), 기본 컴포넌트(`<Outlet />`), `ErrorBoundary`(404 → Not Found, 그 밖 → Oops)를 export한다. 검색·정렬과
+  인분 수는 카테고리·레시피 id로 key를 단 자식에 둔다(DC-7). `server.js`는 처리기 하나(`@lithent/router/node`), 개발은 Vite
+  미들웨어 + `ssrLoadModule('/src/entry.server.tsx')`, 운영은 `dist/client`(Vite manifest로 브라우저 entry, 플러그인 manifest로
+  페이지별 modulepreload·CSS)와 `dist/server/entry.server.js`. `PORT` 환경 변수. 빌드는 `vite build && vite build --ssr ...`.
+  `state-ref`·`chokidar`·`vite-plugin-dts`·`serverHelper/`·`src/base/`·`sortFiles.js`·`watch-serve.js`가 빠졌다(개발 서버 재시작은
+  `node --watch-path=./server.js`). 마크업은 같다(`<main><div>…</div></main>`, 제목 규칙 포함). 손으로 적는 `routes.ts`로 바꿔도
+  같은 id·같은 상태 코드임을 확인했다.
+
 ### 13.2 basic (DC-14 확정: data mode, 프레임워크 모드는 주석)
 
 - `src/router.ts`를 data mode 라우터(라우트 객체 + `lazy`, 플러그인 없음)로 바꾼다. SPA에서 플러그인 없는 경로를 보여 준다.
@@ -726,6 +735,25 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
   가상 모듈 타입은 Phase 9에 넣는 선언(`@lithent/router/virtual`)을 `src/vite-env.d.ts`에서 참조한다(data mode에서도 무해).
   템플릿 README에 "프레임워크 모드로 바꾸기" 절(위 세 단계)을 둔다. Phase 9 검사에서 두 모드 모두 빌드·이동을 확인한다.
+- 구현(2026-12-02, Phase 9): 위대로. 루트는 express처럼 `Layout`(헤더·로딩 막대·`ScrollRestoration`)·`ErrorBoundary`를 export해
+  오류 화면에서도 헤더가 남는다. 첫 페이지 모듈을 받은 뒤 그린다(`router.ready().then(render)`). 페이지 파일은 express와 같다
+  (제목 `handle`만 뺌). 세 주석을 푼 사본을 빌드해 두 모드 모두 Chromium에서 이동·404·상태 초기화가 같음을 확인했다.
+
+### 13.3 Phase 9에서 알게 된 것
+
+- **루트 `Layout`**(§3.1): `<html>`을 그리는 루트가 오류 화면으로 바뀔 때 문서가 겹치는 문제로 RR의 루트 `Layout` export를 더했다.
+- **`nonce="undefined"`**: `ScrollRestoration`에 nonce가 없을 때 서버 스크립트에 붙던 속성을 고쳤다.
+- **개발 서버 + 워크스페이스 링크**(남은 문제): 이 저장소처럼 라우터를 워크스페이스에서 링크하면, `@lithent/lithent-vite`의 HMR 변환이
+  라우터의 빌드 파일(`packages/router/dist`)까지 바꾼다. 이름이 대문자로 시작하고 요소를 돌려주는 함수를 컴포넌트로 보고 감싸기
+  때문이다 — minify된 이름(`Ye` 같은 도우미)도 걸려 `(props, children)`로만 불려 깨지고, 라우터 컴포넌트를 감싸면 hydration이
+  화면을 두 벌 그린다. npm으로 설치한 앱에서는 Vite가 라우터를 미리 묶고 그 파일은 변환하지 않는다(설치본으로 확인, 감싼 곳 0).
+  그래서 템플릿을 받은 사용자는 영향이 없고, 이 저장소에서 템플릿을 `dev`로 띄울 때만 생긴다(운영 빌드·`check:scaffold`·e2e는
+  영향 없음). `@lithent/lithent-vite`가 앱 밖(`node_modules`·프로젝트 루트 밖) 파일을 변환하지 않게 하는 것이 해법 후보 — 별도
+  패키지 변경이라 사용자 결정으로 남긴다.
+- **concurrent alias가 닿는 범위**(§8 보강): 워크스페이스에서 링크한 패키지(`lithent/helper`, `@lithent/router`)는 실제 경로에서
+  `lithent-concurrent`를 찾지 못해 기본 코어로 돌아가, 한 번들에 두 코어가 섞였다(`check:scaffold`에서 발견). alias의
+  `customResolver`가 앱 루트에서 찾게 고쳤다. pnpm의 엄격한 node_modules에서도 같은 일이 생길 수 있으므로, 문서(Phase 10)의
+  concurrent 설정 예는 앱 루트에서 찾는 형태로 보여 준다.
 
 ## 14. 크기·시험
 
