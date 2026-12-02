@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+
+### @lithent/lithent-vite (next release)
+
+- The HMR transform now leaves library code alone: files in `node_modules`
+  are never transformed, and by default only files under the project root
+  are. A workspace-linked library's build was taken for app components and
+  wrapped, which broke hydration of `@lithent/router` in development. To
+  transform source outside the root (a sibling package in a monorepo), list
+  it in `include`.
+
 ## 2026-11-30
 
 ### lithent 1.27.0 / lithent-concurrent 0.3.0

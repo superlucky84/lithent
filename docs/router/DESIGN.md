@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 9 완료** — 확정: DC-1~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 9 완료** — 확정: DC-1~DC-23 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -748,8 +748,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   때문이다 — minify된 이름(`Ye` 같은 도우미)도 걸려 `(props, children)`로만 불려 깨지고, 라우터 컴포넌트를 감싸면 hydration이
   화면을 두 벌 그린다. npm으로 설치한 앱에서는 Vite가 라우터를 미리 묶고 그 파일은 변환하지 않는다(설치본으로 확인, 감싼 곳 0).
   그래서 템플릿을 받은 사용자는 영향이 없고, 이 저장소에서 템플릿을 `dev`로 띄울 때만 생긴다(운영 빌드·`check:scaffold`·e2e는
-  영향 없음). `@lithent/lithent-vite`가 앱 밖(`node_modules`·프로젝트 루트 밖) 파일을 변환하지 않게 하는 것이 해법 후보 — 별도
-  패키지 변경이라 사용자 결정으로 남긴다.
+  영향 없음). → **DC-23 확정 A**(아래): `@lithent/lithent-vite`가 `node_modules`와 프로젝트 루트 밖 파일을 변환하지 않는다.
+  고친 뒤 저장소 안 express 템플릿 `dev`에서 hydration이 한 벌로 맞고 HMR e2e 22개가 통과한다.
 - **concurrent alias가 닿는 범위**(§8 보강): 워크스페이스에서 링크한 패키지(`lithent/helper`, `@lithent/router`)는 실제 경로에서
   `lithent-concurrent`를 찾지 못해 기본 코어로 돌아가, 한 번들에 두 코어가 섞였다(`check:scaffold`에서 발견). alias의
   `customResolver`가 앱 루트에서 찾게 고쳤다. pnpm의 엄격한 node_modules에서도 같은 일이 생길 수 있으므로, 문서(Phase 10)의
@@ -892,6 +892,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   근거: RR은 이런 파일도 라우트로 보아 `routes/about.css`가 `about.tsx`와 id가 겹치면 정렬 순서상 이겨 페이지가 비고 경고 한 줄만
   남는다. 사용자가 `ignoredRouteFiles`를 알아야 피하는 동작이라 두지 않는다. RR에서 동작하는 프로젝트의 결과는 같다. RQ-12에 예외
   한 줄, 차등 검사는 RR 쪽에서 그 파일들을 빼고 비교한다. 버린 대안: (A) RR과 같게(어떤 파일이든 라우트).
+- [x] **DC-23 `@lithent/lithent-vite`는 앱 파일만 HMR로 변환한다(A).** (사용자, 2026-12-02 — "A로 하고 phase 10 진행해줘")
+  `node_modules`(Vite가 미리 묶은 의존성 포함)는 늘 빼고, `include`를 주지 않으면 프로젝트 루트 밖 파일도 뺀다. `include`를 주면
+  루트 밖 파일(모노레포의 옆 패키지 소스)도 변환한다. 근거: 라이브러리 코드는 HMR 경계가 아니며, 링크된 라우터 빌드를 감싸 개발
+  서버 hydration이 깨졌다(§13.3). React의 Vite 플러그인도 `node_modules`를 변환하지 않는다. 비용: 옆 패키지 컴포넌트를 HMR로
+  고치던 모노레포 사용자는 `include`가 필요하다(README·CHANGELOG에 적음). `@lithent/lithent-vite` 다음 버전으로 발행한다.
+  버린 대안: (B) 그대로 두기, (C) 라우터 빌드에 건너뛰기 표시.
 - [x] **DC-20 브라우저 문서당 `RouterProvider`는 하나.** (사용자, 2026-11-29 — "앱 하나에서 프로바이더가 2개 생길 가능성은 없어
   보인다, 문서에 잘 설명해 두면 된다") 두 번째 마운트는 오류. 근거·영향·막히는 경우는 §6.2. 여러 라우터가 실제로 필요해지면
   라우터에 묶인 함수를 후속으로 더한다. 사용자 문서(Phase 10)에 이유와 영향을 설명한다.
@@ -963,6 +969,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-19 | 스파이크 결과 (Phase 1, §17). 늦게 마운트된 `Outlet`이 같은 갱신 안에서(그리기 전) 채워지는지 테스트 (Phase 3) |
 | DC-20 | 두 번째 `RouterProvider` 마운트가 오류를 내고, 앞의 것을 정리한 뒤에는 마운트되는지 테스트 (Phase 3), 문서 설명 (Phase 10, M-7) |
 | DC-22 | `flatRoutes` 단위 테스트(모듈이 아닌 파일은 라우트 아님, `about.css` + `about.tsx`), 차등 검사 (Phase 6), M-6 |
+| DC-23 | lithent-vite 변환 테스트(루트 안·`node_modules`·루트 밖·`include`), 저장소 안 템플릿 `dev` hydration, HMR e2e |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 

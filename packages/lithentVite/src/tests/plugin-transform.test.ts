@@ -33,7 +33,8 @@ const flattenPluginOption = async (
 const runTransform = async (
   source: string,
   id = '/src/App.tsx',
-  options?: LithentVitePluginOptions
+  options?: LithentVitePluginOptions,
+  root?: string
 ): Promise<{ result: TransformResult; warnings: ReturnType<typeof vi.fn> }> => {
   const plugins = await flattenPluginOption(lithentVitePlugin(options));
   const plugin = plugins.find(
@@ -52,6 +53,7 @@ const runTransform = async (
     if (handler) {
       handler({
         isProduction: false,
+        root,
       } as ResolvedConfig);
     }
   };
@@ -132,6 +134,34 @@ export function Card({title}, children) {return <article>{title}{children}</arti
       const first = await runTransform('export const Badge = () => <span/>;');
       const second = await runTransform(first.result!.code);
       expect(second.result).toBeNull();
+    });
+    it('transforms the app, not dependencies or files outside the root', async () => {
+      const component =
+        "import {mount} from 'lithent';\nexport const App = mount(() => () => <p/>);";
+      const transformed = async (
+        id: string,
+        options?: LithentVitePluginOptions
+      ) => !!(await runTransform(component, id, options, '/work/app')).result;
+      expect(await transformed('/work/app/src/App.tsx')).toBe(true);
+      // A dependency, Vite's pre-bundled copy, a workspace-linked build.
+      expect(await transformed('/work/app/node_modules/lib/index.tsx')).toBe(
+        false
+      );
+      expect(
+        await transformed('/work/app/node_modules/.vite/deps/lib.js')
+      ).toBe(false);
+      expect(await transformed('/work/packages/router/dist/index.js')).toBe(
+        false
+      );
+      expect(await transformed('/work/app-two/src/App.tsx')).toBe(false);
+      // `include` opts files outside the root in; node_modules stays out.
+      const include = { include: [/\/work\/packages\/ui\/src\/.*\.tsx$/] };
+      expect(await transformed('/work/packages/ui/src/Card.tsx', include)).toBe(
+        true
+      );
+      expect(
+        await transformed('/work/app/node_modules/ui/src/Card.tsx', include)
+      ).toBe(false);
     });
     it('skips unrelated files', async () => {
       expect((await runTransform('export const value = 1;')).result).toBeNull();

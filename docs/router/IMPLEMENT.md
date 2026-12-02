@@ -421,8 +421,10 @@ Refs: RQ-13, DC-7, DC-8, DC-13, DC-14, DC-16, DC-17
   템플릿에는 오류를 내는 페이지가 없어 e2e에서 빼었다
 - [x] 함께 한 것: `@lithent/router/node`(DC-16)·`/virtual` 타입, 루트 `Layout`, `nonce="undefined"` 수정, CI 빌드 묶음에
   `packages/router/dist` 추가(템플릿이 실행 중에 라우터를 읽는다), `browser-config` 테스트의 서버 목록
-- 남은 문제(사용자 결정): 이 저장소에서 템플릿을 `dev`로 띄우면 `@lithent/lithent-vite` HMR이 링크된 라우터 빌드 파일을 감싸
-  hydration이 두 벌 그린다. npm 설치본은 영향 없음(확인). DESIGN §13.3
+- [x] 이 저장소에서 템플릿을 `dev`로 띄우면 `@lithent/lithent-vite` HMR이 링크된 라우터 빌드 파일을 감싸 hydration이 두 벌
+  그리던 문제(npm 설치본은 영향 없음): **DC-23 A**(2026-12-02)로 lithent-vite가 `node_modules`와 프로젝트 루트 밖 파일을 변환하지
+  않게 고쳤다(`include`를 주면 루트 밖도). 변환 테스트 1개, 저장소 안 express `dev` hydration 확인, HMR·JSX e2e 22개 통과.
+  `@lithent/lithent-vite`는 다음 버전으로 발행해야 한다(Phase 12에서 함께, CHANGELOG Unreleased)
 - 결과 (2026-12-02): 라우터 테스트 153개 두 코어 통과, 음성 대조 13/13 두 코어, `pnpm size` 5,981B, `check:scaffold` 두 코어 통과,
   e2e 118개 통과(Chromium, 템플릿 5개 포함), release 스크립트 테스트 50개, `pnpm test:toolchain` 변화 없음, `verify:release` ALL PASS.
 
@@ -534,12 +536,12 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12,
 
 ## Phase 12 — 릴리스: todo
 
-Refs: RQ-13, RQ-15, DC-17
+Refs: RQ-13, RQ-15, DC-17, DC-23
 
 진입 기준: Phase 11 완료, 신뢰 발행 설정 완료, 첫 발행 방식 결정(사용자 — npm에 아직 없는 새 패키지라 Trusted Publisher를
 어떻게 연결할지, release-policy baseline을 어떻게 둘지. Phase 7에서 넘김).
 
-- [ ] 라우터 PR 병합(템플릿 변경 제외) → `@lithent/router` 0.1.0 발행
+- [ ] 라우터 PR 병합(템플릿 변경 제외) → `@lithent/router` 0.1.0 발행. `@lithent/lithent-vite`도 다음 버전(DC-23)으로 올려 함께 발행
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합
 - [ ] 발행 후 MANUAL M-8
 
@@ -593,6 +595,7 @@ Refs: RQ-13, RQ-15, DC-17
   프레임워크 모드는 주석 + README 안내). **DC-16 확정: C**(`@lithent/router/node`). Phase 9 진입 결정 끝 — Phase 9 시작.
 - 2026-12-01: **Phase 8 완료.** 경계 사례 18개(버그 하나 — 데이터 없는 라우트 재실행 — 와 hash 규칙을 RR에 맞춤), 음성 대조 12개
   두 코어 모두 검출. 패키지 테스트 144개, 크기 5,978B. 다음: Phase 9(템플릿 이전) — **진입 전 결정 필요: DC-13·DC-14·DC-16**.
+- 2026-12-02: **DC-23 확정 A** — lithent-vite가 앱 파일만 변환(저장소 안 템플릿 `dev` hydration 해결). 다음 lithent-vite 발행 필요.
 - 2026-12-02: **DC-13 B · DC-14 A · DC-16 C 확정, Phase 9 완료.** express(flatRoutes + 손으로 적는 방식 주석)·basic(data mode +
   프레임워크 모드 주석) 이전, `@lithent/router/node`·`/virtual`, 루트 `Layout`, `check:scaffold`·e2e 갱신. 라우터 테스트 153개,
   크기 5,981B. **남은 문제(사용자 결정)**: 저장소 안 템플릿 `dev`에서 lithent-vite HMR이 링크된 라우터를 감싸 hydration이 두 벌 그린다

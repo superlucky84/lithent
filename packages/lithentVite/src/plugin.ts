@@ -8,6 +8,12 @@ import {
 } from '@lithent/hmr-parser';
 
 export interface LithentVitePluginOptions {
+  /**
+   * Files to transform. By default the app's own source files: files under
+   * the project root, outside `node_modules`. Giving `include` also takes
+   * files outside the root (a sibling workspace package's source, say).
+   * `node_modules` is never transformed.
+   */
   include?: RegExp | RegExp[];
   boundaryMarker?: string;
   createBoundaryImport?: string;
@@ -55,6 +61,19 @@ export const lithentVitePlugin = (
 
   let config: ResolvedConfig;
   let devToolsEnabled: boolean | undefined = options.devtoolsInProd;
+
+  // Library code is never an HMR boundary. The transform wraps what looks
+  // like a component, and a library's build (minified names, its own
+  // components) is not the app's source: wrapping it broke hydration of a
+  // workspace-linked @lithent/router. Dependencies are skipped always,
+  // files outside the project root unless `include` asks for them.
+  const isAppFile = (id: string) => {
+    const path = id.split('?')[0].replace(/\\/g, '/');
+    if (path.includes('/node_modules/')) return false;
+    if (options.include || !config || !config.root) return true;
+    const root = config.root.replace(/\\/g, '/').replace(/\/$/, '');
+    return path.startsWith(`${root}/`);
+  };
 
   const plugin: Plugin = {
     name: 'lithent:hmr-boundary',
@@ -123,7 +142,10 @@ export const lithentVitePlugin = (
         return null;
       }
 
-      if (!includePatterns.some(pattern => pattern.test(id))) {
+      if (
+        !isAppFile(id) ||
+        !includePatterns.some(pattern => pattern.test(id))
+      ) {
         return null;
       }
 
