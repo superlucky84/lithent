@@ -8,6 +8,12 @@ modeled on React Router's data and framework modes. It works on both cores
 npm install @lithent/router lithent
 ```
 
+Guides: [Router](https://superlucky84.github.io/lithent/#/guide/router) ·
+[Routes from files](https://superlucky84.github.io/lithent/#/guide/router-files) ·
+[Server rendering](https://superlucky84.github.io/lithent/#/guide/router-ssr).
+The `create-lithent` templates use it: basic in data mode, express in
+framework mode with SSR.
+
 ## Data mode
 
 ```tsx
@@ -119,17 +125,32 @@ app.use(async (req, res) => {
 Servers built on `Request` and `Response` (Hono, Bun, Deno, Workers) pass
 their request straight to `query`.
 
+## Differences from React Router
+
+- Read functions (`useParams`, `useNavigation`, `useMatches`, …) are called
+  once in a component's setup and return `{ value }`, read in render.
+- There is no `useLoaderData` or `useRouteError`: route components get
+  `loaderData` as a prop and error views get `error`; other components read a
+  route by id with `useRouteLoaderData(id)`. A component mounted later does
+  not know its nearest route when it starts, so a function that depends on it
+  could be wrong there.
+- One `RouterProvider` per document; a second one throws until the first is
+  unmounted.
+- `navigate()` to the address on screen replaces the history entry.
+- `flatRoutes()` takes only `.tsx .ts .jsx .js .md .mdx` files as routes.
+- Not yet: actions and forms, `meta` and `links`, `<Await>` and streaming.
+
 ## Entry points
 
-| Path | Runs in | Contents |
-| --- | --- | --- |
-| `@lithent/router` | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `ScrollRestoration`, hooks, `redirect`, `data` |
-| `@lithent/router/server` | server | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets` |
-| `@lithent/router/routes` | Node (build) | `route`, `index`, `layout`, `prefix` |
-| `@lithent/router/fs-routes` | Node (build) | `flatRoutes()` |
-| `@lithent/router/vite` | Node (build) | the Vite plugin (needs `vite` 8) |
-| `@lithent/router/node` | Node server | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http` |
-| `@lithent/router/virtual` | types | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes` |
+| Path                        | Runs in         | Contents                                                                                               |
+| --------------------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
+| `@lithent/router`           | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `ScrollRestoration`, hooks, `redirect`, `data` |
+| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                 |
+| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                   |
+| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                         |
+| `@lithent/router/vite`      | Node (build)    | the Vite plugin (needs `vite` 8)                                                                       |
+| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                     |
+| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`              |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

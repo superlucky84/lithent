@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 9 완료** — 확정: DC-1~DC-23 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 10 완료** — 확정: DC-1~DC-23 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -611,6 +611,9 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - 공식 생성기는 만들지 않는다. 가이드에 `src/features/**/page.tsx`를 라우트로 바꾸는 30줄 안팎의 함수 예제를 싣고,
   `routes.ts`에서 펼쳐 쓰는 방법을 보여 준다. 폴더 깊이가 곧 중첩인 방식(TanStack식)과 RR 폴더 규칙의 차이도 적는다.
 - 예제 코드는 문서 빌드 테스트에서 실행해 결과 config를 확인한다.
+- 구현(2026-12-02, Phase 10): `packages/router/examples/feature-routes.ts`(`features/**/page.tsx`, `[name]` 폴더는 param,
+  `layout.tsx`는 그 폴더 아래를 감싼다, 폴더 깊이가 곧 중첩). 가이드(`/guide/router-files`)는 이 파일을 `?raw`로 보여 주고
+  `src/tests/feature-routes.test.ts`가 같은 파일을 실행한다(결과 config, 매칭, `routes.ts`에서 Vite 플러그인으로).
 
 ## 13. 템플릿 이전 (DC-13·DC-14 확정)
 

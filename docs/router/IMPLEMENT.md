@@ -16,7 +16,7 @@
 | 7 | 배포 연결 (workspace, 빌드, exports, 릴리스 검사, 크기) | done |
 | 8 | Test Hardening | done |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | done |
-| 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | todo |
+| 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
 | 11 | Integration Test | todo |
 | 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | todo |
 
@@ -508,19 +508,53 @@ Files:
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
-## Phase 10 — 문서: todo
+## Phase 10 — 문서: done
 
 Refs: RQ-16, RQ-17, DC-2, DC-6, DC-11, DC-20
 
-진입 기준: Phase 9 완료.
+진입 기준: Phase 9 완료. — 충족 (2026-12-02)
 
-- [ ] 문서 사이트 가이드(영어·한국어): data mode, `routes.ts`, `flatRoutes()`, 디렉토리 규칙 예제, SSR, 두 코어, RR과 다른 점(호출 시점, 오류 범위, `useLoaderData`·`useRouteError`가 없는 이유와 대신 쓸 props·`useRouteLoaderData`), `RouterProvider`가 문서당 하나인 이유와
-  영향·막히는 경우(DESIGN §6.2, DC-20)
-- [ ] 패키지 README, CHANGELOG, 에이전트 스킬 참고 문서
-- [ ] 디렉토리 규칙 예제 코드를 실행해 결과 config 확인
+- [x] 문서 사이트 가이드(영어·한국어) 세 쪽, 사이드바 "라우팅" 묶음:
+  - `/guide/router`(`lithentDocs/src/pages/Router.tsx`): 두 방식, 설치, data mode 라우트·그리기·라우트 모듈·루트 Layout·
+    ErrorBoundary, 링크와 읽기 함수, 이동(이전 화면 유지·취소·같은 주소 replace·ScrollRestoration), 두 코어(priority, 앱 루트에서
+    코어 찾기), RR과 다른 점(호출 시점, `useLoaderData`·`useRouteError`가 없는 이유와 대신 쓸 것, 문서당 `RouterProvider` 하나의
+    이유·영향·막히는 경우, 같은 주소 replace, 아직 없는 것)
+  - `/guide/router-files`(`RouterFiles.tsx`): Vite 플러그인·가상 모듈 타입, `flatRoutes()`와 이름 규칙 목록, 헬퍼, 직접 만든 폴더 규칙
+    (TanStack식 깊이 중첩과 RR 폴더 규칙의 차이)과 섞어 쓰기
+  - `/guide/router-ssr`(`RouterSsr.tsx`): 루트 Layout, 요청 그리기(status는 그린 뒤, 요청별 데이터, routeAssets), hydration,
+    `@lithent/router/node`와 다른 서버, CSP nonce
+  - 예시 코드는 템플릿 파일을 `?raw`로 그대로 보여 준다(basic `router.ts`·`index.tsx`·`root.tsx`·`$category.tsx`, express
+    `routes.ts`·`root.tsx`·`entry.server.tsx`·`entry.client.tsx`·`server.js`) — 템플릿과 문서가 어긋날 수 없다
+- [x] 패키지 README(가이드 링크, RR과 다른 점), CHANGELOG(Unreleased: `@lithent/router` 0.1.0, 템플릿), 에이전트 스킬
+  (`skills/lithent/reference/router.md`, `SKILL.md`의 Routing 절과 참고 목록)
+- [x] 디렉토리 규칙 예제 `packages/router/examples/feature-routes.ts`(DESIGN §12, 30줄 안팎): 문서가 `?raw`로 보여 주는 바로 그 파일을
+  `src/tests/feature-routes.test.ts`가 실행한다 — 결과 config와 매칭, 그리고 문서대로 `routes.ts`에서
+  `featureRoutes(fileURLToPath(new URL('.', import.meta.url)))`로 불러 Vite 플러그인이 만든 라우트(테스트 2개, 두 코어)
+- 확인: `pnpm build:docs` 통과. Chromium에서 영어·한국어 여섯 쪽이 사이드바·쪽 안 링크로 열리고, 390px·1280px에서 가로 넘침이 없으며
+  콘솔 오류 0. 390px에서 이름 규칙 표가 읽기 어려워 목록으로 바꿨다
+- 결과 (2026-12-02): 라우터 테스트 155개 두 코어 통과.
 
 기본 테스트: `pnpm build:docs`.
-완료 기준: M-7 통과.
+완료 기준: M-7 통과. — 자동 확인으로 충족(2026-12-02); 사람의 M-7 확인은 Phase 11에서 다른 수동 항목과 함께
+
+Files:
+- `lithentDocs/src/pages/Router.tsx` (added)
+- `lithentDocs/src/pages/Router_ko.tsx` (added)
+- `lithentDocs/src/pages/RouterFiles.tsx` (added)
+- `lithentDocs/src/pages/RouterFiles_ko.tsx` (added)
+- `lithentDocs/src/pages/RouterSsr.tsx` (added)
+- `lithentDocs/src/pages/RouterSsr_ko.tsx` (added)
+- `lithentDocs/src/components/Layout.tsx` (modified)
+- `lithentDocs/src/components/Sidebar.tsx` (modified)
+- `packages/router/examples/feature-routes.ts` (added)
+- `packages/router/src/tests/feature-routes.test.ts` (added)
+- `packages/router/README.md` (modified)
+- `skills/lithent/reference/router.md` (added)
+- `skills/lithent/SKILL.md` (modified)
+- `CHANGELOG.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 
 ## Phase 11 — Integration Test: todo
 
@@ -595,6 +629,8 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
   프레임워크 모드는 주석 + README 안내). **DC-16 확정: C**(`@lithent/router/node`). Phase 9 진입 결정 끝 — Phase 9 시작.
 - 2026-12-01: **Phase 8 완료.** 경계 사례 18개(버그 하나 — 데이터 없는 라우트 재실행 — 와 hash 규칙을 RR에 맞춤), 음성 대조 12개
   두 코어 모두 검출. 패키지 테스트 144개, 크기 5,978B. 다음: Phase 9(템플릿 이전) — **진입 전 결정 필요: DC-13·DC-14·DC-16**.
+- 2026-12-02: **Phase 10 완료.** 문서 사이트 라우터 가이드 세 쪽(영어·한국어, 템플릿 코드를 `?raw`로), 패키지 README, CHANGELOG,
+  에이전트 스킬 참고, 디렉토리 규칙 예제(문서의 파일을 테스트가 실행). 다음: Phase 11(Integration Test) — 진입 전 결정 없음.
 - 2026-12-02: **DC-23 확정 A** — lithent-vite가 앱 파일만 변환(저장소 안 템플릿 `dev` hydration 해결). 다음 lithent-vite 발행 필요.
 - 2026-12-02: **DC-13 B · DC-14 A · DC-16 C 확정, Phase 9 완료.** express(flatRoutes + 손으로 적는 방식 주석)·basic(data mode +
   프레임워크 모드 주석) 이전, `@lithent/router/node`·`/virtual`, 루트 `Layout`, `check:scaffold`·e2e 갱신. 라우터 테스트 153개,
@@ -602,4 +638,4 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
   (npm 설치본은 영향 없음, DESIGN §13.3). 다음: Phase 10(문서) — 진입 전 결정 없음.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: Phase 9 완료 커밋(이 문서를 담은 커밋)
+- 기준 커밋: Phase 10 완료 커밋(이 문서를 담은 커밋)

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### @lithent/router 0.1.0 (new package)
+
+- Nested routes, data loaders, error views and code splitting, following
+  React Router 8: route objects, route modules (`default`, `loader`,
+  `ErrorBoundary`, `HydrateFallback`, `Layout`, `handle`), `RouterProvider`,
+  `Outlet`, `Link`, `NavLink`, `ScrollRestoration` and read functions that run
+  once in setup. Works on `lithent` and `lithent-concurrent`, where the next
+  screen is built with `deferRender`.
+- Framework mode: `src/routes.ts` with `route`/`index`/`layout`/`prefix`,
+  `flatRoutes()` from file names, and a Vite plugin that splits every route
+  into its own chunk.
+- Server rendering: `createStaticHandler`, `StaticRouterProvider`,
+  `serializeHydrationData`, `routeAssets`, and `@lithent/router/node` for
+  Express, Fastify, Koa and `node:http`.
+- Guides: Router, Routes from files, Server rendering (English and Korean).
+
+### create-lithent templates
+
+- express and basic run on `@lithent/router` (express: framework mode with
+  `flatRoutes()` and SSR; basic: data mode, framework mode ready in comments).
+  They are merged after `@lithent/router` is published.
+
 ### @lithent/lithent-vite (next release)
 
 - The HMR transform now leaves library code alone: files in `node_modules`
