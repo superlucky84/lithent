@@ -43,14 +43,42 @@ export default defineConfig({
     testIgnore:
       core === 'base'
         ? '**/scheduler.spec.ts'
-        : ['**/widget-template.spec.ts', '**/widget-compare.spec.ts'],
+        : [
+            '**/widget-template.spec.ts',
+            '**/widget-compare.spec.ts',
+            // The template builds have the base core built in; the concurrent
+            // core is checked by `pnpm check:scaffold:concurrent`.
+            '**/templates.spec.ts',
+          ],
     use: { baseURL: `http://127.0.0.1:${43130 + index}` },
   })),
-  webServer: ['base', 'concurrent'].map((core, index) => ({
-    command: `node e2e/server.mjs ${core}`,
-    url: `http://127.0.0.1:${43130 + index}/e2e/fixtures/integration.html`,
-    reuseExistingServer: false,
-    timeout: 60_000,
-    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
-  })),
+  webServer: [
+    ...['base', 'concurrent'].map((core, index) => ({
+      command: `node e2e/server.mjs ${core}`,
+      url: `http://127.0.0.1:${43130 + index}/e2e/fixtures/integration.html`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
+    })),
+    // The create-lithent templates as built by `pnpm build`: the express
+    // server in production, and the basic SPA through `vite preview`.
+    {
+      command: 'node server.js',
+      cwd: 'createLithent/express',
+      env: { NODE_ENV: 'production', PORT: '43140' },
+      url: 'http://127.0.0.1:43140/',
+      reuseExistingServer: false,
+      timeout: 60_000,
+      gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
+    },
+    {
+      command:
+        'node_modules/.bin/vite preview --host 127.0.0.1 --port 43141 --strictPort',
+      cwd: 'createLithent/basic',
+      url: 'http://127.0.0.1:43141/',
+      reuseExistingServer: false,
+      timeout: 60_000,
+      gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
+    },
+  ],
 });

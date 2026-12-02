@@ -47,12 +47,14 @@ test('browser selection sets the actual engine and keeps both core/server identi
       assert.equal(config.browser, browser ?? 'chromium');
       assert.equal(config.reported, config.browser);
       assert.deepEqual(config.projects, ['base', 'concurrent']);
-      assert.deepEqual(
-        config.servers,
-        [43130, 43131].map(
+      assert.deepEqual(config.servers, [
+        ...[43130, 43131].map(
           port => `http://127.0.0.1:${port}/e2e/fixtures/integration.html`
-        )
-      );
+        ),
+        // The create-lithent templates (express, basic) on the router.
+        'http://127.0.0.1:43140/',
+        'http://127.0.0.1:43141/',
+      ]);
     } else {
       assert.equal(result.status, 1);
       assert.match(result.stderr, /Invalid LITHENT_E2E_BROWSER/);
