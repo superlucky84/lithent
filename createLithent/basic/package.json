@@ -17,11 +17,12 @@
   "devDependencies": {
     "@eslint/js": "^9.16.0",
     "@lithent/lithent-vite": "^0.4.1",
+    "@lithent/router": "^0.1.0",
     "@tailwindcss/vite": "4.3.4",
     "@types/node": "^22.12.0",
     "eslint": "^9.16.0",
     "eslint-config-prettier": "^9.1.0",
-    "lithent": "^1.25.12",
+    "lithent": "^1.27.0",
     "prettier": "^3.4.2",
     "tailwindcss": "4.3.4",
     "typescript": "^5.6.3",

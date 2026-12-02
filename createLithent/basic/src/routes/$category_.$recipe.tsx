@@ -1,28 +1,43 @@
 import { mount } from 'lithent';
-import { Link } from '@/components/Link';
-import { NotFound } from '@/components/NotFound';
+import { Link, data } from '@lithent/router';
+import type { LoaderFunctionArgs, RouteProps } from '@lithent/router';
 import { favoriteStore, isFavorite, toggleFavorite } from '@/favorites';
 import { getCategory, getRecipe } from '@/data/recipes';
+import type { Category, Recipe } from '@/data/recipes';
+
+export const loader = async ({ params }: LoaderFunctionArgs) => {
+  const category = getCategory(params.category!);
+  const recipe = getRecipe(params.category!, params.recipe!);
+
+  // Drawn by the ErrorBoundary in src/root.tsx.
+  if (!category || !recipe) throw data(null, { status: 404 });
+
+  return { category, recipe };
+};
 
 const formatAmount = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);
 
-export const RecipeDetail = mount<{ category: string; recipe: string }>(
+/**
+ * Keyed by recipe: the servings start over on each recipe page, while the
+ * page instance itself stays (React Router keeps it for new params too).
+ */
+const RecipePage = mount<RouteProps<typeof loader>>(() => props => [
+  <RecipeView key={props.loaderData.recipe.id} {...props.loaderData} />,
+]);
+
+const RecipeView = mount<{ category: Category; recipe: Recipe }>(
   (renew, props) => {
-    const category = getCategory(props.category);
-    const recipe = getRecipe(props.category, props.recipe);
     const favorites = favoriteStore(renew);
 
-    let servings = recipe?.servings ?? 1;
+    let servings = props.recipe.servings;
 
     const changeServings = (delta: number) => {
       servings = Math.min(12, Math.max(1, servings + delta));
       renew();
     };
 
-    return () => {
-      if (!category || !recipe) return <NotFound />;
-
+    return ({ category, recipe }) => {
       const scale = servings / recipe.servings;
       const favorite = isFavorite(favorites.ids, recipe.id);
 
@@ -111,3 +126,5 @@ export const RecipeDetail = mount<{ category: string; recipe: string }>(
     };
   }
 );
+
+export default RecipePage;
