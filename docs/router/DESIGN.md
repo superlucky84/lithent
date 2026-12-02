@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 8 완료** — 확정: DC-1~DC-13, DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-14·DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 8 완료** — 확정: DC-1~DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -584,7 +584,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   `routes.ts`에서 펼쳐 쓰는 방법을 보여 준다. 폴더 깊이가 곧 중첩인 방식(TanStack식)과 RR 폴더 규칙의 차이도 적는다.
 - 예제 코드는 문서 빌드 테스트에서 실행해 결과 config를 확인한다.
 
-## 13. 템플릿 이전 (DC-13 확정, DC-14 제안)
+## 13. 템플릿 이전 (DC-13·DC-14 확정)
 
 ### 13.1 express
 
@@ -637,9 +637,67 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   템플릿 README에 "라우트 추가·바꾸기" 절: 파일 이름 규칙 표, 손으로 적는 방식으로 바꾸는 법(위 주석), 둘을 섞는 법
   (`[...(await flatRoutes()), route('about', 'pages/about.tsx')]`).
 
-### 13.2 basic (DC-14 제안)
+### 13.2 basic (DC-14 확정: data mode, 프레임워크 모드는 주석)
 
 - `src/router.ts`를 data mode 라우터(라우트 객체 + `lazy`, 플러그인 없음)로 바꾼다. SPA에서 플러그인 없는 경로를 보여 준다.
+- 파일은 express와 같은 이름을 쓴다: `src/root.tsx`(Header, `<Outlet />`, `<ScrollRestoration />`, 이동 표시기, 404 `ErrorBoundary`),
+  `src/routes/_index.tsx`, `src/routes/$category.tsx`, `src/routes/$category_.$recipe.tsx`. data mode의 라우트 id는 프레임워크 모드가
+  만드는 id(`root`, `routes/$category` …)와 같게 적어, 어느 쪽으로 바꿔도 페이지 코드는 그대로다.
+- 프레임워크 모드(express처럼 파일 이름으로 라우트)는 주석으로 넣어, 설정 두 곳과 주석만 풀면 쓸 수 있게 한다:
+
+  ```ts
+  // src/router.ts
+  import { createBrowserRouter } from '@lithent/router';
+  import Root, { ErrorBoundary } from './root';
+
+  // Data mode: the routes as objects, every page loaded on demand.
+  export const router = createBrowserRouter([
+    {
+      id: 'root',
+      path: '/',
+      Component: Root,
+      ErrorBoundary,
+      children: [
+        { id: 'routes/_index', index: true, lazy: () => import('./routes/_index') },
+        { id: 'routes/$category', path: ':category', lazy: () => import('./routes/$category') },
+        {
+          id: 'routes/$category_.$recipe',
+          path: ':category/:recipe',
+          lazy: () => import('./routes/$category_.$recipe'),
+        },
+      ],
+    },
+  ]);
+
+  // Framework mode, routes from the file names in src/routes (as in the
+  // express template). The page files stay as they are:
+  //   1. vite.config.js: uncomment the two lithentRouter lines.
+  //   2. src/routes.ts: uncomment the export.
+  //   3. Here: delete the router above and uncomment these lines.
+  //
+  // import routes from 'virtual:lithent-router/routes';
+  // export const router = createBrowserRouter(routes);
+  ```
+
+  ```js
+  // vite.config.js
+  // import lithentRouter from '@lithent/router/vite'; // framework mode: see src/router.ts
+  plugins: [
+    // lithentRouter(),
+    lithentVitePlugin(),
+    ...
+  ]
+  ```
+
+  ```ts
+  // src/routes.ts — read only in framework mode (see src/router.ts)
+  export {};
+  // import { flatRoutes } from '@lithent/router/fs-routes';
+  // export default flatRoutes();
+  ```
+
+  가상 모듈 타입은 Phase 9에 넣는 선언(`@lithent/router/virtual`)을 `src/vite-env.d.ts`에서 참조한다(data mode에서도 무해).
+  템플릿 README에 "프레임워크 모드로 바꾸기" 절(위 세 단계)을 둔다. Phase 9 검사에서 두 모드 모두 빌드·이동을 확인한다.
 
 ## 14. 크기·시험
 
@@ -743,7 +801,11 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   방식(`index`·`route`)으로 바로 바뀌고, 라우트 id가 같아 다른 코드·설정은 그대로다. 템플릿 README에 바꾸는 법과 섞는 법을 적는다.
   근거(사용자 선택): 지금 템플릿처럼 파일을 더하면 페이지가 생긴다. 설계자 추천이었던 A(`routes.ts`에 직접 적기)는 주석으로 남겨
   한 줄 바꿔 고를 수 있게 한다. 주의: 지금 템플릿의 `_`(param)와 RR 규칙의 `_`(경로 없는 레이아웃)가 뜻이 달라 주석과 README에 표로 적는다.
-- [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.
+- [x] **DC-14 basic 템플릿은 data mode(A), 프레임워크 모드는 주석으로.** (사용자, 2026-12-02 — "그래 여기는 a로 하고 b도 주석처리해서
+  설정이랑 주석 풀면 사용 가능하도록 해놔") `src/router.ts`에 `createBrowserRouter`와 라우트 객체(`lazy`), 플러그인 없음. 프레임워크
+  모드는 `vite.config.js`·`src/routes.ts`·`src/router.ts`의 주석을 풀면 바로 동작하게 두고, 파일 이름과 라우트 id를 express·프레임워크
+  모드와 같게 해 페이지 코드는 바꿀 것이 없다(§13.2). 근거: basic은 가장 단순한 시작점이고, 두 템플릿이 프레임워크 모드(express)와
+  data mode(basic)를 하나씩 보여 준다. 버린 대안: (C) 지금 손으로 쓴 라우터 유지.
 - [x] **DC-15 런타임 크기 예산은 보통 앱 조합 brotli 6,000B.** (사용자, 2026-12-01 — 크기 작업을 먼저 하고 결과로 정하기(B), 이어서
   "brotli 6,000B로 진행해줘") 보통 앱 조합(`createBrowserRouter`·`RouterProvider`·`Outlet`·`Link`·`NavLink`·`useParams`·`useNavigation`·
   `useRouteLoaderData`·`ScrollRestoration`·`redirect`·`data`·`isRouteErrorResponse`)을 esbuild로 minify(`lithent` 외부)한 brotli. 크기 작업 뒤
