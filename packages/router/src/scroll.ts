@@ -39,21 +39,18 @@ export const ScrollRestoration = /*#__PURE__*/ mount<ScrollRestorationProps>(
     // A server-rendered page has an inline script that restores the position
     // before hydration (DC-18). Its text is made on the server only; the
     // browser hydrates the same element and leaves the text alone.
+    // No `nonce` attribute without a nonce (not `nonce="undefined"`).
     const make = scrollScripts.get(router);
-    const script = serverRendered.has(router)
-      ? h(
-          'script',
-          make
-            ? {
-                nonce: props.nonce,
-                innerHTML: make(
-                  storageKey,
-                  props.getKey ? keyOf(router.state) : null
-                ),
-              }
-            : { nonce: props.nonce }
-        )
-      : null;
+    const attributes: Record<string, unknown> = props.nonce
+      ? { nonce: props.nonce }
+      : {};
+    if (make) {
+      attributes.innerHTML = make(
+        storageKey,
+        props.getKey ? keyOf(router.state) : null
+      );
+    }
+    const script = serverRendered.has(router) ? h('script', attributes) : null;
     if (typeof window === 'undefined') return () => script;
 
     let positions: Positions = {};

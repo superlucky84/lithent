@@ -307,6 +307,15 @@ describe('ScrollRestoration on the server (DC-18)', () => {
     sessionStorage.clear();
   });
 
+  it('without a nonce the script has no nonce attribute', async () => {
+    const plain: RouteObject[] = [
+      { path: '/', Component: mount(() => () => <ScrollRestoration />) },
+    ];
+    const page = html(await query(plain, '/'));
+    expect(page).toMatch(/^<script>\(function/);
+    expect(page).not.toContain('nonce');
+  });
+
   it('a router without server data draws no script', async () => {
     const router = createMemoryRouter(routes, {
       initialEntries: ['/pasta/carbonara'],
