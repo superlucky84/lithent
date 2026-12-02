@@ -401,6 +401,10 @@ Refs: RQ-13, DC-7, DC-8, DC-13, DC-14, DC-16, DC-17
 진입 기준: Phase 8 완료, DC-13·DC-14·DC-16 확정. 템플릿 변경은 이 단계에서 브랜치에만 두고, 병합은 Phase 12의 발행 뒤에 한다(DC-17).
 
 - [ ] express: DESIGN §13.1 대응표대로 옮긴다(루트에 `<ScrollRestoration />`, DC-18). 개발 중에는 workspace 링크로 라우터를 쓴다
+- [ ] express 라우트 정의(DC-13 확정 2026-12-02): `src/routes.ts`는 `flatRoutes()`, 손으로 적는 `index`·`route` 방식은 같은 파일 주석
+  (주석만 바꾸면 동작, 라우트 id 같음 — 두 방식 모두 `check:scaffold`로 확인). 템플릿 README "라우트 추가·바꾸기" 절
+- [ ] 가상 모듈 타입: `virtual:lithent-router/routes`의 선언이 패키지에 없다(2026-12-02 발견 — TS 앱이 import하면 모듈을 찾지 못한다).
+  `vite/client`처럼 참조할 선언(예: `@lithent/router/virtual`)을 패키지에 넣고 `exports`·설치 소비자 검사에 더한다
 - [ ] basic: DC-14에 따른다
 - [ ] `scripts/check-scaffold.mjs`: 라우터 구조에 맞게 고치고 기존 검사(SSR 200·404, 쿼리 직렬화, CSS) 유지
 - [ ] e2e: 이동, 뒤로·앞으로, 대기 표시기, 404·500
@@ -491,6 +495,7 @@ Refs: RQ-13, RQ-15, DC-17
 - 2026-12-01: **DC-22 확정 B**, **Phase 7 완료.** 루트 빌드·`test:dual` 연결, `private` 해제·peer `lithent ^1.27.0`·README,
   release-policy 등록(baseline 0.1.0, 자동 발행 없음), 설치 소비자 검사(9개 패키지 ALL PASS — 라우터 CJS 타입 버그 하나 찾아 고침),
   `pnpm size`에 라우터 5,999B / 6,000B. 다음: Phase 8(Test Hardening) — 진입 전 결정 없음. Phase 12 전에 첫 발행 방식 결정이 필요하다.
+- 2026-12-02: **DC-13 확정: B**(`flatRoutes()`, 손으로 적는 방식은 `routes.ts` 주석 + README 안내). Phase 9 진입 전 남은 결정: DC-14 → DC-16.
 - 2026-12-01: **Phase 8 완료.** 경계 사례 18개(버그 하나 — 데이터 없는 라우트 재실행 — 와 hash 규칙을 RR에 맞춤), 음성 대조 12개
   두 코어 모두 검출. 패키지 테스트 144개, 크기 5,978B. 다음: Phase 9(템플릿 이전) — **진입 전 결정 필요: DC-13·DC-14·DC-16**.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).

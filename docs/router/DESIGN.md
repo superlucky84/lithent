@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 8 완료** — 확정: DC-1~DC-12, DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-13·DC-14·DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
+- 상태: **Phase 8 완료** — 확정: DC-1~DC-13, DC-15, DC-17~DC-22 (DC-6은 2026-11-29에 고침, RQ-17). 나머지(DC-14·DC-16)는 제안이며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
   단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -584,16 +584,16 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   `routes.ts`에서 펼쳐 쓰는 방법을 보여 준다. 폴더 깊이가 곧 중첩인 방식(TanStack식)과 RR 폴더 규칙의 차이도 적는다.
 - 예제 코드는 문서 빌드 테스트에서 실행해 결과 config를 확인한다.
 
-## 13. 템플릿 이전 (DC-13·DC-14 제안)
+## 13. 템플릿 이전 (DC-13 확정, DC-14 제안)
 
 ### 13.1 express
 
 | 지금 | 이후 |
 |---|---|
 | `src/layout.tsx` | `src/root.tsx` — html·head·body, Header, `<Outlet />`, `<ScrollRestoration />`(DC-18), 즐겨찾기 로드, 이동 표시기 |
-| `src/pages/index.tsx` | `src/routes/home.tsx` |
-| `src/pages/index._category.tsx` | `src/routes/category.tsx` (`routes.ts`의 `:category`) |
-| `src/pages/index._category._recipe.tsx` | `src/routes/recipe.tsx` (`:category/:recipe`, category의 자식이 아님) |
+| `src/pages/index.tsx` | `src/routes/_index.tsx` (`/`) |
+| `src/pages/index._category.tsx` | `src/routes/$category.tsx` (`/:category`) |
+| `src/pages/index._category._recipe.tsx` | `src/routes/$category_.$recipe.tsx` (`/:category/:recipe` — 끝 `_`로 category 레이아웃 밖, 지금처럼 따로 그리는 페이지) |
 | `preload` + `getPreloadData()` | `loader` + props `loaderData` |
 | `{ notFound: true }` + 페이지 안 `NotFound` | `throw data(null, { status: 404 })` + 루트 `ErrorBoundary` |
 | `preload.layout.title` | `handle.title(data)`를 루트가 `useMatches()`로 읽는다 |
@@ -606,8 +606,36 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | `vite.config.js` 페이지별 lib entry | 앱 빌드 + 라우터 플러그인(manifest는 플러그인이 쓴다) |
 
 - URL·상태 코드·마크업은 지금과 같게 유지한다(RQ-13). `check:scaffold` 검사는 그대로 통과해야 한다.
-- 템플릿은 `flatRoutes()` 대신 `routes.ts`를 직접 보여 준다(DC-13 제안): 사용자가 어디를 고치면 되는지 한 파일에서 보인다.
-  `flatRoutes()`는 문서에서 보여 준다.
+- 라우트 정의는 `flatRoutes()`(DC-13 확정). `src/routes.ts`는 아래 모양이고, 손으로 적는 방식은 같은 파일에 주석으로 두어 주석만
+  바꾸면 그대로 쓸 수 있게 한다. 두 방식의 라우트 id가 같아(`routes/$category` 등, 파일 경로에서 확장자를 뺀 값) 바꿔도
+  `useRouteLoaderData(id)` 같은 코드는 그대로다. 다른 설정(Vite 플러그인, 서버)은 바꿀 것이 없다.
+
+  ```ts
+  // src/routes.ts
+  import { flatRoutes } from '@lithent/router/fs-routes';
+  import type { RouteConfig } from '@lithent/router/routes';
+
+  // URLs come from the file names in src/routes (React Router's flat routes):
+  //   _index.tsx               /
+  //   $category.tsx            /:category
+  //   $category_.$recipe.tsx   /:category/:recipe   (`_` after a segment: not inside $category's layout)
+  // Add a page by adding a file. `.` nests a route in the one before it,
+  // `$name` is a param, `_name` is a layout without a path.
+  export default flatRoutes() satisfies Promise<RouteConfig>;
+
+  // Prefer listing every route by hand? Delete the export above and
+  // uncomment this one. The files may keep their names or take any name.
+  //
+  // import { index, route } from '@lithent/router/routes';
+  // export default [
+  //   index('routes/_index.tsx'),
+  //   route(':category', 'routes/$category.tsx'),
+  //   route(':category/:recipe', 'routes/$category_.$recipe.tsx'),
+  // ] satisfies RouteConfig;
+  ```
+
+  템플릿 README에 "라우트 추가·바꾸기" 절: 파일 이름 규칙 표, 손으로 적는 방식으로 바꾸는 법(위 주석), 둘을 섞는 법
+  (`[...(await flatRoutes()), route('about', 'pages/about.tsx')]`).
 
 ### 13.2 basic (DC-14 제안)
 
@@ -709,7 +737,12 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [x] **DC-12 앱 디렉토리 기본값은 `src`.** (사용자, 2026-12-01 — "좋아 추천안으로") `appDirectory: 'src'`, `src/root.tsx`, `src/routes.ts`,
   라우트 파일은 `src/routes/…`. 근거: create-lithent 템플릿과 lithent 프로젝트의 `src/` 관례와 같아 템플릿 이전 때 폴더 구조가 덜 바뀐다.
   RR에서 오는 프로젝트는 `lithentRouter({ appDirectory: 'app' })` 한 줄이면 된다. 버린 대안: RR 기본값 `app/`.
-- [ ] **DC-13 express 템플릿의 라우트 정의** — `TBD`. 제안: `routes.ts`를 직접 쓴다(§13.1). 대안: `flatRoutes()`.
+- [x] **DC-13 express 템플릿의 라우트 정의는 `flatRoutes()`(B), 손으로 적는 `routes.ts`는 같은 파일에 주석으로.** (사용자, 2026-12-02 —
+  "B로 하고.. A는 그래도 템플릿에 주석으로 넣어주고 주석이랑 설정 변경하면 바로 쓸수 있게.. 가이드 해줘") 페이지는 파일을 더해 만든다:
+  `routes/_index.tsx`, `routes/$category.tsx`, `routes/$category_.$recipe.tsx`(§13.1). `src/routes.ts`의 주석을 바꾸면 손으로 적는
+  방식(`index`·`route`)으로 바로 바뀌고, 라우트 id가 같아 다른 코드·설정은 그대로다. 템플릿 README에 바꾸는 법과 섞는 법을 적는다.
+  근거(사용자 선택): 지금 템플릿처럼 파일을 더하면 페이지가 생긴다. 설계자 추천이었던 A(`routes.ts`에 직접 적기)는 주석으로 남겨
+  한 줄 바꿔 고를 수 있게 한다. 주의: 지금 템플릿의 `_`(param)와 RR 규칙의 `_`(경로 없는 레이아웃)가 뜻이 달라 주석과 README에 표로 적는다.
 - [ ] **DC-14 basic 템플릿** — `TBD`. 제안: data mode 라우터로 옮긴다(§13.2). 대안: 지금 손으로 쓴 라우터 유지.
 - [x] **DC-15 런타임 크기 예산은 보통 앱 조합 brotli 6,000B.** (사용자, 2026-12-01 — 크기 작업을 먼저 하고 결과로 정하기(B), 이어서
   "brotli 6,000B로 진행해줘") 보통 앱 조합(`createBrowserRouter`·`RouterProvider`·`Outlet`·`Link`·`NavLink`·`useParams`·`useNavigation`·
