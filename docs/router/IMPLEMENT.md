@@ -17,7 +17,7 @@
 | 8 | Test Hardening | done |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | done |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
-| 11 | Integration Test | todo |
+| 11 | Integration Test | in progress — 자동 검사 통과, 수동 확인에서 DC-24~DC-26 결정 대기 |
 | 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | todo |
 
 ## Phase 0 — 문서 작성: done
@@ -556,17 +556,45 @@ Files:
 - `docs/router/IMPLEMENT.md` (modified)
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 
-## Phase 11 — Integration Test: todo
+## Phase 11 — Integration Test: in progress
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17
 
-진입 기준: Phase 10 완료.
+진입 기준: Phase 10 완료. — 충족 (2026-12-02)
 
-- [ ] `pnpm build`, `pnpm test:dual`, `pnpm test:toolchain`, 라우터 패키지 두 코어, `pnpm size`, `pnpm verify:release`, `pnpm test:ci`
-- [ ] `check:scaffold` 두 코어, `test:e2e`
-- [ ] MANUAL M-1~M-7
+- [x] `pnpm build`, `pnpm test:dual`, `pnpm test:toolchain`, 라우터 패키지 두 코어, `pnpm size`, `pnpm verify:release`, `pnpm test:ci`
+  (2026-12-03, Node 22.23.5):
+  - `pnpm build` 통과(기존 eslint 경고 1개)
+  - `test:dual`: base 617, concurrent 406, 위성, 라우터 155 × 두 코어 통과
+  - `test:toolchain`: 38 / 6 / 6 / 194 / 7 통과
+  - `size`: base 4,845/4,900B, concurrent 6,974/9,000B, element 968/1,000B, router 5,981/6,000B
+  - `test:ci`: 50/50(이 컨테이너의 Node 22는 `--experimental-test-isolation=none`)
+  - `verify:release`: 패키지 9개 모두 통과. 릴리스 계획: 발행 대상 0, 라우터는 `bootstrap-baseline`
+  - reliability mutation 검사 통과, 라우터 `check:mutations` 13/13 × 두 코어
+- [x] `check:scaffold` 두 코어(각 11 ok), `test:e2e` Chromium 118 통과, `verify:concurrent` 통과. Firefox·WebKit은 이 환경에 없어 돌리지 않음
+- [x] MANUAL M-1~M-7, M-9 — Chromium 스크립트 [manual-checks/](./manual-checks/README.md), 결과는
+  [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md):
+  - 통과: M-1(13/13 × 두 코어), M-2·M-3·M-9(29/29 × 두 코어), M-6(66/66, 음성 대조 실패 확인)
+  - M-7: 자동 확인 유지(문서·템플릿 변경 없음), 사람 확인 남음. M-2의 Cmd+클릭은 macOS 사람 확인 남음
+  - 일부 실패: M-5(라우트 모듈 수정이 새로고침, F-2 → DC-25), M-4(commit 멈춤, F-3 → DC-26). M-4 측정 중 코어 문제 F-1 → DC-24
+  - 템플릿을 사용자처럼 설치(pack → `npm install`)한 사본에서 돌렸고, 새 디렉토리에서 처음부터 다시 돌려 같은 결과
+- [ ] DC-24~DC-26 결정과 그 반영, 영향받는 수동 항목 다시 확인
 
-완료 기준: 모두 통과, 결과를 이 문서에 기록.
+완료 기준: 모두 통과, 결과를 이 문서에 기록. — 미충족: DC-24~DC-26 결정 대기, M-4·M-5, 사람 확인(M-7, M-2 Cmd+클릭)
+
+Files:
+- `docs/router/manual-checks/README.md` (added)
+- `docs/router/manual-checks/lib.cjs` (added)
+- `docs/router/manual-checks/setup.cjs` (added)
+- `docs/router/manual-checks/make-probe.cjs` (added)
+- `docs/router/manual-checks/m1.cjs` (added)
+- `docs/router/manual-checks/m239.cjs` (added)
+- `docs/router/manual-checks/m4.cjs` (added)
+- `docs/router/manual-checks/m5.cjs` (added)
+- `docs/router/manual-checks/m6.cjs` (added)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
 
 ## Phase 12 — 릴리스: todo
 
@@ -577,7 +605,7 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
 
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → `@lithent/router` 0.1.0 발행. `@lithent/lithent-vite`도 다음 버전(DC-23)으로 올려 함께 발행
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합
-- [ ] 발행 후 MANUAL M-8
+- [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
 
 완료 기준: M-8 통과.
 
@@ -636,6 +664,11 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
   프레임워크 모드 주석) 이전, `@lithent/router/node`·`/virtual`, 루트 `Layout`, `check:scaffold`·e2e 갱신. 라우터 테스트 153개,
   크기 5,981B. **남은 문제(사용자 결정)**: 저장소 안 템플릿 `dev`에서 lithent-vite HMR이 링크된 라우터를 감싸 hydration이 두 벌 그린다
   (npm 설치본은 영향 없음, DESIGN §13.3). 다음: Phase 10(문서) — 진입 전 결정 없음.
+- 2026-12-03: **Phase 11 진행 중.** 자동 검사 전부 통과. 수동 확인은 사용자처럼 설치한 템플릿 사본에서 스크립트로
+  (`manual-checks/`): M-1·M-2·M-3·M-6·M-9 통과, M-7 자동 통과(사람 확인 남음). 찾은 것: F-1 코어가 `value` 없는 input을 다시 그릴 때
+  비움(→ DC-24), F-2 라우트 모듈 수정이 새로고침(→ DC-25), F-3 M-4 "끊기지 않고"가 코어 commit 한계와 충돌(→ DC-26), O-1 base 빌드의
+  `IMPORT_IS_UNDEFINED` 경고(관찰). **다음: DC-24 → DC-25 → DC-26을 하나씩 결정**, 반영 뒤 M-4·M-5 다시 확인, 그다음 Phase 12의
+  첫 발행 방식 결정.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
-- 기준 커밋: Phase 10 완료 커밋(이 문서를 담은 커밋)
+- 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)

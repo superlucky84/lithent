@@ -1,8 +1,8 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 10 완료** — 확정: DC-1~DC-23 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정은 없으며 §15에서 `TBD`로 관리하고, 그 결정이 필요한
-  단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
+- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-23 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정: DC-24~DC-26(Phase 11 수동 확인에서
+  찾음, §15 맨 위 `TBD`). 그 결정이 필요한 단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
 
@@ -800,6 +800,33 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 ## 15. 결정
 
+열린 결정(TBD) — Phase 11 수동 확인(2026-12-03)에서 찾았다. 근거와 측정은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
+"Phase 11 실행 기록". 하나씩 사용자에게 묻는다.
+
+- [ ] **DC-24 값이 없는 `<input>`을 코어가 다시 그릴 때 비우는 문제 (F-1) — TBD.** 사실: 두 코어의 `typeUpdate`가 `<input>`을 다시
+  그릴 때마다 `el.value = String(props.value || '')`. `value` 없는 입력란·파일 선택·checkbox가 부모가 다시 그려질 때마다 바뀌고,
+  `value={0}`은 빈칸. 라우터가 이동마다 루트 Layout을 다시 그려 자주 드러난다. 라우터 쪽에서 막을 방법은 없다.
+  - (A, 설계자 추천) 코어 수정: 이번 또는 직전 렌더에 `value` prop이 있을 때만 맞춘다(`null`·`undefined`는 `''`, `0`은 `"0"`;
+    `value`를 뺀 입력은 한 번 `''`로 — 기존 테스트 B-4). 제어 입력은 지금처럼 매 갱신마다 state로 되돌린다. 측정(패치는 커밋하지
+    않음): base 4,845 → 4,859B(+14B, 예산 4,900B), concurrent 6,974 → 6,997B(+23B), `pnpm test:dual` 전부 통과(617/617 등).
+    `'value' in props`만 보는 첫 안(+12B/+15B)은 B-4를 깨서 버렸다. lithent·lithent-concurrent 패치 릴리스가 필요하다
+  - (B) 그대로 두고 "입력란에는 늘 `value`를 준다"고 문서화 — 피해야 하는 사용법을 남긴다
+- [ ] **DC-25 라우트 모듈을 고치면 HMR 대신 새로고침 (F-2) — TBD.** 사실: lithent-vite의 accept는 컴포넌트가 아닌 export가 바뀌면
+  무효화한다. 라우트 모듈은 `loader`·`handle`·`ErrorBoundary`(컴포넌트지만 라우터가 들고 있는 값) 같은 export가 있어 늘 새로고침된다.
+  RR은 라우트 export를 무효화 대상에서 빼고, 라우터가 새 모듈을 쓰며, `loader`가 바뀌면 지금 화면의 loader를 다시 돌린다(HDR).
+  - (A, 설계자 추천) RR처럼: lithent-vite가 라우트 export 이름을 무효화에서 빼는 방법을 받고, 라우터 Vite 플러그인이 개발 서버에서만
+    라우트 모듈을 최신 것으로 바꿔 끼우고 지금 화면의 loader를 다시 돌린다. 운영 번들은 그대로(개발 전용 코드는 가상 모듈 쪽).
+    라우터 런타임에 들어가야 하는 부분이 있으면 크기를 재서 보고(여유 19B)
+  - (B) 새로고침을 문서화하고 템플릿에서 화면 컴포넌트를 다른 파일로 분리 — 사용자가 알아야 피하는 구조
+  - (C) lithent-vite가 컴포넌트가 아닌 export를 소스 문자열로 비교 — 라우터는 옛 `loader`를 계속 써서, loader가 쓰는 다른 코드가
+    바뀌면 조용히 옛 동작이 남는다
+- [ ] **DC-26 M-4 기준 "끊기지 않고"와 코어의 commit 한계 (F-3) — TBD.** 사실: 행 6,000개를 새로 그리면 두 코어 모두 commit 한 번에
+  100~380ms 멈춘다. lithent-concurrent는 build만 나누고 commit은 나누지 못한다(RC-10, 그 README에 적힘). 글자는 잃지 않고 키 이벤트는
+  concurrent가 더 빨리 처리한다.
+  - (A, 설계자 추천) M-4 기준을 코어가 약속하는 것으로 고친다: 글자 손실 없음, 키 이벤트 처리 지연이 base보다 작음, 두 코어 같은 최종
+    화면. 라우터 가이드의 두 코어 절에 "큰 화면 한 번의 commit은 두 코어 모두 막는다"를 적는다
+  - (B) 기준을 유지하고 lithent-concurrent의 commit 분할을 먼저 한다 — 라우터와 별개인 큰 코어 작업, 라우터 발행이 그 뒤로 밀린다
+
 - [x] **DC-1 기준 모델은 RR(8.x)의 data·framework mode다.** (사용자, 2026-11-26) 계층·용어·데이터 모델을 RR과 같게 둬서
   RR framework mode 기능을 나중에 옮기기 쉽게 한다. TanStack은 기능 단위로만 후속 후보로 둔다.
 - [x] **DC-2 라우트 정의는 4계층.** (사용자, 2026-11-26 — 이 범위로 문서 설계를 요청) ① data mode 라우트 객체
@@ -973,6 +1000,9 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-20 | 두 번째 `RouterProvider` 마운트가 오류를 내고, 앞의 것을 정리한 뒤에는 마운트되는지 테스트 (Phase 3), 문서 설명 (Phase 10, M-7) |
 | DC-22 | `flatRoutes` 단위 테스트(모듈이 아닌 파일은 라우트 아님, `about.css` + `about.tsx`), 차등 검사 (Phase 6), M-6 |
 | DC-23 | lithent-vite 변환 테스트(루트 안·`node_modules`·루트 밖·`include`), 저장소 안 템플릿 `dev` hydration, HMR e2e |
+| DC-24 | (TBD) 두 코어: `value` 없는 input·파일 input·checkbox가 부모 갱신 뒤 그대로, `value={0}` → `"0"`, 제어 입력은 갱신마다 state로. M-4 사본의 헤더 비제어 입력란 |
+| DC-25 | (TBD) 개발 서버 e2e: 라우트 모듈의 컴포넌트·`handle` 수정이 상태를 유지, `loader` 수정이 지금 화면 데이터를 바꿈, M-5 |
+| DC-26 | (TBD) M-4 (`manual-checks/m4.cjs`) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 
