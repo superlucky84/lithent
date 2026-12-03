@@ -21,6 +21,13 @@
   Express, Fastify, Koa and `node:http`.
 - Guides: Router, Routes from files, Server rendering (English and Korean).
 
+### lithent (next release)
+
+- The agent skill's `SKILL.md` shows the package version again. Since 1.25.3
+  its front matter said `version: { { VERSION } }`: a formatter had rewritten
+  the placeholder, and the build no longer replaced it. The build now fails
+  when a placeholder is left in a built skill file.
+
 ### create-lithent templates
 
 - express and basic run on `@lithent/router` (express: framework mode with
