@@ -808,6 +808,13 @@ Files:
   GitHub Release 다섯 개(사용자). main을 합친 이 브랜치로 **③ PR [#147](https://github.com/superlucky84/lithent/pull/147)**, 병합
   `16b0b8e`, 문서 배포. **M-8 통과** → **Phase 12 완료, 라우터 작업 끝.** 남은 것(라우터 밖): 이슈 #145, 다음 `lithent` 발행에 스킬
   수정·Routing 절, `create-lithent`의 `v0.0.5` 표시와 `--version`(이슈 #148). 이 브랜치는 병합된 main(`16b0b8e`)에서 다시 시작했다.
+  라우터 후속 과제(DESIGN에 "후속"으로 적은 것)는 이슈로 옮겼다: `action`·폼 제출 [#149](https://github.com/superlucky84/lithent/issues/149),
+  `meta`·`links` [#150](https://github.com/superlucky84/lithent/issues/150), 서버 전용 loader·`clientLoader`·라우트 모듈 분리(DC-4)
+  [#151](https://github.com/superlucky84/lithent/issues/151), TanStack 후보(search 스키마·loader 캐시·intent preload)
+  [#152](https://github.com/superlucky84/lithent/issues/152), 라우터에 묶인 읽기 함수(DC-20)
+  [#153](https://github.com/superlucky84/lithent/issues/153), `lithent/ssr`·`lithent/test`까지 alias가 닿는지 확인(§8)
+  [#154](https://github.com/superlucky84/lithent/issues/154), helper `<ErrorBoundary>`의 `resetKeys`(§7.4)
+  [#155](https://github.com/superlucky84/lithent/issues/155).
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
