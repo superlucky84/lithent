@@ -1,8 +1,8 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-26 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음. 남은 결정은 Phase 12의
-  첫 발행 방식(DC-17 안에서, [IMPLEMENT.md](./IMPLEMENT.md))
+- 상태: **Phase 12 진행 중** — 확정: DC-1~DC-27 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
+  ([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
 
@@ -811,6 +811,22 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 ## 15. 결정
 
+Phase 12 진입 결정(2026-12-03):
+
+- [x] **DC-27 `@lithent/router` 첫 발행은 자리 표시 `0.0.0`을 손으로 한 번 발행한 뒤 0.1.0을 CI로 발행한다(B).** (사용자,
+  2026-12-03 — "B로 진행해줘") 사실: 이 저장소는 main에서 Validate를 수동 실행할 때 CI가 OIDC Trusted Publishing으로 발행한다
+  (장기 토큰 없음, 검증한 tarball 그대로, provenance). npm은 이미 있는 패키지에만 Trusted Publisher를 설정할 수 있고("Package must
+  exist"), 새 설정은 2일 안에 첫 발행을 해야 하며 그렇지 않으면 만료된다. 릴리스 계획은 PR·main push마다 돌고, baseline 버전이 npm에
+  없으면 "Published baseline is missing"으로 멈춘다.
+  - 순서: ① 관리자가 `node scripts/npm-placeholder.mjs @lithent/router <dir>`로 만든 `0.0.0`(README와 package.json만)을
+    `npm publish --access public`, `npm deprecate`로 표시 ② npm에 보인 뒤 release-policy의 baseline을 `0.0.0`으로(그 전에
+    내리면 모든 CI가 실패) ③ 라우터 PR 병합 직전 npmjs.com에서 Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
+    environment `npm`, 직접 publish 허용 — 2026-09-03 뒤 만든 설정은 기본이 staged publish) ④ 2일 안에 main에서 Validate를 실행해
+    0.1.0을 다른 패키지처럼 발행
+  - 근거: 실제 첫 버전부터 다른 패키지와 같은 검증·증명 경로로 나간다. 비용은 npm에 남는 `0.0.0`(deprecate로 표시) 하나
+  - 버린 안: (A) 0.1.0을 손으로 발행 — 첫 버전만 provenance가 없다. (C) npm staged publishing(2026-10)으로 CI에서 새 패키지 생성 —
+    stage 전용 토큰을 CI에 둬야 해 "장기 npm 토큰을 두지 않는다"는 발행 원칙과 부딪히고 워크플로를 고쳐야 한다
+
 Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확정). 근거와 측정은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 "Phase 11 실행 기록". 하나씩 사용자에게 물어 정했다.
 
@@ -1025,6 +1041,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 | DC-24 | `src/tests/core-inputValue.test.tsx`(두 코어): `value` 없는 input·checkbox가 부모 갱신 뒤 그대로, 파일 input에 값을 쓰지 않음, `value={0}` → `"0"`, `null`·`undefined` → `''`, 제어 입력은 갱신마다 값으로, `value`를 빼면 한 번 `''`. M-4 사본의 헤더 비제어 입력란(`manual-checks/m4.cjs` 관찰) |
 | DC-25 | hmr-parser: 무시할 export를 비교에서 뺌·없으면 예전처럼 무효화. lithent-vite: `api.lithentHmr`의 이름·코드를 받고 컴포넌트 없는 모듈·SSR 구분. 라우터(`vite.test.ts`): loader 변경→같은 URL replace로 다시 실행, 같은 소스면 안 돎, 가져오는 파일 변경→다시 실행, handle 변경, 화면 밖 라우트, 라우터 없음·dispose·hash→새로고침, 진행 중 이동 뒤·basename, 개발 서버 연결(설치된 패키지보다 먼저 resolve)·빌드·Vitest에서 꺼짐. M-5(`manual-checks/m5.cjs`) |
 | DC-26 | M-4(`manual-checks/m4.cjs`): 경우 4가지(새 화면·같은 라우트 갱신 × 요소·컴포넌트)마다 두 코어 빠진 글자 없음, concurrent 키 지연 최대 < base, 두 코어·매 실행 같은 최종 화면, 페이지 오류 없음. 프레임 간격·long task는 기록 |
+| DC-27 | `scripts/tests/npm-placeholder.test.mjs`: README·package.json만 있는 `0.0.0`(저장소·디렉토리 메타데이터, 코드·스크립트 없음), npm에 이미 있는 패키지·정책 밖 패키지·비어 있지 않은 출력 디렉토리·`0.0.0` 이하 버전 거절(registry 확인을 빼면 실패). baseline 순서는 릴리스 계획의 "Published baseline is missing" 검사(기존) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 

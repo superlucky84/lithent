@@ -360,7 +360,7 @@ npm Trusted Publishing 운영 준비(미완료):
 - Node >=22.14.0, npm CLI >=11.5.1, GitHub-hosted runner를 사용한다. 현재 고정 Node 24.22.1의 npm 11.9.0은 버전 요건을 만족한다.
 - 새 publisher에는 직접 `npm publish` action을 허용한다. repository 메타데이터와 provenance의 공개 저장소 주소도 대조한다.
 - 신규 Trusted Publisher는 생성 후 2일 이내 첫 발행이 필요하다. 현재 후보 7개부터 설정하며 baseline으로 제외된 `create-lithent`는 실제 버전업/발행 직전에 설정한다. 만료된 연결은 npm에서 다시 등록한다.
-- `@lithent/router`(새 패키지, npm에 아직 없음)는 baseline 0.1.0으로 목록에만 넣었다. 버전과 baseline이 같아 자동 발행되지 않는다(`bootstrap-baseline`). 첫 발행 방식과 Trusted Publisher 연결은 [라우터 IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12에서 정한다.
+- 새 패키지(npm에 아직 없음)는 아래 "새 패키지의 첫 발행"을 따른다. `@lithent/router`는 그 절차를 밟는 중이다(라우터 DESIGN DC-27, [IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12).
 - `id-token: write`는 실제 발행 job, 태그/문서에 필요한 쓰기 권한은 별도 후속 job으로 제한한다. 장기 npm 토큰은 추가하지 않는다.
 - 발행·기록 job은 의존성 설치 script를 실행하지 않는다. GitHub 쓰기 토큰은 태그/dispatch step에서만 전달한다.
 - read-only CI와 위 설정을 확인한 뒤 저장소 Actions variable **NPM_PUBLISH_ENABLED=true**로 최초 활성화한다. 변수가 없거나 false이면 발행/태그 job은 생략하고 검증은 그대로 수행한다. 비활성화하려면 이 값을 false로 바꾼다.
@@ -385,6 +385,28 @@ npm Trusted Publishing 운영 준비(미완료):
 GitHub required check `CI`의 ruleset 설정과 실제 PR/main 실행도 별도 미완료다.
 자동화가 활성화되기 전 수동 발행은 아래 과거 절차의 **실제 발행할 버전/SHA**로 바꿔 수행한다.
 이 작업에서는 push·npm 발행·태그·GitHub Release 생성·저장소 설정 변경을 수행하지 않았다.
+
+### 새 패키지의 첫 발행
+
+npm은 이미 있는 패키지에만 Trusted Publisher를 설정할 수 있다. 그래서 새 패키지는 내용 없는 `0.0.0`을 관리자가 한 번 손으로
+발행하고, 실제 첫 버전은 다른 패키지처럼 CI가 검증·provenance와 함께 발행한다(라우터 DESIGN DC-27).
+
+1. 패키지를 `.github/release-policy.json`에 baseline = 현재 버전으로 넣는다(`bootstrap-baseline`, 자동 발행 없음).
+2. 관리자가 자리 표시 버전을 발행한다. 스크립트는 npm에 이미 있는 패키지나 정책 밖 패키지를 거절한다.
+
+   ```sh
+   node scripts/npm-placeholder.mjs <package> <빈 디렉터리>
+   cd <빈 디렉터리>
+   npm publish --access public
+   npm deprecate <package>@0.0.0 "Placeholder. Install <첫 버전> or later."
+   ```
+
+3. `npm view <package> versions`로 `0.0.0`이 보인 뒤 baseline을 `0.0.0`으로 내린다. 그 전에 내리면 릴리스 계획이
+   "Published baseline is missing"으로 멈춰 모든 PR·main CI가 실패한다.
+4. 첫 버전을 담은 PR을 병합하기 직전에 npmjs.com의 패키지 Settings → Trusted publishing에서 위 값(superlucky84 / lithent /
+   `ci.yml` / environment `npm`)으로 설정하고 **직접 publish를 허용**한다. 2026-09-03 뒤에 만든 설정은 기본이 staged publish다.
+   CLI는 `npm trust github`(npm 11.15.0 이상, 계정 2FA 필요)로도 된다.
+5. 설정 뒤 **2일 안에** main에서 Validate를 실행한다. 지나면 설정이 만료되므로 지우고 다시 만든다.
 
 ## 1.25.5 릴리스 준비 이력
 

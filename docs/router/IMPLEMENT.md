@@ -17,8 +17,8 @@
 | 8 | Test Hardening | done |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | done |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
-| 11 | Integration Test | in progress — 자동 검사·스크립트 수동 확인 통과(DC-24·DC-25·DC-26 반영), 사람 확인 남음 |
-| 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | todo |
+| 11 | Integration Test | done |
+| 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | in progress — DC-27 B, 자리 표시 `0.0.0` 발행 대기(사용자) |
 
 ## Phase 0 — 문서 작성: done
 
@@ -556,7 +556,7 @@ Files:
 - `docs/router/IMPLEMENT.md` (modified)
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 
-## Phase 11 — Integration Test: in progress
+## Phase 11 — Integration Test: done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, DC-24, DC-25, DC-26
 
@@ -592,7 +592,9 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12,
   "commit은 두 코어 모두 한 번에 — 행 수천 개 화면은 한 번 멈춤, 나눠 그리거나 가상 스크롤". 새로 설치한 사본에서 M-4 20/20(키 지연
   최대 concurrent 8~19ms / base 22~56ms)
 
-완료 기준: 모두 통과, 결과를 이 문서에 기록. — 미충족: 사람 확인(M-7, M-2의 macOS Cmd+클릭)만 남음. 스크립트로 확인하는 항목은 모두 통과
+- [x] 사람 확인(2026-12-03, 사용자: 로컬에서 템플릿과 문서 사이트를 띄워 확인, "테스트는 문제 없고"): M-7, M-2의 macOS Cmd+클릭
+
+완료 기준: 모두 통과, 결과를 이 문서에 기록. — 충족 (2026-12-03)
 
 Files:
 - `docs/router/manual-checks/README.md` (added)
@@ -626,20 +628,37 @@ Files:
 - `lithentDocs/src/pages/Router.tsx` (modified)
 - `skills/lithent/reference/router.md` (modified)
 
-## Phase 12 — 릴리스: todo
+## Phase 12 — 릴리스: in progress
 
-Refs: RQ-13, RQ-15, DC-17, DC-23
+Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
 
-진입 기준: Phase 11 완료, 신뢰 발행 설정 완료, 첫 발행 방식 결정(사용자 — npm에 아직 없는 새 패키지라 Trusted Publisher를
-어떻게 연결할지, release-policy baseline을 어떻게 둘지. Phase 7에서 넘김).
+진입 기준: Phase 11 완료, 신뢰 발행 설정 완료, 첫 발행 방식 결정. — 충족 (2026-12-03): Phase 11 완료, CI 발행은 기존 패키지에서
+동작 중(1.26.2 등), 첫 발행 방식은 DC-27 B(사용자). 라우터의 Trusted Publisher는 DC-27 절차 안에서 설정한다.
 
+- [x] DC-27 B 준비: `scripts/npm-placeholder.mjs`(정책에 있고 npm에 없는 패키지의 `0.0.0` — README·package.json만),
+  테스트 `scripts/tests/npm-placeholder.test.mjs` 3개(registry 확인을 빼면 실패), `test:ci` 53/53. RELEASING "새 패키지의 첫 발행".
+  이 컨테이너에서 실제 `@lithent/router`로 만들어 `npm pack --dry-run` 확인(파일 2개, 444B)
+- [ ] (사용자) `@lithent/router@0.0.0` 자리 표시 발행: `node scripts/npm-placeholder.mjs @lithent/router <빈 디렉터리>` →
+  `npm publish --access public` → `npm deprecate @lithent/router@0.0.0 "Placeholder. Install 0.1.0 or later."`
+- [ ] `0.0.0`이 npm에 보이는지 확인한 뒤 `.github/release-policy.json`의 라우터 baseline을 `0.0.0`으로(그 전에는 CI 릴리스 계획이
+  "Published baseline is missing"으로 실패)
 - [ ] lithent·lithent-concurrent 패치 발행(DC-24), 라우터의 `lithent` peer 하한을 그 버전으로 올림
 - [ ] `@lithent/hmr-parser`·`@lithent/lithent-vite` 다음 버전 발행(DC-23·DC-25), 템플릿의 lithent-vite 범위를 그 버전으로
-- [ ] 라우터 PR 병합(템플릿 변경 제외) → `@lithent/router` 0.1.0 발행. `@lithent/lithent-vite`도 다음 버전(DC-23)으로 올려 함께 발행
+- [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
+  environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
+- [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
 
 완료 기준: M-8 통과.
+
+Files:
+- `scripts/npm-placeholder.mjs` (added)
+- `scripts/tests/npm-placeholder.test.mjs` (added)
+- `RELEASING.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 
 ## Handoff
 
@@ -708,6 +727,10 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
 - 2026-12-03: **DC-26 확정 A, 반영.** M-4는 코어가 약속하는 것(글자 손실 없음, base보다 빠른 키 처리, 같은 최종 화면)을 확인하고
   commit 한 번의 멈춤은 기록만 한다. 가이드·skills에 그 한계와 대처를 적음. M-4 20/20. 열린 결정 없음. 남은 것: 사람 확인(M-7,
   M-2 macOS Cmd+클릭), 그다음 Phase 12의 첫 발행 방식 결정(사용자).
+- 2026-12-03: **Phase 11 완료, DC-27 확정 B, Phase 12 시작.** 사용자가 로컬에서 템플릿·문서 사이트를 확인(M-7, M-2 Cmd+클릭
+  통과). 첫 발행은 자리 표시 `0.0.0`을 손으로 발행 → baseline `0.0.0` → Trusted Publisher → CI로 0.1.0. 스크립트
+  `scripts/npm-placeholder.mjs`와 RELEASING 절차를 더함. **다음: 사용자가 `@lithent/router@0.0.0`을 발행**, 보이면 baseline을
+  내리고, 패치 릴리스(lithent·concurrent, hmr-parser·lithent-vite)와 PR 나누기를 정한다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
