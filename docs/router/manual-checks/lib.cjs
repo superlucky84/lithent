@@ -1,6 +1,7 @@
 // Shared helpers for the Phase 11 manual-check scripts.
 const { spawn } = require('child_process');
-const { chromium } = require('playwright');
+// The repository's own Playwright (the e2e tests' devDependency).
+const { chromium } = require('@playwright/test');
 
 const os = require('os');
 const path = require('path');

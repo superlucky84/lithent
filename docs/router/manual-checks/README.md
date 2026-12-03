@@ -1,9 +1,14 @@
 # Manual checklist scripts — `@lithent/router`
 
 Scripts for [MANUAL_TEST_CHECKLIST.md](../MANUAL_TEST_CHECKLIST.md), run in
-Chromium with the `playwright` that the repository's e2e tests use. They work
-on an express template installed from packed tarballs (or from npm after the
-release, M-8), outside the repository. Results are recorded in the checklist.
+Chromium with the `@playwright/test` that the repository's e2e tests use. They
+work on an express template installed from packed tarballs (or from npm after
+the release, M-8), outside the repository. Results are recorded in the checklist.
+
+On your own machine: the repository's Node (`mise.toml`), `pnpm install`, and
+`pnpm exec playwright install chromium` once. `setup.cjs` alone needs no
+browser: after it, `npm run dev` in `$MANUAL_DIR/app` serves the copy on
+http://localhost:3000.
 
 ```bash
 pnpm build
