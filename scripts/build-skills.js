@@ -27,13 +27,18 @@ if (!existsSync(distDir)) {
   mkdirSync(distDir, { recursive: true });
 }
 
-const replaceVersion = (content) => content.replace(/{{VERSION}}/g, version);
+// `{{VERSION}}`, and the `{ { VERSION } }` that Prettier makes of it in YAML
+// front matter (SKILL.md shipped that form unreplaced from 1.25.3 to 1.27.1).
+const placeholder = /\{\s*\{\s*VERSION\s*\}\s*\}/g;
+const replaceVersion = content => content.replace(placeholder, version);
+const built = [];
 
 const processFile = (srcPath, destPath) => {
   mkdirSync(dirname(destPath), { recursive: true });
   if (extname(srcPath) === '.md') {
     const output = replaceVersion(readFileSync(srcPath, 'utf-8'));
     writeFileSync(destPath, output, 'utf-8');
+    built.push([destPath, output]);
     return;
   }
   copyFileSync(srcPath, destPath);
@@ -73,5 +78,15 @@ for (const file of files) {
   const content = readFileSync(resolve(rootDir, file), 'utf-8');
   const output = replaceVersion(content);
   writeFileSync(resolve(distDir, file), output, 'utf-8');
+  built.push([resolve(distDir, file), output]);
   console.log(`Built ${file} with version ${version}`);
+}
+
+// Nothing that looks like the placeholder may reach the package.
+const left = built.filter(([, output]) => /\{\s*\{[^}]*VERSION/.test(output));
+if (left.length) {
+  console.error(
+    `Version placeholder left in: ${left.map(([path]) => path).join(', ')}`
+  );
+  process.exit(1);
 }

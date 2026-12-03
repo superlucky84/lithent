@@ -22,6 +22,13 @@
 - Requires `lithent` ^1.27.1; `lithent-concurrent` works when aliased to
   `lithent`. `vite` ^8 is an optional peer, used by `@lithent/router/vite`.
 
+### lithent (next release)
+
+- The agent skill's `SKILL.md` shows the package version again. Since 1.25.3
+  its front matter said `version: { { VERSION } }`: a formatter had rewritten
+  the placeholder, and the build no longer replaced it. The build now fails
+  when a placeholder is left in a built skill file.
+
 ### create-lithent templates
 
 - The basic, express and widget templates use `@lithent/lithent-vite` ^0.5.0.
