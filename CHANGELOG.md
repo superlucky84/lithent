@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### lithent (next release)
+
+- The agent skill's `SKILL.md` shows the package version again. Since 1.25.3
+  its front matter said `version: { { VERSION } }`: a formatter had rewritten
+  the placeholder, and the build no longer replaced it. The build now fails
+  when a placeholder is left in a built skill file.
+
+### create-lithent templates (no package release)
+
+- express and basic run on `@lithent/router` ^0.1.0. express uses framework
+  mode with `flatRoutes()` and server rendering; basic uses data mode, with
+  framework mode ready in comments. The basic, express and widget templates
+  use `@lithent/lithent-vite` ^0.5.0.
+- Docs: Router, Routes from files and Server rendering guides (English and
+  Korean).
+
+## 2026-12-03
+
 ### @lithent/router 0.1.0 (new package)
 
 - Nested routes, data loaders, error views and code splitting, following
@@ -21,21 +39,6 @@
   Express, Fastify, Koa and `node:http`.
 - Requires `lithent` ^1.27.1; `lithent-concurrent` works when aliased to
   `lithent`. `vite` ^8 is an optional peer, used by `@lithent/router/vite`.
-
-### lithent (next release)
-
-- The agent skill's `SKILL.md` shows the package version again. Since 1.25.3
-  its front matter said `version: { { VERSION } }`: a formatter had rewritten
-  the placeholder, and the build no longer replaced it. The build now fails
-  when a placeholder is left in a built skill file.
-
-### create-lithent templates
-
-- The basic, express and widget templates use `@lithent/lithent-vite` ^0.5.0.
-  The basic and express templates move onto `@lithent/router` after it is
-  published.
-
-## 2026-12-03
 
 ### lithent 1.27.1 / lithent-concurrent 0.3.1
 

@@ -1,35 +1,32 @@
 import { mount } from 'lithent';
-import { getPreloadData } from '@/base/data';
-import { Link } from '@/components/Link';
+import { Link } from '@lithent/router';
+import type { RouteProps } from '@lithent/router';
 import { ManualCounter, ReactiveCounter } from '@/components/Counters';
 import { categories, getRecipes } from '@/data/recipes';
-import type { Category } from '@/data/recipes';
-
-type HomeData = { categories: (Category & { count: number })[] };
 
 /**
  * Runs on the server for the first request and in the browser on client-side
  * navigation. Replace the local data with your own API or database call.
  */
-export const preload = async (): Promise<
-  HomeData & { layout: { title: string } }
-> => ({
-  layout: { title: 'Recipes' },
+export const loader = async () => ({
   categories: categories.map(category => ({
     ...category,
     count: getRecipes(category.id).length,
   })),
 });
 
-const Index = mount(() => {
-  const data = getPreloadData<HomeData>();
+/** The page title, read by the layout in src/root.tsx. */
+export const handle = { title: () => 'Recipes' };
 
-  return () => (
+const Index = mount<RouteProps<typeof loader>>(() => props => {
+  const data = props.loaderData;
+
+  return (
     <div>
       <section>
         <h1 class="text-3xl font-bold">Welcome to your Lithent app</h1>
         <p class="mt-2 text-stone-600">
-          Edit <code>src/pages/index.tsx</code> and save to see it update. The
+          Edit <code>src/routes/_index.tsx</code> and save to see it update. The
           same counter is written in both component styles:
         </p>
         <div class="mt-6 grid gap-4 sm:grid-cols-2">

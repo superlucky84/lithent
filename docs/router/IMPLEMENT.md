@@ -658,13 +658,35 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   이 브랜치에 main을 합침(CHANGELOG의 발행 항목은 2026-12-03 아래로). 라우터의 `lithent` peer를 `^1.27.1`로, 템플릿 셋(basic·
   express·widget)을 `lithent ^1.27.1`·`@lithent/lithent-vite ^0.5.0`으로(widget의 `^0.4.1`은 워크스페이스 0.5.0과 맞지 않아
   lockfile이 등록소의 0.4.2를 받으려 했다)
-- 관찰(라우터 밖, 사용자에게 보고): `parent-retention` E2E가 WebKit에서 1.26.1·1.27.1 발행 때 두 번 실패(재실행으로 통과).
-  설치된 `dist/skills/lithent/SKILL.md`의 `version: { { VERSION } }`가 치환되지 않음(2026-10-26 `95d6faf`부터)
-- [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
-  environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
-- [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
+- 관찰(라우터 밖, 사용자에게 보고): `parent-retention` E2E가 WebKit에서 1.26.1·1.27.1 발행 때 두 번 실패(재실행으로 통과) —
+  사용자 요청으로 이슈 [#145](https://github.com/superlucky84/lithent/issues/145). 설치된 `dist/skills/lithent/SKILL.md`의
+  `version: { { VERSION } }`가 치환되지 않음(2026-10-26 `95d6faf`부터, 1.25.3~1.27.1) — 사용자 요청으로 바로 고침
+  (`scripts/build-skills.js`가 두 형태를 바꾸고 남으면 실패, `SKILL.md`는 따옴표로), `feat/router`에 넣음
+- [x] ② 라우터 PR 브랜치 `feat/router`(main `c2b77da`에서): 이 브랜치의 변경에서 템플릿 쪽을 뺀 파일을 그대로 옮김 — 뺀 것은
+  `createLithent/{basic,express,widget}`(main의 셋은 `@lithent/lithent-vite ^0.5.0`으로만 올림: `^0.4.1`이면 lockfile이 등록소의
+  0.4.2를 받는다), `lithentDocs`의 가이드 3개와 메뉴(템플릿 코드를 `?raw`로 가져옴), `e2e/templates.spec.ts`·`playwright.config.ts`·
+  `scripts/check-scaffold.mjs`·`scripts/tests/browser-config.test.mjs`, CHANGELOG의 템플릿·가이드 항목. 라우터 README의 가이드 링크는
+  ③이 병합돼 문서가 배포될 때까지 열리지 않는다. CI Quality 순서 검증, RELEASING 0.1.0 절, 푸시, PR은 요청 시
+  — 준비됨(2026-12-03): `e5b3dfa` 변경, `cd32195` RELEASING. `e5b3dfa`에서 15단계 모두 통과 — 라우터 164×2, `verify:release` 9개,
+  `release:plan` 후보 1개(`@lithent/router` 0.1.0), 계획 소비자 PASS, 라우터 5,981 / 6,000B, e2e 113(Chromium)
+  — 스킬 버전 수정(`8035233`)·RELEASING(`6c4a1e3`) 뒤 `build:core`·`verify:release` 다시 ALL PASS(묶음의 `SKILL.md`는
+  `version: '1.27.1'`). PR [#146](https://github.com/superlucky84/lithent/pull/146)(2026-12-03, `6c4a1e3`)
+- [x] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
+  environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행. CLI로도 된다: npm 11.15 이상의
+  `npm trust github @lithent/router --file ci.yml --repo superlucky84/lithent --env npm --allow-publish`(저장소 밖에서, 2FA)
+- [x] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance) — 2026-12-03 `5cc05b1`,
+  Validate 47115088549 첫 시도 통과, 태그 `@lithent/router@0.1.0`. 발행 뒤 확인: npm tarball이 등록소 integrity와 같고 병합 전에
+  검사한 묶음과 83개 파일이 같다, `npm audit signatures` 통과(RELEASING "@lithent/router 0.1.0 릴리스"). GitHub Release 다섯 개는
+  사용자가 만들었다(이 세션은 릴리스 생성이 막혀 있어 미리 채운 링크를 드림). main을 이 브랜치에 합침(`4e30145`)
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0` —
-  `lithent`·`lithent-vite`는 2026-12-03에 바꿈)
+  `lithent`·`lithent-vite`는 2026-12-03에 바꿈) — 준비됨(2026-12-03): main을 합친 이 브랜치가 그대로 ③이다(main과의 차이가
+  템플릿 basic·express, 문서 가이드 3개와 메뉴, `e2e/templates.spec.ts`·`playwright.config.ts`·`scripts/check-scaffold.mjs`·
+  `scripts/tests/browser-config.test.mjs`, lockfile, CHANGELOG·RELEASING·이 문서). `b0b08af`에서 CI Quality 순서 15단계 통과(라우터
+  164×2, `verify:release` 9개 ALL PASS, `release:plan` 후보 0개, 크기 라우터 5,981 / 6,000B, e2e 118 = 113 + 템플릿 5, 묶음 736개),
+  `check:scaffold` 두 코어 11/11. M-8 사전 확인: express 템플릿을 npm의 `@lithent/router` 0.1.0·`lithent` 1.27.1·
+  `lithent-concurrent` 0.3.1·`@lithent/lithent-vite` 0.5.0(`@lithent/hmr-parser` 0.3.0)·Vite 8.4.1로 설치(`PUBLISHED=1`)해
+  M-5 15/15, M-1 13/13(두 코어), M-2·M-3·M-9(m239) 29/29(두 코어). PR [#147](https://github.com/superlucky84/lithent/pull/147)
+  (2026-12-03, `a03da17`)
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
 
 완료 기준: M-8 통과.
@@ -681,6 +703,8 @@ Files:
 - `createLithent/widget/package.json` (modified)
 - `pnpm-lock.yaml` (modified)
 - `CHANGELOG.md` (modified)
+- `scripts/build-skills.js` (modified)
+- `skills/lithent/SKILL.md` (modified)
 - `RELEASING.md` (modified)
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
@@ -766,6 +790,11 @@ Files:
 - 2026-12-03: **패키지 4개 발행됨**(PR #144, `lithent` 1.27.1·`lithent-concurrent` 0.3.1·`@lithent/hmr-parser` 0.3.0·
   `@lithent/lithent-vite` 0.5.0). main을 합치고 라우터 peer·템플릿 범위를 올림, 발행 기록·발행 뒤 확인은 RELEASING. 다음: ② 라우터
   PR 브랜치(템플릿 변경 제외) 준비.
+- 2026-12-03: **② `feat/router` 준비·푸시**(CI Quality 순서 15단계 통과, 후보 1개). 다음: 사용자가 요청하면 PR, 병합 직전 Trusted
+  Publisher(사용자), 병합 → 2일 안에 Validate → 0.1.0. 발행 뒤 이 브랜치에 main을 합쳐 ③ 템플릿 PR.
+- 2026-12-03: 이슈 #145(WebKit `parent-retention`), 스킬 버전 수정(두 브랜치), **② PR [#146](https://github.com/superlucky84/lithent/pull/146)**
+  `feat/router` → `main`. 다음: 병합 직전 Trusted Publisher(사용자), 병합 → 2일 안에 Validate → 0.1.0 발행 뒤 확인·기록,
+  이 브랜치에 main을 합쳐 ③ 템플릿 PR.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)

@@ -1,76 +1,66 @@
 import { mount } from 'lithent';
 import { computed } from 'lithent/helper';
-import { getPreloadData } from '@/base/data';
-import { Link } from '@/components/Link';
-import NotFound from '@/components/NotFound';
+import { Link, data } from '@lithent/router';
+import type { LoaderFunctionArgs, RouteProps } from '@lithent/router';
 import { favoriteStore, isFavorite } from '@/favorites';
 import { getCategory, getRecipes } from '@/data/recipes';
 import type { Category, Recipe } from '@/data/recipes';
-import type { PageProps } from '@/base/types';
 
-type CategoryFound = {
-  category: Category;
-  recipes: Recipe[];
-  notFound?: false;
+export const loader = async ({ params }: LoaderFunctionArgs) => {
+  const category = getCategory(params.category!);
+
+  // Answered with HTTP 404 and drawn by the ErrorBoundary in src/root.tsx.
+  if (!category) throw data(null, { status: 404 });
+
+  return { category, recipes: getRecipes(category.id) };
 };
-type CategoryData = CategoryFound | { notFound: true };
+
+type CategoryData = Awaited<ReturnType<typeof loader>>;
+
+export const handle = {
+  title: (data?: CategoryData) => (data ? data.category.name : 'Not found'),
+};
 
 type SortKey = 'time' | 'name';
 
-export const preload = async ({
-  params,
-}: PageProps): Promise<CategoryData & { layout: { title: string } }> => {
-  const category = getCategory(params.category);
+/**
+ * The page instance stays while the address changes from one category to
+ * another; the list below is keyed by category, so its search and sort start
+ * over for each one.
+ */
+const CategoryPage = mount<RouteProps<typeof loader>>(() => props => [
+  <RecipeList key={props.loaderData.category.id} {...props.loaderData} />,
+]);
 
-  if (!category) {
-    return { layout: { title: 'Not found' }, notFound: true };
-  }
+const RecipeList = mount<{ category: Category; recipes: Recipe[] }>(
+  (renew, props) => {
+    const favorites = favoriteStore(renew);
 
-  return {
-    layout: { title: category.name },
-    category,
-    recipes: getRecipes(category.id),
-  };
-};
+    // Component state is just closure variables.
+    let query = '';
+    let sort: SortKey = 'time';
 
-const CategoryPage = mount<PageProps>(renew => {
-  const data = getPreloadData<CategoryData>();
-  const favorites = favoriteStore(renew);
+    const visible = computed(() =>
+      props.recipes
+        .filter(recipe =>
+          recipe.name.toLowerCase().includes(query.trim().toLowerCase())
+        )
+        .sort((a, b) =>
+          sort === 'time' ? a.minutes - b.minutes : a.name.localeCompare(b.name)
+        )
+    );
 
-  // Component state is just closure variables.
-  let query = '';
-  let sort: SortKey = 'time';
+    const onSearch = (event: Event) => {
+      query = (event.target as HTMLInputElement).value;
+      renew();
+    };
 
-  const visible = computed(() =>
-    data.notFound
-      ? []
-      : data.recipes
-          .filter(recipe =>
-            recipe.name.toLowerCase().includes(query.trim().toLowerCase())
-          )
-          .sort((a, b) =>
-            sort === 'time'
-              ? a.minutes - b.minutes
-              : a.name.localeCompare(b.name)
-          )
-  );
+    const onSort = (event: Event) => {
+      sort = (event.target as HTMLSelectElement).value as SortKey;
+      renew();
+    };
 
-  const onSearch = (event: Event) => {
-    query = (event.target as HTMLInputElement).value;
-    renew();
-  };
-
-  const onSort = (event: Event) => {
-    sort = (event.target as HTMLSelectElement).value as SortKey;
-    renew();
-  };
-
-  return () => {
-    if (data.notFound) return <NotFound />;
-
-    const { category, recipes } = data;
-
-    return (
+    return ({ category, recipes }) => (
       <div>
         <Link to="/" class="text-sm text-stone-500 hover:text-stone-900">
           ← All categories
@@ -132,7 +122,7 @@ const CategoryPage = mount<PageProps>(renew => {
         </ul>
       </div>
     );
-  };
-});
+  }
+);
 
 export default CategoryPage;

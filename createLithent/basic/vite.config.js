@@ -3,9 +3,12 @@ import { defineConfig } from 'vite';
 import checker from 'vite-plugin-checker';
 import tailwindcss from '@tailwindcss/vite';
 import lithentVitePlugin from '@lithent/lithent-vite';
+// Framework mode (see src/router.ts):
+// import lithentRouter from '@lithent/router/vite';
 
 export default defineConfig({
   plugins: [
+    // lithentRouter(),
     lithentVitePlugin(),
     tailwindcss(),
     !process.env.VITEST &&

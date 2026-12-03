@@ -18,39 +18,70 @@ pnpm and yarn work too (`pnpm install`, `pnpm dev`).
 
 ## What the demo shows
 
-| Route                | Page                                                   | Lithent pattern                                     |
-| -------------------- | ------------------------------------------------------ | --------------------------------------------------- |
-| `/`                  | Two counters and the recipe categories                 | `mount` + `renew()` next to `lmount` + `lstate`     |
-| `/:category`         | Recipes in a category, with search and sorting         | Closure variables as state, `computed`, keyed lists |
-| `/:category/:recipe` | A recipe with a servings control and a favorite button | Shared `store` (the header badge follows it)        |
-| anything else        | Not found                                              |                                                     |
+| Route                | File                                | Lithent pattern                                     |
+| -------------------- | ----------------------------------- | --------------------------------------------------- |
+| `/`                  | `src/routes/_index.tsx`             | `mount` + `renew()` next to `lmount` + `lstate`     |
+| `/:category`         | `src/routes/$category.tsx`          | Closure variables as state, `computed`, keyed lists |
+| `/:category/:recipe` | `src/routes/$category_.$recipe.tsx` | Shared `store` (the header badge follows it)        |
+| anything else        | `ErrorBoundary` in `src/root.tsx`   | Not found                                           |
+
+Routing comes from [`@lithent/router`](https://github.com/superlucky84/lithent/tree/main/packages/router),
+modeled on React Router. Each page exports a `loader` that runs before the page
+is drawn; the page gets its result as the `loaderData` prop. A loader that
+throws `data(null, { status: 404 })` shows the Not Found page.
 
 Favorites are saved in `localStorage` and read in `mountCallback`, after the
 first render.
+
+## Routes
+
+`src/router.ts` lists the routes as objects (React Router's data mode). Each
+page is loaded on demand, in its own chunk:
+
+```ts
+{ id: 'routes/$category', path: ':category', lazy: () => import('@/routes/$category') },
+```
+
+Add a page: create a file in `src/routes/` that exports a component (and a
+`loader` if it needs data), then add a route for it in `src/router.ts`. Use
+`<Link to="/path">` from `@lithent/router` for internal links.
+
+### Framework mode: routes from file names
+
+The express template takes its routes from the file names in `src/routes/`
+instead. This app is ready for it: the code is in comments, and the pages stay
+as they are.
+
+1. `vite.config.js`: uncomment the two `lithentRouter` lines.
+2. `src/routes.ts`: uncomment the export (`flatRoutes()`).
+3. `src/router.ts`: delete the router at the top and its imports, and uncomment
+   the three lines at the bottom.
+
+Then `_index.tsx` is `/`, `$category.tsx` is `/:category` and
+`$category_.$recipe.tsx` is `/:category/:recipe`; a new file is a new page. The
+express template's README has the whole naming table.
 
 ## Project structure
 
 ```
 src/
-├── index.tsx          # Renders <App /> into #app
-├── App.tsx            # Header + the page for the current address
-├── router.ts          # Tiny History API router (routeStore, navigate, matchRoute)
+├── index.tsx          # Draws the router into #app
+├── router.ts          # The routes
+├── root.tsx           # Layout (header, loading bar), error page
+├── routes/            # One file per page
+├── routes.ts          # Used only in framework mode
 ├── favorites.ts       # Shared favorites store
 ├── data/recipes.ts    # Demo data
-├── components/        # Header, Link, Counters, NotFound
-├── pages/             # Home, Category, RecipeDetail
+├── components/        # Header, Counters, NotFound
 └── input.css          # Tailwind entry
 ```
 
 ## Start your own app
 
-1. Replace `src/pages/` and `src/data/` with your own pages and data.
-2. Update `matchRoute` in `src/router.ts` and the `switch` in `src/App.tsx`.
-3. Remove `src/favorites.ts` and `src/components/Counters.tsx` if you do not
+1. Replace `src/routes/` and `src/data/` with your own pages and data, and list
+   them in `src/router.ts`.
+2. Remove `src/favorites.ts` and `src/components/Counters.tsx` if you do not
    need them.
-
-Use `<Link to="/path">` for internal links: it renders a real `<a href>` and
-navigates without a page reload.
 
 ## Scripts
 

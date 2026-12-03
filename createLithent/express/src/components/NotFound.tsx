@@ -1,5 +1,5 @@
 import { mount } from 'lithent';
-import { Link } from '@/components/Link';
+import { Link } from '@lithent/router';
 
 const NotFound = mount(() => {
   return () => (

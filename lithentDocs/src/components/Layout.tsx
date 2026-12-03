@@ -47,6 +47,12 @@ import { NextTickKo } from '@/pages/NextTick_ko';
 import { ConcurrentRendering } from '@/pages/ConcurrentRendering';
 import { ConcurrentRenderingKo } from '@/pages/ConcurrentRendering_ko';
 import { Element } from '@/pages/Element';
+import { Router } from '@/pages/Router';
+import { RouterKo } from '@/pages/Router_ko';
+import { RouterFiles } from '@/pages/RouterFiles';
+import { RouterFilesKo } from '@/pages/RouterFiles_ko';
+import { RouterSsr } from '@/pages/RouterSsr';
+import { RouterSsrKo } from '@/pages/RouterSsr_ko';
 import { ElementKo } from '@/pages/Element_ko';
 import { Ssr } from '@/pages/Ssr';
 import { SsrKo } from '@/pages/Ssr_ko';
@@ -166,6 +172,12 @@ const routes: Record<string, PageComponent> = {
   '/ko/guide/next-tick': NextTickKo,
   '/guide/concurrent-rendering': ConcurrentRendering,
   '/ko/guide/concurrent-rendering': ConcurrentRenderingKo,
+  '/guide/router': Router,
+  '/ko/guide/router': RouterKo,
+  '/guide/router-files': RouterFiles,
+  '/ko/guide/router-files': RouterFilesKo,
+  '/guide/router-ssr': RouterSsr,
+  '/ko/guide/router-ssr': RouterSsrKo,
   '/guide/element': Element,
   '/ko/guide/element': ElementKo,
   '/guide/ssr': Ssr,
