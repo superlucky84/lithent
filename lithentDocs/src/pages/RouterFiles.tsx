@@ -77,7 +77,7 @@ const copy = {
       'Framework mode takes the routes from src/routes.ts, which runs in Node when the app builds and while the dev server runs. It can list routes with helpers, read them from file names with flatRoutes(), use a convention of your own, or mix all three. The page files are the same route modules as in data mode.',
     plugin: 'The Vite plugin',
     pluginText:
-      'The plugin runs src/routes.ts, serves the routes as the virtual module virtual:lithent-router/routes, puts every route module in its own chunk and writes lithent-router-manifest.json for the server. In development, editing routes.ts or adding and removing a route file reloads the page; edits inside a page are left to HMR. The app directory is src (appDirectory changes it), with src/root.tsx as the root route.',
+      'The plugin runs src/routes.ts, serves the routes as the virtual module virtual:lithent-router/routes, puts every route module in its own chunk and writes lithent-router-manifest.json for the server. In development, editing routes.ts or adding and removing a route file reloads the page. Editing a route module keeps the page: @lithent/lithent-vite updates its components, the plugin its loader and handle, and when the loader, the handle or a file the module imports changes, the loaders of the screen run again. The app directory is src (appDirectory changes it), with src/root.tsx as the root route.',
     types:
       "Reference the virtual module's types once, for example in src/vite-env.d.ts:",
     flat: 'File names: flatRoutes()',
@@ -102,7 +102,7 @@ const copy = {
       'framework mode는 src/routes.ts에서 라우트를 가져옵니다. 이 파일은 앱을 빌드할 때와 개발 서버가 도는 동안 Node에서 실행됩니다. 헬퍼로 적거나, flatRoutes()로 파일 이름에서 읽거나, 직접 만든 규칙을 쓰거나, 셋을 섞을 수 있습니다. 페이지 파일은 data mode와 같은 라우트 모듈입니다.',
     plugin: 'Vite 플러그인',
     pluginText:
-      '플러그인은 src/routes.ts를 실행해 라우트를 가상 모듈 virtual:lithent-router/routes로 내주고, 라우트 모듈마다 chunk를 나누고, 서버가 읽을 lithent-router-manifest.json을 씁니다. 개발 중에는 routes.ts를 고치거나 라우트 파일을 더하고 지우면 페이지를 새로고침하고, 페이지 안 수정은 HMR이 맡습니다. 앱 디렉토리는 src이고(appDirectory로 바꿈) 루트 라우트는 src/root.tsx입니다.',
+      '플러그인은 src/routes.ts를 실행해 라우트를 가상 모듈 virtual:lithent-router/routes로 내주고, 라우트 모듈마다 chunk를 나누고, 서버가 읽을 lithent-router-manifest.json을 씁니다. 개발 중에는 routes.ts를 고치거나 라우트 파일을 더하고 지우면 페이지를 새로고침합니다. 라우트 모듈을 고치면 페이지는 그대로 두고, @lithent/lithent-vite가 컴포넌트를, 플러그인이 loader와 handle을 바꾸며, loader·handle이나 그 모듈이 가져오는 파일이 바뀌면 지금 화면의 loader를 다시 실행합니다. 앱 디렉토리는 src이고(appDirectory로 바꿈) 루트 라우트는 src/root.tsx입니다.',
     types:
       '가상 모듈의 타입은 한 번 참조합니다. 예를 들어 src/vite-env.d.ts에서:',
     flat: '파일 이름: flatRoutes()',

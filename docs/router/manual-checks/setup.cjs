@@ -1,5 +1,6 @@
 // Installs the express template the way a user gets it, from this branch:
-// packs lithent, lithent-concurrent, @lithent/lithent-vite and @lithent/router,
+// packs lithent, lithent-concurrent, @lithent/lithent-vite (with
+// @lithent/hmr-parser) and @lithent/router,
 // copies createLithent/express to $MANUAL_DIR/app, points those dependencies
 // at the tarballs, runs `npm install` and `npm run build`.
 //
@@ -54,8 +55,12 @@ if (process.env.PUBLISHED) {
     'lithentConcurrent',
     'lithent-concurrent'
   );
-  // One lithent for every package that depends on it.
-  pkg.overrides = { lithent: '$lithent' };
+  // One lithent for every package that depends on it, and lithent-vite's
+  // HMR transform from this branch too.
+  pkg.overrides = {
+    lithent: '$lithent',
+    '@lithent/hmr-parser': tarball('packages/hmrParser', 'lithent-hmr-parser'),
+  };
 }
 fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify(pkg, null, 2));
 

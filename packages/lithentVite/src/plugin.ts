@@ -23,6 +23,27 @@ export interface LithentVitePluginOptions {
   template?: boolean | LithentTemplateViteOptions;
 }
 
+/**
+ * What another Vite plugin adds to a module's hot update, as its
+ * `api.lithentHmr` (`@lithent/router/vite` for route modules, docs/router
+ * DC-25). Asked for every transformed module; only modules with components
+ * accept their own updates, and only those get it.
+ */
+export interface LithentHmrApi {
+  module(
+    id: string,
+    code: string,
+    ssr: boolean
+  ):
+    | {
+        /** Exports the plugin updates itself: left out of the export check. */
+        ignoredExports: string[];
+        /** Code appended after the accept block, run when the module loads. */
+        code: string;
+      }
+    | undefined;
+}
+
 export const DEFAULT_BOUNDARY_MARKER = '/* lithent:hmr-boundary */';
 
 const toRegExpArray = (value: RegExp | RegExp[] | undefined): RegExp[] => {
@@ -60,6 +81,7 @@ export const lithentVitePlugin = (
   };
 
   let config: ResolvedConfig;
+  let hmrApis: LithentHmrApi[] = [];
   let devToolsEnabled: boolean | undefined = options.devtoolsInProd;
 
   // Library code is never an HMR boundary. The transform wraps what looks
@@ -133,10 +155,15 @@ export const lithentVitePlugin = (
     },
     configResolved(resolvedConfig) {
       config = resolvedConfig;
+      hmrApis = (config.plugins || [])
+        .map(
+          p => (p.api as { lithentHmr?: LithentHmrApi } | undefined)?.lithentHmr
+        )
+        .filter((api): api is LithentHmrApi => !!api);
       devToolsEnabled =
         devToolsEnabled ?? (!config.isProduction || options.devtoolsInProd);
     },
-    async transform(code, id) {
+    async transform(code, id, transformOptions) {
       // Skip transform in production unless devtoolsInProd is enabled
       if (!devToolsEnabled) {
         return null;
@@ -153,6 +180,11 @@ export const lithentVitePlugin = (
         return null;
       }
 
+      const path = id.split('?')[0];
+      const extras = hmrApis
+        .map(api => api.module(path, code, !!transformOptions?.ssr))
+        .filter(extra => !!extra);
+
       let result;
       try {
         result = transformWithHmr({
@@ -160,6 +192,7 @@ export const lithentVitePlugin = (
           markerRegex,
           boundaryImportSpecifier,
           tagFunctionImportSpecifier,
+          ignoredExports: extras.flatMap(extra => extra.ignoredExports),
         } satisfies MarkerTransformOptions);
       } catch (error) {
         this.warn(
@@ -173,9 +206,14 @@ export const lithentVitePlugin = (
       }
 
       // Since we're enforce: 'post', Oxc has already transformed the code.
-      // We just inject HMR code and return.
+      // We just inject HMR code and return. Code from other plugins goes at
+      // the end, so the map of every earlier line stays right; it needs the
+      // accept block, which only a module with components has.
+      const accepts = result.code.includes('import.meta.hot.accept(');
       return {
-        code: result.code,
+        code: accepts
+          ? result.code + extras.map(extra => `\n${extra.code}\n`).join('')
+          : result.code,
         map: result.map ?? undefined,
       };
     },

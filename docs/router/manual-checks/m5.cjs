@@ -136,6 +136,123 @@ const write = (f, s) => fs.writeFileSync(app + '/' + f, s);
       `marker: ${kept}; console: ${logs.filter(l => /HMR|vite/i.test(l)).join(' / ')}`
     );
 
+    // DC-25: a route module (component, loader, handle) and a file its
+    // loader uses, edited on a scrolled category page. Each keeps the page
+    // (no reload) and the scroll; loader, data and handle edits show new
+    // data without a reload, a component edit runs no loader.
+    const categoryFile = 'src/routes/$category.tsx';
+    const recipesFile = 'src/data/recipes.ts';
+    const categoryBefore = read(categoryFile);
+    const recipesBefore = read(recipesFile);
+    const routeLogs = () => logs.filter(l => l.includes('[m5] loader ran'));
+    const invalidations = () =>
+      logs.filter(l => l.includes('[Lithent HMR] invalidating'));
+    try {
+      await page.setViewportSize({ width: 800, height: 400 });
+      await page.goto('http://localhost:43302/pasta', {
+        waitUntil: 'networkidle',
+      });
+      await wait(500);
+      await page.evaluate(() => {
+        window.__marker = 'kept';
+        window.scrollTo(0, 150);
+      });
+      await wait(200);
+      const scrolled = await page.evaluate(() => Math.round(window.scrollY));
+      logs.length = 0;
+      const stays = async (what, extra = '') => {
+        await wait(500);
+        const state = await page.evaluate(() => ({
+          marker: window.__marker,
+          y: Math.round(window.scrollY),
+          url: location.pathname,
+        }));
+        check(
+          'M-5',
+          `dev: ${what}`,
+          state.marker === 'kept' &&
+            Math.abs(state.y - scrolled) <= 2 &&
+            state.url === '/pasta' &&
+            invalidations().length === 0,
+          `${JSON.stringify(state)} want y ${scrolled}; ${invalidations().join(' / ')}${extra}`
+        );
+      };
+
+      let category = categoryBefore.replace(
+        '← All categories',
+        '← Every category (HMR)'
+      );
+      write(categoryFile, category);
+      await page.waitForSelector('text=Every category (HMR)', {
+        timeout: 15000,
+      });
+      await stays('editing a route module component updates it in place');
+
+      category = category.replace(
+        'return { category, recipes: getRecipes(category.id) };',
+        "console.log('[m5] loader ran');\n  return { category: { ...category, blurb: 'Blurb from the edited loader' }, recipes: getRecipes(category.id) };"
+      );
+      write(categoryFile, category);
+      await page.waitForSelector('text=Blurb from the edited loader', {
+        timeout: 15000,
+      });
+      await stays(
+        'editing the loader runs it again: new data, no reload',
+        `; loader runs ${routeLogs().length}`
+      );
+
+      const runs = routeLogs().length;
+      category = category.replace(
+        '← Every category (HMR)',
+        '← Every category (HMR 2)'
+      );
+      write(categoryFile, category);
+      await page.waitForSelector('text=Every category (HMR 2)', {
+        timeout: 15000,
+      });
+      await wait(500);
+      check(
+        'M-5',
+        'dev: a component edit in the route module runs no loader',
+        routeLogs().length === runs,
+        `loader runs ${runs} -> ${routeLogs().length}`
+      );
+
+      write(
+        recipesFile,
+        recipesBefore.replace(
+          "name: 'Spaghetti Carbonara',",
+          "name: 'Spaghetti Carbonara, edited',"
+        )
+      );
+      await page.waitForSelector('text=Spaghetti Carbonara, edited', {
+        timeout: 15000,
+      });
+      await stays(
+        'editing a file the loader uses runs it again: new data, no reload',
+        `; loader runs ${runs} -> ${routeLogs().length}`
+      );
+
+      write(
+        categoryFile,
+        category.replace(
+          "(data ? data.category.name : 'Not found')",
+          "(data ? data.category.name + ' (edited title)' : 'Not found')"
+        )
+      );
+      await page.waitForFunction(
+        () => document.title.includes('(edited title)'),
+        null,
+        { timeout: 15000 }
+      );
+      await stays('editing the handle updates the title, no reload');
+    } finally {
+      write(categoryFile, categoryBefore);
+      write(recipesFile, recipesBefore);
+      await wait(1500);
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+
     // routes.ts: add a route to a new file, then open its URL.
     await page.goto('http://localhost:43302/', { waitUntil: 'networkidle' });
     await page.evaluate(() => (window.__marker = 'kept'));

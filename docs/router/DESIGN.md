@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-24 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정: DC-25~DC-26(Phase 11 수동 확인에서
+- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-25 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정: DC-26(Phase 11 수동 확인에서
   찾음, §15 맨 위 `TBD`). 그 결정이 필요한 단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -552,7 +552,18 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   검색과 페이지별 lib entry가 없어진다.
 - 가상 모듈의 라우트 id: `routes.ts` 항목의 `id`, 없으면 `appDirectory` 기준 파일 경로에서 확장자를 뺀 값. 루트는 `root`.
   모든 모듈은 `lazy`로 가져오므로 라우트마다 chunk가 따로 생긴다(루트 포함).
-- 개발: 라우트 파일 변경은 `@lithent/lithent-vite`의 HMR이 처리한다. `routes.ts`·라우트 파일 추가·삭제는 전체 새로고침.
+- 개발: `routes.ts`·라우트 파일 추가·삭제는 전체 새로고침. 라우트 모듈 수정은 페이지를 유지한다(DC-25): 컴포넌트는
+  `@lithent/lithent-vite`의 HMR, `loader`·`handle`은 이 플러그인이 살아 있는 라우터의 route 객체에 넣고, 화면에 있는 라우트의
+  `loader`(소스)·`handle`이나 그 모듈이 가져오는 파일이 바뀌면 지금 화면의 loader를 다시 돌린다. 연결 방법:
+  - `api.lithentHmr.module(id, code, ssr)`(lithent-vite의 `LithentHmrApi`): 개발 서버의 브라우저 변환에서 라우트 파일이면
+    `ignoredExports: ['loader', 'handle']`과 덧붙일 코드를 준다. lithent-vite는 그 이름을 accept의 export 비교에서 빼고, accept가
+    있는(컴포넌트가 있는) 모듈에만 코드를 붙인다. 코드는 `virtual:lithent-router/hmr`의 `routeModuleUpdated(ids, mod, ownSource,
+    reload)`를 부르는 accept 콜백이고, 소스 해시를 `import.meta.hot.data`에 두어 이 파일의 수정과 가져오는 파일의 수정을 구분한다
+  - 개발 서버의 브라우저에서 앱의 `@lithent/router` import는 `\0lithent-router:dev-entry`로 간다(`resolveId`를 `order: 'pre'`로 —
+    Vite resolver보다 먼저). 같은 export에 `createBrowserRouter`만 감싸 라우터를 등록한다. 운영 번들·라우터 런타임 0B
+  - 다시 돌리기: 같은 URL로 replace 이동(`preventScrollReset`, 기록 state 유지), 진행 중인 이동이 있으면 끝난 뒤. 등록된 라우터가
+    없거나(다른 방법으로 만든 라우터) URL에 hash가 있으면 새로고침. 컴포넌트가 없는 라우트 모듈은 accept가 없어 예전처럼 새로고침
+  - 같은 파일을 두 라우트가 쓰면 두 id 모두 갱신하고, 매니페스트에도 두 id를 쓴다
 - `config` 훅에서 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`를 더한다. 그래야 Vite SSR과 Vitest에서도
   라우터가 사용자 alias를 따라 앱과 같은 코어를 쓴다(§8, Phase 1에서 `ssrLoadModule` 기본값은 base, `noExternal`이면 concurrent로
   확인. Vitest는 Phase 5에서 확인).
@@ -814,22 +825,19 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋). 근거와 �
     B-4를 깨서 버렸다
   - 영향: lithent·lithent-concurrent 패치 릴리스가 필요하고, 라우터의 `lithent` peer 하한을 그 패치 버전으로 올린다(Phase 12, DC-17)
   - 버린 안: (B) "입력란에는 늘 `value`를 준다"고 문서화 — 파일 입력은 값을 넣을 수 없어 피할 방법이 없고, 피해야 하는 사용법을 남긴다
-- [ ] **DC-25 라우트 모듈을 고치면 HMR 대신 새로고침 (F-2) — TBD.** 사실: lithent-vite의 accept는 컴포넌트가 아닌 export의 값이
-  바뀌면(`Object.is`) 무효화한다. 라우트 모듈의 컴포넌트(`default`, `ErrorBoundary` 등 `mount`로 만든 것)는 안정된 proxy로 감싸져
-  문제없고, 모듈을 다시 실행할 때마다 새 값이 되는 `loader`·`handle` 때문에 라우트 파일은 무엇을 고쳐도 새로고침된다(입력·정렬·스크롤
-  상태를 잃음). RR은 라우트 export를 무효화 대상에서 빼고, 라우터가 새 모듈을 쓰며, `loader`가 바뀌면 지금 화면의 loader를 다시
-  돌린다(HDR). data mode는 RR처럼 대상이 아니다(라우트 파일이 따로 없음).
-  - (A, 설계자 추천) RR처럼, 개발 서버에서만:
-    1. lithent-vite(hmr-parser)의 accept가 라우터가 알려 준 라우트 export 이름(`loader`, `handle`)을 비교에서 뺀다 — 개발 전용 코드,
-       운영 번들 0B. lithent-vite는 DC-23 때문에 어차피 다음 버전을 발행한다
-    2. 라우터 Vite 플러그인이 라우트 파일에 accept 콜백을 붙여, 새 모듈의 `loader`·`handle`을 살아 있는 라우터의 route 객체에 넣고,
-       `loader` 소스가 바뀌었으면 지금 화면의 loader를 다시 돌린다(같은 URL 이동 — 화면 상태·스크롤 유지)
-    3. 살아 있는 라우터를 찾는 방법: 개발 서버에서만 `createBrowserRouter`를 감싸 등록하면 런타임 0B(먼저 시도). 안 되면
-       `createBrowserRouter`가 전역에 등록 — 측정 +12B(5,981 → 5,993B / 6,000B, 여유 7B)
-  - (B) 새로고침을 문서화하고 템플릿에서 화면 컴포넌트를 다른 파일로 분리 — 화면 수정은 HMR, `loader` 수정은 새로고침. 사용자가
-    알아야 피하는 구조
-  - (C) lithent-vite가 컴포넌트가 아닌 export를 소스 문자열로 비교 — 라우터 쪽 비용 0B. 하지만 라우터는 옛 `loader`를 계속 쓰므로,
-    loader가 쓰는 다른 파일(예: `data/recipes.ts`)이 바뀌면 새로고침도 없이 조용히 옛 동작이 남는다
+- [x] **DC-25 개발 서버에서 라우트 모듈 수정은 페이지를 유지한다 — React Router처럼 (F-2).** (사용자, 2026-12-03, A) 사실:
+  lithent-vite의 accept는 컴포넌트가 아닌 export의 값이 바뀌면(`Object.is`) 무효화한다. 라우트 모듈의 `mount` 컴포넌트
+  (`default`, `ErrorBoundary` 등)는 안정된 proxy로 감싸져 문제없고, 다시 실행할 때마다 새 값이 되는 `loader`·`handle` 때문에
+  라우트 파일은 무엇을 고쳐도 새로고침됐다. RR은 라우트 export를 무효화 대상에서 빼고, 라우터가 새 모듈을 쓰며, loader가 바뀌면 지금
+  화면의 loader를 다시 돌린다(HDR).
+  - 바꾼 것(§10.2): hmr-parser `ignoredExports`, lithent-vite `api.lithentHmr`(`LithentHmrApi`), 라우터 플러그인의 라우트 모듈
+    accept·`virtual:lithent-router/hmr`·개발 전용 `createBrowserRouter` 등록. 라우터 런타임 0B(5,981B 그대로, 전역 등록안은 +12B였다)
+  - 결과: 화면 수정은 그 모듈의 컴포넌트만 다시 마운트(lithent HMR의 동작, 다른 상태·스크롤 유지, loader 안 돎), loader 수정·
+    가져오는 파일 수정·handle 수정은 새로고침 없이 새 데이터. data mode는 RR처럼 대상이 아니다
+  - 발행: `@lithent/hmr-parser`·`@lithent/lithent-vite` 다음 버전이 필요하다(lithent-vite는 DC-23으로 이미 예정). 옛 lithent-vite와
+    쓰면 예전처럼 새로고침된다(코드를 붙이지 않음)
+  - 버린 안: (B) 새로고침 문서화와 화면 컴포넌트 분리 — 알아야 피하는 구조. (C) 소스 문자열 비교 — 가져오는 파일이 바뀌면 옛
+    loader가 조용히 남는다
 - [ ] **DC-26 M-4 기준 "끊기지 않고"와 코어의 commit 한계 (F-3) — TBD.** 사실: 행 6,000개를 새로 그리면 두 코어 모두 commit 한 번에
   100~380ms 멈춘다. lithent-concurrent는 build만 나누고 commit은 나누지 못한다(RC-10, 그 README에 적힘). 글자는 잃지 않고 키 이벤트는
   concurrent가 더 빨리 처리한다.
@@ -1011,7 +1019,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋). 근거와 �
 | DC-22 | `flatRoutes` 단위 테스트(모듈이 아닌 파일은 라우트 아님, `about.css` + `about.tsx`), 차등 검사 (Phase 6), M-6 |
 | DC-23 | lithent-vite 변환 테스트(루트 안·`node_modules`·루트 밖·`include`), 저장소 안 템플릿 `dev` hydration, HMR e2e |
 | DC-24 | `src/tests/core-inputValue.test.tsx`(두 코어): `value` 없는 input·checkbox가 부모 갱신 뒤 그대로, 파일 input에 값을 쓰지 않음, `value={0}` → `"0"`, `null`·`undefined` → `''`, 제어 입력은 갱신마다 값으로, `value`를 빼면 한 번 `''`. M-4 사본의 헤더 비제어 입력란(`manual-checks/m4.cjs` 관찰) |
-| DC-25 | (TBD) 개발 서버 e2e: 라우트 모듈의 컴포넌트·`handle` 수정이 상태를 유지, `loader` 수정이 지금 화면 데이터를 바꿈, M-5 |
+| DC-25 | hmr-parser: 무시할 export를 비교에서 뺌·없으면 예전처럼 무효화. lithent-vite: `api.lithentHmr`의 이름·코드를 받고 컴포넌트 없는 모듈·SSR 구분. 라우터(`vite.test.ts`): loader 변경→같은 URL replace로 다시 실행, 같은 소스면 안 돎, 가져오는 파일 변경→다시 실행, handle 변경, 화면 밖 라우트, 라우터 없음·dispose·hash→새로고침, 진행 중 이동 뒤·basename, 개발 서버 연결(설치된 패키지보다 먼저 resolve)·빌드·Vitest에서 꺼짐. M-5(`manual-checks/m5.cjs`) |
 | DC-26 | (TBD) M-4 (`manual-checks/m4.cjs`) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)

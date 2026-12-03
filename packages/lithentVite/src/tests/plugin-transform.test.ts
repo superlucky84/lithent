@@ -34,7 +34,9 @@ const runTransform = async (
   source: string,
   id = '/src/App.tsx',
   options?: LithentVitePluginOptions,
-  root?: string
+  root?: string,
+  others: Plugin[] = [],
+  ssr = false
 ): Promise<{ result: TransformResult; warnings: ReturnType<typeof vi.fn> }> => {
   const plugins = await flattenPluginOption(lithentVitePlugin(options));
   const plugin = plugins.find(
@@ -54,7 +56,8 @@ const runTransform = async (
       handler({
         isProduction: false,
         root,
-      } as ResolvedConfig);
+        plugins: [...plugins, ...others],
+      } as unknown as ResolvedConfig);
     }
   };
 
@@ -77,7 +80,8 @@ const runTransform = async (
   type TransformHook = (
     this: { warn: ReturnType<typeof vi.fn> },
     code: string,
-    id: string
+    id: string,
+    options?: { ssr?: boolean }
   ) => Promise<unknown> | unknown;
   const hook = plugin.transform as
     | TransformHook
@@ -89,7 +93,7 @@ const runTransform = async (
     throw new Error('lithentVitePlugin transform hook is undefined');
   }
 
-  const rawResult = (await transformFn.call({ warn }, source, id)) as
+  const rawResult = (await transformFn.call({ warn }, source, id, { ssr })) as
     | string
     | null
     | undefined
@@ -173,6 +177,76 @@ export function Card({title}, children) {return <article>{title}{children}</arti
           )
         ).result
       ).toBeNull();
+    });
+    it("takes other plugins' route exports and code through api.lithentHmr (DC-25)", async () => {
+      const asked: unknown[] = [];
+      const router: Plugin = {
+        name: 'router-like',
+        api: {
+          lithentHmr: {
+            module: (id: string, code: string, ssr: boolean) => {
+              asked.push({ id, ssr, code: code.length > 0 });
+              return id.includes('/routes/')
+                ? { ignoredExports: ['loader'], code: '/* router hmr */' }
+                : undefined;
+            },
+          },
+        },
+      };
+      const route = [
+        "import { mount } from 'lithent';",
+        'export const loader = () => 1;',
+        'export default mount(() => () => <p/>);',
+      ].join('\n');
+      const routeResult = await runTransform(
+        route,
+        '/src/routes/a.tsx',
+        undefined,
+        undefined,
+        [router]
+      );
+      expect(routeResult.result!.code).toContain('["loader"].includes(name)');
+      expect(routeResult.result!.code.trimEnd()).toMatch(
+        /\/\* router hmr \*\/$/
+      );
+      expect(asked).toEqual([
+        { id: '/src/routes/a.tsx', ssr: false, code: true },
+      ]);
+
+      // Other modules: nothing ignored, nothing appended.
+      const other = await runTransform(
+        route,
+        '/src/App.tsx',
+        undefined,
+        undefined,
+        [router]
+      );
+      expect(other.result!.code).toContain('[].includes(name)');
+      expect(other.result!.code).not.toContain('router hmr');
+
+      // A route module without components accepts no update: no code for it.
+      const plain = await runTransform(
+        'export const loader = () => 1;\nexport const value = 2;',
+        '/src/routes/b.tsx',
+        undefined,
+        undefined,
+        [router]
+      );
+      expect(plain.result?.code ?? '').not.toContain('router hmr');
+
+      // The server's transform says so.
+      asked.length = 0;
+      await runTransform(
+        route,
+        '/src/routes/a.tsx',
+        undefined,
+        undefined,
+        [router],
+        true
+      );
+      expect(asked).toEqual([
+        { id: '/src/routes/a.tsx', ssr: true, code: true },
+      ]);
     });
     it('keeps template compilation ahead of HMR', async () => {
       const plugins = await flattenPluginOption(

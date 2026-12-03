@@ -53,7 +53,8 @@ export const transformWithMarker = (
   );
   const transformBlock = createHmrBootstrapBlock(
     targetExports,
-    componentNames
+    componentNames,
+    options.ignoredExports
   ).trimStart();
 
   const precedingChar =

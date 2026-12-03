@@ -23,7 +23,10 @@
   screen is built with `deferRender`.
 - Framework mode: `src/routes.ts` with `route`/`index`/`layout`/`prefix`,
   `flatRoutes()` from file names, and a Vite plugin that splits every route
-  into its own chunk.
+  into its own chunk. In development, editing a route module keeps the page:
+  its components update by HMR, its `loader` and `handle` go into the
+  router, and the screen's loaders run again when the loader, the handle or
+  a file the module imports changes (with the next `@lithent/lithent-vite`).
 - Server rendering: `createStaticHandler`, `StaticRouterProvider`,
   `serializeHydrationData`, `routeAssets`, and `@lithent/router/node` for
   Express, Fastify, Koa and `node:http`.
@@ -35,7 +38,14 @@
   `flatRoutes()` and SSR; basic: data mode, framework mode ready in comments).
   They are merged after `@lithent/router` is published.
 
-### @lithent/lithent-vite (next release)
+### @lithent/lithent-vite and @lithent/hmr-parser (next release)
+
+- Another Vite plugin can take over exports of a module through
+  `api.lithentHmr` (`LithentHmrApi`): those exports are left out of the hot
+  update's export check (`ignoredExports` in `@lithent/hmr-parser`), and its
+  code is appended to modules that accept their own updates.
+  `@lithent/router/vite` uses it for route modules, which no longer reload
+  the page on every edit.
 
 - The HMR transform now leaves library code alone: files in `node_modules`
   are never transformed, and by default only files under the project root

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   mkdtempSync,
   readFileSync,
@@ -11,12 +11,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { build, createServer } from 'vite';
+import { build, createServer, normalizePath } from 'vite';
 import { index, layout, prefix, route } from '../routes';
 import lithentRouter, { MANIFEST_FILE, ROUTES_MODULE } from '../vite';
 import type { RouteManifest } from '../vite';
 import { createStaticHandler, routeAssets } from '../server';
 import type { StaticHandlerContext } from '../server';
+import { createMemoryRouter } from '../router';
 import type { RouteObject } from '../router';
 
 describe('routes config helpers (React Router names)', () => {
@@ -346,4 +347,282 @@ describe('the Vite plugin with flatRoutes(), in development', () => {
       await server.close();
     }
   }, 60_000);
+});
+
+describe('route module updates in development (DC-25)', () => {
+  type Hmr = {
+    register: <T>(router: T) => T;
+    routeModuleUpdated: (
+      ids: string[],
+      mod: Record<string, unknown>,
+      ownSource: boolean,
+      reload: () => void
+    ) => void;
+  };
+  /** The browser module the plugin serves, a fresh copy each time. */
+  const loadHmr = (): Hmr => {
+    const load = lithentRouter().load as (id: string) => string;
+    const code = load('\0virtual:lithent-router/hmr');
+    return new Function(
+      `${code.replaceAll('export const ', 'const ')}\nreturn { register, routeModuleUpdated };`
+    )();
+  };
+  // Two loaders made here have the same source: an edit elsewhere in the file.
+  const loaderOf = (label: string, calls: string[]) => () => {
+    calls.push(label);
+    return label;
+  };
+  const setup = async (entry = '/a?q=1', basename?: string) => {
+    const calls: string[] = [];
+    const routes: RouteObject[] = [
+      {
+        id: 'root',
+        path: '/',
+        children: [
+          {
+            id: 'a',
+            path: 'a',
+            loader: loaderOf('a1', calls),
+            handle: { title: () => 'A' },
+          },
+          { id: 'b', path: 'b', loader: loaderOf('b1', calls) },
+        ],
+      },
+    ];
+    const hmr = loadHmr();
+    const router = hmr.register(
+      createMemoryRouter(routes, { initialEntries: [entry], basename })
+    );
+    await router.ready();
+    calls.length = 0;
+    const reload = vi.fn();
+    const settled = () =>
+      new Promise<void>(done => {
+        const check = () =>
+          router.state.navigation.state === 'idle'
+            ? setTimeout(done, 0)
+            : setTimeout(check, 5);
+        setTimeout(check, 0);
+      });
+    return { calls, router, hmr, reload, settled };
+  };
+
+  it('a changed loader on the screen runs again: new data, same URL, replaced entry', async () => {
+    const { calls, router, hmr, reload, settled } = await setup();
+    const { key } = router.state.location;
+    hmr.routeModuleUpdated(
+      ['a'],
+      { loader: () => 'a2', handle: { title: () => 'A' } },
+      true,
+      reload
+    );
+    await settled();
+    expect(router.state.loaderData.a).toBe('a2');
+    expect(router.state.location).toMatchObject({
+      pathname: '/a',
+      search: '?q=1',
+    });
+    expect(router.state.location.key).not.toBe(key);
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(calls).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('an edit that leaves loader and handle alone runs no loader', async () => {
+    const { calls, router, hmr, reload, settled } = await setup();
+    const route = router.routes[0].children![0];
+    const next = loaderOf('a2', calls);
+    hmr.routeModuleUpdated(
+      ['a'],
+      { loader: next, handle: { title: () => 'A' } },
+      true,
+      reload
+    );
+    await settled();
+    expect(calls).toEqual([]);
+    expect(router.state.loaderData.a).toBe('a1');
+    // The new loader is in place for the next navigation.
+    expect(route.loader).toBe(next);
+  });
+
+  it('a changed file the module imports runs the loader again, same source or not', async () => {
+    const { calls, router, hmr, reload, settled } = await setup();
+    hmr.routeModuleUpdated(
+      ['a'],
+      { loader: loaderOf('a2', calls), handle: { title: () => 'A' } },
+      false,
+      reload
+    );
+    await settled();
+    expect(calls).toContain('a2');
+    expect(router.state.loaderData.a).toBe('a2');
+  });
+
+  it('a changed handle redraws through the same navigation', async () => {
+    const { calls, router, hmr, reload, settled } = await setup();
+    hmr.routeModuleUpdated(
+      ['a'],
+      { loader: loaderOf('a2', calls), handle: { title: () => 'A, edited' } },
+      true,
+      reload
+    );
+    await settled();
+    expect(router.routes[0].children![0].handle).toEqual({
+      title: expect.any(Function),
+    });
+    expect(calls).toContain('a2');
+  });
+
+  it('a route not on the screen only gets the new module', async () => {
+    const { calls, router, hmr, reload, settled } = await setup();
+    const { key } = router.state.location;
+    const next = loaderOf('b2', calls);
+    hmr.routeModuleUpdated(['b'], { loader: next }, true, reload);
+    await settled();
+    expect(router.state.location.key).toBe(key);
+    expect(router.routes[0].children![1].loader).toBe(next);
+    expect(calls).toEqual([]);
+  });
+
+  it('reloads the page without a registered router, after dispose, or with a hash', async () => {
+    const reload = vi.fn();
+    loadHmr().routeModuleUpdated(['a'], { loader: () => 1 }, true, reload);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    const disposed = await setup();
+    disposed.router.dispose();
+    disposed.hmr.routeModuleUpdated(
+      ['a'],
+      { loader: () => 1 },
+      true,
+      disposed.reload
+    );
+    expect(disposed.reload).toHaveBeenCalledTimes(1);
+
+    const hashed = await setup('/a#top');
+    hashed.hmr.routeModuleUpdated(
+      ['a'],
+      { loader: () => 1 },
+      true,
+      hashed.reload
+    );
+    await hashed.settled();
+    expect(hashed.reload).toHaveBeenCalledTimes(1);
+    expect(hashed.router.state.location.hash).toBe('#top');
+  });
+
+  it('waits for a navigation in progress, and keeps the basename', async () => {
+    const { calls, router, hmr, reload, settled } = await setup(
+      '/app/a?q=1',
+      '/app'
+    );
+    const going = router.navigate('/b');
+    hmr.routeModuleUpdated(['a'], { loader: () => 'a2' }, true, reload);
+    await going;
+    await settled();
+    // Not taken back to /a: the screen after the navigation runs again.
+    expect(router.state.location.pathname).toBe('/app/b');
+    expect(calls.filter(c => c === 'b1')).toHaveLength(2);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('the plugin wires it up on the dev server, in the browser only', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lithent-router-hmr-'));
+    const write = (file: string, text: string) => {
+      mkdirSync(join(dir, file, '..'), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    };
+    write('src/root.tsx', 'export default () => null;\n');
+    write('src/routes/a.tsx', 'export default () => null;\n');
+    // Installed, so Vite's own resolver finds it: the plugin must come first.
+    write(
+      'node_modules/@lithent/router/package.json',
+      '{ "name": "@lithent/router", "type": "module", "main": "index.js" }'
+    );
+    write(
+      'node_modules/@lithent/router/index.js',
+      'export const createBrowserRouter = () => ({});\n'
+    );
+    write(
+      'src/routes.ts',
+      "import { route } from '@lithent/router/routes';\nexport default [route('a', 'routes/a.tsx'), route('again', 'routes/a.tsx', { id: 'again' })];\n"
+    );
+    const vitest = process.env.VITEST;
+    delete process.env.VITEST;
+    const server = await createServer({
+      root: dir,
+      configFile: false,
+      logLevel: 'silent',
+      resolve: {
+        alias: { '@lithent/router/routes': resolve(__dirname, '../routes.ts') },
+      },
+      plugins: [lithentRouter()],
+      server: { middlewareMode: true },
+      appType: 'custom',
+    });
+    process.env.VITEST = vitest;
+    try {
+      await server.pluginContainer.buildStart({});
+      const plugin = server.config.plugins.find(
+        p => p.name === 'lithent-router'
+      )!;
+      const api = (
+        plugin.api as {
+          lithentHmr: {
+            module(id: string, code: string, ssr: boolean): any;
+          };
+        }
+      ).lithentHmr;
+      const file = normalizePath(join(dir, 'src/routes/a.tsx'));
+      const extra = api.module(file, 'source', false);
+      expect(extra.ignoredExports).toEqual(['loader', 'handle']);
+      expect(extra.code).toContain('["routes/a","again"]');
+      expect(extra.code).toContain("from 'virtual:lithent-router/hmr'");
+      // The hash follows the source.
+      expect(api.module(file, 'source', false).code).toBe(extra.code);
+      expect(api.module(file, 'edited', false).code).not.toBe(extra.code);
+      expect(api.module(file, 'source', true)).toBeUndefined();
+      expect(
+        api.module(normalizePath(join(dir, 'src/other.tsx')), 'x', false)
+      ).toBeUndefined();
+
+      const container = server.pluginContainer;
+      const importer = join(dir, 'src/entry.ts');
+      expect((await container.resolveId('@lithent/router', importer))?.id).toBe(
+        '\0lithent-router:dev-entry'
+      );
+      expect(
+        await container.resolveId(
+          '@lithent/router',
+          '\0lithent-router:dev-entry'
+        )
+      ).not.toEqual(
+        expect.objectContaining({ id: '\0lithent-router:dev-entry' })
+      );
+      expect(
+        (await container.resolveId('@lithent/router', importer, { ssr: true }))
+          ?.id
+      ).not.toBe('\0lithent-router:dev-entry');
+      const entry = (await container.load('\0lithent-router:dev-entry')) as
+        | string
+        | { code: string };
+      expect(typeof entry === 'string' ? entry : entry.code).toContain(
+        "export * from '@lithent/router'"
+      );
+    } finally {
+      await server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('does nothing of it in a build or under Vitest', () => {
+    const plugin = lithentRouter();
+    (plugin.configResolved as (config: unknown) => void)({
+      command: 'serve',
+      root: '/x',
+    });
+    const api = (plugin.api as { lithentHmr: { module: Function } }).lithentHmr;
+    // process.env.VITEST is set here.
+    expect(api.module('/x/src/routes/a.tsx', 'x', false)).toBeUndefined();
+  });
 });
