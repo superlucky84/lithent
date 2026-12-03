@@ -660,11 +660,13 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   lockfile이 등록소의 0.4.2를 받으려 했다)
 - 관찰(라우터 밖, 사용자에게 보고): `parent-retention` E2E가 WebKit에서 1.26.1·1.27.1 발행 때 두 번 실패(재실행으로 통과).
   설치된 `dist/skills/lithent/SKILL.md`의 `version: { { VERSION } }`가 치환되지 않음(2026-10-26 `95d6faf`부터)
-- [ ] ② 라우터 PR 브랜치 `feat/router`(main `c2b77da`에서): 이 브랜치의 변경에서 템플릿 쪽을 뺀 파일을 그대로 옮김 — 뺀 것은
+- [x] ② 라우터 PR 브랜치 `feat/router`(main `c2b77da`에서): 이 브랜치의 변경에서 템플릿 쪽을 뺀 파일을 그대로 옮김 — 뺀 것은
   `createLithent/{basic,express,widget}`(main의 셋은 `@lithent/lithent-vite ^0.5.0`으로만 올림: `^0.4.1`이면 lockfile이 등록소의
   0.4.2를 받는다), `lithentDocs`의 가이드 3개와 메뉴(템플릿 코드를 `?raw`로 가져옴), `e2e/templates.spec.ts`·`playwright.config.ts`·
   `scripts/check-scaffold.mjs`·`scripts/tests/browser-config.test.mjs`, CHANGELOG의 템플릿·가이드 항목. 라우터 README의 가이드 링크는
   ③이 병합돼 문서가 배포될 때까지 열리지 않는다. CI Quality 순서 검증, RELEASING 0.1.0 절, 푸시, PR은 요청 시
+  — 준비됨(2026-12-03): `e5b3dfa` 변경, `cd32195` RELEASING. `e5b3dfa`에서 15단계 모두 통과 — 라우터 164×2, `verify:release` 9개,
+  `release:plan` 후보 1개(`@lithent/router` 0.1.0), 계획 소비자 PASS, 라우터 5,981 / 6,000B, e2e 113(Chromium)
 - [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
   environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
@@ -771,6 +773,8 @@ Files:
 - 2026-12-03: **패키지 4개 발행됨**(PR #144, `lithent` 1.27.1·`lithent-concurrent` 0.3.1·`@lithent/hmr-parser` 0.3.0·
   `@lithent/lithent-vite` 0.5.0). main을 합치고 라우터 peer·템플릿 범위를 올림, 발행 기록·발행 뒤 확인은 RELEASING. 다음: ② 라우터
   PR 브랜치(템플릿 변경 제외) 준비.
+- 2026-12-03: **② `feat/router` 준비·푸시**(CI Quality 순서 15단계 통과, 후보 1개). 다음: 사용자가 요청하면 PR, 병합 직전 Trusted
+  Publisher(사용자), 병합 → 2일 안에 Validate → 0.1.0. 발행 뒤 이 브랜치에 main을 합쳐 ③ 템플릿 PR.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
