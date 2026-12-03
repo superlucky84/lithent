@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+### @lithent/router 0.1.0 (new package)
+
+- Nested routes, data loaders, error views and code splitting, following
+  React Router 8: route objects, route modules (`default`, `loader`,
+  `ErrorBoundary`, `HydrateFallback`, `Layout`, `handle`), `RouterProvider`,
+  `Outlet`, `Link`, `NavLink`, `ScrollRestoration` and read functions that run
+  once in setup. Works on `lithent` and `lithent-concurrent`, where the next
+  screen is built with `deferRender`.
+- Framework mode: `src/routes.ts` with `route`/`index`/`layout`/`prefix`,
+  `flatRoutes()` from file names, and a Vite plugin that splits every route
+  into its own chunk. In development, editing a route module keeps the page:
+  its components update by HMR, its `loader` and `handle` go into the
+  router, and the screen's loaders run again when the loader, the handle or
+  a file the module imports changes (with `@lithent/lithent-vite` 0.5.0).
+- Server rendering: `createStaticHandler`, `StaticRouterProvider`,
+  `serializeHydrationData`, `routeAssets`, and `@lithent/router/node` for
+  Express, Fastify, Koa and `node:http`.
+- Requires `lithent` ^1.27.1; `lithent-concurrent` works when aliased to
+  `lithent`. `vite` ^8 is an optional peer, used by `@lithent/router/vite`.
+
+### lithent (next release)
+
+- The agent skill's `SKILL.md` shows the package version again. Since 1.25.3
+  its front matter said `version: { { VERSION } }`: a formatter had rewritten
+  the placeholder, and the build no longer replaced it. The build now fails
+  when a placeholder is left in a built skill file.
+
+### create-lithent templates
+
+- The basic, express and widget templates use `@lithent/lithent-vite` ^0.5.0.
+  The basic and express templates move onto `@lithent/router` after it is
+  published.
+
+## 2026-12-03
+
 ### lithent 1.27.1 / lithent-concurrent 0.3.1
 
 - A redraw no longer clears `<input>` elements without a `value` prop. Both

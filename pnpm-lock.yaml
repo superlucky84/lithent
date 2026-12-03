@@ -181,6 +181,9 @@ importers:
       '@typescript-eslint/parser':
         specifier: ^8.17.0
         version: 8.17.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.6.3)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^9.16.0
         version: 9.16.0(jiti@2.7.0)(supports-color@8.1.1)
@@ -303,7 +306,7 @@ importers:
         specifier: ^9.16.0
         version: 9.16.0
       '@lithent/lithent-vite':
-        specifier: ^0.4.1
+        specifier: ^0.5.0
         version: link:../../packages/lithentVite
       '@tailwindcss/vite':
         specifier: 4.3.4
@@ -358,7 +361,7 @@ importers:
         specifier: ^0.3.0
         version: link:../../packages/lithentMdx
       '@lithent/lithent-vite':
-        specifier: ^0.4.1
+        specifier: ^0.5.0
         version: link:../../packages/lithentVite
       '@tailwindcss/vite':
         specifier: 4.3.4
@@ -403,7 +406,7 @@ importers:
         specifier: ^9.16.0
         version: 9.16.0
       '@lithent/lithent-vite':
-        specifier: ^0.4.1
+        specifier: ^0.5.0
         version: link:../../packages/lithentVite
       '@types/node':
         specifier: ^22.12.0
@@ -614,6 +617,15 @@ importers:
       rollup:
         specifier: ^4.0.0
         version: 4.24.0
+      vite:
+        specifier: ^8.3.6
+        version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
+
+  packages/router:
+    devDependencies:
+      lithent:
+        specifier: workspace:*
+        version: link:../..
       vite:
         specifier: ^8.3.6
         version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)

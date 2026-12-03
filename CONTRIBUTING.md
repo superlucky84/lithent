@@ -21,9 +21,10 @@ Everyone taking part is expected to follow the
 ## Pull request checks
 
 [Validate](./.github/workflows/ci.yml) runs on pull requests and pushes to `main`.
-It builds the workspace, runs both cores and satellites plus all five toolchain
-suites, checks CI failure fixtures, verifies eight packed packages with isolated
-runtime/type consumers, checks size budgets, and runs Chromium, Firefox and WebKit
+It builds the workspace, runs both cores and satellites (the router on both
+cores too) plus all five toolchain suites, checks CI failure fixtures, verifies
+nine packed packages with isolated runtime/type consumers, checks size budgets
+(the router's typical app set too), and runs Chromium, Firefox and WebKit
 E2E in separate jobs against the same validated build. Logs, reports and failure
 traces are retained for seven days.
 Validated release bundles and publication receipts/records are retained for 30 days.
@@ -57,7 +58,7 @@ LITHENT_E2E_BROWSER=webkit pnpm test:e2e
 `verify:release --output-dir artifacts/release` retains validated archives and
 their SHA/integrity/source manifest for CI. The output directory must be empty.
 Its isolated consumer installs external dependencies from the public registry;
-all eight internal packages resolve to the local archives. Nothing is published.
+all nine internal packages resolve to the local archives. Nothing is published.
 To inspect the selective release plan from a clean checkout, retain the archives
 and run:
 

@@ -10,9 +10,14 @@
  * (REQUIREMENTS §8) — raise `CONCURRENT_BUDGET` only when entering the phase
  * that is allowed to spend it.
  *
+ * @lithent/router is measured the way an app ships it (docs/router DESIGN
+ * DC-15): the typical set of exports bundled and minified with esbuild,
+ * lithent left external.
+ *
  *   node scripts/size-report.js            report + enforce
  *   node scripts/size-report.js --report   report only, never fails
  */
+import { buildSync } from 'esbuild';
 import { readFileSync } from 'fs';
 import { brotliCompressSync, gzipSync } from 'zlib';
 
@@ -22,6 +27,40 @@ const CONCURRENT_PHASE = 'T2 (fiber work loop)';
 const CONCURRENT_BUDGET = 9000; // Phase 0 4800, T1 5400, T1.5 6200; T2 (D15)
 /** lithent/element RC-3 (docs/element/REQUIREMENTS.md §4). */
 const ELEMENT_BUDGET = 1000;
+/** @lithent/router DC-15 (docs/router/DESIGN.md §14.1). */
+const ROUTER_BUDGET = 6000;
+const ROUTER_TYPICAL = [
+  'createBrowserRouter',
+  'RouterProvider',
+  'Outlet',
+  'Link',
+  'NavLink',
+  'useParams',
+  'useNavigation',
+  'useRouteLoaderData',
+  'redirect',
+  'data',
+  'isRouteErrorResponse',
+  'ScrollRestoration',
+];
+
+/** The router's typical app set, bundled and minified like an app would. */
+const routerTypical = file => {
+  readFileSync(file); // not built: reported below
+  const { outputFiles } = buildSync({
+    stdin: {
+      contents: `export { ${ROUTER_TYPICAL.join(', ')} } from './${file}';`,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    external: ['lithent', 'lithent/*'],
+    write: false,
+    logLevel: 'error',
+  });
+  return Buffer.from(outputFiles[0].contents);
+};
 
 const targets = [
   {
@@ -39,15 +78,22 @@ const targets = [
     file: 'element/dist/lithentElement.umd.js',
     budget: ELEMENT_BUDGET,
   },
+  {
+    label:
+      '@lithent/router (typical app set, esbuild minify, lithent external)',
+    file: 'packages/router/dist/lithentRouter.mjs',
+    budget: ROUTER_BUDGET,
+    read: routerTypical,
+  },
 ];
 
 const reportOnly = process.argv.includes('--report');
 let failed = false;
 
-for (const { label, file, budget } of targets) {
+for (const { label, file, budget, read = readFileSync } of targets) {
   let bytes;
   try {
-    bytes = readFileSync(file);
+    bytes = read(file);
   } catch {
     console.log(`${label}\n  ${file} — not built`);
     failed = true;
