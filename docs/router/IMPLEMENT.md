@@ -669,6 +669,8 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   ③이 병합돼 문서가 배포될 때까지 열리지 않는다. CI Quality 순서 검증, RELEASING 0.1.0 절, 푸시, PR은 요청 시
   — 준비됨(2026-12-03): `e5b3dfa` 변경, `cd32195` RELEASING. `e5b3dfa`에서 15단계 모두 통과 — 라우터 164×2, `verify:release` 9개,
   `release:plan` 후보 1개(`@lithent/router` 0.1.0), 계획 소비자 PASS, 라우터 5,981 / 6,000B, e2e 113(Chromium)
+  — 스킬 버전 수정(`8035233`)·RELEASING(`6c4a1e3`) 뒤 `build:core`·`verify:release` 다시 ALL PASS(묶음의 `SKILL.md`는
+  `version: '1.27.1'`). PR [#146](https://github.com/superlucky84/lithent/pull/146)(2026-12-03, `6c4a1e3`)
 - [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
   environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
@@ -779,6 +781,9 @@ Files:
   PR 브랜치(템플릿 변경 제외) 준비.
 - 2026-12-03: **② `feat/router` 준비·푸시**(CI Quality 순서 15단계 통과, 후보 1개). 다음: 사용자가 요청하면 PR, 병합 직전 Trusted
   Publisher(사용자), 병합 → 2일 안에 Validate → 0.1.0. 발행 뒤 이 브랜치에 main을 합쳐 ③ 템플릿 PR.
+- 2026-12-03: 이슈 #145(WebKit `parent-retention`), 스킬 버전 수정(두 브랜치), **② PR [#146](https://github.com/superlucky84/lithent/pull/146)**
+  `feat/router` → `main`. 다음: 병합 직전 Trusted Publisher(사용자), 병합 → 2일 안에 Validate → 0.1.0 발행 뒤 확인·기록,
+  이 브랜치에 main을 합쳐 ③ 템플릿 PR.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
