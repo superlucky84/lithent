@@ -17,7 +17,7 @@
 | 8 | Test Hardening | done |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | done |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
-| 11 | Integration Test | in progress — 자동 검사 통과, 수동 확인에서 DC-24~DC-26 결정 대기 |
+| 11 | Integration Test | in progress — 자동 검사 통과, DC-24 반영, DC-25·DC-26 결정 대기 |
 | 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | todo |
 
 ## Phase 0 — 문서 작성: done
@@ -558,7 +558,7 @@ Files:
 
 ## Phase 11 — Integration Test: in progress
 
-Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, DC-24
 
 진입 기준: Phase 10 완료. — 충족 (2026-12-02)
 
@@ -578,9 +578,13 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12,
   - M-7: 자동 확인 유지(문서·템플릿 변경 없음), 사람 확인 남음. M-2의 Cmd+클릭은 macOS 사람 확인 남음
   - 일부 실패: M-5(라우트 모듈 수정이 새로고침, F-2 → DC-25), M-4(commit 멈춤, F-3 → DC-26). M-4 측정 중 코어 문제 F-1 → DC-24
   - 템플릿을 사용자처럼 설치(pack → `npm install`)한 사본에서 돌렸고, 새 디렉토리에서 처음부터 다시 돌려 같은 결과
-- [ ] DC-24~DC-26 결정과 그 반영, 영향받는 수동 항목 다시 확인
+- [x] DC-24 A 반영(2026-12-03): 두 코어의 `typeUpdate`가 `value` prop이 있거나 직전에 있던 input만 맞춘다. 테스트
+  `src/tests/core-inputValue.test.tsx` 7개(고치기 전 두 코어 모두 5개 실패). `test:dual` 통과(base 624, concurrent 413, 위성,
+  라우터 155 × 두 코어). 크기 base 4,859/4,900B, concurrent 6,997/9,000B. CHANGELOG Unreleased에 코어 패치 항목. 패치가 든 tarball로
+  새로 설치한 템플릿 사본에서 헤더의 비제어 입력란이 이동 뒤에도 남음(`m4.cjs 1`)
+- [ ] DC-25·DC-26 결정과 그 반영, 영향받는 수동 항목(M-4·M-5, M-4 관찰의 비제어 입력란) 다시 확인
 
-완료 기준: 모두 통과, 결과를 이 문서에 기록. — 미충족: DC-24~DC-26 결정 대기, M-4·M-5, 사람 확인(M-7, M-2 Cmd+클릭)
+완료 기준: 모두 통과, 결과를 이 문서에 기록. — 미충족: DC-25·DC-26 결정 대기, M-4·M-5, 사람 확인(M-7, M-2 Cmd+클릭)
 
 Files:
 - `docs/router/manual-checks/README.md` (added)
@@ -595,6 +599,10 @@ Files:
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
+- `src/render.ts` (modified)
+- `lithentConcurrent/src/render.ts` (modified)
+- `src/tests/core-inputValue.test.tsx` (added)
+- `CHANGELOG.md` (modified)
 
 ## Phase 12 — 릴리스: todo
 
@@ -603,6 +611,7 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
 진입 기준: Phase 11 완료, 신뢰 발행 설정 완료, 첫 발행 방식 결정(사용자 — npm에 아직 없는 새 패키지라 Trusted Publisher를
 어떻게 연결할지, release-policy baseline을 어떻게 둘지. Phase 7에서 넘김).
 
+- [ ] lithent·lithent-concurrent 패치 발행(DC-24), 라우터의 `lithent` peer 하한을 그 버전으로 올림
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → `@lithent/router` 0.1.0 발행. `@lithent/lithent-vite`도 다음 버전(DC-23)으로 올려 함께 발행
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
@@ -669,6 +678,8 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
   비움(→ DC-24), F-2 라우트 모듈 수정이 새로고침(→ DC-25), F-3 M-4 "끊기지 않고"가 코어 commit 한계와 충돌(→ DC-26), O-1 base 빌드의
   `IMPORT_IS_UNDEFINED` 경고(관찰). **다음: DC-24 → DC-25 → DC-26을 하나씩 결정**, 반영 뒤 M-4·M-5 다시 확인, 그다음 Phase 12의
   첫 발행 방식 결정.
+- 2026-12-03: **DC-24 확정 A, 반영.** 두 코어가 `value` prop 있는(또는 직전에 있던) input만 맞춘다(+14B / +23B, 테스트 7개).
+  lithent·lithent-concurrent 패치 발행과 라우터 peer 하한 올림은 Phase 12. 다음: DC-25(라우트 모듈 HMR) 결정.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### lithent / lithent-concurrent (next patch)
+
+- A redraw no longer clears `<input>` elements without a `value` prop. Both
+  cores set `el.value` on every update of an input, so an uncontrolled text
+  field lost what the user typed, a file input lost its selection and a
+  checkbox's value went from `"on"` to `""` whenever the component around it
+  redrew. Now only an input with a `value` prop, now or in the previous
+  render, is synced; `value={0}` shows `"0"` and `null`/`undefined` show an
+  empty field. Controlled inputs still return to their value on every redraw
+  (docs/router DC-24).
+
 ### @lithent/router 0.1.0 (new package)
 
 - Nested routes, data loaders, error views and code splitting, following

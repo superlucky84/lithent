@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-23 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정: DC-24~DC-26(Phase 11 수동 확인에서
+- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-24 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정: DC-25~DC-26(Phase 11 수동 확인에서
   찾음, §15 맨 위 `TBD`). 그 결정이 필요한 단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -800,17 +800,20 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 ## 15. 결정
 
-열린 결정(TBD) — Phase 11 수동 확인(2026-12-03)에서 찾았다. 근거와 측정은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
+Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋). 근거와 측정은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 "Phase 11 실행 기록". 하나씩 사용자에게 묻는다.
 
-- [ ] **DC-24 값이 없는 `<input>`을 코어가 다시 그릴 때 비우는 문제 (F-1) — TBD.** 사실: 두 코어의 `typeUpdate`가 `<input>`을 다시
-  그릴 때마다 `el.value = String(props.value || '')`. `value` 없는 입력란·파일 선택·checkbox가 부모가 다시 그려질 때마다 바뀌고,
-  `value={0}`은 빈칸. 라우터가 이동마다 루트 Layout을 다시 그려 자주 드러난다. 라우터 쪽에서 막을 방법은 없다.
-  - (A, 설계자 추천) 코어 수정: 이번 또는 직전 렌더에 `value` prop이 있을 때만 맞춘다(`null`·`undefined`는 `''`, `0`은 `"0"`;
-    `value`를 뺀 입력은 한 번 `''`로 — 기존 테스트 B-4). 제어 입력은 지금처럼 매 갱신마다 state로 되돌린다. 측정(패치는 커밋하지
-    않음): base 4,845 → 4,859B(+14B, 예산 4,900B), concurrent 6,974 → 6,997B(+23B), `pnpm test:dual` 전부 통과(617/617 등).
-    `'value' in props`만 보는 첫 안(+12B/+15B)은 B-4를 깨서 버렸다. lithent·lithent-concurrent 패치 릴리스가 필요하다
-  - (B) 그대로 두고 "입력란에는 늘 `value`를 준다"고 문서화 — 피해야 하는 사용법을 남긴다
+- [x] **DC-24 코어는 `value` prop이 있는(또는 직전 렌더에 있던) `<input>`만 다시 그릴 때 값을 맞춘다 (F-1).** (사용자, 2026-12-03, A)
+  사실: 두 코어의 `typeUpdate`가 `<input>`을 다시 그릴 때마다 `el.value = String(props.value || '')`를 해서, `value` 없는
+  입력란·파일 선택·checkbox가 부모가 다시 그려질 때마다 바뀌고 `value={0}`은 빈칸이었다. 라우터가 이동마다 루트 Layout을 다시 그려
+  자주 드러났고, 라우터 쪽에서 막을 방법은 없었다.
+  - 바꾼 것: 이번 또는 직전 렌더에 `value` prop이 있을 때만 맞춘다. `null`·`undefined`는 `''`, `0`은 `"0"`. `value`를 뺀 입력은 한
+    번 `''`(기존 테스트 B-4). 제어 입력은 지금처럼 매 갱신마다 값으로 되돌린다. 두 코어 같은 코드(`src/render.ts`,
+    `lithentConcurrent/src/render.ts`), 테스트 `src/tests/core-inputValue.test.tsx`(두 코어에서 실행, 고치기 전 7개 중 5개 실패)
+  - 크기: base 4,845 → 4,859B(+14B, 예산 4,900B), concurrent 6,974 → 6,997B(+23B). `'value' in props`만 보는 첫 안(+12B/+15B)은
+    B-4를 깨서 버렸다
+  - 영향: lithent·lithent-concurrent 패치 릴리스가 필요하고, 라우터의 `lithent` peer 하한을 그 패치 버전으로 올린다(Phase 12, DC-17)
+  - 버린 안: (B) "입력란에는 늘 `value`를 준다"고 문서화 — 파일 입력은 값을 넣을 수 없어 피할 방법이 없고, 피해야 하는 사용법을 남긴다
 - [ ] **DC-25 라우트 모듈을 고치면 HMR 대신 새로고침 (F-2) — TBD.** 사실: lithent-vite의 accept는 컴포넌트가 아닌 export가 바뀌면
   무효화한다. 라우트 모듈은 `loader`·`handle`·`ErrorBoundary`(컴포넌트지만 라우터가 들고 있는 값) 같은 export가 있어 늘 새로고침된다.
   RR은 라우트 export를 무효화 대상에서 빼고, 라우터가 새 모듈을 쓰며, `loader`가 바뀌면 지금 화면의 loader를 다시 돌린다(HDR).
@@ -1000,7 +1003,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 | DC-20 | 두 번째 `RouterProvider` 마운트가 오류를 내고, 앞의 것을 정리한 뒤에는 마운트되는지 테스트 (Phase 3), 문서 설명 (Phase 10, M-7) |
 | DC-22 | `flatRoutes` 단위 테스트(모듈이 아닌 파일은 라우트 아님, `about.css` + `about.tsx`), 차등 검사 (Phase 6), M-6 |
 | DC-23 | lithent-vite 변환 테스트(루트 안·`node_modules`·루트 밖·`include`), 저장소 안 템플릿 `dev` hydration, HMR e2e |
-| DC-24 | (TBD) 두 코어: `value` 없는 input·파일 input·checkbox가 부모 갱신 뒤 그대로, `value={0}` → `"0"`, 제어 입력은 갱신마다 state로. M-4 사본의 헤더 비제어 입력란 |
+| DC-24 | `src/tests/core-inputValue.test.tsx`(두 코어): `value` 없는 input·checkbox가 부모 갱신 뒤 그대로, 파일 input에 값을 쓰지 않음, `value={0}` → `"0"`, `null`·`undefined` → `''`, 제어 입력은 갱신마다 값으로, `value`를 빼면 한 번 `''`. M-4 사본의 헤더 비제어 입력란(`manual-checks/m4.cjs` 관찰) |
 | DC-25 | (TBD) 개발 서버 e2e: 라우트 모듈의 컴포넌트·`handle` 수정이 상태를 유지, `loader` 수정이 지금 화면 데이터를 바꿈, M-5 |
 | DC-26 | (TBD) M-4 (`manual-checks/m4.cjs`) |
 
