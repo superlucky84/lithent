@@ -306,7 +306,7 @@ importers:
         specifier: ^9.16.0
         version: 9.16.0
       '@lithent/lithent-vite':
-        specifier: ^0.4.1
+        specifier: ^0.5.0
         version: link:../../packages/lithentVite
       '@lithent/router':
         specifier: ^0.1.0
@@ -324,7 +324,7 @@ importers:
         specifier: ^9.1.0
         version: 9.1.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))
       lithent:
-        specifier: ^1.27.0
+        specifier: ^1.27.1
         version: link:../..
       prettier:
         specifier: ^3.4.2
@@ -357,14 +357,14 @@ importers:
         specifier: ^4.21.1
         version: 4.21.1(supports-color@8.1.1)
       lithent:
-        specifier: ^1.27.0
+        specifier: ^1.27.1
         version: link:../..
     devDependencies:
       '@lithent/lithent-mdx':
         specifier: ^0.3.0
         version: link:../../packages/lithentMdx
       '@lithent/lithent-vite':
-        specifier: ^0.4.1
+        specifier: ^0.5.0
         version: link:../../packages/lithentVite
       '@tailwindcss/vite':
         specifier: 4.3.4
@@ -403,7 +403,7 @@ importers:
         specifier: ^9.16.0
         version: 9.16.0
       '@lithent/lithent-vite':
-        specifier: ^0.4.1
+        specifier: ^0.5.0
         version: link:../../packages/lithentVite
       '@types/node':
         specifier: ^22.12.0

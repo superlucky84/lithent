@@ -80,7 +80,7 @@
     "check:mutations": "node scripts/check-mutations.mjs"
   },
   "peerDependencies": {
-    "lithent": "^1.27.0",
+    "lithent": "^1.27.1",
     "vite": "^8.0.0"
   },
   "peerDependenciesMeta": {
