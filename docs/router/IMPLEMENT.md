@@ -685,7 +685,8 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   164×2, `verify:release` 9개 ALL PASS, `release:plan` 후보 0개, 크기 라우터 5,981 / 6,000B, e2e 118 = 113 + 템플릿 5, 묶음 736개),
   `check:scaffold` 두 코어 11/11. M-8 사전 확인: express 템플릿을 npm의 `@lithent/router` 0.1.0·`lithent` 1.27.1·
   `lithent-concurrent` 0.3.1·`@lithent/lithent-vite` 0.5.0(`@lithent/hmr-parser` 0.3.0)·Vite 8.4.1로 설치(`PUBLISHED=1`)해
-  M-5 15/15, M-1 13/13(두 코어), M-2·M-3·M-9(m239) 29/29(두 코어). PR은 요청 시
+  M-5 15/15, M-1 13/13(두 코어), M-2·M-3·M-9(m239) 29/29(두 코어). PR [#147](https://github.com/superlucky84/lithent/pull/147)
+  (2026-12-03, `a03da17`)
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
 
 완료 기준: M-8 통과.
