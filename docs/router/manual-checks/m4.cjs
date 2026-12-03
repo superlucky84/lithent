@@ -3,6 +3,9 @@
 // (handler time minus event time), the longest gap between animation frames,
 // the long tasks, and whether every character arrived. Two pages: rows as
 // plain elements in one component (/rows) and one component per row (/rows-c).
+// Pass (DC-26): no lost characters, the concurrent core handles keys sooner
+// than base, the same final screen. Frame gaps are printed, not checked: one
+// commit of a large screen blocks on both cores (lithent-concurrent RC-10).
 const crypto = require('crypto');
 const {
   M,
@@ -164,9 +167,12 @@ const stats = list => {
     );
     check(
       'M-4',
-      `/${route} concurrent vs base: frames keep coming while it draws`,
-      true,
-      `frame gap max ${c.frameGap.max}ms (base ${b.frameGap.max}ms), key delay max ${c.keyDelay.max}ms (base ${b.keyDelay.max}ms), long task max ${c.longTask.max}ms (base ${b.longTask.max}ms)`
+      `/${route} concurrent handles keys sooner than base`,
+      c.keyDelay.max < b.keyDelay.max,
+      `key delay max ${c.keyDelay.max}ms (base ${b.keyDelay.max}ms), p50 ${c.keyDelay.p50}ms (base ${b.keyDelay.p50}ms)`
+    );
+    console.log(
+      `  /${route} recorded: frame gap max ${c.frameGap.max}ms (base ${b.frameGap.max}ms), long task max ${c.longTask.max}ms (base ${b.longTask.max}ms)`
     );
     check(
       'M-4',
@@ -189,15 +195,6 @@ const stats = list => {
       `/${route} no page errors`,
       !c.errors.length && !b.errors.length,
       [...c.errors, ...b.errors].join(' | ')
-    );
-  }
-  for (const route of ['rows-c', 'rows-c?offset=1']) {
-    const cc = report[`probe-conc /${route}`];
-    check(
-      'M-4',
-      `/${route} concurrent: no frame gap over 50ms while 6,000 row components draw`,
-      cc.frameGap.max < 50,
-      `frame gap max ${cc.frameGap.max}ms`
     );
   }
   console.log(

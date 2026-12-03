@@ -103,6 +103,9 @@ const Status = mount(() => {
 - Node servers: `toRequest(req, res)` / `sendResponse(res, response)` from
   `@lithent/router/node`.
 - On `lithent-concurrent`, alias the core for the whole app and resolve it from
-  the app root so linked packages do not fall back to the base core.
+  the app root so linked packages do not fall back to the base core. The router
+  builds new screens with `deferRender`, so input stays responsive during the
+  build, but the commit is one step on both cores: a screen of thousands of rows
+  still pauses once. Suggest drawing such lists in parts or virtual scrolling.
 
 Templates: `create-lithent` basic (data mode) and express (framework mode, SSR).

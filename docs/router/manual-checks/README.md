@@ -25,7 +25,7 @@ node docs/router/manual-checks/m6.cjs          # React Router's flat routes exam
 | `make-probe.cjs` | two copies with the edits the checklist names: a 1s delay, a log and `?boom` in the category loader; a panel opened later (RQ-17); NavLinks; a render throw button and `?crash` on the recipe route with its own `ErrorBoundary`; a header input; 6,000-row pages; `probe-conc` aliases `lithent` to `lithent-concurrent` |
 | `m1.cjs` | M-1: the screen while loading, the last click wins, DC-7, RQ-17 |
 | `m239.cjs` | M-2 history, scroll and links; M-3 SSR, hydration, statuses, escaping; M-9 render errors |
-| `m4.cjs` | M-4: typing while 6,000 rows draw — input delay, frame gaps, long tasks, lost characters, final screens |
+| `m4.cjs` | M-4: typing while 6,000 rows draw — no lost characters, concurrent handles keys sooner than base, the same final screen on both cores; frame gaps and long tasks are printed, not checked (DC-26) |
 | `m5.cjs` | M-5: route chunks in the build; on the dev server, HMR of a component file, edits of a route module (component, loader, handle) and of a file its loader uses without a reload (DC-25), and the `routes.ts` reload |
 | `m6.cjs` | M-6: each example of reactrouter.com/how-to/file-route-conventions as its own app, every URL of its tables over SSR, hydration and client navigation, and the router docs' mixed `routes.ts` |
 

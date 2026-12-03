@@ -1,8 +1,8 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-25 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정: DC-26(Phase 11 수동 확인에서
-  찾음, §15 맨 위 `TBD`). 그 결정이 필요한 단계의 진입 기준에서 확정한다([IMPLEMENT.md](./IMPLEMENT.md))
+- 상태: **Phase 11 진행 중** — 확정: DC-1~DC-26 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음. 남은 결정은 Phase 12의
+  첫 발행 방식(DC-17 안에서, [IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
 
@@ -811,8 +811,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 ## 15. 결정
 
-Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋). 근거와 측정은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
-"Phase 11 실행 기록". 하나씩 사용자에게 묻는다.
+Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확정). 근거와 측정은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
+"Phase 11 실행 기록". 하나씩 사용자에게 물어 정했다.
 
 - [x] **DC-24 코어는 `value` prop이 있는(또는 직전 렌더에 있던) `<input>`만 다시 그릴 때 값을 맞춘다 (F-1).** (사용자, 2026-12-03, A)
   사실: 두 코어의 `typeUpdate`가 `<input>`을 다시 그릴 때마다 `el.value = String(props.value || '')`를 해서, `value` 없는
@@ -838,12 +838,16 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋). 근거와 �
     쓰면 예전처럼 새로고침된다(코드를 붙이지 않음)
   - 버린 안: (B) 새로고침 문서화와 화면 컴포넌트 분리 — 알아야 피하는 구조. (C) 소스 문자열 비교 — 가져오는 파일이 바뀌면 옛
     loader가 조용히 남는다
-- [ ] **DC-26 M-4 기준 "끊기지 않고"와 코어의 commit 한계 (F-3) — TBD.** 사실: 행 6,000개를 새로 그리면 두 코어 모두 commit 한 번에
-  100~380ms 멈춘다. lithent-concurrent는 build만 나누고 commit은 나누지 못한다(RC-10, 그 README에 적힘). 글자는 잃지 않고 키 이벤트는
-  concurrent가 더 빨리 처리한다.
-  - (A, 설계자 추천) M-4 기준을 코어가 약속하는 것으로 고친다: 글자 손실 없음, 키 이벤트 처리 지연이 base보다 작음, 두 코어 같은 최종
-    화면. 라우터 가이드의 두 코어 절에 "큰 화면 한 번의 commit은 두 코어 모두 막는다"를 적는다
-  - (B) 기준을 유지하고 lithent-concurrent의 commit 분할을 먼저 한다 — 라우터와 별개인 큰 코어 작업, 라우터 발행이 그 뒤로 밀린다
+- [x] **DC-26 M-4는 코어가 약속하는 것을 확인한다: 글자 손실 없음, base보다 빠른 키 처리, 같은 최종 화면 (F-3).** (사용자,
+  2026-12-03, A) 사실: 행 6,000개를 새로 그리면 두 코어 모두 commit 한 번에 100~380ms 멈춘다. lithent-concurrent는 build만
+  나누고 commit은 나누지 못한다(RC-10, 그 README에 적힘). React의 commit도 나누지 않고, 멈춤의 큰 부분은 DOM을 넣은 뒤의 배치·그리기라
+  commit을 나눠도 50ms 아래를 보장하지 못한다. 글자는 잃지 않고, 키 이벤트는 concurrent가 base의 절반 이하 시간에 처리한다.
+  - 바꾼 것: M-4 통과 기준을 "빠진 글자 없음(두 코어), concurrent의 키 처리 지연 최대가 base보다 작음, 두 코어 같은 최종 화면"으로
+    고쳤다. 프레임 간격·long task는 기록만 한다(`manual-checks/m4.cjs`). RQ-10의 "입력이 막히지 않는다"는 build 동안의 약속이다
+  - 문서: 라우터 가이드의 두 코어 절(영어·한국어)과 skills `reference/router.md`에 "다 만든 화면을 붙이는 commit은 두 코어 모두 한
+    번에 해서, 행이 수천 개인 화면은 그때 한 번 멈춘다 — 나눠 그리거나 가상 스크롤"을 적었다
+  - 버린 안: (B) 기준을 유지하고 lithent-concurrent의 commit 분할을 먼저 한다 — 라우터와 별개인 큰 코어 작업이고(반쯤 붙은 화면을
+    감춰야 함, 코어 크기 증가), 배치·그리기 비용 때문에 그래도 기준을 못 맞출 수 있으며, 라우터 발행이 그 뒤로 밀린다
 
 - [x] **DC-1 기준 모델은 RR(8.x)의 data·framework mode다.** (사용자, 2026-11-26) 계층·용어·데이터 모델을 RR과 같게 둬서
   RR framework mode 기능을 나중에 옮기기 쉽게 한다. TanStack은 기능 단위로만 후속 후보로 둔다.
@@ -1020,7 +1024,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋). 근거와 �
 | DC-23 | lithent-vite 변환 테스트(루트 안·`node_modules`·루트 밖·`include`), 저장소 안 템플릿 `dev` hydration, HMR e2e |
 | DC-24 | `src/tests/core-inputValue.test.tsx`(두 코어): `value` 없는 input·checkbox가 부모 갱신 뒤 그대로, 파일 input에 값을 쓰지 않음, `value={0}` → `"0"`, `null`·`undefined` → `''`, 제어 입력은 갱신마다 값으로, `value`를 빼면 한 번 `''`. M-4 사본의 헤더 비제어 입력란(`manual-checks/m4.cjs` 관찰) |
 | DC-25 | hmr-parser: 무시할 export를 비교에서 뺌·없으면 예전처럼 무효화. lithent-vite: `api.lithentHmr`의 이름·코드를 받고 컴포넌트 없는 모듈·SSR 구분. 라우터(`vite.test.ts`): loader 변경→같은 URL replace로 다시 실행, 같은 소스면 안 돎, 가져오는 파일 변경→다시 실행, handle 변경, 화면 밖 라우트, 라우터 없음·dispose·hash→새로고침, 진행 중 이동 뒤·basename, 개발 서버 연결(설치된 패키지보다 먼저 resolve)·빌드·Vitest에서 꺼짐. M-5(`manual-checks/m5.cjs`) |
-| DC-26 | (TBD) M-4 (`manual-checks/m4.cjs`) |
+| DC-26 | M-4(`manual-checks/m4.cjs`): 경우 4가지(새 화면·같은 라우트 갱신 × 요소·컴포넌트)마다 두 코어 빠진 글자 없음, concurrent 키 지연 최대 < base, 두 코어·매 실행 같은 최종 화면, 페이지 오류 없음. 프레임 간격·long task는 기록 |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 

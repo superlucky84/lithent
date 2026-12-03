@@ -17,7 +17,7 @@
 | 8 | Test Hardening | done |
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | done |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
-| 11 | Integration Test | in progress — 자동 검사 통과, DC-24·DC-25 반영, DC-26 결정 대기 |
+| 11 | Integration Test | in progress — 자동 검사·스크립트 수동 확인 통과(DC-24·DC-25·DC-26 반영), 사람 확인 남음 |
 | 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | todo |
 
 ## Phase 0 — 문서 작성: done
@@ -558,7 +558,7 @@ Files:
 
 ## Phase 11 — Integration Test: in progress
 
-Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, DC-24, DC-25
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12, RQ-13, RQ-14, RQ-15, RQ-16, RQ-17, DC-24, DC-25, DC-26
 
 진입 기준: Phase 10 완료. — 충족 (2026-12-02)
 
@@ -587,9 +587,12 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, RQ-12,
   `createBrowserRouter` 등록. 테스트: hmr-parser 41, lithent-vite 7, 라우터 164 × 두 코어(새 9개, `resolveId` 순서는 음성 대조로
   확인). 라우터 크기 5,981B 그대로. e2e HMR·contracts·templates 29 통과. M-5 15/15(새로 설치한 사본), 운영 번들에 개발 코드 없음.
   문서 사이트 RouterFiles(영·한) 문장, CHANGELOG
-- [ ] DC-26 결정과 그 반영, M-4 다시 확인
+- [x] DC-26 A 반영(2026-12-03): M-4 기준을 "글자 손실 없음, concurrent 키 처리 지연이 base보다 작음, 두 코어 같은 최종 화면"으로
+  고침(프레임 간격·long task는 기록). `m4.cjs` 판정 수정, 문서 사이트 Router(영·한) 두 코어 절과 skills `reference/router.md`에
+  "commit은 두 코어 모두 한 번에 — 행 수천 개 화면은 한 번 멈춤, 나눠 그리거나 가상 스크롤". 새로 설치한 사본에서 M-4 20/20(키 지연
+  최대 concurrent 8~19ms / base 22~56ms)
 
-완료 기준: 모두 통과, 결과를 이 문서에 기록. — 미충족: DC-26 결정 대기, M-4, 사람 확인(M-7, M-2 Cmd+클릭)
+완료 기준: 모두 통과, 결과를 이 문서에 기록. — 미충족: 사람 확인(M-7, M-2의 macOS Cmd+클릭)만 남음. 스크립트로 확인하는 항목은 모두 통과
 
 Files:
 - `docs/router/manual-checks/README.md` (added)
@@ -620,6 +623,8 @@ Files:
 - `packages/router/src/vite.ts` (modified)
 - `packages/router/src/tests/vite.test.ts` (modified)
 - `lithentDocs/src/pages/RouterFiles.tsx` (modified)
+- `lithentDocs/src/pages/Router.tsx` (modified)
+- `skills/lithent/reference/router.md` (modified)
 
 ## Phase 12 — 릴리스: todo
 
@@ -700,6 +705,9 @@ Refs: RQ-13, RQ-15, DC-17, DC-23
   lithent·lithent-concurrent 패치 발행과 라우터 peer 하한 올림은 Phase 12. 다음: DC-25(라우트 모듈 HMR) 결정.
 - 2026-12-03: **DC-25 확정 A, 반영.** 라우트 모듈 수정이 페이지를 유지(컴포넌트 HMR, loader·handle은 라우터 플러그인, 필요하면 지금
   화면 loader 다시 실행). 라우터 런타임 0B, M-5 15/15. hmr-parser·lithent-vite 다음 버전 발행은 Phase 12. 다음: DC-26(M-4 기준) 결정.
+- 2026-12-03: **DC-26 확정 A, 반영.** M-4는 코어가 약속하는 것(글자 손실 없음, base보다 빠른 키 처리, 같은 최종 화면)을 확인하고
+  commit 한 번의 멈춤은 기록만 한다. 가이드·skills에 그 한계와 대처를 적음. M-4 20/20. 열린 결정 없음. 남은 것: 사람 확인(M-7,
+  M-2 macOS Cmd+클릭), 그다음 Phase 12의 첫 발행 방식 결정(사용자).
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)

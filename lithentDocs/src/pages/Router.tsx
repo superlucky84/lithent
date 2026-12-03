@@ -42,7 +42,7 @@ const copy = {
       'The page on screen stays until the next one has its data and modules; useNavigation().value.state is "loading" meanwhile. A newer navigation cancels the older one. Going to the address on screen replaces the history entry and runs every loader again. With <ScrollRestoration /> in the layout, new pages start at the top or at their hash, and back and forward return to where you were, after reloads too.',
     cores: 'On lithent-concurrent',
     coresText:
-      'On the concurrent core the router builds the new screen with deferRender, so input stays responsive while it is built. The loading state is always sent at once. Pass priority: "sync" to createBrowserRouter to draw at once, or "deferred" to defer every update.',
+      'On the concurrent core the router builds the new screen with deferRender, so input stays responsive while it is built. Putting the built screen in place is one step on both cores, so a screen of thousands of rows still pauses once; draw such lists in parts or use virtual scrolling. The loading state is always sent at once. Pass priority: "sync" to createBrowserRouter to draw at once, or "deferred" to defer every update.',
     coresAlias:
       'Alias lithent to lithent-concurrent for the whole app, router included. If a package is linked from elsewhere (a monorepo) or the package manager keeps dependencies apart, resolve the core from the app root, or the router may get the base core:',
     differences: 'Differences from React Router',
@@ -105,7 +105,7 @@ const copy = {
       '다음 페이지의 데이터와 모듈이 준비될 때까지 지금 페이지가 남고, 그동안 useNavigation().value.state는 "loading"입니다. 새 이동은 이전 이동을 취소합니다. 지금 주소로 다시 가면 기록을 바꾸고(replace) loader를 모두 다시 실행합니다. 레이아웃에 <ScrollRestoration />을 두면 새 페이지는 맨 위나 hash 위치에서 시작하고, 뒤로·앞으로는 있던 위치로 돌아갑니다(새로고침 뒤에도).',
     cores: 'lithent-concurrent에서',
     coresText:
-      'concurrent 코어에서는 새 화면을 deferRender로 그려서 그리는 동안에도 입력이 막히지 않습니다. loading 상태는 늘 바로 알립니다. createBrowserRouter에 priority: "sync"를 주면 바로 그리고, "deferred"를 주면 모든 갱신을 미룹니다.',
+      'concurrent 코어에서는 새 화면을 deferRender로 그려서 그리는 동안에도 입력이 막히지 않습니다. 다 그린 화면을 붙이는 단계는 두 코어 모두 한 번에 하므로, 행이 수천 개인 화면은 그때 한 번 멈춥니다. 그런 목록은 나눠 그리거나 가상 스크롤을 쓰세요. loading 상태는 늘 바로 알립니다. createBrowserRouter에 priority: "sync"를 주면 바로 그리고, "deferred"를 주면 모든 갱신을 미룹니다.',
     coresAlias:
       '앱 전체에서 lithent를 lithent-concurrent로 alias하세요(라우터 포함). 패키지를 다른 곳에서 링크하거나(모노레포) 패키지 관리자가 의존성을 따로 두면, 앱 루트에서 코어를 찾게 해야 라우터가 기본 코어를 받지 않습니다:',
     differences: 'React Router와 다른 점',
