@@ -649,6 +649,9 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
 - [x] PR 나누기 결정(사용자, 2026-12-03, A): ① 패키지 수정 PR → ② 라우터 PR → ③ 템플릿 PR. ①은 main에서 만든
   `fix/input-value-and-route-module-hmr`에 이 브랜치의 코어·hmr-parser·lithent-vite 변경(파일 13개, 내용 같음)과 버전·CHANGELOG·
   RELEASING만 담는다: `lithent` 1.27.1, `lithent-concurrent` 0.3.1, `@lithent/hmr-parser` 0.3.0, `@lithent/lithent-vite` 0.5.0
+- [x] ① 브랜치 준비와 검증: `fix/input-value-and-route-module-hmr`(main `6e16815`에서, `4259c8a` 변경·`48f107a` RELEASING) 푸시.
+  `4259c8a`에서 CI Quality 순서 15단계 모두 통과 — `release:plan` 후보 4개(위 버전, 이 순서), 계획 소비자 4개 PASS, base 4,859 /
+  4,900B, concurrent 6,997B, e2e 113(Chromium). 수치는 그 브랜치의 RELEASING. PR은 사용자가 요청할 때 만든다
 - [ ] ① 병합 → main에서 Validate → 4개 발행(DC-24, DC-23·DC-25). 발행 뒤 이 브랜치에 main을 합치고 라우터의 `lithent` peer
   하한을 `^1.27.1`로 올림
 - [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
@@ -744,6 +747,9 @@ Files:
 - 2026-12-03: **자리 표시 `@lithent/router@0.0.0` 발행됨(사용자), baseline `0.0.0`.** 릴리스 계획이 라우터 0.1.0을 고르고
   계획 소비자 검사가 통과(선택 peer 설치·타입 전용 진입점 건너뛰기를 고침). 다음: 패치 릴리스(lithent·concurrent, hmr-parser·
   lithent-vite)와 PR 나누기를 사용자와 정한다. Trusted Publisher는 라우터 PR 병합 직전에.
+- 2026-12-03: **PR 나누기 A(사용자).** ① 패키지 수정 브랜치 `fix/input-value-and-route-module-hmr` 푸시, CI Quality 순서 15단계
+  통과(후보 4개). 다음: 사용자가 PR을 요청하면 ①의 PR을 만들고, 병합·Validate·발행 뒤 이 브랜치에 main을 합쳐 라우터 peer를
+  `^1.27.1`로 올린 다음 ② 라우터 PR.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
