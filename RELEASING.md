@@ -4,7 +4,30 @@
 
 2026-12-03 사용자 요청으로 새 패키지 `@lithent/router`를 처음 발행한다(라우터 [REQUIREMENTS](./docs/router/REQUIREMENTS.md)·
 [DESIGN](./docs/router/DESIGN.md)·[IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12). 대상은 **`@lithent/router` 0.1.0 하나**이고,
-변경 내용은 [CHANGELOG](./CHANGELOG.md)의 "Unreleased"에 기록한다.
+변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-03)의 2026-12-03 절에 기록한다.
+
+**발행 기록 (2026-12-03)**: PR [#146](https://github.com/superlucky84/lithent/pull/146)을 13:18 UTC에 merge commit
+`5cc05b1`로 병합했다(트리는 검증한 `6c4a1e3`과 같다). 병합 push run [47114261954](https://github.com/superlucky84/lithent/actions/runs/47114261954)은
+검증만 했고(통과), 문서 배포 run [47114262097](https://github.com/superlucky84/lithent/actions/runs/47114262097)도 통과했다.
+사용자가 Trusted Publisher를 설정한 뒤 Validate run [47115088549](https://github.com/superlucky84/lithent/actions/runs/47115088549)을
+main에서 수동 실행했다(13:22 UTC, 첫 시도).
+
+- Quality·Chromium·Firefox·WebKit E2E·CI 게이트가 모두 통과했다(이번에는 WebKit의 `parent-retention`도 첫 시도에 통과, #145).
+  발행 job(13:38–13:42)이 `@lithent/router` 0.1.0을 OIDC·provenance로 올렸다(등록소 시각 13:41:45 UTC). 기록 job이 태그
+  `@lithent/router@0.1.0`을 `5cc05b1`에 만들었다. 문서 배포 요청은 `lithent`가 발행될 때만 하므로 이번에는 없다.
+- npm: `latest`가 0.1.0이고 버전은 `0.0.0-stage`·`0.0.0`(deprecated "Placeholder. Install 0.1.0 or later.")·`0.1.0`이다.
+- GitHub Release: 사용자가 `@lithent/router@0.1.0`과 함께 아래 절의 네 패키지(`lithent@1.27.1`, `lithent-concurrent@0.3.1`,
+  `@lithent/hmr-parser@0.3.0`, `@lithent/lithent-vite@0.5.0`)의 릴리스도 만들었다. "Latest"는 `lithent@1.27.1`이다.
+
+발행 뒤 확인 (2026-12-03, npm에 올라간 패키지로, 라우터 브랜치에서):
+
+- `npm pack @lithent/router@0.1.0`으로 받은 tarball(159,788B, 파일 83개)의 sha512·sha1이 등록소의 `dist.integrity`
+  (`sha512-4FiwUOTa…44iGow==`)·`dist.shasum`과 같다. 풀어 보면 병합 전 `verify:release`가 검사한 묶음(`6c4a1e3`에서 pack)과
+  83개 파일 내용이 모두 같다.
+- 빈 디렉터리에 `@lithent/router@0.1.0`과 `lithent@1.27.1`을 npm으로 설치했다: `npm audit signatures`가 두 패키지의 등록소 서명과
+  attestation을 확인했고, 진입점을 ESM·CommonJS로 불러온다(루트 export 26개, `node`의 `toRequest`·`sendResponse`). 선택 peer `vite`는
+  설치하지 않으면 UNMET OPTIONAL로만 남는다.
+- 템플릿으로 한 확인(npm의 라우터로 설치·빌드·실행)은 ③ 템플릿 PR의 검증에 적는다. M-8(`npx create-lithent`)은 ③ 병합 뒤에 한다.
 
 - 첫 버전이라 0.1.0이다. 자리 표시 `0.0.0`(deprecated)이 npm에 있고 정책 baseline이 `0.0.0`이라 릴리스 계획이 0.1.0을 고른다
   (아래 "새 패키지의 첫 발행", DESIGN DC-27).
@@ -490,7 +513,7 @@ npm Trusted Publishing 운영 준비(미완료):
 - Node >=22.14.0, npm CLI >=11.5.1, GitHub-hosted runner를 사용한다. 현재 고정 Node 24.22.1의 npm 11.9.0은 버전 요건을 만족한다.
 - 새 publisher에는 직접 `npm publish` action을 허용한다. repository 메타데이터와 provenance의 공개 저장소 주소도 대조한다.
 - 신규 Trusted Publisher는 생성 후 2일 이내 첫 발행이 필요하다. 현재 후보 7개부터 설정하며 baseline으로 제외된 `create-lithent`는 실제 버전업/발행 직전에 설정한다. 만료된 연결은 npm에서 다시 등록한다.
-- 새 패키지(npm에 아직 없음)는 아래 "새 패키지의 첫 발행"을 따른다. `@lithent/router`는 `0.0.0`을 발행하고 baseline을 내렸다(2026-12-03). 남은 것은 PR 병합 직전의 Trusted Publisher 설정과 Validate다(라우터 DESIGN DC-27, [IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12).
+- 새 패키지(npm에 아직 없음)는 아래 "새 패키지의 첫 발행"을 따른다. `@lithent/router`는 `0.0.0`을 발행하고 baseline을 내렸다(2026-12-03). 이어서 Trusted Publisher를 설정하고 0.1.0을 CI로 발행했다(2026-12-03, 맨 위 "@lithent/router 0.1.0 릴리스", 라우터 DESIGN DC-27).
 - `id-token: write`는 실제 발행 job, 태그/문서에 필요한 쓰기 권한은 별도 후속 job으로 제한한다. 장기 npm 토큰은 추가하지 않는다.
 - 발행·기록 job은 의존성 설치 script를 실행하지 않는다. GitHub 쓰기 토큰은 태그/dispatch step에서만 전달한다.
 - read-only CI와 위 설정을 확인한 뒤 저장소 Actions variable **NPM_PUBLISH_ENABLED=true**로 최초 활성화한다. 변수가 없거나 false이면 발행/태그 job은 생략하고 검증은 그대로 수행한다. 비활성화하려면 이 값을 false로 바꾼다.

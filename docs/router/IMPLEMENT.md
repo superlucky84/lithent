@@ -671,9 +671,13 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   `release:plan` 후보 1개(`@lithent/router` 0.1.0), 계획 소비자 PASS, 라우터 5,981 / 6,000B, e2e 113(Chromium)
   — 스킬 버전 수정(`8035233`)·RELEASING(`6c4a1e3`) 뒤 `build:core`·`verify:release` 다시 ALL PASS(묶음의 `SKILL.md`는
   `version: '1.27.1'`). PR [#146](https://github.com/superlucky84/lithent/pull/146)(2026-12-03, `6c4a1e3`)
-- [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
-  environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
-- [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
+- [x] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
+  environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행. CLI로도 된다: npm 11.15 이상의
+  `npm trust github @lithent/router --file ci.yml --repo superlucky84/lithent --env npm --allow-publish`(저장소 밖에서, 2FA)
+- [x] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance) — 2026-12-03 `5cc05b1`,
+  Validate 47115088549 첫 시도 통과, 태그 `@lithent/router@0.1.0`. 발행 뒤 확인: npm tarball이 등록소 integrity와 같고 병합 전에
+  검사한 묶음과 83개 파일이 같다, `npm audit signatures` 통과(RELEASING "@lithent/router 0.1.0 릴리스"). GitHub Release 다섯 개는
+  사용자가 만들었다(이 세션은 릴리스 생성이 막혀 있어 미리 채운 링크를 드림). main을 이 브랜치에 합침(`4e30145`)
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0` —
   `lithent`·`lithent-vite`는 2026-12-03에 바꿈)
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
