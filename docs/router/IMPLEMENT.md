@@ -18,7 +18,7 @@
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | done |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
 | 11 | Integration Test | done |
-| 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | in progress — 자리 표시 `0.0.0` 발행·baseline `0.0.0` 완료, 패치 릴리스와 PR 나누기 다음 |
+| 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | done — 2026-12-03: 패키지 수정 #144, 라우터 0.1.0 #146, 템플릿·가이드 #147, M-8 통과 |
 
 ## Phase 0 — 문서 작성: done
 
@@ -678,7 +678,7 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   Validate 47115088549 첫 시도 통과, 태그 `@lithent/router@0.1.0`. 발행 뒤 확인: npm tarball이 등록소 integrity와 같고 병합 전에
   검사한 묶음과 83개 파일이 같다, `npm audit signatures` 통과(RELEASING "@lithent/router 0.1.0 릴리스"). GitHub Release 다섯 개는
   사용자가 만들었다(이 세션은 릴리스 생성이 막혀 있어 미리 채운 링크를 드림). main을 이 브랜치에 합침(`4e30145`)
-- [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0` —
+- [x] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0` —
   `lithent`·`lithent-vite`는 2026-12-03에 바꿈) — 준비됨(2026-12-03): main을 합친 이 브랜치가 그대로 ③이다(main과의 차이가
   템플릿 basic·express, 문서 가이드 3개와 메뉴, `e2e/templates.spec.ts`·`playwright.config.ts`·`scripts/check-scaffold.mjs`·
   `scripts/tests/browser-config.test.mjs`, lockfile, CHANGELOG·RELEASING·이 문서). `b0b08af`에서 CI Quality 순서 15단계 통과(라우터
@@ -687,7 +687,16 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   `lithent-concurrent` 0.3.1·`@lithent/lithent-vite` 0.5.0(`@lithent/hmr-parser` 0.3.0)·Vite 8.4.1로 설치(`PUBLISHED=1`)해
   M-5 15/15, M-1 13/13(두 코어), M-2·M-3·M-9(m239) 29/29(두 코어). PR [#147](https://github.com/superlucky84/lithent/pull/147)
   (2026-12-03, `a03da17`)
-- [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
+- [x] 템플릿 PR 병합: [#147](https://github.com/superlucky84/lithent/pull/147) — PR CI(Validate 47125167497) Quality·Chromium·Firefox·
+  WebKit 통과(템플릿 E2E 포함), 2026-12-03 14:33 UTC merge commit `16b0b8e`. 발행 없음(후보 0개). 문서 배포 47127959434 성공, 배포된
+  사이트에서 `#/guide/router`·`router-files`·`router-ssr`가 영어·한국어로 열린다(README·릴리스 노트의 링크)
+- [x] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239) — 2026-12-03 통과. 진짜 경로로 했다:
+  `npx create-lithent@0.5.0 app --template ssr`가 main의 템플릿을 받고(main의 `createLithent/express`와 package 이름만 다름), 그
+  프로젝트를 `$MANUAL_DIR/app`으로 두고 `lithent-concurrent ^0.3.1`만 더해 npm에서 설치·빌드 → M-5 15/15, make-probe, M-1 13/13·
+  m239 29/29(두 코어). 설치된 패키지는 모두 registry([MANUAL](./MANUAL_TEST_CHECKLIST.md) M-8)
+- 관찰(라우터 밖, 고치지 않음): `create-lithent`가 시작할 때 `v0.0.5`를 보여 준다(`createLithent/index.ts`의 고정 문자열, 패키지는
+  0.5.0), 그리고 도움말에 있는 `--version`·`-V`가 버전을 보여 주지 않고 그 이름의 프로젝트를 만든다 — 사용자 요청으로 이슈
+  [#148](https://github.com/superlucky84/lithent/issues/148). CHANGELOG의 "create-lithent templates (no package release)"는 다음 릴리스 때 날짜 절로 옮긴다
 
 완료 기준: M-8 통과.
 
@@ -795,6 +804,17 @@ Files:
 - 2026-12-03: 이슈 #145(WebKit `parent-retention`), 스킬 버전 수정(두 브랜치), **② PR [#146](https://github.com/superlucky84/lithent/pull/146)**
   `feat/router` → `main`. 다음: 병합 직전 Trusted Publisher(사용자), 병합 → 2일 안에 Validate → 0.1.0 발행 뒤 확인·기록,
   이 브랜치에 main을 합쳐 ③ 템플릿 PR.
+- 2026-12-03: **`@lithent/router` 0.1.0 발행**(#146 병합 `5cc05b1`, Validate 47115088549, provenance), 발행 뒤 확인·기록(RELEASING),
+  GitHub Release 다섯 개(사용자). main을 합친 이 브랜치로 **③ PR [#147](https://github.com/superlucky84/lithent/pull/147)**, 병합
+  `16b0b8e`, 문서 배포. **M-8 통과** → **Phase 12 완료, 라우터 작업 끝.** 남은 것(라우터 밖): 이슈 #145, 다음 `lithent` 발행에 스킬
+  수정·Routing 절, `create-lithent`의 `v0.0.5` 표시와 `--version`(이슈 #148). 이 브랜치는 병합된 main(`16b0b8e`)에서 다시 시작했다.
+  라우터 후속 과제(DESIGN에 "후속"으로 적은 것)는 이슈로 옮겼다: `action`·폼 제출 [#149](https://github.com/superlucky84/lithent/issues/149),
+  `meta`·`links` [#150](https://github.com/superlucky84/lithent/issues/150), 서버 전용 loader·`clientLoader`·라우트 모듈 분리(DC-4)
+  [#151](https://github.com/superlucky84/lithent/issues/151), TanStack 후보(search 스키마·loader 캐시·intent preload)
+  [#152](https://github.com/superlucky84/lithent/issues/152), 라우터에 묶인 읽기 함수(DC-20)
+  [#153](https://github.com/superlucky84/lithent/issues/153), `lithent/ssr`·`lithent/test`까지 alias가 닿는지 확인(§8)
+  [#154](https://github.com/superlucky84/lithent/issues/154), helper `<ErrorBoundary>`의 `resetKeys`(§7.4)
+  [#155](https://github.com/superlucky84/lithent/issues/155).
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
