@@ -102,6 +102,8 @@ export default defineConfig({
       '**/element/**',
       // lithent/test likewise (`pnpm --filter lithent-test test`).
       'test/**',
+      // @lithent/router likewise (`pnpm --filter @lithent/router test`).
+      '**/packages/router/**',
       // Browser contracts use Playwright's runner, not Vitest.
       '**/e2e/**',
       // Node's CI/artifact failure fixtures use their own mandatory runner.

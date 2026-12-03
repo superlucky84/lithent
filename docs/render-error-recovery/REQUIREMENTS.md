@@ -2,7 +2,8 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `f2df612`
 - 작성일: 2026-11-29
-- 상태: **릴리스 준비 (`lithent` 1.26.2, 브랜치 `fix/render-error-recovery`)** — 결정은 [DESIGN.md](./DESIGN.md) §4, 진행은 [IMPLEMENT.md](./IMPLEMENT.md)
+- 상태: **발행 완료 — `lithent` 1.26.2 (2026-11-29, main `58db772`)**. 남은 것: Phase 3 보강 테스트, MANUAL M-1 Firefox·WebKit·M-2.
+  결정은 [DESIGN.md](./DESIGN.md) §4, 진행은 [IMPLEMENT.md](./IMPLEMENT.md), 발행 기록은 [RELEASING](../../RELEASING.md)
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 공식 라우터 설계 중 발견(라우터 문서는 아직 main에 없다 — 브랜치 `claude/laughing-cray-axwyfr`의 `docs/router/DESIGN.md` §7·`REQUIREMENTS.md` §3).
   사용자 요청(2026-11-29): "일단 코어 문제부터 잡아보자"

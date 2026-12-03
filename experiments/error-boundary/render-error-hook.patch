@@ -1,0 +1,538 @@
+diff --git a/lithentConcurrent/src/index.ts b/lithentConcurrent/src/index.ts
+index a7f7cc7..cf18557 100644
+--- a/lithentConcurrent/src/index.ts
++++ b/lithentConcurrent/src/index.ts
+@@ -17,6 +17,7 @@ export {
+   setComponentMapManualMode,
+   disposeComponentEntry,
+   lmountComponentSet,
++  onRenderError,
+ } from '@/utils/universalRef';
+ export { render } from '@/render';
+ export { mountCallback } from '@/hook/mountCallback';
+diff --git a/lithentConcurrent/src/wDom.ts b/lithentConcurrent/src/wDom.ts
+index e5d57ad..a48df2d 100644
+--- a/lithentConcurrent/src/wDom.ts
++++ b/lithentConcurrent/src/wDom.ts
+@@ -25,6 +25,7 @@ import {
+   getComponentSubInfo,
+   wdomSymbol,
+   lmountComponentSet,
++  renderErrorHandler,
+ } from '@/utils/universalRef';
+ import {
+   setRedrawAction,
+@@ -354,7 +355,23 @@ export const replaceWDom = (
+     }
+   }
+ 
+-  runPass(startPass(tag, props, children, originalWDom));
++  guardPass(
++    () => runPass(startPass(tag, props, children, originalWDom)),
++    originalWDom
++  );
++};
++
++/**
++ * A build that throws commits nothing: with onRenderError set, the error and
++ * the node the redraw started from go to the handler instead of escaping.
++ */
++const guardPass = (run: () => void, wDom: WDom) => {
++  try {
++    run();
++  } catch (error) {
++    if (!renderErrorHandler) throw error;
++    renderErrorHandler(error, wDom);
++  }
+ };
+ 
+ /** Whether `ancestor` renders a subtree that contains `descendant`. */
+@@ -477,7 +494,7 @@ const resumePass = (pass: Pass) => {
+     return;
+   }
+ 
+-  runPass(pass);
++  guardPass(() => runPass(pass), pass.originalWDom);
+ };
+ 
+ /**
+diff --git a/src/index.ts b/src/index.ts
+index cb3cfc2..8becc92 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -10,6 +10,7 @@ export {
+   setComponentMapManualMode,
+   disposeComponentEntry,
+   lmountComponentSet,
++  onRenderError,
+ } from '@/utils/universalRef';
+ export { render } from '@/render';
+ export { mountCallback } from '@/hook/mountCallback';
+diff --git a/src/utils/universalRef.ts b/src/utils/universalRef.ts
+index f851b31..f71b53a 100644
+--- a/src/utils/universalRef.ts
++++ b/src/utils/universalRef.ts
+@@ -4,6 +4,7 @@ import {
+   CompKey,
+   ComponentInfo,
+   TagFunction,
++  WDom,
+ } from '@/types';
+ 
+ export const wdomSymbol = Symbol.for('lithentWDomSymbol');
+@@ -60,6 +61,23 @@ export const setComponentMapManualMode = (enabled: boolean): void => {
+   componentMapManualMode = enabled;
+ };
+ 
++/**
++ * Called, when set, with an error a redraw threw and the node the redraw
++ * started from, instead of letting the error escape. The failed redraw left
++ * the tree and the screen as they were (docs/render-error-recovery), so the
++ * handler may change state and redraw. One handler for the document: a router
++ * sets it (docs/router DC-20).
++ */
++export let renderErrorHandler:
++  | ((error: unknown, wDom: WDom) => void)
++  | undefined;
++
++export const onRenderError = (
++  handler?: (error: unknown, wDom: WDom) => void
++): void => {
++  renderErrorHandler = handler;
++};
++
+ export const runUnmountEffects = (compKey: CompKey): void => {
+   const subInfo = componentMap.get(compKey);
+   if (subInfo) {
+diff --git a/src/wDom.ts b/src/wDom.ts
+index aaa0586..bf69550 100644
+--- a/src/wDom.ts
++++ b/src/wDom.ts
+@@ -23,6 +23,7 @@ import {
+   needDiffRef,
+   componentMap,
+   lmountComponentSet,
++  renderErrorHandler,
+ } from '@/utils/universalRef';
+ import { bindRedraw, componentUpdate } from '@/utils/redraw';
+ import { createWDom, createCompWDom } from '@/utils/createWDom';
+@@ -154,6 +155,7 @@ export const replaceWDom = (
+   drawn = [];
+ 
+   let newWDomTree: WDom;
++  let failure: [unknown] | undefined;
+   try {
+     const newWDom = makeWDomResolver(tag, props, children);
+     newWDomTree = makeNewWDomTree(newWDom, originalWDom);
+@@ -176,6 +178,9 @@ export const replaceWDom = (
+       newWDomTree.we = we;
+       newWDomTree.ae = ae;
+     }
++  } catch (error) {
++    if (!renderErrorHandler) throw error;
++    failure = [error];
+   } finally {
+     // After a commit the lists are empty. After a throw, what this diff drew
+     // never reaches the screen: a redraw queued for it is skipped.
+@@ -188,7 +193,11 @@ export const replaceWDom = (
+     abandonDiff();
+   }
+ 
+-  wDomUpdate(newWDomTree);
++  // Handed over once this diff is put away, so a redraw it asks for starts
++  // from the tree on screen.
++  failure
++    ? renderErrorHandler!(failure[0], originalWDom)
++    : wDomUpdate(newWDomTree!);
+ };
+ 
+ // ============================================================================
+diff --git a/src/tests/core-renderErrorHook.test.tsx b/src/tests/core-renderErrorHook.test.tsx
+new file mode 100644
+index 0000000..63131ca
+--- /dev/null
++++ b/src/tests/core-renderErrorHook.test.tsx
+@@ -0,0 +1,383 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import * as core from '@/index';
++import {
++  h,
++  mount,
++  mountCallback,
++  nextTick,
++  render,
++  componentMap,
++  componentUpdate,
++  getComponentKey,
++  onRenderError,
++} from '@/index';
++import type { Props, TagFunction, WDom } from '@/index';
++
++// Prototype (experiments/error-boundary, middle option): the core hands a
++// failed redraw to onRenderError; a router stand-in assigns the error to the
++// nearest route error view and redraws, moving up while it still fails.
++
++let thrown: unknown[];
++const realQueueMicrotask = globalThis.queueMicrotask;
++beforeEach(() => {
++  thrown = [];
++  vi.stubGlobal('queueMicrotask', (task: () => void) =>
++    realQueueMicrotask(() => {
++      try {
++        task();
++      } catch (error) {
++        thrown.push(error);
++      }
++    })
++  );
++});
++afterEach(() => {
++  vi.unstubAllGlobals();
++  onRenderError(undefined);
++});
++const settle = async () => {
++  for (let i = 0; i < 8; i++) {
++    await nextTick();
++    await new Promise(r => setTimeout(r, 0));
++  }
++};
++const msg = (e: unknown) => (e as Error).message;
++
++type Match = { Comp: TagFunction; ErrorView?: TagFunction };
++
++const makeRouter = () => {
++  const router = {
++    matches: [] as Match[],
++    errors: [] as unknown[],
++    outlets: [] as (Props | null)[],
++    attempts: 0,
++  };
++  const has = (depth: number) => router.errors[depth] !== undefined;
++  /** Error at `depth`: the nearest error view at or above it, deeper ones cleared. */
++  const assign = (depth: number, error: unknown) => {
++    while (depth >= 0 && !router.matches[depth].ErrorView) depth--;
++    if (depth < 0) return -1;
++    router.errors.length = depth;
++    router.errors[depth] = error;
++    return depth;
++  };
++  const wrapperOf = (key: Props | null) =>
++    key ? (componentMap.get(key)?.vd.value as WDom | null) : null;
++  const contains = (outer: WDom | null, node: WDom | undefined) => {
++    while (node) {
++      if (node === outer) return true;
++      node = node.getParent && node.getParent();
++    }
++    return false;
++  };
++
++  onRenderError((error, wDom) => {
++    router.attempts++;
++    // Below the shallowest error already shown nothing is drawn, so a new
++    // failure comes from that level or above.
++    const shown = router.errors.findIndex(
++      (e, i) => e !== undefined && i in router.errors
++    );
++    const from = (shown === -1 ? router.matches.length : shown) - 1;
++    const depth = from < 0 ? -1 : assign(from, error);
++    if (depth < 0) throw error;
++    const outlet = router.outlets[depth];
++    // Redraw whichever is higher: the failed component or that route's Outlet.
++    const again = contains(wrapperOf(outlet), wDom) ? outlet : wDom.compKey;
++    componentUpdate(again as Props)();
++  });
++
++  const Outlet = mount((_renew, props: { depth: number }) => {
++    const { depth } = props;
++    router.outlets[depth] = getComponentKey();
++    let made: TagFunction | null = null;
++    return () => {
++      const match = router.matches[depth];
++      if (!match) return null;
++      if (has(depth)) {
++        made = null;
++        return h(match.ErrorView as TagFunction, {
++          error: router.errors[depth],
++        });
++      }
++      if (match.Comp === made) return h(match.Comp, {});
++      made = match.Comp;
++      try {
++        const node = h(match.Comp, {}) as any;
++        return 'resolve' in node ? node.resolve() : node;
++      } catch (error) {
++        made = null;
++        // No view here: an Outlet above (first build) or the handler takes it.
++        if (!match.ErrorView) throw error;
++        router.errors.length = depth;
++        router.errors[depth] = error;
++        return h(match.ErrorView, { error });
++      }
++    };
++  });
++
++  let renewApp = () => {};
++  const App = mount(renew => {
++    renewApp = renew;
++    return () => (
++      <main>
++        <Outlet depth={0} />
++      </main>
++    );
++  });
++  const navigate = (matches: Match[]) => {
++    router.matches = matches;
++    router.errors = [];
++    renewApp();
++  };
++  return { router, Outlet, App, navigate };
++};
++
++const View = (name: string) =>
++  mount((_r, props: { error: unknown }) => () => (
++    <em>
++      {name}: {msg(props.error)}
++    </em>
++  )) as unknown as TagFunction;
++
++describe('onRenderError + router stand-in', () => {
++  it('runs on the core the env asks for', () => {
++    expect(typeof onRenderError).toBe('function');
++    // eslint-disable-next-line no-console
++    console.info('core', 'deferRender' in core ? 'concurrent' : 'base');
++  });
++
++  const setup = (pageView = true, layoutView = true) => {
++    const r = makeRouter();
++    let pageBad = false;
++    let renewPage = () => {};
++    let layoutBad = false;
++    let renewLayout = () => {};
++    const cleanups: string[] = [];
++    const Page = mount(renew => {
++      renewPage = renew;
++      mountCallback(() => () => cleanups.push('Page'));
++      return () => {
++        if (pageBad) throw new Error('page');
++        return <p>page</p>;
++      };
++    });
++    const Layout = mount(renew => {
++      renewLayout = renew;
++      return () => {
++        if (layoutBad) throw new Error('layout');
++        return (
++          <section>
++            <h1>layout</h1>
++            <r.Outlet depth={2} />
++          </section>
++        );
++      };
++    });
++    const Root = mount(() => () => (
++      <div>
++        <r.Outlet depth={1} />
++      </div>
++    ));
++    const matches: Match[] = [
++      { Comp: Root, ErrorView: View('root') },
++      { Comp: Layout, ErrorView: layoutView ? View('layout') : undefined },
++      { Comp: Page, ErrorView: pageView ? View('page') : undefined },
++    ];
++    r.router.matches = matches;
++    const host = document.createElement('div');
++    render(<r.App />, host);
++    return {
++      ...r,
++      host,
++      matches,
++      cleanups,
++      setPageBad: (v: boolean) => (pageBad = v),
++      setLayoutBad: (v: boolean) => (layoutBad = v),
++      renewPage: () => renewPage(),
++      renewLayout: () => renewLayout(),
++    };
++  };
++
++  it('a page that throws on its own update shows the page error view', async () => {
++    const t = setup();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><section><h1>layout</h1><p>page</p></section></div></main>'
++    );
++    t.setPageBad(true);
++    t.renewPage();
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><section><h1>layout</h1><em>page: page</em></section></div></main>'
++    );
++    expect(thrown).toEqual([]);
++    expect(t.cleanups).toEqual(['Page']);
++  });
++
++  it('without a page error view the layout error view takes it', async () => {
++    const t = setup(false);
++    t.setPageBad(true);
++    t.renewPage();
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><em>layout: page</em></div></main>'
++    );
++    expect(thrown).toEqual([]);
++  });
++
++  it('an update from above (same page instance, new data) is taken too', async () => {
++    const t = setup();
++    t.setPageBad(true);
++    t.renewLayout(); // the layout redraws the page it keeps
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><section><h1>layout</h1><em>page: page</em></section></div></main>'
++    );
++    expect(thrown).toEqual([]);
++  });
++
++  it("the layout's own error goes to the layout error view, not the page's", async () => {
++    const t = setup();
++    t.setLayoutBad(true);
++    t.renewLayout();
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><em>layout: layout</em></div></main>'
++    );
++    expect(t.router.errors.length).toBe(2); // nothing left at the page level
++    expect(thrown).toEqual([]);
++  });
++
++  it('an error view that throws goes one level up', async () => {
++    const t = setup();
++    t.matches[2].ErrorView = mount(() => () => {
++      throw new Error('view');
++    }) as unknown as TagFunction;
++    t.setPageBad(true);
++    t.renewPage();
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><em>layout: view</em></div></main>'
++    );
++    expect(thrown).toEqual([]);
++  });
++
++  it('an error outside every route is reported as before', async () => {
++    const r = makeRouter();
++    let bad = false;
++    let renewShell = () => {};
++    const Shell = mount(renew => {
++      renewShell = renew;
++      return () => {
++        if (bad) throw new Error('shell');
++        return <r.App />;
++      };
++    });
++    r.router.matches = [
++      { Comp: mount(() => () => <p>x</p>), ErrorView: View('root') },
++    ];
++    const host = document.createElement('div');
++    render(<Shell />, host);
++    bad = true;
++    renewShell();
++    await settle();
++    expect(thrown.map(msg)).toEqual(['shell']);
++    expect(host.innerHTML).toBe('<main><p>x</p></main>');
++  });
++
++  it('first render: a page that throws shows its error view, or the layout one', () => {
++    const r = makeRouter();
++    const Bad = mount(() => () => {
++      throw new Error('first');
++    });
++    const Layout = mount(() => () => (
++      <section>
++        <r.Outlet depth={1} />
++      </section>
++    ));
++    r.router.matches = [
++      { Comp: Layout, ErrorView: View('layout') },
++      { Comp: Bad, ErrorView: View('page') },
++    ];
++    const host = document.createElement('div');
++    render(<r.App />, host);
++    expect(host.innerHTML).toBe(
++      '<main><section><em>page: first</em></section></main>'
++    );
++
++    const r2 = makeRouter();
++    const Layout2 = mount(() => () => (
++      <section>
++        <r2.Outlet depth={1} />
++      </section>
++    ));
++    r2.router.matches = [
++      { Comp: Layout2, ErrorView: View('layout') },
++      { Comp: Bad },
++    ];
++    const host2 = document.createElement('div');
++    render(<r2.App />, host2);
++    expect(host2.innerHTML).toBe('<main><em>layout: first</em></main>');
++  });
++
++  it('navigating to a page that throws, then away: the error is cleared', async () => {
++    const t = setup();
++    const Bad = mount(() => () => {
++      throw new Error('nav');
++    });
++    t.navigate([
++      t.matches[0],
++      t.matches[1],
++      { Comp: Bad, ErrorView: View('page') },
++    ]);
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><section><h1>layout</h1><em>page: nav</em></section></div></main>'
++    );
++    expect(t.cleanups).toEqual(['Page']);
++    t.navigate(t.matches);
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><section><h1>layout</h1><p>page</p></section></div></main>'
++    );
++    expect(thrown).toEqual([]);
++  });
++
++  it('concurrent: a deferred update that throws in a later slice', async () => {
++    const c = core as unknown as {
++      deferRender?: (fn: () => void) => void;
++      whenIdle?: () => Promise<void>;
++    };
++    if (!c.deferRender) return;
++    const t = setup();
++    c.deferRender(() => {
++      t.setPageBad(true);
++      t.renewLayout();
++    });
++    await c.whenIdle!();
++    await settle();
++    expect(t.host.innerHTML).toBe(
++      '<main><div><section><h1>layout</h1><em>page: page</em></section></div></main>'
++    );
++    expect(thrown).toEqual([]);
++  });
++
++  it('without a handler nothing changes', async () => {
++    let bad = false;
++    let renew = () => {};
++    const C = mount(r => {
++      renew = r;
++      return () => {
++        if (bad) throw new Error('plain');
++        return <b>ok</b>;
++      };
++    });
++    const host = document.createElement('div');
++    render(<C />, host);
++    bad = true;
++    renew();
++    await settle();
++    expect(thrown.map(msg)).toEqual(['plain']);
++    expect(host.innerHTML).toBe('<b>ok</b>');
++  });
++});
