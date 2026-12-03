@@ -1,5 +1,58 @@
 # 릴리스 절차
 
+## @lithent/router 0.1.0 릴리스
+
+2026-12-03 사용자 요청으로 새 패키지 `@lithent/router`를 처음 발행한다(라우터 [REQUIREMENTS](./docs/router/REQUIREMENTS.md)·
+[DESIGN](./docs/router/DESIGN.md)·[IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12). 대상은 **`@lithent/router` 0.1.0 하나**이고,
+변경 내용은 [CHANGELOG](./CHANGELOG.md)의 "Unreleased"에 기록한다.
+
+- 첫 버전이라 0.1.0이다. 자리 표시 `0.0.0`(deprecated)이 npm에 있고 정책 baseline이 `0.0.0`이라 릴리스 계획이 0.1.0을 고른다
+  (아래 "새 패키지의 첫 발행", DESIGN DC-27).
+- peer `lithent ^1.27.1` — 이동마다 루트 Layout을 다시 그리므로 1.27.1의 입력값 수정(DC-24)이 필요하다. 선택 peer `vite ^8`
+  (`@lithent/router/vite`만 쓴다). 대표 앱 묶음 brotli 5,981 / 6,000B(DC-15, `pnpm size`가 검사).
+- 들어간 것: `packages/router`, 설계 기록 `docs/router`·`experiments/`, 워크스페이스 연결(빌드·`test:dual`의 두 코어 라우터 테스트·
+  CI의 9번째 pack 소비자·`ci-build-artifacts`·크기 예산), 정책 baseline `0.0.0`과 `scripts/npm-placeholder.mjs`, 계획 소비자 검사의
+  수정 둘(후보 자신의 선택 peer 설치, 타입만 있는 진입점 건너뛰기), 에이전트 스킬의 Routing 절과 `reference/router.md`,
+  `SKILL.md`의 버전 치환 수정(1.25.3부터 `{ { VERSION } }`이 그대로 나갔다 — 둘 다 다음 `lithent` 발행에 함께 나간다), 템플릿 셋의
+  `@lithent/lithent-vite ^0.5.0`(`^0.4.1`이면 워크스페이스 0.5.0에 링크되지 않는다).
+- 빠진 것(③ 템플릿 PR, 이 발행 뒤): basic·express 템플릿의 라우터 이전, 문서 사이트의 가이드 3개(템플릿 코드를 `?raw`로 보여
+  준다), 템플릿 E2E·`check-scaffold`·Playwright 설정. `create-lithent`는 main의 템플릿을 내려받으므로, 템플릿이 발행 전의
+  `@lithent/router`에 기대면 새 프로젝트의 설치가 실패한다(DESIGN DC-17). 그래서 라우터 README의 가이드 링크는 ③이 병합돼 문서가
+  배포될 때까지 열리지 않는다.
+- 라우터 브랜치(`claude/laughing-cray-axwyfr`)에서 만들었고, 위에서 뺀 것을 제외한 파일을 main `c2b77da`(4개 패키지 발행 커밋)에서
+  만든 `feat/router`로 그대로 옮겼다.
+
+**로컬 준비 검증 (2026-12-03, 후보 커밋 `e5b3dfa`, 깨끗한 작업 트리, `pnpm clean:dist`부터 CI Quality 순서)**:
+
+- 순서와 결과: `pnpm install --frozen-lockfile` → `pnpm clean:dist` → `pnpm build` → `pnpm test:dual` → `pnpm test:fuzz` →
+  `pnpm test:toolchain` → release 스크립트 테스트 54개 → 신뢰성 mutation 대조(36개 모두 검출) → `pnpm verify:concurrent` →
+  `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `verify-plan-consumers` → `pnpm size` →
+  `pnpm test:e2e`(Chromium) → `ci-build-artifacts create --require-clean`. **모두 통과.**
+- `test:dual`: base 628, concurrent 413 + helper 8, 위성(두 코어) helper 79, devHelper 12, ftags 10, ssr 52, element 86(+3 skip)/89·89,
+  test 24(+1 skip)/25·25, **라우터 164(base)·164(concurrent)**. `test:fuzz` 4. `test:toolchain`: hmr-parser 41, MDX 6, lithent-vite 7,
+  template-parser 194, template-vite 7.
+- `verify:release`: **ALL PASS** — 9개 pack. 설치한 라우터가 진입점 6개를 ESM·CommonJS로 불러오고(같은 export), 설치된 `lithent`로
+  서버 렌더와 `node:http`, Node16·NodeNext 타입 검사(`skipLibCheck: false`), README의 data mode 예시와 가상 라우트 타입이 컴파일된다.
+  발행 없음.
+- `release:plan`: 후보 **1개 `@lithent/router` 0.1.0** (`version-increased-and-unpublished`), 나머지 8개 already-published.
+  `verify-plan-consumers`: `@lithent/router@0.1.0` PASS (선택 archive + registry 의존성 — `lithent` 1.27.1과 선택 peer `vite`를 npm에서).
+- `pnpm size`: base 4,859 / 4,900B, Concurrent 6,997 / 9,000B, element 968 / 1,000B, **라우터 5,981 / 6,000B**.
+- `test:e2e`(Chromium): 113 통과(main과 같은 수 — 템플릿 E2E는 ③에 들어간다). 로그의 "Transform failed"는 hmr-storm 시나리오가 일부러 만든 문법 오류다.
+- `ci-build-artifacts create --require-clean`: 741개 파일을 `e5b3dfa`(dirty=false)에 묶음(`packages/router/dist` 포함).
+- 환경 차이: Node 22.23.5라 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, mutation 대조는
+  `--experimental-test-isolation=none`으로만 바꾼 임시 사본으로 돌렸다. Node 24.22.1과 Firefox·WebKit은 PR CI에서 확인한다.
+- 라우터 브랜치에서 템플릿까지 넣고 한 확인: 수동 점검 M-1~M-7·M-9(라우터 [MANUAL](./docs/router/MANUAL_TEST_CHECKLIST.md)),
+  템플릿 E2E와 `check:scaffold`(두 코어). M-8(발행된 패키지로)은 ③ 뒤에 한다.
+
+**발행 순서 (사용자)**:
+
+1. PR 검사가 통과하면, 병합 **직전에** npmjs.com의 `@lithent/router` → Settings → Trusted publishing에서 GitHub owner
+   **superlucky84**, repository **lithent**, workflow **ci.yml**, environment **npm**으로 설정하고 직접 publish를 허용한다
+   (아래 "새 패키지의 첫 발행" 4).
+2. merge commit으로 병합하고 **2일 안에** main을 대상으로 Validate를 수동 실행한다. run의 head SHA가 병합 커밋인지 확인한다.
+3. npm의 0.1.0·provenance·registry integrity, 태그 `@lithent/router@0.1.0`을 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며
+   완료 기록이 아니다.
+
 ## lithent 1.27.1 / lithent-concurrent 0.3.1 / @lithent/hmr-parser 0.3.0 / @lithent/lithent-vite 0.5.0 릴리스
 
 2026-12-03 사용자 요청으로 라우터 작업에서 나온 패키지 수정을 라우터보다 먼저 배포한다(라우터 [DESIGN](./docs/router/DESIGN.md)
