@@ -814,15 +814,22 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋). 근거와 �
     B-4를 깨서 버렸다
   - 영향: lithent·lithent-concurrent 패치 릴리스가 필요하고, 라우터의 `lithent` peer 하한을 그 패치 버전으로 올린다(Phase 12, DC-17)
   - 버린 안: (B) "입력란에는 늘 `value`를 준다"고 문서화 — 파일 입력은 값을 넣을 수 없어 피할 방법이 없고, 피해야 하는 사용법을 남긴다
-- [ ] **DC-25 라우트 모듈을 고치면 HMR 대신 새로고침 (F-2) — TBD.** 사실: lithent-vite의 accept는 컴포넌트가 아닌 export가 바뀌면
-  무효화한다. 라우트 모듈은 `loader`·`handle`·`ErrorBoundary`(컴포넌트지만 라우터가 들고 있는 값) 같은 export가 있어 늘 새로고침된다.
-  RR은 라우트 export를 무효화 대상에서 빼고, 라우터가 새 모듈을 쓰며, `loader`가 바뀌면 지금 화면의 loader를 다시 돌린다(HDR).
-  - (A, 설계자 추천) RR처럼: lithent-vite가 라우트 export 이름을 무효화에서 빼는 방법을 받고, 라우터 Vite 플러그인이 개발 서버에서만
-    라우트 모듈을 최신 것으로 바꿔 끼우고 지금 화면의 loader를 다시 돌린다. 운영 번들은 그대로(개발 전용 코드는 가상 모듈 쪽).
-    라우터 런타임에 들어가야 하는 부분이 있으면 크기를 재서 보고(여유 19B)
-  - (B) 새로고침을 문서화하고 템플릿에서 화면 컴포넌트를 다른 파일로 분리 — 사용자가 알아야 피하는 구조
-  - (C) lithent-vite가 컴포넌트가 아닌 export를 소스 문자열로 비교 — 라우터는 옛 `loader`를 계속 써서, loader가 쓰는 다른 코드가
-    바뀌면 조용히 옛 동작이 남는다
+- [ ] **DC-25 라우트 모듈을 고치면 HMR 대신 새로고침 (F-2) — TBD.** 사실: lithent-vite의 accept는 컴포넌트가 아닌 export의 값이
+  바뀌면(`Object.is`) 무효화한다. 라우트 모듈의 컴포넌트(`default`, `ErrorBoundary` 등 `mount`로 만든 것)는 안정된 proxy로 감싸져
+  문제없고, 모듈을 다시 실행할 때마다 새 값이 되는 `loader`·`handle` 때문에 라우트 파일은 무엇을 고쳐도 새로고침된다(입력·정렬·스크롤
+  상태를 잃음). RR은 라우트 export를 무효화 대상에서 빼고, 라우터가 새 모듈을 쓰며, `loader`가 바뀌면 지금 화면의 loader를 다시
+  돌린다(HDR). data mode는 RR처럼 대상이 아니다(라우트 파일이 따로 없음).
+  - (A, 설계자 추천) RR처럼, 개발 서버에서만:
+    1. lithent-vite(hmr-parser)의 accept가 라우터가 알려 준 라우트 export 이름(`loader`, `handle`)을 비교에서 뺀다 — 개발 전용 코드,
+       운영 번들 0B. lithent-vite는 DC-23 때문에 어차피 다음 버전을 발행한다
+    2. 라우터 Vite 플러그인이 라우트 파일에 accept 콜백을 붙여, 새 모듈의 `loader`·`handle`을 살아 있는 라우터의 route 객체에 넣고,
+       `loader` 소스가 바뀌었으면 지금 화면의 loader를 다시 돌린다(같은 URL 이동 — 화면 상태·스크롤 유지)
+    3. 살아 있는 라우터를 찾는 방법: 개발 서버에서만 `createBrowserRouter`를 감싸 등록하면 런타임 0B(먼저 시도). 안 되면
+       `createBrowserRouter`가 전역에 등록 — 측정 +12B(5,981 → 5,993B / 6,000B, 여유 7B)
+  - (B) 새로고침을 문서화하고 템플릿에서 화면 컴포넌트를 다른 파일로 분리 — 화면 수정은 HMR, `loader` 수정은 새로고침. 사용자가
+    알아야 피하는 구조
+  - (C) lithent-vite가 컴포넌트가 아닌 export를 소스 문자열로 비교 — 라우터 쪽 비용 0B. 하지만 라우터는 옛 `loader`를 계속 쓰므로,
+    loader가 쓰는 다른 파일(예: `data/recipes.ts`)이 바뀌면 새로고침도 없이 조용히 옛 동작이 남는다
 - [ ] **DC-26 M-4 기준 "끊기지 않고"와 코어의 commit 한계 (F-3) — TBD.** 사실: 행 6,000개를 새로 그리면 두 코어 모두 commit 한 번에
   100~380ms 멈춘다. lithent-concurrent는 build만 나누고 commit은 나누지 못한다(RC-10, 그 README에 적힘). 글자는 잃지 않고 키 이벤트는
   concurrent가 더 빨리 처리한다.
