@@ -12,7 +12,8 @@ DC-27, [IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12의 PR 나누기 A). 대�
 - 1차 시도(08:50 UTC): Quality·Chromium·Firefox는 통과, WebKit E2E에서 `e2e/parent-retention.spec.ts`의 concurrent 경우 하나가
   실패했다(`requestGC` 두 번 뒤 살아 있는 이전 `span`·fragment가 기대 1개, 실제 3개). CI 게이트가 실패해 발행 job은 건너뛰었다
   (아무것도 올라가지 않음). 같은 테스트가 1.26.1 발행 run [45940178728](https://github.com/superlucky84/lithent/actions/runs/45940178728)
-  (2026-11-27)에서도 WebKit에서 같은 식으로(4개) 실패해 재실행했다. 이 릴리스와 무관한 GC 시점 문제로 보이며, 따로 다룬다.
+  (2026-11-27)에서도 WebKit에서 같은 식으로(4개) 실패해 재실행했다. 이 릴리스와 무관한 GC 시점 문제로 보이며, 이슈
+  [#145](https://github.com/superlucky84/lithent/issues/145)로 등록했다.
 - 2차 시도(실패 job 재실행, 09:03): WebKit 통과 → CI → 발행 job이 네 패키지를 OIDC·provenance로 순서대로 올렸다(등록소 시각
   `lithent` 1.27.1 09:12:24, `lithent-concurrent` 0.3.1 09:16:43, `@lithent/hmr-parser` 0.3.0 09:21:05, `@lithent/lithent-vite` 0.5.0
   09:26:28 UTC, 발행 job 18분). 기록 job이 태그 4개(`lithent@1.27.1`, `lithent-concurrent@0.3.1`, `@lithent/hmr-parser@0.3.0`,
@@ -37,7 +38,8 @@ DC-27, [IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12의 PR 나누기 A). 대�
   `lithent-agent-addon.md`와 `dist/skills/lithent/constraints/*.md`·`examples/*.md`는 `1.27.1`이다.
 - 관찰(이 릴리스와 무관, 기존 문제): 설치된 `dist/skills/lithent/SKILL.md`의 머리말이 `version: { { VERSION } }` 그대로다.
   2026-10-26 `95d6faf`에서 원본의 `{{VERSION}}`이 `{ { VERSION } }`로 정리된 뒤 `scripts/build-skills.js`의 치환
-  (`/{{VERSION}}/`)에 걸리지 않는다. 1.27.0과 1.26.2 패키지도 같다. 따로 다룬다.
+  (`/{{VERSION}}/`)에 걸리지 않는다. 1.27.0과 1.26.2 패키지도 같다(1.25.3부터). `@lithent/router` 0.1.0 PR에서 고쳤다 — 두 형태를
+  모두 바꾸고 남은 자리 표시자가 있으면 빌드가 실패한다. 다음 `lithent` 발행부터 나간다.
 
 - `lithent` 1.27.0 → 1.27.1, `lithent-concurrent` 0.3.0 → 0.3.1: 다시 그릴 때 `value` prop이 없는 `<input>`을 비우던 문제를 두
   코어에서 고친다(라우터 DC-24). 공개 API가 같아 패치다. base brotli 4,845 → 4,859B(+14B, guard 4,900B), concurrent 6,974 → 6,997B(+23B).

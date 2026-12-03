@@ -658,8 +658,10 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   이 브랜치에 main을 합침(CHANGELOG의 발행 항목은 2026-12-03 아래로). 라우터의 `lithent` peer를 `^1.27.1`로, 템플릿 셋(basic·
   express·widget)을 `lithent ^1.27.1`·`@lithent/lithent-vite ^0.5.0`으로(widget의 `^0.4.1`은 워크스페이스 0.5.0과 맞지 않아
   lockfile이 등록소의 0.4.2를 받으려 했다)
-- 관찰(라우터 밖, 사용자에게 보고): `parent-retention` E2E가 WebKit에서 1.26.1·1.27.1 발행 때 두 번 실패(재실행으로 통과).
-  설치된 `dist/skills/lithent/SKILL.md`의 `version: { { VERSION } }`가 치환되지 않음(2026-10-26 `95d6faf`부터)
+- 관찰(라우터 밖, 사용자에게 보고): `parent-retention` E2E가 WebKit에서 1.26.1·1.27.1 발행 때 두 번 실패(재실행으로 통과) —
+  사용자 요청으로 이슈 [#145](https://github.com/superlucky84/lithent/issues/145). 설치된 `dist/skills/lithent/SKILL.md`의
+  `version: { { VERSION } }`가 치환되지 않음(2026-10-26 `95d6faf`부터, 1.25.3~1.27.1) — 사용자 요청으로 바로 고침
+  (`scripts/build-skills.js`가 두 형태를 바꾸고 남으면 실패, `SKILL.md`는 따옴표로), `feat/router`에 넣음
 - [x] ② 라우터 PR 브랜치 `feat/router`(main `c2b77da`에서): 이 브랜치의 변경에서 템플릿 쪽을 뺀 파일을 그대로 옮김 — 뺀 것은
   `createLithent/{basic,express,widget}`(main의 셋은 `@lithent/lithent-vite ^0.5.0`으로만 올림: `^0.4.1`이면 lockfile이 등록소의
   0.4.2를 받는다), `lithentDocs`의 가이드 3개와 메뉴(템플릿 코드를 `?raw`로 가져옴), `e2e/templates.spec.ts`·`playwright.config.ts`·
@@ -688,6 +690,8 @@ Files:
 - `createLithent/widget/package.json` (modified)
 - `pnpm-lock.yaml` (modified)
 - `CHANGELOG.md` (modified)
+- `scripts/build-skills.js` (modified)
+- `skills/lithent/SKILL.md` (modified)
 - `RELEASING.md` (modified)
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
