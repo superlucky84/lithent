@@ -646,12 +646,15 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   후보가 되면서 드러난 계획 소비자 검사의 문제 둘을 고침: 후보 자신의 선택 peer를 설치하지 않아 `@lithent/router/vite`가 `vite`를
   못 찾음, 타입만 있는 `@lithent/router/virtual`을 import하려 함. 테스트 `release-consumers.test.mjs`(두 경우, 각각 고치기 전 실패),
   `test:ci` 54/54, reliability mutation 대조 통과. 이 정책 변경은 라우터 PR에 들어가야 한다(main에는 아직 라우터 패키지가 없다)
-- [ ] lithent·lithent-concurrent 패치 발행(DC-24), 라우터의 `lithent` peer 하한을 그 버전으로 올림
-- [ ] `@lithent/hmr-parser`·`@lithent/lithent-vite` 다음 버전 발행(DC-23·DC-25), 템플릿의 lithent-vite 범위를 그 버전으로
+- [x] PR 나누기 결정(사용자, 2026-12-03, A): ① 패키지 수정 PR → ② 라우터 PR → ③ 템플릿 PR. ①은 main에서 만든
+  `fix/input-value-and-route-module-hmr`에 이 브랜치의 코어·hmr-parser·lithent-vite 변경(파일 13개, 내용 같음)과 버전·CHANGELOG·
+  RELEASING만 담는다: `lithent` 1.27.1, `lithent-concurrent` 0.3.1, `@lithent/hmr-parser` 0.3.0, `@lithent/lithent-vite` 0.5.0
+- [ ] ① 병합 → main에서 Validate → 4개 발행(DC-24, DC-23·DC-25). 발행 뒤 이 브랜치에 main을 합치고 라우터의 `lithent` peer
+  하한을 `^1.27.1`로 올림
 - [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
   environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
-- [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합
+- [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0`)
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
 
 완료 기준: M-8 통과.
