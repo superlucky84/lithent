@@ -67,7 +67,7 @@
     {
       "name": "@lithent/router",
       "directory": "packages/router",
-      "baseline": "0.1.0"
+      "baseline": "0.0.0"
     }
   ]
 }
