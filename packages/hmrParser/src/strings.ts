@@ -8,8 +8,13 @@
  * reaching its importers, and a render-only entry would never reload
  * (docs/hmr-propagation).
  */
-const createAcceptBlock = (componentNames: string[]) => {
+const createAcceptBlock = (
+  componentNames: string[],
+  ignoredExports: string[] = []
+) => {
   if (!componentNames.length) return '';
+  // The names another tool updates itself (BaseTransformOptions.ignoredExports).
+  const ignored = JSON.stringify(ignoredExports);
   return `
   import.meta.hot.accept(mod => {
     const current = __lithentHotData.currentComponents || {};
@@ -19,8 +24,9 @@ const createAcceptBlock = (componentNames: string[]) => {
       return;
     }
     const previousExports = __lithentExportSnapshot;
-    if (!previousExports || Object.keys(previousExports).length !== Object.keys(mod).length
-      || Object.keys(previousExports).some(name => !Object.prototype.hasOwnProperty.call(mod, name)
+    const checked = exports => Object.keys(exports).filter(name => !${ignored}.includes(name));
+    if (!previousExports || checked(previousExports).length !== checked(mod).length
+      || checked(previousExports).some(name => !Object.prototype.hasOwnProperty.call(mod, name)
         || !Object.is(previousExports[name], mod[name]))) {
       import.meta.hot.invalidate('module exports changed');
       return;
@@ -40,7 +46,8 @@ const createAcceptBlock = (componentNames: string[]) => {
 
 export const createHmrBootstrapBlock = (
   _targetExports: string[],
-  componentNames: string[]
+  componentNames: string[],
+  ignoredExports?: string[]
 ) => {
   return `
 const __lithentModuleUrl = new URL(import.meta.url);
@@ -122,7 +129,7 @@ const __lithentWrapComponent = (name, implementation) => {
 };
 const __lithentSetupHmrHooks = () => {
   if (!import.meta.hot) return;
-${createAcceptBlock(componentNames)}
+${createAcceptBlock(componentNames, ignoredExports)}
   import.meta.hot.dispose(data => {
     data.components = __lithentModuleHotStore;
     data.currentComponents = undefined;
