@@ -32,6 +32,15 @@ const hasRequire = value =>
   value &&
   typeof value === 'object' &&
   (Object.hasOwn(value, 'require') || Object.values(value).some(hasRequire));
+// An entry point with only a `types` condition (`@lithent/router/virtual`)
+// has no module to load; installed type checks cover it.
+const hasRuntime = value =>
+  typeof value === 'string' ||
+  (value &&
+    typeof value === 'object' &&
+    Object.entries(value).some(
+      ([key, inner]) => key !== 'types' && hasRuntime(inner)
+    ));
 function entryPoints(name, metadata) {
   if (!metadata.exports)
     return metadata.main || metadata.module
@@ -48,7 +57,10 @@ function entryPoints(name, metadata) {
       ? metadata.exports
       : { '.': metadata.exports };
   return Object.entries(entries)
-    .filter(([path, value]) => value !== null && !path.endsWith('.json'))
+    .filter(
+      ([path, value]) =>
+        value !== null && !path.endsWith('.json') && hasRuntime(value)
+    )
     .map(([path, value]) => {
       if (path.includes('*'))
         throw new Error(

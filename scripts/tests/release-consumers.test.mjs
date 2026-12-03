@@ -135,7 +135,7 @@ test(
 );
 
 test(
-  "a candidate consumer installs the candidate's optional peers, which its entry points can import",
+  "a candidate consumer installs the candidate's optional peers, which its entry points can import, and skips types-only entry points",
   { timeout: 60_000 },
   async t => {
     const root = await mkdtemp(join(tmpdir(), 'release-consumer-optional-'));
@@ -188,13 +188,18 @@ test(
         type: 'module',
         peerDependencies: { [beta]: '1.0.0' },
         peerDependenciesMeta: { [beta]: { optional: true } },
-        exports: { '.': entry('index'), './extra': entry('extra') },
+        exports: {
+          '.': entry('index'),
+          './extra': entry('extra'),
+          './types': { types: './types.d.ts' },
+        },
       },
       {
         'index.mjs': "export const value = 'alpha';",
         'index.d.ts': declaration,
         'extra.mjs': `export {value} from '${beta}';`,
         'extra.d.ts': `export {value} from '${beta}';`,
+        'types.d.ts': "declare module 'virtual:fixture' {}",
       }
     );
     const bytes = await readFile(peer.archivePath);
