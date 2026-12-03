@@ -2,17 +2,6 @@
 
 ## Unreleased
 
-### lithent / lithent-concurrent (next patch)
-
-- A redraw no longer clears `<input>` elements without a `value` prop. Both
-  cores set `el.value` on every update of an input, so an uncontrolled text
-  field lost what the user typed, a file input lost its selection and a
-  checkbox's value went from `"on"` to `""` whenever the component around it
-  redrew. Now only an input with a `value` prop, now or in the previous
-  render, is synced; `value={0}` shows `"0"` and `null`/`undefined` show an
-  empty field. Controlled inputs still return to their value on every redraw
-  (docs/router DC-24).
-
 ### @lithent/router 0.1.0 (new package)
 
 - Nested routes, data loaders, error views and code splitting, following
@@ -26,7 +15,7 @@
   into its own chunk. In development, editing a route module keeps the page:
   its components update by HMR, its `loader` and `handle` go into the
   router, and the screen's loaders run again when the loader, the handle or
-  a file the module imports changes (with the next `@lithent/lithent-vite`).
+  a file the module imports changes (with `@lithent/lithent-vite` 0.5.0).
 - Server rendering: `createStaticHandler`, `StaticRouterProvider`,
   `serializeHydrationData`, `routeAssets`, and `@lithent/router/node` for
   Express, Fastify, Koa and `node:http`.
@@ -38,21 +27,32 @@
   `flatRoutes()` and SSR; basic: data mode, framework mode ready in comments).
   They are merged after `@lithent/router` is published.
 
-### @lithent/lithent-vite and @lithent/hmr-parser (next release)
+## 2026-12-03
 
-- Another Vite plugin can take over exports of a module through
-  `api.lithentHmr` (`LithentHmrApi`): those exports are left out of the hot
-  update's export check (`ignoredExports` in `@lithent/hmr-parser`), and its
-  code is appended to modules that accept their own updates.
-  `@lithent/router/vite` uses it for route modules, which no longer reload
-  the page on every edit.
+### lithent 1.27.1 / lithent-concurrent 0.3.1
+
+- A redraw no longer clears `<input>` elements without a `value` prop. Both
+  cores set `el.value` on every update of an input, so an uncontrolled text
+  field lost what the user typed, a file input lost its selection and a
+  checkbox's value went from `"on"` to `""` whenever the component around it
+  redrew. Now only an input with a `value` prop, now or in the previous
+  render, is synced; `value={0}` shows `"0"` and `null`/`undefined` show an
+  empty field. Controlled inputs still return to their value on every redraw.
+
+### @lithent/hmr-parser 0.3.0 / @lithent/lithent-vite 0.5.0
 
 - The HMR transform now leaves library code alone: files in `node_modules`
   are never transformed, and by default only files under the project root
   are. A workspace-linked library's build was taken for app components and
-  wrapped, which broke hydration of `@lithent/router` in development. To
-  transform source outside the root (a sibling package in a monorepo), list
-  it in `include`.
+  wrapped, which broke its hydration in development. To transform source
+  outside the root (a sibling package in a monorepo), list it in `include`.
+- Another Vite plugin can take over exports of a module through
+  `api.lithentHmr` (`LithentHmrApi`): those exports are left out of the hot
+  update's export check (`ignoredExports` in `@lithent/hmr-parser`), and its
+  code is appended to modules that accept their own updates. The coming
+  `@lithent/router/vite` uses it so that editing a route module keeps the
+  page instead of reloading it.
+- `@lithent/lithent-vite` 0.5.0 depends on `@lithent/hmr-parser` 0.3.0.
 
 ## 2026-11-30
 

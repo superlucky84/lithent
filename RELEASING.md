@@ -1,5 +1,47 @@
 # 릴리스 절차
 
+## lithent 1.27.1 / lithent-concurrent 0.3.1 / @lithent/hmr-parser 0.3.0 / @lithent/lithent-vite 0.5.0 릴리스
+
+2026-12-03 사용자 요청으로 라우터 작업에서 나온 패키지 수정을 라우터보다 먼저 배포한다(라우터 DESIGN DC-27, IMPLEMENT
+Phase 12의 PR 나누기 A — 라우터 문서 `docs/router/`는 다음 PR로 main에 들어온다). 대상은 **4개**이고, 변경 내용은
+[CHANGELOG](./CHANGELOG.md)의 "Unreleased" 두 항목에 기록한다.
+
+- `lithent` 1.27.0 → 1.27.1, `lithent-concurrent` 0.3.0 → 0.3.1: 다시 그릴 때 `value` prop이 없는 `<input>`을 비우던 문제를 두
+  코어에서 고친다(라우터 DC-24). 공개 API가 같아 패치다. base brotli 4,845 → 4,859B(+14B, guard 4,900B), concurrent 6,974 → 6,997B(+23B).
+- `@lithent/hmr-parser` 0.2.6 → 0.3.0, `@lithent/lithent-vite` 0.4.2 → 0.5.0: HMR 변환이 `node_modules`와 프로젝트 밖 파일을
+  건드리지 않고(`include`로 더할 수 있음, 라우터 DC-23), 다른 플러그인이 `api.lithentHmr`로 모듈의 export를 맡을 수 있다
+  (hmr-parser `ignoredExports`, 라우터 DC-25). 새 옵션과 기본값 변경이라 0.x minor다. lithent-vite는 `workspace:*`라 0.3.0에 고정된다.
+- 라우터 브랜치(`claude/laughing-cray-axwyfr`)의 위 수정 코드·테스트·README 파일 13개를 main `6e16815`(1.27.0 발행 커밋)에서 만든
+  `fix/input-value-and-route-module-hmr`로 그대로 옮겼다. 주석의 라우터 문서 참조도 그대로 두어, 나중에 라우터 브랜치에 main을
+  합칠 때 같은 내용이 되게 했다.
+- `@lithent/router`와 생성 템플릿은 이 릴리스에 없다. 다음 PR이 라우터(`lithent` peer `^1.27.1`)를, 그다음 PR이 템플릿을 옮긴다.
+- 공식 벤치마크는 돌리지 않았다. 바뀐 경로는 `<input>` 갱신 한 곳의 조건 하나다.
+
+**로컬 준비 검증 (2026-12-03, 후보 커밋 `4259c8a`, 깨끗한 작업 트리, `pnpm clean:dist`부터 CI Quality 순서)**:
+
+- 순서와 결과: `pnpm install --frozen-lockfile` → `pnpm clean:dist` → `pnpm build` → `pnpm test:dual` → `pnpm test:fuzz` →
+  `pnpm test:toolchain` → release 스크립트 테스트 50개 → 신뢰성 mutation 대조(36개 모두 검출) → `pnpm verify:concurrent` →
+  `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `verify-plan-consumers` → `pnpm size` →
+  `pnpm test:e2e`(Chromium) → `ci-build-artifacts create --require-clean`. **모두 통과.**
+- `test:dual`: base 628, concurrent 413 + helper 8, 위성 — base에서 helper 79, devHelper 12, ftags 10, ssr 52, element 86(+3 skip)/89,
+  test 24(+1 skip)/25; concurrent에서 helper 79, devHelper 12, ftags 10, ssr 52, element 89, test 25. `test:fuzz` 4.
+  `test:toolchain`: hmr-parser 41, MDX 6, lithent-vite 7, template-parser 194, template-vite 7.
+- `verify:release`: **ALL PASS** — 8개 pack, 격리 설치 소비자가 공개 경로 12개를 ESM·CommonJS로 불러오고 엄격 타입 검사 통과. 발행 없음.
+- `release:plan`: 후보 **4개** — `lithent` 1.27.1, `lithent-concurrent` 0.3.1, `@lithent/hmr-parser` 0.3.0, `@lithent/lithent-vite` 0.5.0
+  (모두 `version-increased-and-unpublished`, 이 순서로 발행), 나머지 4개 already-published.
+  `verify-plan-consumers`: 4개 모두 PASS (선택 archive + registry 의존성).
+- `pnpm size`: base 4,859 / 4,900B, Concurrent 6,997 / 9,000B, element 968 / 1,000B.
+- `test:e2e`(Chromium): 113 통과. 로그의 "Transform failed"는 hmr-storm 시나리오가 일부러 만든 문법 오류다.
+- `ci-build-artifacts create --require-clean`: 677개 파일을 `4259c8a`(dirty=false)에 묶음.
+- 환경 차이: Node 22.23.5라 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, mutation 대조는
+  `--experimental-test-isolation=none`으로만 바꾼 임시 사본으로 돌렸다. Node 24.22.1과 Firefox·WebKit은 PR CI에서 확인한다.
+- 라우터 브랜치에서 같은 코드로 한 확인: 두 코어의 input 회귀 테스트(고치기 전 7개 중 5개 실패), 개발 서버에서 라우트 모듈 수정이
+  새로고침 없이 반영됨(라우터 MANUAL M-5), 저장소 안 템플릿 개발 서버의 hydration(DC-23).
+
+PR 검사가 통과하면 merge commit으로 main에 병합하고, 아래 **CI 발행 절차**에 따라 main을 대상으로 Validate를 수동 실행한다.
+네 패키지 모두 직전 버전을 이 절차(Trusted Publisher)로 발행했다. npm의 네 버전·registry integrity·동일 발행 SHA의 태그와 문서 배포를
+확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+
 ## lithent 1.26.2 릴리스
 
 2026-11-29 사용자 요청으로 base 코어의 컴포넌트 오류 뒤 회복([docs/render-error-recovery](./docs/render-error-recovery/REQUIREMENTS.md))을
