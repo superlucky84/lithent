@@ -289,10 +289,14 @@ const typeUpdate = (newWDom: WDom) => {
     const { op: oldProps, props } = newWDom;
     updateProps(props, newWDom.el, oldProps, newWDom.tag);
 
-    if (newWDom.tag === 'input') {
-      (newWDom.el as HTMLInputElement).value = String(
-        (props && props.value) || ''
-      );
+    // Only an input that has (or just lost) a `value` prop is controlled:
+    // the others keep what the user typed or picked (DC-24).
+    if (
+      newWDom.tag === 'input' &&
+      ((props && 'value' in props) || (oldProps && 'value' in oldProps))
+    ) {
+      (newWDom.el as HTMLInputElement).value =
+        props && props.value != null ? String(props.value) : '';
     }
   }
 
