@@ -660,6 +660,11 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   lockfile이 등록소의 0.4.2를 받으려 했다)
 - 관찰(라우터 밖, 사용자에게 보고): `parent-retention` E2E가 WebKit에서 1.26.1·1.27.1 발행 때 두 번 실패(재실행으로 통과).
   설치된 `dist/skills/lithent/SKILL.md`의 `version: { { VERSION } }`가 치환되지 않음(2026-10-26 `95d6faf`부터)
+- [ ] ② 라우터 PR 브랜치 `feat/router`(main `c2b77da`에서): 이 브랜치의 변경에서 템플릿 쪽을 뺀 파일을 그대로 옮김 — 뺀 것은
+  `createLithent/{basic,express,widget}`(main의 셋은 `@lithent/lithent-vite ^0.5.0`으로만 올림: `^0.4.1`이면 lockfile이 등록소의
+  0.4.2를 받는다), `lithentDocs`의 가이드 3개와 메뉴(템플릿 코드를 `?raw`로 가져옴), `e2e/templates.spec.ts`·`playwright.config.ts`·
+  `scripts/check-scaffold.mjs`·`scripts/tests/browser-config.test.mjs`, CHANGELOG의 템플릿·가이드 항목. 라우터 README의 가이드 링크는
+  ③이 병합돼 문서가 배포될 때까지 열리지 않는다. CI Quality 순서 검증, RELEASING 0.1.0 절, 푸시, PR은 요청 시
 - [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
   environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
