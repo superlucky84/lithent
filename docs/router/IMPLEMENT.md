@@ -652,12 +652,19 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
 - [x] ① 브랜치 준비와 검증: `fix/input-value-and-route-module-hmr`(main `6e16815`에서, `4259c8a` 변경·`48f107a` RELEASING) 푸시.
   `4259c8a`에서 CI Quality 순서 15단계 모두 통과 — `release:plan` 후보 4개(위 버전, 이 순서), 계획 소비자 4개 PASS, base 4,859 /
   4,900B, concurrent 6,997B, e2e 113(Chromium). 수치는 그 브랜치의 RELEASING. PR은 사용자가 요청할 때 만든다
-- [ ] ① 병합 → main에서 Validate → 4개 발행(DC-24, DC-23·DC-25). 발행 뒤 이 브랜치에 main을 합치고 라우터의 `lithent` peer
-  하한을 `^1.27.1`로 올림
+- [x] ① 병합 → main에서 Validate → 4개 발행(DC-24, DC-23·DC-25). PR #144가 main `c2b77da`로 병합, Validate run
+  47070225544(WebKit의 `parent-retention` concurrent 경우가 GC 시점으로 한 번 실패 → 실패 job 재실행)로 네 패키지 발행, 태그
+  4개·문서 배포 확인. 발행 뒤 확인(무결성, 설치본의 입력값·lithent-vite 변환과 이전 버전 음성 대조)은 RELEASING 1.27.1 절.
+  이 브랜치에 main을 합침(CHANGELOG의 발행 항목은 2026-12-03 아래로). 라우터의 `lithent` peer를 `^1.27.1`로, 템플릿 셋(basic·
+  express·widget)을 `lithent ^1.27.1`·`@lithent/lithent-vite ^0.5.0`으로(widget의 `^0.4.1`은 워크스페이스 0.5.0과 맞지 않아
+  lockfile이 등록소의 0.4.2를 받으려 했다)
+- 관찰(라우터 밖, 사용자에게 보고): `parent-retention` E2E가 WebKit에서 1.26.1·1.27.1 발행 때 두 번 실패(재실행으로 통과).
+  설치된 `dist/skills/lithent/SKILL.md`의 `version: { { VERSION } }`가 치환되지 않음(2026-10-26 `95d6faf`부터)
 - [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
   environment `npm`, 직접 publish 허용), 2일 안에 아래 Validate 실행
 - [ ] 라우터 PR 병합(템플릿 변경 제외) → main에서 Validate 실행 → `@lithent/router` 0.1.0 발행(provenance)
-- [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0`)
+- [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0` —
+  `lithent`·`lithent-vite`는 2026-12-03에 바꿈)
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
 
 완료 기준: M-8 통과.
@@ -668,6 +675,12 @@ Files:
 - `scripts/verify-plan-consumers.mjs` (modified)
 - `scripts/tests/release-consumers.test.mjs` (modified)
 - `.github/release-policy.json` (modified)
+- `packages/router/package.json` (modified)
+- `createLithent/basic/package.json` (modified)
+- `createLithent/express/package.json` (modified)
+- `createLithent/widget/package.json` (modified)
+- `pnpm-lock.yaml` (modified)
+- `CHANGELOG.md` (modified)
 - `RELEASING.md` (modified)
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
@@ -750,6 +763,9 @@ Files:
 - 2026-12-03: **PR 나누기 A(사용자).** ① 패키지 수정 브랜치 `fix/input-value-and-route-module-hmr` 푸시, CI Quality 순서 15단계
   통과(후보 4개). 다음: 사용자가 PR을 요청하면 ①의 PR을 만들고, 병합·Validate·발행 뒤 이 브랜치에 main을 합쳐 라우터 peer를
   `^1.27.1`로 올린 다음 ② 라우터 PR.
+- 2026-12-03: **패키지 4개 발행됨**(PR #144, `lithent` 1.27.1·`lithent-concurrent` 0.3.1·`@lithent/hmr-parser` 0.3.0·
+  `@lithent/lithent-vite` 0.5.0). main을 합치고 라우터 peer·템플릿 범위를 올림, 발행 기록·발행 뒤 확인은 RELEASING. 다음: ② 라우터
+  PR 브랜치(템플릿 변경 제외) 준비.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)

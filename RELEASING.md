@@ -2,9 +2,42 @@
 
 ## lithent 1.27.1 / lithent-concurrent 0.3.1 / @lithent/hmr-parser 0.3.0 / @lithent/lithent-vite 0.5.0 릴리스
 
-2026-12-03 사용자 요청으로 라우터 작업에서 나온 패키지 수정을 라우터보다 먼저 배포한다(라우터 DESIGN DC-27, IMPLEMENT
-Phase 12의 PR 나누기 A — 라우터 문서 `docs/router/`는 다음 PR로 main에 들어온다). 대상은 **4개**이고, 변경 내용은
-[CHANGELOG](./CHANGELOG.md)의 "Unreleased" 두 항목에 기록한다.
+2026-12-03 사용자 요청으로 라우터 작업에서 나온 패키지 수정을 라우터보다 먼저 배포한다(라우터 [DESIGN](./docs/router/DESIGN.md)
+DC-27, [IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12의 PR 나누기 A). 대상은 **4개**이고, 변경 내용은
+[CHANGELOG](./CHANGELOG.md#2026-12-03)의 2026-12-03 두 항목에 기록한다.
+
+**발행 기록 (2026-12-03)**: main `c2b77da`(PR #144 병합)에서 Validate run
+[47070225544](https://github.com/superlucky84/lithent/actions/runs/47070225544)으로 발행했다. 실패한 job을 한 번 재실행했다.
+
+- 1차 시도(08:50 UTC): Quality·Chromium·Firefox는 통과, WebKit E2E에서 `e2e/parent-retention.spec.ts`의 concurrent 경우 하나가
+  실패했다(`requestGC` 두 번 뒤 살아 있는 이전 `span`·fragment가 기대 1개, 실제 3개). CI 게이트가 실패해 발행 job은 건너뛰었다
+  (아무것도 올라가지 않음). 같은 테스트가 1.26.1 발행 run [45940178728](https://github.com/superlucky84/lithent/actions/runs/45940178728)
+  (2026-11-27)에서도 WebKit에서 같은 식으로(4개) 실패해 재실행했다. 이 릴리스와 무관한 GC 시점 문제로 보이며, 따로 다룬다.
+- 2차 시도(실패 job 재실행, 09:03): WebKit 통과 → CI → 발행 job이 네 패키지를 OIDC·provenance로 순서대로 올렸다(등록소 시각
+  `lithent` 1.27.1 09:12:24, `lithent-concurrent` 0.3.1 09:16:43, `@lithent/hmr-parser` 0.3.0 09:21:05, `@lithent/lithent-vite` 0.5.0
+  09:26:28 UTC, 발행 job 18분). 기록 job이 태그 4개(`lithent@1.27.1`, `lithent-concurrent@0.3.1`, `@lithent/hmr-parser@0.3.0`,
+  `@lithent/lithent-vite@0.5.0`)를 `c2b77da`에 만들고 문서 배포([47076155737](https://github.com/superlucky84/lithent/actions/runs/47076155737),
+  성공)를 요청했다.
+- npm `latest`가 네 패키지 모두 새 버전이다. 병합 push로 돈 run [47059991963](https://github.com/superlucky84/lithent/actions/runs/47059991963)은
+  검증만 했다(통과).
+
+발행 뒤 확인 (2026-12-03, npm에 올라간 패키지로, 라우터 브랜치에서):
+
+- `npm pack`으로 받은 네 tarball의 sha512·sha1이 등록소의 `dist.integrity`·`dist.shasum`과 같다: `lithent` 1.27.1(958,758B, 파일 604개,
+  `sha512-x6bUGkPa…84Jv/w==`), `lithent-concurrent` 0.3.1(244,281B, 92개), `@lithent/hmr-parser` 0.3.0(1,421,872B, 54개),
+  `@lithent/lithent-vite` 0.5.0(17,912B, 21개). lithent-vite의 의존성은 `@lithent/hmr-parser` `0.3.0`(정확한 버전)이다.
+- 빈 디렉터리에 1.27.1·0.3.1을 설치하고 jsdom에서 부모를 다시 그렸다(두 코어, ESM·CJS 각각): `value` 없는 입력란은 입력한 값,
+  checkbox는 `"on"`, `value={0}`은 `"0"`을 지키고, 제어 입력은 사용자가 바꾼 값을 버리고 `value`로 돌아간다. 같은 스크립트를
+  1.27.0·0.3.0으로 돌리면 앞의 셋이 모두 `""`가 된다(음성 대조).
+- 설치된 `@lithent/lithent-vite` 0.5.0으로 Vite 8.4.1 개발 서버의 변환을 확인했다: 앱 파일은 HMR 코드를 받고, `node_modules` 안 파일과
+  프로젝트 루트 밖 파일은 받지 않는다. `api.lithentHmr`로 `loader`를 맡는 플러그인을 두면 그 라우트 파일에서 `loader`가 export
+  검사에서 빠지고(`["loader"].includes(name)`) 플러그인 코드가 붙는다. 0.4.2(+hmr-parser 0.2.6)는 `node_modules`·루트 밖 파일도
+  변환하고 플러그인 API를 쓰지 않는다(음성 대조).
+- 설치된 `dist/lithent.umd.js`·`dist/lithentConcurrent.umd.js`의 brotli는 4,859B·6,997B로 `pnpm size`와 같다. 설치된
+  `lithent-agent-addon.md`와 `dist/skills/lithent/constraints/*.md`·`examples/*.md`는 `1.27.1`이다.
+- 관찰(이 릴리스와 무관, 기존 문제): 설치된 `dist/skills/lithent/SKILL.md`의 머리말이 `version: { { VERSION } }` 그대로다.
+  2026-10-26 `95d6faf`에서 원본의 `{{VERSION}}`이 `{ { VERSION } }`로 정리된 뒤 `scripts/build-skills.js`의 치환
+  (`/{{VERSION}}/`)에 걸리지 않는다. 1.27.0과 1.26.2 패키지도 같다. 따로 다룬다.
 
 - `lithent` 1.27.0 → 1.27.1, `lithent-concurrent` 0.3.0 → 0.3.1: 다시 그릴 때 `value` prop이 없는 `<input>`을 비우던 문제를 두
   코어에서 고친다(라우터 DC-24). 공개 API가 같아 패치다. base brotli 4,845 → 4,859B(+14B, guard 4,900B), concurrent 6,974 → 6,997B(+23B).
@@ -40,7 +73,7 @@ Phase 12의 PR 나누기 A — 라우터 문서 `docs/router/`는 다음 PR로 m
 
 PR 검사가 통과하면 merge commit으로 main에 병합하고, 아래 **CI 발행 절차**에 따라 main을 대상으로 Validate를 수동 실행한다.
 네 패키지 모두 직전 버전을 이 절차(Trusted Publisher)로 발행했다. npm의 네 버전·registry integrity·동일 발행 SHA의 태그와 문서 배포를
-확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+확인해야 발행 완료로 기록한다. 위 발행 기록과 발행 뒤 확인이 그 기록이다.
 
 ## lithent 1.26.2 릴리스
 
@@ -70,7 +103,7 @@ PR 검사가 통과하면 merge commit으로 main에 병합하고, 아래 **CI �
 - 설치된 `dist/lithent.umd.js`를 Chromium(Playwright)에 올려 V2를 돌렸다: 1.26.2는 회복, 1.26.1은 위와 같이 멈춘다.
   그 파일의 brotli(quality 11)는 4,880B로 `pnpm size`와 같다.
 - 설치된 `package.json` 설명이 "~4.9KB core", `dist/skills/lithent/SKILL.md`·`constraints/*.md`·`lithent-agent-addon.md`가
-  `1.26.2`다.
+  `1.26.2`다. (정정 2026-12-03: `SKILL.md`의 머리말은 `version: { { VERSION } }` 그대로였다. 위 1.27.1 "발행 뒤 확인"의 관찰.)
 - 문서 사이트(`https://superlucky84.github.io/lithent/`)가 "~4.9KB core"를 보여 준다.
 
 - 공개 API와 정상 경로 동작이 같아 패치 버전이다. 부모 갱신 중 자식이 throw하면 앱이 영영 멈추던 문제와, 실패한 갱신이 화면에 남은
