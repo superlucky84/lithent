@@ -27,7 +27,11 @@ main에서 수동 실행했다(13:22 UTC, 첫 시도).
 - 빈 디렉터리에 `@lithent/router@0.1.0`과 `lithent@1.27.1`을 npm으로 설치했다: `npm audit signatures`가 두 패키지의 등록소 서명과
   attestation을 확인했고, 진입점을 ESM·CommonJS로 불러온다(루트 export 26개, `node`의 `toRequest`·`sendResponse`). 선택 peer `vite`는
   설치하지 않으면 UNMET OPTIONAL로만 남는다.
-- 템플릿으로 한 확인(npm의 라우터로 설치·빌드·실행)은 ③ 템플릿 PR의 검증에 적는다. M-8(`npx create-lithent`)은 ③ 병합 뒤에 한다.
+- 템플릿으로 한 확인(라우터 브랜치 `b0b08af`의 express 템플릿을 사용자처럼 복사해 npm에서 설치, 라우터
+  [manual-checks](./docs/router/manual-checks/README.md) `PUBLISHED=1`): `@lithent/router` 0.1.0·`lithent` 1.27.1·`lithent-concurrent` 0.3.1·
+  `@lithent/lithent-vite` 0.5.0·`@lithent/hmr-parser` 0.3.0이 모두 registry에서 설치됐고(router integrity가 위와 같다), Vite 8.4.1로
+  빌드·실행된다. M-5(라우트 청크, 개발 서버의 라우트 모듈 HMR) 15/15, M-1 13/13·M-2·M-3·M-9 29/29를 두 코어에서 통과했다.
+  M-8 자체(`npx create-lithent`로 main의 템플릿)는 ③ 템플릿 PR 병합 뒤에 한다.
 
 - 첫 버전이라 0.1.0이다. 자리 표시 `0.0.0`(deprecated)이 npm에 있고 정책 baseline이 `0.0.0`이라 릴리스 계획이 0.1.0을 고른다
   (아래 "새 패키지의 첫 발행", DESIGN DC-27).

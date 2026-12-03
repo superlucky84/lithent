@@ -679,7 +679,13 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   검사한 묶음과 83개 파일이 같다, `npm audit signatures` 통과(RELEASING "@lithent/router 0.1.0 릴리스"). GitHub Release 다섯 개는
   사용자가 만들었다(이 세션은 릴리스 생성이 막혀 있어 미리 채운 링크를 드림). main을 이 브랜치에 합침(`4e30145`)
 - [ ] 템플릿 PR: 의존성을 발행된 버전으로 바꿔 병합(`lithent ^1.27.1`, `@lithent/router ^0.1.0`, `@lithent/lithent-vite ^0.5.0` —
-  `lithent`·`lithent-vite`는 2026-12-03에 바꿈)
+  `lithent`·`lithent-vite`는 2026-12-03에 바꿈) — 준비됨(2026-12-03): main을 합친 이 브랜치가 그대로 ③이다(main과의 차이가
+  템플릿 basic·express, 문서 가이드 3개와 메뉴, `e2e/templates.spec.ts`·`playwright.config.ts`·`scripts/check-scaffold.mjs`·
+  `scripts/tests/browser-config.test.mjs`, lockfile, CHANGELOG·RELEASING·이 문서). `b0b08af`에서 CI Quality 순서 15단계 통과(라우터
+  164×2, `verify:release` 9개 ALL PASS, `release:plan` 후보 0개, 크기 라우터 5,981 / 6,000B, e2e 118 = 113 + 템플릿 5, 묶음 736개),
+  `check:scaffold` 두 코어 11/11. M-8 사전 확인: express 템플릿을 npm의 `@lithent/router` 0.1.0·`lithent` 1.27.1·
+  `lithent-concurrent` 0.3.1·`@lithent/lithent-vite` 0.5.0(`@lithent/hmr-parser` 0.3.0)·Vite 8.4.1로 설치(`PUBLISHED=1`)해
+  M-5 15/15, M-1 13/13(두 코어), M-2·M-3·M-9(m239) 29/29(두 코어). PR은 요청 시
 - [ ] 발행 후 MANUAL M-8 (`PUBLISHED=1 node docs/router/manual-checks/setup.cjs` 뒤 m1·m239)
 
 완료 기준: M-8 통과.
