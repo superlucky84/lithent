@@ -695,7 +695,8 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
   프로젝트를 `$MANUAL_DIR/app`으로 두고 `lithent-concurrent ^0.3.1`만 더해 npm에서 설치·빌드 → M-5 15/15, make-probe, M-1 13/13·
   m239 29/29(두 코어). 설치된 패키지는 모두 registry([MANUAL](./MANUAL_TEST_CHECKLIST.md) M-8)
 - 관찰(라우터 밖, 고치지 않음): `create-lithent`가 시작할 때 `v0.0.5`를 보여 준다(`createLithent/index.ts`의 고정 문자열, 패키지는
-  0.5.0). CHANGELOG의 "create-lithent templates (no package release)"는 다음 릴리스 때 날짜 절로 옮긴다
+  0.5.0), 그리고 도움말에 있는 `--version`·`-V`가 버전을 보여 주지 않고 그 이름의 프로젝트를 만든다 — 사용자 요청으로 이슈
+  [#148](https://github.com/superlucky84/lithent/issues/148). CHANGELOG의 "create-lithent templates (no package release)"는 다음 릴리스 때 날짜 절로 옮긴다
 
 완료 기준: M-8 통과.
 
@@ -806,7 +807,7 @@ Files:
 - 2026-12-03: **`@lithent/router` 0.1.0 발행**(#146 병합 `5cc05b1`, Validate 47115088549, provenance), 발행 뒤 확인·기록(RELEASING),
   GitHub Release 다섯 개(사용자). main을 합친 이 브랜치로 **③ PR [#147](https://github.com/superlucky84/lithent/pull/147)**, 병합
   `16b0b8e`, 문서 배포. **M-8 통과** → **Phase 12 완료, 라우터 작업 끝.** 남은 것(라우터 밖): 이슈 #145, 다음 `lithent` 발행에 스킬
-  수정·Routing 절, `create-lithent`의 `v0.0.5` 표시. 이 브랜치는 병합된 main(`16b0b8e`)에서 다시 시작했다.
+  수정·Routing 절, `create-lithent`의 `v0.0.5` 표시와 `--version`(이슈 #148). 이 브랜치는 병합된 main(`16b0b8e`)에서 다시 시작했다.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
