@@ -824,6 +824,9 @@ Phase 12 진입 결정(2026-12-03):
     environment `npm`, 직접 publish 허용 — 2026-09-03 뒤 만든 설정은 기본이 staged publish) ④ 2일 안에 main에서 Validate를 실행해
     0.1.0을 다른 패키지처럼 발행
   - 근거: 실제 첫 버전부터 다른 패키지와 같은 검증·증명 경로로 나간다. 비용은 npm에 남는 `0.0.0`(deprecate로 표시) 하나
+  - 진행(2026-12-03): 사용자가 `0.0.0`을 발행·deprecate했고 baseline을 `0.0.0`으로 내렸다. 라우터가 처음 발행 후보가 되면서 CI의
+    계획 소비자 검사(`scripts/verify-plan-consumers.mjs`)가 후보 자신의 선택 peer(`vite`)를 설치하고 타입만 있는 진입점(`/virtual`)은
+    import하지 않게 고쳤다
   - 버린 안: (A) 0.1.0을 손으로 발행 — 첫 버전만 provenance가 없다. (C) npm staged publishing(2026-10)으로 CI에서 새 패키지 생성 —
     stage 전용 토큰을 CI에 둬야 해 "장기 npm 토큰을 두지 않는다"는 발행 원칙과 부딪히고 워크플로를 고쳐야 한다
 
@@ -1041,7 +1044,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 | DC-24 | `src/tests/core-inputValue.test.tsx`(두 코어): `value` 없는 input·checkbox가 부모 갱신 뒤 그대로, 파일 input에 값을 쓰지 않음, `value={0}` → `"0"`, `null`·`undefined` → `''`, 제어 입력은 갱신마다 값으로, `value`를 빼면 한 번 `''`. M-4 사본의 헤더 비제어 입력란(`manual-checks/m4.cjs` 관찰) |
 | DC-25 | hmr-parser: 무시할 export를 비교에서 뺌·없으면 예전처럼 무효화. lithent-vite: `api.lithentHmr`의 이름·코드를 받고 컴포넌트 없는 모듈·SSR 구분. 라우터(`vite.test.ts`): loader 변경→같은 URL replace로 다시 실행, 같은 소스면 안 돎, 가져오는 파일 변경→다시 실행, handle 변경, 화면 밖 라우트, 라우터 없음·dispose·hash→새로고침, 진행 중 이동 뒤·basename, 개발 서버 연결(설치된 패키지보다 먼저 resolve)·빌드·Vitest에서 꺼짐. M-5(`manual-checks/m5.cjs`) |
 | DC-26 | M-4(`manual-checks/m4.cjs`): 경우 4가지(새 화면·같은 라우트 갱신 × 요소·컴포넌트)마다 두 코어 빠진 글자 없음, concurrent 키 지연 최대 < base, 두 코어·매 실행 같은 최종 화면, 페이지 오류 없음. 프레임 간격·long task는 기록 |
-| DC-27 | `scripts/tests/npm-placeholder.test.mjs`: README·package.json만 있는 `0.0.0`(저장소·디렉토리 메타데이터, 코드·스크립트 없음), npm에 이미 있는 패키지·정책 밖 패키지·비어 있지 않은 출력 디렉토리·`0.0.0` 이하 버전 거절(registry 확인을 빼면 실패). baseline 순서는 릴리스 계획의 "Published baseline is missing" 검사(기존) |
+| DC-27 | `scripts/tests/npm-placeholder.test.mjs`: README·package.json만 있는 `0.0.0`(저장소·디렉토리 메타데이터, 코드·스크립트 없음), npm에 이미 있는 패키지·정책 밖 패키지·비어 있지 않은 출력 디렉토리·`0.0.0` 이하 버전 거절(registry 확인을 빼면 실패). baseline 순서는 릴리스 계획의 "Published baseline is missing" 검사(기존). `scripts/tests/release-consumers.test.mjs`: 후보의 선택 peer를 설치해 그것을 쓰는 진입점이 로드되고, 타입 전용 진입점은 건너뜀(각각 고치기 전 실패). 실제 라우터 0.1.0 계획 소비자 통과 |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 

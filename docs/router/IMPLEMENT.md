@@ -18,7 +18,7 @@
 | 9 | 템플릿 이전 (express, basic) — 병합은 Phase 12 뒤 | done |
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
 | 11 | Integration Test | done |
-| 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | in progress — DC-27 B, 자리 표시 `0.0.0` 발행 대기(사용자) |
+| 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | in progress — 자리 표시 `0.0.0` 발행·baseline `0.0.0` 완료, 패치 릴리스와 PR 나누기 다음 |
 
 ## Phase 0 — 문서 작성: done
 
@@ -638,10 +638,14 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
 - [x] DC-27 B 준비: `scripts/npm-placeholder.mjs`(정책에 있고 npm에 없는 패키지의 `0.0.0` — README·package.json만),
   테스트 `scripts/tests/npm-placeholder.test.mjs` 3개(registry 확인을 빼면 실패), `test:ci` 53/53. RELEASING "새 패키지의 첫 발행".
   이 컨테이너에서 실제 `@lithent/router`로 만들어 `npm pack --dry-run` 확인(파일 2개, 444B)
-- [ ] (사용자) `@lithent/router@0.0.0` 자리 표시 발행: `node scripts/npm-placeholder.mjs @lithent/router <빈 디렉터리>` →
-  `npm publish --access public` → `npm deprecate @lithent/router@0.0.0 "Placeholder. Install 0.1.0 or later."`
-- [ ] `0.0.0`이 npm에 보이는지 확인한 뒤 `.github/release-policy.json`의 라우터 baseline을 `0.0.0`으로(그 전에는 CI 릴리스 계획이
-  "Published baseline is missing"으로 실패)
+- [x] (사용자, 2026-12-03) `@lithent/router@0.0.0` 자리 표시 발행과 deprecate. 등록소 확인: `0.0.0`(파일 2개, deprecated,
+  `latest`). 같은 시각에 npm에 `0.0.0-stage`(설명 "Temporary package placeholder for staged publishing", 파일 2개)도 생겼다 —
+  prerelease라 릴리스 계획은 보지 않는다
+- [x] `.github/release-policy.json`의 라우터 baseline을 `0.0.0`으로. 이 컨테이너에서 `verify:release`(9개 ALL PASS) →
+  `release:plan`(라우터 0.1.0 `version-increased-and-unpublished`, 발행 순서 1개) → `verify-plan-consumers` 통과. 라우터가 처음
+  후보가 되면서 드러난 계획 소비자 검사의 문제 둘을 고침: 후보 자신의 선택 peer를 설치하지 않아 `@lithent/router/vite`가 `vite`를
+  못 찾음, 타입만 있는 `@lithent/router/virtual`을 import하려 함. 테스트 `release-consumers.test.mjs`(두 경우, 각각 고치기 전 실패),
+  `test:ci` 54/54, reliability mutation 대조 통과. 이 정책 변경은 라우터 PR에 들어가야 한다(main에는 아직 라우터 패키지가 없다)
 - [ ] lithent·lithent-concurrent 패치 발행(DC-24), 라우터의 `lithent` peer 하한을 그 버전으로 올림
 - [ ] `@lithent/hmr-parser`·`@lithent/lithent-vite` 다음 버전 발행(DC-23·DC-25), 템플릿의 lithent-vite 범위를 그 버전으로
 - [ ] (사용자) 라우터 PR 병합 직전 npmjs.com에서 `@lithent/router` Trusted Publisher 설정(superlucky84 / lithent / `ci.yml` /
@@ -655,6 +659,9 @@ Refs: RQ-13, RQ-15, DC-17, DC-23, DC-24, DC-25, DC-27
 Files:
 - `scripts/npm-placeholder.mjs` (added)
 - `scripts/tests/npm-placeholder.test.mjs` (added)
+- `scripts/verify-plan-consumers.mjs` (modified)
+- `scripts/tests/release-consumers.test.mjs` (modified)
+- `.github/release-policy.json` (modified)
 - `RELEASING.md` (modified)
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
@@ -731,6 +738,9 @@ Files:
   통과). 첫 발행은 자리 표시 `0.0.0`을 손으로 발행 → baseline `0.0.0` → Trusted Publisher → CI로 0.1.0. 스크립트
   `scripts/npm-placeholder.mjs`와 RELEASING 절차를 더함. **다음: 사용자가 `@lithent/router@0.0.0`을 발행**, 보이면 baseline을
   내리고, 패치 릴리스(lithent·concurrent, hmr-parser·lithent-vite)와 PR 나누기를 정한다.
+- 2026-12-03: **자리 표시 `@lithent/router@0.0.0` 발행됨(사용자), baseline `0.0.0`.** 릴리스 계획이 라우터 0.1.0을 고르고
+  계획 소비자 검사가 통과(선택 peer 설치·타입 전용 진입점 건너뛰기를 고침). 다음: 패치 릴리스(lithent·concurrent, hmr-parser·
+  lithent-vite)와 PR 나누기를 사용자와 정한다. Trusted Publisher는 라우터 PR 병합 직전에.
 - 환경 메모: 새 컨테이너에서는 `pnpm install --frozen-lockfile` 뒤 `pnpm build:sequence`가 필요했다(약 2분).
 - 막힌 것: 없음. 참고로 저장소 안에서 `npx`는 `EBADDEVENGINES`로 멈추므로 저장소 밖에서 실행했다.
 - 기준 커밋: Phase 11 진행 기록 커밋(이 문서를 담은 커밋)
