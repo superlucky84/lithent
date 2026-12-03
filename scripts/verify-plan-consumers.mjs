@@ -92,7 +92,10 @@ export async function verifyPlanConsumers({
       for (const [peer, range] of Object.entries(
         metadata.peerDependencies ?? {}
       )) {
-        if (metadata.peerDependenciesMeta?.[peer]?.optional) continue;
+        // The probe imports every entry point of the selected package, and
+        // one can need an optional peer (`@lithent/router/vite` needs vite).
+        if (metadata.peerDependenciesMeta?.[peer]?.optional && target !== name)
+          continue;
         const edge = plan.dependencies.find(
           edge =>
             edge.consumer === target &&

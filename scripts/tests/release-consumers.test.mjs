@@ -133,3 +133,115 @@ test(
     );
   }
 );
+
+test(
+  "a candidate consumer installs the candidate's optional peers, which its entry points can import",
+  { timeout: 60_000 },
+  async t => {
+    const root = await mkdtemp(join(tmpdir(), 'release-consumer-optional-'));
+    const alpha = 'lithent-release-fixture-optional-alpha';
+    const beta = 'lithent-release-fixture-optional-beta';
+    const files = (directory, exportsMap, sources) =>
+      Promise.all(
+        Object.entries(sources).map(([file, text]) =>
+          writeFile(join(directory, 'package', file), text)
+        )
+      ).then(() => exportsMap);
+    async function pack(label, metadata, sources) {
+      const directory = join(root, label);
+      await mkdir(join(directory, 'package'), { recursive: true });
+      await writeFile(
+        join(directory, 'package/package.json'),
+        JSON.stringify(metadata)
+      );
+      await files(directory, metadata.exports, sources);
+      const archivePath = join(directory, 'archive.tgz');
+      execFileSync('tar', ['-czf', archivePath, 'package'], { cwd: directory });
+      return {
+        name: metadata.name,
+        version: '1.0.0',
+        archivePath,
+        packed: metadata,
+      };
+    }
+    const entry = file => ({
+      import: { types: `./${file}.d.ts`, default: `./${file}.mjs` },
+    });
+    const declaration = 'export declare const value: string;';
+    const peer = await pack(
+      'beta',
+      {
+        fixtureNonce: randomUUID(),
+        name: beta,
+        version: '1.0.0',
+        type: 'module',
+        exports: { '.': entry('index') },
+      },
+      { 'index.mjs': "export const value = 'peer';", 'index.d.ts': declaration }
+    );
+    const selected = await pack(
+      'alpha',
+      {
+        fixtureNonce: randomUUID(),
+        name: alpha,
+        version: '1.0.0',
+        type: 'module',
+        peerDependencies: { [beta]: '1.0.0' },
+        peerDependenciesMeta: { [beta]: { optional: true } },
+        exports: { '.': entry('index'), './extra': entry('extra') },
+      },
+      {
+        'index.mjs': "export const value = 'alpha';",
+        'index.d.ts': declaration,
+        'extra.mjs': `export {value} from '${beta}';`,
+        'extra.d.ts': `export {value} from '${beta}';`,
+      }
+    );
+    const bytes = await readFile(peer.archivePath);
+    const server = createServer((request, response) => {
+      if (request.url === '/' + beta) {
+        response.setHeader('content-type', 'application/json');
+        response.end(
+          JSON.stringify({
+            name: beta,
+            'dist-tags': { latest: '1.0.0' },
+            time: { '1.0.0': '2020-01-01T00:00:00.000Z' },
+            versions: {
+              '1.0.0': {
+                ...peer.packed,
+                dist: {
+                  tarball: `http://127.0.0.1:${server.address().port}/${beta}.tgz`,
+                  integrity:
+                    'sha512-' +
+                    createHash('sha512').update(bytes).digest('base64'),
+                },
+              },
+            },
+          })
+        );
+      } else if (request.url === '/' + beta + '.tgz') response.end(bytes);
+      else {
+        response.statusCode = 404;
+        response.end('{}');
+      }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const results = await verifyPlanConsumers({
+      repo: fileURLToPath(new URL('../../', import.meta.url)),
+      plan: { order: [alpha], dependencies: [] },
+      artifacts: new Map([[alpha, selected]]),
+      registry: `http://127.0.0.1:${server.address().port}`,
+    });
+    const value = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import {value} from '${alpha}/extra'; process.stdout.write(value);`,
+      ],
+      { cwd: results[0].consumer, encoding: 'utf8' }
+    );
+    assert.equal(value, 'peer');
+  }
+);
