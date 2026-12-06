@@ -297,4 +297,104 @@ describe('<Meta /> and <Links /> (DC-30, #150)', () => {
       )
     ).toEqual(['/base.css', '/category.css', '/item.css']);
   });
+
+  it('skips loading routes in <Meta /> during !state.initialized, guards undefined JSON-LD, and stops <Links /> at active ErrorBoundary', async () => {
+    let resolveLoader!: (value: { title: string }) => void;
+    const loaderPromise = new Promise<{ title: string }>(resolve => {
+      resolveLoader = resolve;
+    });
+
+    const Layout = mount((_renew, _props, children) => () => (
+      <div id="shell">
+        <div id="head">
+          <Meta />
+          <Links />
+        </div>
+        <div id="body">{children}</div>
+      </div>
+    ));
+
+    const routes: RouteObject[] = [
+      {
+        id: 'root',
+        path: '/',
+        Layout,
+        Component: mount(() => () => <Outlet />),
+        meta: () => [
+          { title: 'Loading Shell' },
+          // Non-serializable ld+json value must be safely skipped, not throw
+          {
+            'script:ld+json': (() => {}) as unknown as Record<string, unknown>,
+          },
+        ],
+        links: () => [{ rel: 'stylesheet', href: '/root.css' }],
+        ErrorBoundary: mount(() => () => <p>root-err</p>),
+        children: [
+          {
+            id: 'slow',
+            path: 'slow',
+            loader: () => loaderPromise,
+            HydrateFallback: mount(() => () => <p>hydrating...</p>),
+            // Accesses `data.title` directly — would crash if called while !initialized!
+            meta: ({ data }) => [{ title: (data as { title: string }).title }],
+            Component: mount<RouteProps>(() => props => (
+              <p>{(props.loaderData as { title: string }).title}</p>
+            )),
+          },
+          {
+            id: 'boom-parent',
+            path: 'boom',
+            loader: () => {
+              throw new Response('nope', {
+                status: 403,
+                statusText: 'Forbidden',
+              });
+            },
+            ErrorBoundary: mount(() => () => <p>parent-err</p>),
+            links: () => [{ rel: 'stylesheet', href: '/parent.css' }],
+            children: [
+              {
+                id: 'boom-child',
+                path: 'leaf',
+                links: () => [
+                  { rel: 'stylesheet', href: '/inactive-child.css' },
+                ],
+                Component: mount(() => () => <p>unreachable</p>),
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const router = createMemoryRouter(routes, { initialEntries: ['/slow'] });
+    const host = document.createElement('div');
+    const unmount = render(<RouterProvider router={router} />, host);
+    cleanups.push(() => {
+      unmount();
+      router.dispose();
+    });
+    await settle();
+
+    // While slow loader is pending (!state.initialized), root fallback meta renders without crashing
+    expect(host.querySelector('#body')!.textContent).toContain('hydrating...');
+    expect(host.querySelector('#head title')!.textContent).toBe(
+      'Loading Shell'
+    );
+    expect(host.querySelector('#head script')).toBeNull();
+
+    resolveLoader({ title: 'Loaded Page' });
+    await router.ready();
+    await settle();
+    expect(host.querySelector('#head title')!.textContent).toBe('Loaded Page');
+
+    // Navigate to errored parent: inactive child's <link> is NOT emitted
+    await router.navigate('/boom/leaf');
+    await settle();
+    expect(
+      [...host.querySelectorAll('#head link[rel="stylesheet"]')].map(el =>
+        el.getAttribute('href')
+      )
+    ).toEqual(['/root.css', '/parent.css']);
+  });
 });

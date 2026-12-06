@@ -22,13 +22,16 @@ import {
   withContext,
 } from './context';
 import type { RouteContext } from './context';
-import { useLocation, useNavigation, uiMatches } from './hooks';
+import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
+import { serverRendered } from './router';
 import type {
+  DataRoute,
   LoaderData,
   PreloadStrategy,
   RouteComponent,
   Router,
+  RouterState,
   SearchData,
 } from './router';
 import type { Params, To } from './types';
@@ -51,6 +54,21 @@ export type RouteErrorBoundaryProps = { error: unknown; params: Params };
 
 const asTag = (component: RouteComponent | TagFunction) =>
   component as unknown as TagFunction;
+
+/** True while a route is still waiting on its initial load or SSR clientLoader hydration. */
+export const isRouteLoading = (
+  router: Router,
+  state: RouterState,
+  route: DataRoute
+) =>
+  !state.initialized &&
+  (!!route.lazy ||
+    (serverRendered.has(router)
+      ? !!route.clientLoader?.hydrate
+      : !!(
+          (route.loader || route.hasServerLoader || route.clientLoader) &&
+          !(route.id in state.loaderData)
+        )));
 
 /** Drawn for an error no route has an `ErrorBoundary` for. */
 const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
@@ -85,13 +103,7 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
     element = View
       ? h(asTag(View), { error: state.errors[route.id], params })
       : null;
-  } else if (
-    !state.initialized &&
-    (route.lazy ||
-      ((route.loader || route.hasServerLoader || route.clientLoader) &&
-        !(route.id in state.loaderData)) ||
-      route.clientLoader?.hydrate)
-  ) {
+  } else if (isRouteLoading(router, state, route)) {
     element = route.HydrateFallback
       ? h(asTag(route.HydrateFallback), {})
       : null;
@@ -234,25 +246,6 @@ export const Outlet: TagFunction = /*#__PURE__*/ mount(renew => {
       : null;
 }) as unknown as TagFunction;
 
-/** The router and route of a link, with the same late lookup as Outlet. */
-const useLinkContext = () => {
-  const renew = useRenew();
-  const key = getComponentKey() as CompKey;
-  let context = currentContext();
-  const fallbackRouter = context ? context.router : routerOf('Link');
-  if (!context) {
-    mountReadyCallback(() => {
-      context = findContext(key);
-      if (context) renew();
-    });
-  }
-  return {
-    router: () => (context ? context.router : fallbackRouter),
-    resolve: (to: To) =>
-      resolveTo(context ? context.router : fallbackRouter, context, to),
-  };
-};
-
 export type LinkProps = {
   to: To;
   replace?: boolean;
@@ -266,173 +259,192 @@ export type LinkProps = {
 type ClickHandler = (event: MouseEvent) => void;
 type EventHandler = (event: Event) => void;
 
-/** Manages `'intent'` and `'render'` preload timers for a Link or NavLink. */
-const useLinkPreload = (
-  link: ReturnType<typeof useLinkContext>,
-  props: LinkProps
-) => {
+type NavLinkState = { isActive: boolean; isPending: boolean };
+
+export type NavLinkProps = LinkProps & {
+  end?: boolean;
+  class?: string | ((state: NavLinkState) => string);
+};
+
+const isAt = (pathname: string, target: string, end?: boolean) =>
+  pathname === target ||
+  (!end && target !== '/' && pathname.startsWith(target + '/'));
+
+/**
+ * Shared link engine for `<Link>` and `<NavLink>`: resolves route context
+ * (sync or late-mounted under an `isolated` `RouterProvider`), manages
+ * `'intent'`/`'render'` preloading, and optionally subscribes for `NavLink`.
+ */
+const useLink = (props: NavLinkProps, children: unknown[], watch?: boolean) => {
+  const renew = useRenew();
+  const key = getComponentKey() as CompKey;
+  let context = currentContext();
+  let fallback = context ? context.router : getMountedRouter();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let warmed: Router | null = null;
+  let active: Router | null = null;
+  let unsub: (() => void) | null = null;
+  let seen: RouterState | null = null;
+  let mounted = false;
+
+  const getRouter = () => (context ? context.router : fallback);
   const cancel = () => {
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
     }
   };
-  mountCallback(() => {
-    const router = link.router();
-    if ((props.preload ?? router.defaultPreload) === 'render') {
-      router.preloadRoute(link.resolve(props.to));
+  const bind = (router: Router | null) => {
+    if (!router) return;
+    if (
+      warmed !== router &&
+      (props.preload ?? router.defaultPreload) === 'render'
+    ) {
+      warmed = router;
+      router.preloadRoute(resolveTo(router, context, props.to));
     }
-    return cancel;
+    if (watch && active !== router) {
+      if (unsub) unsub();
+      active = router;
+      const sync = () => {
+        const s = router.state;
+        if (
+          !seen ||
+          s.location !== seen.location ||
+          s.navigation !== seen.navigation
+        ) {
+          seen = s;
+          renew();
+        }
+      };
+      sync();
+      unsub = router.subscribe(sync);
+    }
+  };
+
+  if (!context) {
+    mountReadyCallback(() => {
+      const found = findContext(key);
+      if (found) {
+        context = found;
+        fallback = found.router;
+        if (mounted) bind(found.router);
+        renew();
+      } else if (!fallback) {
+        routerOf(watch ? 'NavLink' : 'Link');
+      }
+    });
+  }
+
+  mountCallback(() => {
+    mounted = true;
+    bind(getRouter());
+    return () => {
+      mounted = false;
+      cancel();
+      if (unsub) unsub();
+      unsub = active = null;
+    };
   });
 
-  return (
-    router: Router,
-    target: ReturnType<typeof resolveTo>,
-    currentProps: LinkProps
-  ): Record<string, unknown> | null => {
-    const strategy = currentProps.preload ?? router.defaultPreload;
-    if (strategy !== 'intent') return null;
-    const schedule = () => {
-      cancel();
-      const delay = router.preloadDelay;
-      if (delay <= 0) router.preloadRoute(target);
-      else
-        timer = setTimeout(() => {
-          timer = null;
-          router.preloadRoute(target);
-        }, delay);
-    };
-    const wrap =
-      (existing: unknown, fn: () => void): EventHandler =>
-      event => {
-        if (typeof existing === 'function') (existing as EventHandler)(event);
-        fn();
-      };
-    return {
-      onMouseEnter: wrap(currentProps.onMouseEnter, schedule),
-      onFocus: wrap(currentProps.onFocus, schedule),
-      onMouseLeave: wrap(currentProps.onMouseLeave, cancel),
-      onBlur: wrap(currentProps.onBlur, cancel),
-    };
-  };
-};
-
-/**
- * The `<a>` of a Link or NavLink: the router's own props are taken out, the
- * rest go on the element. A plain left click navigates without reloading.
- */
-const anchor = (
-  router: Router,
-  props: LinkProps,
-  target: ReturnType<typeof resolveTo>,
-  children: unknown[],
-  extra?: Record<string, unknown> | null
-) => {
-  const {
-    to,
-    replace,
-    state,
-    preventScrollReset,
-    preload,
-    onClick,
-    end,
-    ...rest
-  } = props;
-  const click: ClickHandler = event => {
-    if (onClick) (onClick as ClickHandler)(event);
-    if (
-      !event.defaultPrevented &&
-      !event.button &&
-      (!rest.target || rest.target === '_self') &&
-      rest.download == null &&
-      !(event.metaKey || event.altKey || event.ctrlKey || event.shiftKey)
-    ) {
-      event.preventDefault();
-      router.navigate(target, { replace, state, preventScrollReset });
+  return () => {
+    const router = getRouter();
+    if (!router) {
+      if (typeof document === 'undefined') routerOf(watch ? 'NavLink' : 'Link');
+      return null;
     }
+    const {
+      to,
+      replace,
+      state,
+      preventScrollReset,
+      preload,
+      onClick,
+      end,
+      class: className,
+      ...rest
+    } = props;
+    const target = resolveTo(router, context, to);
+    const extra: Record<string, unknown> = {};
+
+    if ((preload ?? router.defaultPreload) === 'intent') {
+      const schedule = () => {
+        cancel();
+        if (router.preloadDelay <= 0) router.preloadRoute(target);
+        else
+          timer = setTimeout(() => {
+            timer = null;
+            router.preloadRoute(target);
+          }, router.preloadDelay);
+      };
+      for (const [k, fn] of [
+        ['onMouseEnter', schedule],
+        ['onFocus', schedule],
+        ['onMouseLeave', cancel],
+        ['onBlur', cancel],
+      ] as const) {
+        const prev = rest[k];
+        extra[k] = (e: Event) => {
+          if (typeof prev === 'function') (prev as EventHandler)(e);
+          fn();
+        };
+      }
+    }
+
+    if (watch) {
+      const s = (seen = router.state);
+      const isActive = isAt(
+        appLocation(router, s.location).pathname,
+        target.pathname,
+        end
+      );
+      const isPending =
+        s.navigation.state === 'loading' &&
+        isAt(
+          appLocation(router, s.navigation.location).pathname,
+          target.pathname,
+          end
+        );
+      extra.class =
+        typeof className === 'function'
+          ? className({ isActive, isPending })
+          : className;
+      if (isActive) extra['aria-current'] = 'page';
+    } else if (className !== undefined) {
+      extra.class = className;
+    }
+
+    const click: ClickHandler = event => {
+      if (onClick) (onClick as ClickHandler)(event);
+      if (
+        !event.defaultPrevented &&
+        !event.button &&
+        (!rest.target || rest.target === '_self') &&
+        rest.download == null &&
+        !(event.metaKey || event.altKey || event.ctrlKey || event.shiftKey)
+      ) {
+        event.preventDefault();
+        router.navigate(target, { replace, state, preventScrollReset });
+      }
+    };
+
+    return h(
+      'a',
+      { ...rest, ...extra, href: router.createHref(target), onClick: click },
+      ...(children as MiddleStateWDom[])
+    );
   };
-  return h(
-    'a',
-    { ...rest, ...extra, href: router.createHref(target), onClick: click },
-    ...(children as MiddleStateWDom[])
-  );
 };
 
 /**
  * `<a href>` that navigates without reloading on a plain left click. A
  * relative `to` starts from the route the link is drawn under.
  */
-export const Link = /*#__PURE__*/ mount<LinkProps>(
-  (_renew, props, children) => {
-    const link = useLinkContext();
-    const preloadHandlers = useLinkPreload(link, props);
-    return () => {
-      const router = link.router();
-      const target = link.resolve(props.to);
-      return anchor(
-        router,
-        props,
-        target,
-        children,
-        preloadHandlers(router, target, props)
-      );
-    };
-  }
+export const Link = /*#__PURE__*/ mount<LinkProps>((_renew, props, children) =>
+  useLink(props as NavLinkProps, children)
 );
-
-type NavLinkState = { isActive: boolean; isPending: boolean };
-
-export type NavLinkProps = {
-  to: To;
-  replace?: boolean;
-  state?: unknown;
-  preventScrollReset?: boolean;
-  preload?: PreloadStrategy;
-  end?: boolean;
-  class?: string | ((state: NavLinkState) => string);
-  [attribute: string]: unknown;
-};
-
-const isAt = (pathname: string, target: string, end?: boolean) =>
-  pathname === target ||
-  (!end &&
-    target !== '/' &&
-    pathname.startsWith(target) &&
-    pathname.charAt(target.length) === '/');
 
 /** A Link that knows whether it points at the current or the pending location. */
 export const NavLink = /*#__PURE__*/ mount<NavLinkProps>(
-  (_renew, props, children) => {
-    const link = useLinkContext();
-    const preloadHandlers = useLinkPreload(link, props as LinkProps);
-    const location = useLocation();
-    const navigation = useNavigation();
-    return () => {
-      const router = link.router();
-      const target = link.resolve(props.to);
-      const pending = navigation.value;
-      const isActive = isAt(
-        location.value.pathname,
-        target.pathname,
-        props.end
-      );
-      const isPending =
-        pending.state === 'loading' &&
-        isAt(
-          appLocation(router, pending.location).pathname,
-          target.pathname,
-          props.end
-        );
-      const { class: className } = props;
-      return anchor(router, props as LinkProps, target, children, {
-        ...preloadHandlers(router, target, props as LinkProps),
-        class:
-          typeof className === 'function'
-            ? className({ isActive, isPending })
-            : className,
-        ...(isActive ? { 'aria-current': 'page' } : null),
-      });
-    };
-  }
+  (_renew, props, children) => useLink(props, children, true)
 );

@@ -19,6 +19,11 @@
 | 10 | 문서 (사이트, README, 에이전트 스킬, 디렉토리 규칙 예제) | done |
 | 11 | Integration Test | done |
 | 12 | 릴리스 (`@lithent/router` 0.1.0 발행 → 템플릿 병합) | done — 2026-12-03: 패키지 수정 #144, 라우터 0.1.0 #146, 템플릿·가이드 #147, M-8 통과 |
+| 13 | #153 라우터 바인딩 읽기 함수(`createRouterHooks`) & `isolated` `RouterProvider` | done |
+| 14 | #150 라우트 모듈 `meta`·`links` 및 `<Meta />`·`<Links />` | done |
+| 15 | #151 서버 전용 `loader`·`clientLoader`·`?_data=` 배치 요청·Vite AST 라우트 분할 | done |
+| 16 | #152 TanStack 후보 (`validateSearch`, `staleTime`/`invalidate`, `preloadRoute`/`<Link preload />`) | done |
+| 17 | Test Hardening·크기 예산(DC-28)·Integration Test·문서 동기화 | done |
 
 ## Phase 0 — 문서 작성: done
 
@@ -727,9 +732,9 @@ Refs: RQ-19, DC-29, M-10
 - 작업:
   - [x] `RouterProvider`에 `isolated?: boolean` prop 추가 — `isolated`이면 `getMountedRouter()` 체크와 `setMountedRouter()` 등록/해제를 건너뛰고, 기본값은 기존 DC-20 동작 유지.
   - [x] `hooks.ts`에 `createRouterHooks(router)` 추가(`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useRouteSearch`·`useSearchParams`·`useNavigate`). `index.ts`에서 export.
-  - [x] `useRouterValueFor`가 `router`를 인자로 받게 리팩터링해 기존 unbound hook과 `createRouterHooks(router)`가 구현을 공유(중복 제거).
+  - [x] `useRouterValueFor`가 `router`를 인자로 받게 리팩터링해 기존 unbound hook과 `createRouterHooks(router)`가 구현을 공유(중복 제거). `Link`·`NavLink`의 `useLink`가 `isolated` 단독/공존 환경의 늦은 마운트에서도 자기 라우터에 정확히 구독.
 - 기본 테스트:
-  - [x] 두 코어 단위 테스트(`src/tests/bound-hooks.test.tsx` 4개 통과): 메인 `RouterProvider` + `isolated` 메모리 `RouterProvider` 동시 마운트 및 독립 이동, 비-`isolated` 두 번째 마운트 오류, 늦은 마운트·`RouterProvider` 바깥 바인딩 훅 7종 동작·구독 해제, `isolated` unmount 시 메인 유지.
+  - [x] 두 코어 단위 테스트(`src/tests/bound-hooks.test.tsx` 5개 통과): 메인 `RouterProvider` + `isolated` 메모리 `RouterProvider` 동시 마운트 및 독립 이동, 비-`isolated` 두 번째 마운트 오류, 늦은 마운트·`RouterProvider` 바깥 바인딩 훅 8종 동작·구독 해제, `isolated` 단독/공존 내부 늦은 `<Link>`·`<NavLink>` 구독 격리, `isolated` unmount 시 메인 유지.
 - 종료 조건: `pnpm test:router` 두 코어 통과, `typecheck` 통과.
 
 Files:
@@ -745,10 +750,10 @@ Refs: RQ-20, DC-30, M-10
 - 진입 조건: Phase 13 완료, DC-30 확정.
 - 작업:
   - [x] `router.ts`의 `RouteObject`·`RouteModule`에 `meta?: MetaFunction`, `links?: LinksFunction` 타입 추가 (`loadLazy`가 자동 복사).
-  - [x] `src/head.ts` 작성: `MetaDescriptor`, `MetaArgs`, `MetaFunction`, `LinkDescriptor`, `LinksFunction` 타입과 `<Meta />`, `<Links />` 컴포넌트 구현 (`/*#__PURE__*/`, `ROUTER_TYPICAL` +0B). `index.ts`에서 export.
+  - [x] `src/head.ts` 작성: `MetaDescriptor`, `MetaArgs`, `MetaFunction`, `LinkDescriptor`, `LinksFunction` 타입과 `<Meta />`, `<Links />` 컴포넌트 구현 (`/*#__PURE__*/`, `ROUTER_TYPICAL` +0B). `!state.initialized` 로딩 라우트 건너뛰기, 비직렬화 JSON-LD 가드, `<Links />` 활성 오류 경계 중단 포함. `index.ts`에서 export.
   - [x] `src/vite.ts`의 `ROUTE_EXPORTS`에 `'meta'`, `'links'` 추가 및 `HMR_CODE`에서 `route.meta`·`route.links` 갱신·재렌더 연결.
 - 기본 테스트:
-  - [x] 두 코어 + SSR 단위 테스트(`src/tests/head.test.tsx` 4개 통과): `<Meta />` 가장 깊은 라우트 승리·부모 fallback·`matches` 접근·`data`/`params`/`location`/`error`·`charSet`/`httpEquiv`/`script:ld+json` 이스케이프/`tagName`, `<Links />` 루트→잎 병합 및 중복 제거, SSR `renderToString` + `document.documentElement` hydration + 클라이언트 이동 `<head>` 갱신.
+  - [x] 두 코어 + SSR + HMR 단위 테스트(`src/tests/head.test.tsx` 5개 + `src/tests/vite.test.ts` HMR 테스트 통과): `<Meta />` 가장 깊은 라우트 승리·부모 fallback·`!state.initialized` 로딩 건너뛰기·`matches` 접근·`data`/`params`/`location`/`error`·`charSet`/`httpEquiv`/`script:ld+json` 이스케이프/`tagName`, `<Links />` 루트→잎 병합·중복 제거·활성 오류 경계 중단, SSR `renderToString` + `document.documentElement` hydration + 클라이언트 이동 `<head>` 갱신, HMR `meta`/`links` 재검증.
 - 종료 조건: `pnpm test:router` 두 코어 통과, `typecheck` 통과.
 
 Files:
@@ -765,11 +770,11 @@ Refs: RQ-21, DC-31, M-11
 
 - 진입 조건: Phase 14 완료, DC-31 확정.
 - 작업:
-  - [x] `router.ts`: `ClientLoaderFunctionArgs`, `ClientLoaderFunction` (`{ hydrate?: boolean }`), `RouteObject.clientLoader`, `RouteObject.hasServerLoader`, `RouterOptions.fetch`, 마이크로태스크 기반 `?_data=` 단일 배치 요청(`createServerBatch`), `clientLoader.hydrate = true` 구현.
-  - [x] `server.tsx`: `createStaticHandler().query(request)`에서 `?_data=` 감지 → `_data`를 제거한 클린 URL `Request`로 매칭 후 요청된 라우트 id의 `loader`만 병렬 실행 → `{ __lithentData: true, redirect }` 또는 `{ __lithentData: true, loaderData, errors }` JSON `Response` 반환(`serializeErrors` 공유).
-  - [x] `src/split-route.ts` + `src/vite.ts`: `LithentRouterOptions.serverLoaders?: boolean`(기본 `false`) 추가. 클라이언트 `transform`에서 Rollup/Vite `this.parse` AST로 `loader` export와 `loader` 전용 import·최상위 선언을 다중 패스 제거하고 `export const hasServerLoader = true;` 주입(외부 의존성 0). DC-25 HMR/HDR(`__lithentServerLoaderHash`, `handleHotUpdate` → `lithent-router:revalidate`) 유지.
+  - [x] `router.ts`: `ClientLoaderFunctionArgs`, `ClientLoaderFunction` (`{ hydrate?: boolean }`), `RouteObject.clientLoader`, `RouteObject.hasServerLoader`, `RouterOptions.fetch`, 마이크로태스크 기반 `?_data=` 단일 배치 요청(`createServerBatch`, 404 등 루트 키 오류 전파 포함), `clientLoader.hydrate = true` 및 `ready()` 경합 가드 구현.
+  - [x] `server.tsx`: `createStaticHandler().query(request)`에서 `?_data=` 감지 → `_data`를 제거한 클린 URL `Request`로 매칭 후 요청된 라우트 id의 `loader`만 병렬 실행 → `{ __lithentData: true, redirect }` (`Set-Cookie` 등 커스텀 헤더 보존) 또는 `{ __lithentData: true, loaderData, errors }` JSON `Response` 반환(`serializeErrors` 공유).
+  - [x] `src/split-route.ts` + `src/vite.ts`: `LithentRouterOptions.serverLoaders?: boolean`(기본 `false`) 추가. 클라이언트 `transform`에서 Rollup/Vite `this.parse` AST로 렉시컬 스코프 추적 + taint/mark-and-sweep 도달성 분석을 통해 `loader` export·전용 import·상호 재귀 헬퍼까지 제거(구조분해 형제 보존·줄 번호 유지·외부 의존성 0)하고 `export const hasServerLoader = true;` 주입. DC-25 HMR/HDR(`__lithentServerLoaderHash`, `handleHotUpdate` → `lithent-router:revalidate`) 유지.
 - 기본 테스트:
-  - [x] 두 코어 + SSR + Vite 빌드 테스트(`src/tests/server-loaders.test.tsx` 5개 통과): `serverLoaders: true` 클라이언트 빌드에서 `node:fs`·서버 전용 코드 완전 제거 확인 및 SSR 빌드 보존 확인, `?_data=` 배치 요청·redirect(basename 이중 부착 없음)·ErrorResponse/Error 복원, `clientLoader`·`serverLoader()`·`clientLoader.hydrate = true`.
+  - [x] 두 코어 + SSR + Vite 빌드 + HMR 테스트(`src/tests/server-loaders.test.tsx` 8개 + `src/tests/split-route.test.ts` 7개 + `src/tests/vite.test.ts` HDR 테스트 통과): `serverLoaders: true` 클라이언트 빌드에서 `node:fs`·서버 전용 코드 완전 제거 확인 및 SSR 빌드 보존 확인, `?_data=` 배치 요청·404 오류 전파·`undefined` 부모/실패 자식 오류 격리·redirect(`basename` 이중 부착 없음 + `Set-Cookie` 보존)·ErrorResponse/Error 복원, `clientLoader`·`serverLoader()`·`clientLoader.hydrate = true`(일반 `clientLoader` 부모 유지)·`ready()` 진행 중 비동기 이동 경합 가드.
 - 종료 조건: `pnpm test:router` 두 코어 통과, `typecheck` 통과.
 
 Files:
@@ -788,11 +793,11 @@ Refs: RQ-22, DC-32, M-12
 
 - 진입 조건: Phase 15 완료, DC-32 확정.
 - 작업:
-  - [x] **Search params 스키마**: `StandardSchema`·`SearchValidator`·`SearchData` 타입, `parseRawSearch`·`runSearchValidator`, `RouteObject`/`RouteModule`의 `validateSearch`, `RouterState.searchData`, `StaticHandlerContext.searchData`, `loader`/`clientLoader`/`RouteProps`의 `search`, `useRouteSearch(id)`(`createRouterHooks` 포함), `vite.ts` HMR 연결.
-  - [x] **Loader 캐시**: `RouterOptions.staleTime`(기본 0), `RouteObject.staleTime` override, 최대 100엔트리 캐시 Map + SSR `hydrationData` 시드, `router.invalidate(routeId?, { revalidate? })`.
-  - [x] **Intent preload**: `RouterOptions.defaultPreload`·`preloadDelay`(기본 50ms), `router.preloadRoute(to)`(중복 dedupe·lazy chunk + 캐시 워밍), `<Link preload?>`·`<NavLink preload?>`(`'intent'`/`'render'`/`'none'`, 기존 이벤트 핸들러 체이닝·`preload` DOM 속성 제거).
+  - [x] **Search params 스키마**: `StandardSchema`·`StandardSchemaResult`·`SearchValidator`·`SearchData` 타입(동기·비동기 Standard Schema v1 지원), `Object.create(null)` 기반 `parseRawSearch`·`runSearchValidator`, `RouteObject`/`RouteModule`의 `validateSearch` 및 공변 `LoaderFunction<S>`, `RouterState.searchData`, `StaticHandlerContext.searchData`, `loader`/`clientLoader`/`RouteProps`의 `search`, `useRouteSearch(id)`(`createRouterHooks` 포함), `vite.ts` HMR 연결.
+  - [x] **Loader 캐시**: `RouterOptions.staleTime`(기본 0), `RouteObject.staleTime` override, 최대 100엔트리 진짜 LRU 캐시 Map + SSR `hydrationData` 시드, `router.invalidate(routeId?, { revalidate? })`(특정 `routeId`만 재검증, render `ErrorBoundary` 리셋, 진행 중 preload 중단, HMR 오프스크린 캐시 무효화).
+  - [x] **Intent preload**: `RouterOptions.defaultPreload`·`preloadDelay`(기본 50ms), `router.preloadRoute(to)`(중복 dedupe·`invalidate`/`dispose` 시 중단·lazy chunk + 캐시 워밍), `<Link preload?>`·`<NavLink preload?>`(`'intent'`/`'render'`/`'none'`, 기존 이벤트 핸들러 체이닝·`preload` DOM 속성 제거).
 - 기본 테스트:
-  - [x] 두 코어 + SSR 단위 테스트(`src/tests/tanstack-features.test.tsx` 7개 통과): `validateSearch`(순수 함수·Standard Schema v1·오류 경계·SSR·props·`useRouteSearch`), `staleTime`·`invalidate`·오류/redirect 미캐시·hydration 시드, `preloadRoute`·`<Link preload="intent"|"render"|"none">`.
+  - [x] 두 코어 + SSR 단위 테스트(`src/tests/tanstack-features.test.tsx` 9개 통과): `validateSearch`(순수 함수·동기/비동기 Standard Schema v1·프로토타입 키 방어·오류 경계·SSR·props·`useRouteSearch`), `staleTime`·스코프 `invalidate(routeId)`·오류/redirect 미캐시·hydration 시드·`preloadRoute` 취소 가드, `<Link preload="intent"|"render"|"none">`.
 - 종료 조건: `pnpm test:router` 두 코어 통과, `typecheck` 통과.
 
 Files:
@@ -811,11 +816,11 @@ Refs: RQ-19, RQ-20, RQ-21, RQ-22, DC-28, DC-29, DC-30, DC-31, DC-32, M-10, M-11,
 
 - 진입 조건: Phase 13~16 완료.
 - 작업:
-  - [x] **Test Hardening**: AST 분할 경계 사례 테스트(`src/tests/split-route.test.ts` 4개: `export async function loader`, `export { a as loader, b }`, `export { loader } from ...`, `loader` 없는 모듈), `packages/router/scripts/check-mutations.mjs`에 DC-29~DC-32 변이 5건 추가(총 18건).
-  - [x] **크기 측정·압축 및 DC-28 `ROUTER_BUDGET` 확정**: 중복 제거 후 `ROUTER_TYPICAL` **7,951B Brotli**(`raw 21,066 / gzip 8,673`), `<Meta />`·`<Links />`·`createRouterHooks`·`useRouteSearch` 미사용 시 0B 확인. `scripts/size-report.js`의 `ROUTER_BUDGET`을 **8,000B**(여유 49B)로 확정. 코어 크기 무변경(base 4,859B, concurrent 6,997B).
-  - [x] **Integration Test**: `pnpm build:router`, `typecheck`, `pnpm test:router`(두 코어 17파일 188개), `pnpm size`, `check:mutations`(두 코어), `pnpm test:dual` 실행.
+  - [x] **Test Hardening**: AST 분할 경계 사례 테스트(`src/tests/split-route.test.ts` 7개: `export async function loader`, `export { a as loader, b }`, `export { loader } from ...`, `loader` 없는 모듈, 렉시컬 스코프 섀도잉, 구조분해 형제 보존·re-export/`import.meta`, 상호 재귀 헬퍼·해시·줄 번호 보존), `packages/router/scripts/check-mutations.mjs`에 DC-29~DC-32 변이 5건 추가(총 18건, 두 코어 18/18 DETECTED).
+  - [x] **크기 측정·압축 및 DC-28 `ROUTER_BUDGET` 확정**: `ROUTER_TYPICAL` **8,368B Brotli**(`raw 21,885 / gzip 9,115`), `<Meta />`·`<Links />`·`createRouterHooks`·`useRouteSearch` 미사용 시 0B 확인. `scripts/size-report.js`의 `ROUTER_BUDGET`을 **8,500B**(여유 132B)로 확정. 코어 크기 무변경(base 4,859B, concurrent 6,997B).
+  - [x] **Integration Test**: `pnpm build:router`, `typecheck`, `pnpm test:router`(두 코어 17파일 199개), `pnpm size`, `check:mutations`(두 코어 18/18), `pnpm test:dual`, `pnpm verify:release` 통과.
   - [x] **문서 동기화**: `packages/router/README.md`, `docs/router/REQUIREMENTS.md`, `docs/router/DESIGN.md`, `docs/router/MANUAL_TEST_CHECKLIST.md`, `docs/router/IMPLEMENT.md` 갱신 및 Prettier 포맷 완료.
-- 종료 조건: 모든 자동 테스트(두 코어 + SSR + Vite + mutation + size) 통과, 문서·코드 100% 일치.
+- 종료 조건: 모든 자동 테스트(두 코어 + SSR + Vite + mutation + size + release verify) 통과, 문서·코드 100% 일치.
 
 Files:
 - `packages/router/src/tests/split-route.test.ts` (added)
@@ -829,8 +834,8 @@ Files:
 
 ## Handoff
 
-- 완료: Phase 13~17 완료 — 라우터 후속 이슈 **#153**(`createRouterHooks` + `<RouterProvider isolated />`), **#150**(`meta`·`links` + `<Meta />`·`<Links />`), **#151**(`serverLoaders: true` AST 모듈 분할 + `?_data=` 배치 요청 + `clientLoader`·`clientLoader.hydrate`), **#152**(`validateSearch` + `staleTime`/`invalidate()` + `preloadRoute`/`<Link preload />`) 구현·테스트·크기 예산(DC-28: 7,951B / 8,000B)·문서 동기화 완료.
-- 다음: 브랜치 `feat/router-followups` 푸시 및 PR 생성 여부 사용자 확인(또는 리뷰 요청 시 `doc-driven-reviewer-v1` 실행). 남은 라우터 후속 이슈: #149(`action`/폼), #154(concurrent alias SSR/Vitest 확인), #155(helper `<ErrorBoundary>` `resetKeys`).
+- 완료: Phase 13~17 완료 및 `doc-driven-reviewer-v1` 1·2차 리뷰 지적사항 전량 반영 — 라우터 후속 이슈 **#153**(`createRouterHooks` + `<RouterProvider isolated />`), **#150**(`meta`·`links` + `<Meta />`·`<Links />`), **#151**(`serverLoaders: true` AST 모듈 분할 + `?_data=` 배치 요청 + `clientLoader`·`clientLoader.hydrate`), **#152**(`validateSearch` 동기/비동기 Standard Schema v1 + `staleTime` LRU/`invalidate()` + `preloadRoute`/`<Link preload />`) 구현·테스트(17파일 199개 × 두 코어, mutation 18/18 × 두 코어)·크기 예산(DC-28: 8,368B / 8,500B)·문서 동기화 완료.
+- 다음: 재리뷰(`doc-driven-reviewer-v1`) 및 브랜치 `feat/router-followups` 푸시 / PR 생성 여부 사용자 확인. 남은 라우터 후속 이슈: #149(`action`/폼), #154(concurrent alias SSR/Vitest 확인), #155(helper `<ErrorBoundary>` `resetKeys`).
 - 막힌 것: 없음.
 - 기준 커밋: `feat/router-followups` 최신 커밋
 

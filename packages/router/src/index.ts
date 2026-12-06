@@ -51,6 +51,7 @@ export type { ScrollRestorationProps } from './scroll';
 export type {
   RouteComponent,
   StandardSchema,
+  StandardSchemaResult,
   SearchValidator,
   SearchData,
   PreloadStrategy,

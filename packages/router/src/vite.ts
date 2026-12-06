@@ -127,6 +127,9 @@ const revalidate = () => {
 };
 export const revalidateRoutes = (ids, reload) => {
   for (const router of routers) {
+    if (router.invalidate) {
+      for (const id of ids) router.invalidate(id, { revalidate: false });
+    }
     if (ids.some(id => router.state.matches.some(m => m.route.id === id))) {
       if (!pending.size) queueMicrotask(revalidate);
       pending.set(router, reload);
@@ -168,9 +171,12 @@ export const routeModuleUpdated = (ids, mod, ownSource, reload) => {
       route.ErrorBoundary = mod.ErrorBoundary;
       route.HydrateFallback = mod.HydrateFallback;
       route.Layout = mod.Layout;
-      if (rerun && router.state.matches.some(m => m.route.id === id)) {
-        if (!pending.size) queueMicrotask(revalidate);
-        pending.set(router, reload);
+      if (rerun) {
+        if (router.invalidate) router.invalidate(id, { revalidate: false });
+        if (router.state.matches.some(m => m.route.id === id)) {
+          if (!pending.size) queueMicrotask(revalidate);
+          pending.set(router, reload);
+        }
       }
     }
   }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { h, mount, nextTick, render } from 'lithent';
 import {
   Link,
+  NavLink,
   Outlet,
   RouterProvider,
   createMemoryRouter,
@@ -326,5 +327,154 @@ describe('createRouterHooks & isolated RouterProvider (DC-29, #153)', () => {
     await widget.navigate('/a');
     await settle();
     expect(renders).toBe(2);
+  });
+
+  it('late-mounted Link and NavLink work inside a standalone isolated RouterProvider and track the isolated router when a main RouterProvider coexists', async () => {
+    // 1. Standalone isolated RouterProvider (no non-isolated provider mounted)
+    let openStandalone!: () => void;
+    const StandaloneRoot = mount(renew => {
+      let open = false;
+      openStandalone = () => {
+        open = true;
+        renew();
+      };
+      return () => (
+        <div>
+          {open ? (
+            <nav>
+              <Link id="s-link" to="/two">
+                to-two
+              </Link>
+              <NavLink
+                id="s-nav"
+                to="/two"
+                class={({ isActive }) => (isActive ? 'active' : 'idle')}
+              >
+                nav-two
+              </NavLink>
+            </nav>
+          ) : null}
+          <Outlet />
+        </div>
+      );
+    });
+
+    const standalone = createMemoryRouter(
+      [
+        {
+          path: '/',
+          Component: StandaloneRoot,
+          children: [
+            { path: 'one', Component: mount(() => () => <span>one</span>) },
+            { path: 'two', Component: mount(() => () => <span>two</span>) },
+          ],
+        },
+      ],
+      { initialEntries: ['/one'] }
+    );
+    await standalone.ready();
+    const standaloneHost = document.createElement('div');
+    const unmountStandalone = render(
+      <RouterProvider router={standalone} isolated />,
+      standaloneHost
+    );
+    cleanups.push(() => {
+      unmountStandalone();
+      standalone.dispose();
+    });
+    await settle();
+
+    openStandalone();
+    await settle();
+    const sLink = standaloneHost.querySelector('#s-link') as HTMLAnchorElement;
+    const sNav = standaloneHost.querySelector('#s-nav') as HTMLAnchorElement;
+    expect(sLink).not.toBeNull();
+    expect(sLink.getAttribute('href')).toBe('/two');
+    expect(sNav.className).toBe('idle');
+    expect(sNav.getAttribute('aria-current')).toBeNull();
+
+    sLink.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    );
+    await settle();
+    expect(standalone.state.location.pathname).toBe('/two');
+    expect(sNav.className).toBe('active');
+    expect(sNav.getAttribute('aria-current')).toBe('page');
+
+    // 2. Coexisting main + isolated RouterProvider: late NavLink inside isolated subscribes to isolated, not main
+    const main = createMemoryRouter(
+      [
+        { path: '/a', Component: mount(() => () => <span>main-a</span>) },
+        { path: '/b', Component: mount(() => () => <span>main-b</span>) },
+      ],
+      { initialEntries: ['/a'] }
+    );
+    let openWidget!: () => void;
+    const WidgetRoot = mount(renew => {
+      let open = false;
+      openWidget = () => {
+        open = true;
+        renew();
+      };
+      return () => (
+        <div>
+          {open ? (
+            <NavLink
+              id="w-nav"
+              to="/b"
+              class={({ isActive }) => (isActive ? 'w-active' : 'w-idle')}
+            >
+              widget-b
+            </NavLink>
+          ) : null}
+          <Outlet />
+        </div>
+      );
+    });
+    const widget = createMemoryRouter(
+      [
+        {
+          path: '/',
+          Component: WidgetRoot,
+          children: [
+            { path: 'a', Component: mount(() => () => <span>w-a</span>) },
+            { path: 'b', Component: mount(() => () => <span>w-b</span>) },
+          ],
+        },
+      ],
+      { initialEntries: ['/a'] }
+    );
+    await Promise.all([main.ready(), widget.ready()]);
+    const mainHost = document.createElement('div');
+    const widgetHost = document.createElement('div');
+    const unmountMain = render(<RouterProvider router={main} />, mainHost);
+    const unmountWidget = render(
+      <RouterProvider router={widget} isolated />,
+      widgetHost
+    );
+    cleanups.push(() => {
+      unmountWidget();
+      unmountMain();
+      widget.dispose();
+      main.dispose();
+    });
+    await settle();
+
+    openWidget();
+    await settle();
+    const wNav = widgetHost.querySelector('#w-nav') as HTMLAnchorElement;
+    expect(wNav.className).toBe('w-idle');
+
+    // Moving main to /b must NOT mark widget's NavLink active
+    await main.navigate('/b');
+    await settle();
+    expect(wNav.className).toBe('w-idle');
+    expect(wNav.getAttribute('aria-current')).toBeNull();
+
+    // Moving widget to /b marks widget's NavLink active
+    await widget.navigate('/b');
+    await settle();
+    expect(wNav.className).toBe('w-active');
+    expect(wNav.getAttribute('aria-current')).toBe('page');
   });
 });

@@ -2,8 +2,8 @@
 // Runs in Vite's `transform` hook (using Rollup/Vite's built-in `this.parse`
 // ESTree parser — zero external dependencies) on client route modules when
 // `serverLoaders: true`. Strips the `loader` export and any top-level imports
-// or declarations referenced exclusively by `loader`, replacing it with
-// `export const hasServerLoader = true;`.
+// or declarations reachable only from `loader`, replacing it with
+// `export const hasServerLoader = true;` while preserving line numbers.
 
 type AstNode = {
   type: string;
@@ -57,17 +57,89 @@ const collectPatternBindings = (
   }
 };
 
+/** Collects `var` declarations hoisted to a function body (does not descend into nested functions). */
+const collectHoistedVars = (
+  node: AstNode | null | undefined,
+  out: Set<string>
+) => {
+  if (!node) return;
+  if (
+    node.type === 'FunctionDeclaration' ||
+    node.type === 'FunctionExpression' ||
+    node.type === 'ArrowFunctionExpression'
+  ) {
+    return;
+  }
+  if (node.type === 'VariableDeclaration' && node.kind === 'var') {
+    for (const d of (node.declarations as AstNode[]) || []) {
+      collectPatternBindings(d.id as AstNode, out);
+    }
+    return;
+  }
+  for (const key of Object.keys(node)) {
+    if (NON_CHILD_KEYS.has(key)) continue;
+    const child = node[key];
+    if (Array.isArray(child)) {
+      for (const item of child) {
+        if (isNode(item)) collectHoistedVars(item, out);
+      }
+    } else if (isNode(child)) {
+      collectHoistedVars(child, out);
+    }
+  }
+};
+
+/** Collects lexical bindings declared directly in a statement list (block / switch case). */
+const collectBlockBindings = (stmts: AstNode[], out: Set<string>) => {
+  for (const stmt of stmts) {
+    if (stmt.type === 'VariableDeclaration') {
+      for (const d of (stmt.declarations as AstNode[]) || []) {
+        collectPatternBindings(d.id as AstNode, out);
+      }
+    } else if (
+      (stmt.type === 'FunctionDeclaration' ||
+        stmt.type === 'ClassDeclaration') &&
+      isNode(stmt.id)
+    ) {
+      out.add(stmt.id.name as string);
+    }
+  }
+};
+
 /**
- * Collects identifier names read/referenced inside an AST subtree, skipping
- * non-computed member properties, object literal keys, import/export specifiers,
- * and declaration binding positions.
+ * Collects free (module-level) identifier names referenced inside an AST subtree,
+ * tracking lexical scopes (blocks, functions, catch, loops) and skipping
+ * non-computed member properties, object keys, `MetaProperty` (`import.meta`),
+ * re-exports (`export { x } from '...'`), and binding positions.
  */
 const collectRefs = (node: AstNode | null | undefined, out: Set<string>) => {
   if (!node) return;
+  const scopes: Set<string>[] = [];
+
+  const isShadowed = (name: string) => {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      if (scopes[i].has(name)) return true;
+    }
+    return false;
+  };
+
+  const withScope = (bindings: Set<string>, fn: () => void) => {
+    scopes.push(bindings);
+    try {
+      fn();
+    } finally {
+      scopes.pop();
+    }
+  };
+
   const visit = (n: AstNode) => {
     switch (n.type) {
-      case 'Identifier':
-        out.add(n.name as string);
+      case 'Identifier': {
+        const name = n.name as string;
+        if (!isShadowed(name)) out.add(name);
+        return;
+      }
+      case 'MetaProperty':
         return;
       case 'MemberExpression':
         if (isNode(n.object)) visit(n.object);
@@ -83,38 +155,135 @@ const collectRefs = (node: AstNode | null | undefined, out: Set<string>) => {
         if (isNode(n.value)) visit(n.value);
         return;
       case 'VariableDeclarator':
-        // Default values in destructuring patterns can reference outer identifiers,
-        // while binding identifiers themselves do not.
         if (isNode(n.id)) visitPatternDefaults(n.id);
         if (isNode(n.init)) visit(n.init);
         return;
+      case 'BlockStatement': {
+        const body = (n.body as AstNode[]) || [];
+        const scope = new Set<string>();
+        collectBlockBindings(body, scope);
+        withScope(scope, () => {
+          for (const stmt of body) visit(stmt);
+        });
+        return;
+      }
+      case 'SwitchStatement': {
+        if (isNode(n.discriminant)) visit(n.discriminant);
+        const cases = (n.cases as AstNode[]) || [];
+        const scope = new Set<string>();
+        for (const c of cases) {
+          collectBlockBindings((c.consequent as AstNode[]) || [], scope);
+        }
+        withScope(scope, () => {
+          for (const c of cases) {
+            if (isNode(c.test)) visit(c.test);
+            for (const s of (c.consequent as AstNode[]) || []) visit(s);
+          }
+        });
+        return;
+      }
       case 'FunctionDeclaration':
       case 'FunctionExpression':
-      case 'ArrowFunctionExpression':
-        for (const param of (n.params as AstNode[]) || []) {
-          visitPatternDefaults(param);
+      case 'ArrowFunctionExpression': {
+        const scope = new Set<string>();
+        if (n.type === 'FunctionExpression' && isNode(n.id)) {
+          scope.add(n.id.name as string);
         }
-        if (isNode(n.body)) visit(n.body);
+        const params = (n.params as AstNode[]) || [];
+        withScope(scope, () => {
+          for (const param of params) {
+            visitPatternDefaults(param);
+            collectPatternBindings(param, scope);
+          }
+          if (isNode(n.body)) {
+            collectHoistedVars(n.body, scope);
+            if (n.body.type === 'BlockStatement') {
+              const stmts = (n.body.body as AstNode[]) || [];
+              collectBlockBindings(stmts, scope);
+              for (const s of stmts) visit(s);
+            } else {
+              visit(n.body);
+            }
+          }
+        });
         return;
+      }
       case 'ClassDeclaration':
-      case 'ClassExpression':
+      case 'ClassExpression': {
         if (isNode(n.superClass)) visit(n.superClass);
-        if (isNode(n.body)) visit(n.body);
+        const visitBody = () => {
+          if (isNode(n.body)) visit(n.body);
+        };
+        if (n.type === 'ClassExpression' && isNode(n.id)) {
+          withScope(new Set([n.id.name as string]), visitBody);
+        } else {
+          visitBody();
+        }
         return;
-      case 'CatchClause':
-        if (isNode(n.param)) visitPatternDefaults(n.param);
-        if (isNode(n.body)) visit(n.body);
+      }
+      case 'CatchClause': {
+        const scope = new Set<string>();
+        if (isNode(n.param)) {
+          visitPatternDefaults(n.param);
+          collectPatternBindings(n.param, scope);
+        }
+        withScope(scope, () => {
+          if (isNode(n.body)) visit(n.body);
+        });
         return;
+      }
+      case 'ForStatement': {
+        const scope = new Set<string>();
+        if (isNode(n.init) && n.init.type === 'VariableDeclaration') {
+          for (const d of (n.init.declarations as AstNode[]) || []) {
+            collectPatternBindings(d.id as AstNode, scope);
+          }
+        }
+        withScope(scope, () => {
+          if (isNode(n.init)) visit(n.init);
+          if (isNode(n.test)) visit(n.test);
+          if (isNode(n.update)) visit(n.update);
+          if (isNode(n.body)) visit(n.body);
+        });
+        return;
+      }
+      case 'ForInStatement':
+      case 'ForOfStatement': {
+        const scope = new Set<string>();
+        if (isNode(n.left) && n.left.type === 'VariableDeclaration') {
+          for (const d of (n.left.declarations as AstNode[]) || []) {
+            collectPatternBindings(d.id as AstNode, scope);
+          }
+        }
+        if (isNode(n.right)) visit(n.right);
+        withScope(scope, () => {
+          if (isNode(n.left)) visit(n.left);
+          if (isNode(n.body)) visit(n.body);
+        });
+        return;
+      }
       case 'ImportDeclaration':
+      case 'ExportAllDeclaration':
+      case 'BreakStatement':
+      case 'ContinueStatement':
+        return;
+      case 'ExportNamedDeclaration':
+        // Re-exports (`export { a } from './b'`) do not reference local bindings.
+        if (n.source) return;
+        if (isNode(n.declaration)) visit(n.declaration);
+        for (const s of (n.specifiers as AstNode[]) || []) {
+          if (isNode(s.local) && !isShadowed(s.local.name as string)) {
+            out.add(s.local.name as string);
+          }
+        }
         return;
       case 'ExportSpecifier':
-        if (isNode(n.local)) out.add(n.local.name as string);
+        if (isNode(n.local) && !isShadowed(n.local.name as string)) {
+          out.add(n.local.name as string);
+        }
         return;
       case 'LabeledStatement':
         if (isNode(n.body)) visit(n.body);
-        return;
-      case 'BreakStatement':
-      case 'ContinueStatement':
         return;
     }
 
@@ -161,18 +330,103 @@ const collectRefs = (node: AstNode | null | undefined, out: Set<string>) => {
   visit(node);
 };
 
+const countNewlines = (text: string) => {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) n += 1;
+  }
+  return n;
+};
+
+/** Pads a replacement with `\n` so subsequent lines stay at their original line numbers. */
+const keepLineCount = (original: string, replacement: string) => {
+  const diff = countNewlines(original) - countNewlines(replacement);
+  return diff > 0 ? replacement + '\n'.repeat(diff) : replacement;
+};
+
+/** Rewrites a destructuring declarator to omit only the `loader` binding, preserving siblings. */
+const stripLoaderFromDeclarator = (
+  d: AstNode,
+  code: string
+): { keptText: string | null; strippedSlice: string } => {
+  const id = d.id as AstNode;
+  const initText = isNode(d.init)
+    ? ` = ${code.slice(d.init.start, d.init.end)}`
+    : '';
+
+  if (id.type === 'ObjectPattern') {
+    const props = (id.properties as AstNode[]) || [];
+    const keptProps: string[] = [];
+    const stripped: string[] = [];
+    for (const p of props) {
+      const pNames = new Set<string>();
+      collectPatternBindings(
+        p.type === 'Property' ? (p.value as AstNode) : p,
+        pNames
+      );
+      if (pNames.size === 1 && pNames.has('loader')) {
+        stripped.push(code.slice(p.start, p.end));
+      } else {
+        keptProps.push(code.slice(p.start, p.end));
+      }
+    }
+    if (keptProps.length > 0 && stripped.length > 0) {
+      return {
+        keptText: `{ ${keptProps.join(', ')} }${initText}`,
+        strippedSlice: `${stripped.join(', ')}${initText}`,
+      };
+    }
+  } else if (id.type === 'ArrayPattern') {
+    const els = (id.elements as (AstNode | null)[]) || [];
+    const keptEls: string[] = [];
+    const stripped: string[] = [];
+    let hasOther = false;
+    for (const el of els) {
+      if (!el) {
+        keptEls.push('');
+        continue;
+      }
+      const elNames = new Set<string>();
+      collectPatternBindings(el, elNames);
+      if (elNames.size === 1 && elNames.has('loader')) {
+        stripped.push(code.slice(el.start, el.end));
+        keptEls.push('');
+      } else {
+        hasOther = true;
+        keptEls.push(code.slice(el.start, el.end));
+      }
+    }
+    if (hasOther && stripped.length > 0) {
+      return {
+        keptText: `[${keptEls.join(', ')}]${initText}`,
+        strippedSlice: `${stripped.join(', ')}${initText}`,
+      };
+    }
+  }
+
+  return { keptText: null, strippedSlice: code.slice(d.start, d.end) };
+};
+
 type Replacement = { start: number; end: number; text: string };
+
+type PrunableUnit = {
+  kind: 'stmt' | 'declarator' | 'importSpec';
+  node: AstNode;
+  stmt: AstNode;
+  bindings: Set<string>;
+  refs: Set<string>;
+};
 
 export type SplitRouteResult = {
   code: string;
   hasLoader: boolean;
-  /** Raw source slice(s) of the stripped `loader` export, for dev HMR hashing. */
+  /** Raw source slice(s) of the stripped `loader` export and its exclusive helpers, for dev HMR hashing. */
   loaderSource: string;
 };
 
 /**
- * Removes the `loader` export and transitively unused top-level declarations
- * and imports that were referenced by `loader`. Returns `hasLoader: false`
+ * Removes the `loader` export and top-level declarations/imports reachable only
+ * from `loader` (taint + mark-and-sweep reachability). Returns `hasLoader: false`
  * with the original code untouched when the module does not export `loader`.
  */
 export const stripServerLoader = (
@@ -185,11 +439,12 @@ export const stripServerLoader = (
 
   const removedStatements = new Set<AstNode>();
   const partialReplacements = new Map<AstNode, Replacement[]>();
-  const candidateDead = new Set<string>();
+  const loaderSeedRefs = new Set<string>();
+  const keptPartialRefs = new Map<AstNode, Set<string>>();
   const loaderSlices: string[] = [];
   let hasLoader = false;
 
-  // Step 1: find and remove the `loader` export (variable, function, or specifier).
+  // Step 1: find and remove the `loader` export (function, variable, destructured, or specifier).
   for (const stmt of body) {
     if (stmt.type !== 'ExportNamedDeclaration') continue;
     const decl = stmt.declaration as AstNode | null;
@@ -201,33 +456,52 @@ export const stripServerLoader = (
           hasLoader = true;
           removedStatements.add(stmt);
           loaderSlices.push(code.slice(stmt.start, stmt.end));
-          collectRefs(decl, candidateDead);
+          collectRefs(decl, loaderSeedRefs);
         }
       } else if (decl.type === 'VariableDeclaration') {
         const declarators = decl.declarations as AstNode[];
-        const loaderDecls = declarators.filter(d => {
+        let matchedAny = false;
+        const keptDeclTexts: string[] = [];
+        const keptRefSet = new Set<string>();
+
+        for (const d of declarators) {
           const names = new Set<string>();
           collectPatternBindings(d.id as AstNode, names);
-          return names.has('loader');
-        });
-        if (loaderDecls.length) {
-          hasLoader = true;
-          for (const d of loaderDecls) {
-            loaderSlices.push(code.slice(d.start, d.end));
-            collectRefs(d, candidateDead);
+          if (!names.has('loader')) {
+            keptDeclTexts.push(code.slice(d.start, d.end));
+            collectRefs(d, keptRefSet);
+            continue;
           }
-          if (loaderDecls.length === declarators.length) {
+          matchedAny = true;
+          hasLoader = true;
+          if (names.size > 1) {
+            // Destructured export with siblings (e.g. `export const { loader, meta } = ...`).
+            // Preserve sibling bindings and keep `init` live.
+            const { keptText, strippedSlice } = stripLoaderFromDeclarator(
+              d,
+              code
+            );
+            loaderSlices.push(strippedSlice);
+            if (keptText) {
+              keptDeclTexts.push(keptText);
+              collectRefs(d, keptRefSet);
+              continue;
+            }
+          }
+          loaderSlices.push(code.slice(d.start, d.end));
+          collectRefs(d, loaderSeedRefs);
+        }
+
+        if (matchedAny) {
+          if (keptDeclTexts.length === 0) {
             removedStatements.add(stmt);
           } else {
-            const kept = declarators
-              .filter(d => !loaderDecls.includes(d))
-              .map(d => code.slice(d.start, d.end))
-              .join(', ');
+            keptPartialRefs.set(stmt, keptRefSet);
             partialReplacements.set(stmt, [
               {
                 start: stmt.start,
                 end: stmt.end,
-                text: `export ${decl.kind as string} ${kept};`,
+                text: `export ${decl.kind as string} ${keptDeclTexts.join(', ')};`,
               },
             ]);
           }
@@ -243,18 +517,24 @@ export const stripServerLoader = (
     if (loaderSpecs.length) {
       hasLoader = true;
       for (const s of loaderSpecs) {
-        loaderSlices.push(code.slice(s.start, s.end));
+        loaderSlices.push(
+          stmt.source
+            ? `${code.slice(s.start, s.end)} from ${code.slice((stmt.source as AstNode).start, (stmt.source as AstNode).end)}`
+            : code.slice(s.start, s.end)
+        );
         if (!stmt.source && isNode(s.local)) {
-          candidateDead.add(s.local.name as string);
+          loaderSeedRefs.add(s.local.name as string);
         }
       }
       if (loaderSpecs.length === specifiers.length) {
         removedStatements.add(stmt);
       } else {
-        const keptSpecs = specifiers
-          .filter(s => !loaderSpecs.includes(s))
-          .map(s => code.slice(s.start, s.end))
-          .join(', ');
+        const keptSpecs = specifiers.filter(s => !loaderSpecs.includes(s));
+        const keptRefSet = new Set<string>();
+        if (!stmt.source) {
+          for (const s of keptSpecs) collectRefs(s, keptRefSet);
+        }
+        keptPartialRefs.set(stmt, keptRefSet);
         const fromPart = stmt.source
           ? ` from ${code.slice((stmt.source as AstNode).start, (stmt.source as AstNode).end)}`
           : '';
@@ -262,7 +542,7 @@ export const stripServerLoader = (
           {
             start: stmt.start,
             end: stmt.end,
-            text: `export { ${keptSpecs} }${fromPart};`,
+            text: `export { ${keptSpecs.map(s => code.slice(s.start, s.end)).join(', ')} }${fromPart};`,
           },
         ]);
       }
@@ -273,133 +553,177 @@ export const stripServerLoader = (
     return { code, hasLoader: false, loaderSource: '' };
   }
 
-  // Step 2: iteratively prune top-level bindings that were referenced by
-  // `loader` (or previously pruned bindings) and have zero remaining uses.
-  const removedDeclarators = new Set<AstNode>();
-  const removedImportSpecs = new Set<AstNode>();
+  // Step 2: collect all prunable top-level declaration/import units.
+  const units: PrunableUnit[] = [];
+  const bindingToUnits = new Map<string, PrunableUnit[]>();
 
-  const collectActiveRefs = (excludeStmt?: AstNode, excludeDecl?: AstNode) => {
-    const refs = new Set<string>();
-    for (const stmt of body) {
-      if (removedStatements.has(stmt) || stmt === excludeStmt) continue;
-      if (stmt.type === 'ImportDeclaration') continue;
-      if (stmt.type === 'VariableDeclaration') {
-        for (const d of stmt.declarations as AstNode[]) {
-          if (removedDeclarators.has(d) || d === excludeDecl) continue;
-          collectRefs(d, refs);
-        }
-        continue;
-      }
-      if (
-        partialReplacements.has(stmt) &&
-        stmt.type === 'ExportNamedDeclaration'
-      ) {
-        const decl = stmt.declaration as AstNode | null;
-        if (decl && decl.type === 'VariableDeclaration') {
-          for (const d of decl.declarations as AstNode[]) {
-            const names = new Set<string>();
-            collectPatternBindings(d.id as AstNode, names);
-            if (!names.has('loader')) collectRefs(d, refs);
-          }
-        } else {
-          for (const s of (stmt.specifiers as AstNode[]) || []) {
-            if (isNode(s.exported) && s.exported.name !== 'loader') {
-              collectRefs(s, refs);
-            }
-          }
-        }
-        continue;
-      }
-      collectRefs(stmt, refs);
-    }
-    return refs;
+  const registerUnit = (unit: PrunableUnit) => {
+    units.push(unit);
+    unit.bindings.forEach(name => {
+      const list = bindingToUnits.get(name) || [];
+      list.push(unit);
+      bindingToUnits.set(name, list);
+    });
   };
 
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const stmt of body) {
-      if (removedStatements.has(stmt)) continue;
+  for (const stmt of body) {
+    if (removedStatements.has(stmt) || partialReplacements.has(stmt)) continue;
 
-      if (
-        stmt.type === 'FunctionDeclaration' ||
-        stmt.type === 'ClassDeclaration'
-      ) {
-        const id = stmt.id as AstNode | null;
-        if (!id) continue;
-        const name = id.name as string;
-        if (!candidateDead.has(name)) continue;
-        const refs = collectActiveRefs(stmt);
-        if (!refs.has(name)) {
-          removedStatements.add(stmt);
-          collectRefs(stmt, candidateDead);
-          changed = true;
-        }
-        continue;
+    if (
+      (stmt.type === 'FunctionDeclaration' ||
+        stmt.type === 'ClassDeclaration') &&
+      isNode(stmt.id)
+    ) {
+      const refs = new Set<string>();
+      collectRefs(stmt, refs);
+      registerUnit({
+        kind: 'stmt',
+        node: stmt,
+        stmt,
+        bindings: new Set([stmt.id.name as string]),
+        refs,
+      });
+    } else if (stmt.type === 'VariableDeclaration') {
+      for (const d of (stmt.declarations as AstNode[]) || []) {
+        const bindings = new Set<string>();
+        collectPatternBindings(d.id as AstNode, bindings);
+        if (!bindings.size) continue;
+        const refs = new Set<string>();
+        collectRefs(d, refs);
+        registerUnit({ kind: 'declarator', node: d, stmt, bindings, refs });
       }
-
-      if (stmt.type === 'VariableDeclaration') {
-        const declarators = stmt.declarations as AstNode[];
-        let remaining = 0;
-        for (const d of declarators) {
-          if (removedDeclarators.has(d)) continue;
-          const names = new Set<string>();
-          collectPatternBindings(d.id as AstNode, names);
-          const allCandidate =
-            names.size > 0 && [...names].every(n => candidateDead.has(n));
-          if (allCandidate) {
-            const refs = collectActiveRefs(undefined, d);
-            const anyUsed = [...names].some(n => refs.has(n));
-            if (!anyUsed) {
-              removedDeclarators.add(d);
-              collectRefs(d, candidateDead);
-              changed = true;
-              continue;
-            }
-          }
-          remaining += 1;
-        }
-        if (remaining === 0) {
-          removedStatements.add(stmt);
-          changed = true;
-        }
-        continue;
-      }
-
-      if (stmt.type === 'ImportDeclaration') {
-        const specifiers = (stmt.specifiers as AstNode[]) || [];
-        // Keep side-effect-only imports (`import './styles.css'`) intact.
-        if (specifiers.length === 0) continue;
-        const refs = collectActiveRefs(stmt);
-        let remaining = 0;
-        for (const s of specifiers) {
-          if (removedImportSpecs.has(s)) continue;
-          const local = (s.local as AstNode).name as string;
-          if (candidateDead.has(local) && !refs.has(local)) {
-            removedImportSpecs.add(s);
-            changed = true;
-            continue;
-          }
-          remaining += 1;
-        }
-        if (remaining === 0) {
-          removedStatements.add(stmt);
-          changed = true;
-        }
+    } else if (stmt.type === 'ImportDeclaration') {
+      // Side-effect-only imports (`import './styles.css'`) have 0 specifiers and are never prunable.
+      for (const s of (stmt.specifiers as AstNode[]) || []) {
+        const local = (s.local as AstNode).name as string;
+        registerUnit({
+          kind: 'importSpec',
+          node: s,
+          stmt,
+          bindings: new Set([local]),
+          refs: new Set(),
+        });
       }
     }
   }
 
-  // Step 3: assemble text edits.
+  // Pass A (taint): units transitively referenced by the stripped `loader`.
+  // Only tainted units are candidates for removal, so untainted top-level code
+  // (e.g. side-effectful constants unrelated to `loader`) is never touched.
+  const tainted = new Set<PrunableUnit>();
+  const taintQueue: string[] = [...loaderSeedRefs];
+  while (taintQueue.length) {
+    const name = taintQueue.pop()!;
+    const defs = bindingToUnits.get(name);
+    if (!defs) continue;
+    for (const unit of defs) {
+      if (tainted.has(unit)) continue;
+      tainted.add(unit);
+      unit.refs.forEach(r => taintQueue.push(r));
+    }
+  }
+
+  // Pass B (mark live): BFS from all kept client roots (kept exports, partial
+  // exports, non-prunable statements, and untainted top-level units).
+  const live = new Set<PrunableUnit>();
+  const liveRefQueue: string[] = [];
+
+  for (const stmt of body) {
+    if (removedStatements.has(stmt)) continue;
+    const partialRefs = keptPartialRefs.get(stmt);
+    if (partialRefs) {
+      partialRefs.forEach(r => liveRefQueue.push(r));
+      continue;
+    }
+    if (
+      stmt.type === 'ImportDeclaration' ||
+      stmt.type === 'VariableDeclaration' ||
+      ((stmt.type === 'FunctionDeclaration' ||
+        stmt.type === 'ClassDeclaration') &&
+        isNode(stmt.id))
+    ) {
+      continue;
+    }
+    const refs = new Set<string>();
+    collectRefs(stmt, refs);
+    refs.forEach(r => liveRefQueue.push(r));
+  }
+
+  for (const unit of units) {
+    if (!tainted.has(unit)) {
+      live.add(unit);
+      unit.refs.forEach(r => liveRefQueue.push(r));
+    }
+  }
+
+  while (liveRefQueue.length) {
+    const name = liveRefQueue.pop()!;
+    const defs = bindingToUnits.get(name);
+    if (!defs) continue;
+    for (const unit of defs) {
+      if (live.has(unit)) continue;
+      live.add(unit);
+      unit.refs.forEach(r => liveRefQueue.push(r));
+    }
+  }
+
+  // Pass C (sweep): prune tainted units unreachable from kept client code,
+  // including mutually recursive server-only helpers (`a` <-> `b`).
+  const removedDeclarators = new Set<AstNode>();
+  const removedImportSpecs = new Set<AstNode>();
+
+  for (const unit of units) {
+    if (!tainted.has(unit) || live.has(unit)) continue;
+    if (unit.kind === 'stmt') {
+      removedStatements.add(unit.stmt);
+      loaderSlices.push(code.slice(unit.node.start, unit.node.end));
+    } else if (unit.kind === 'declarator') {
+      removedDeclarators.add(unit.node);
+      loaderSlices.push(code.slice(unit.node.start, unit.node.end));
+    } else if (unit.kind === 'importSpec') {
+      removedImportSpecs.add(unit.node);
+      loaderSlices.push(
+        `${code.slice(unit.node.start, unit.node.end)}@${code.slice((unit.stmt.source as AstNode).start, (unit.stmt.source as AstNode).end)}`
+      );
+    }
+  }
+
+  // Mark VariableDeclaration / ImportDeclaration statements completely removed when all items are pruned.
+  for (const stmt of body) {
+    if (removedStatements.has(stmt)) continue;
+    if (stmt.type === 'VariableDeclaration') {
+      const decls = (stmt.declarations as AstNode[]) || [];
+      if (decls.length > 0 && decls.every(d => removedDeclarators.has(d))) {
+        removedStatements.add(stmt);
+      }
+    } else if (stmt.type === 'ImportDeclaration') {
+      const specs = (stmt.specifiers as AstNode[]) || [];
+      if (specs.length > 0 && specs.every(s => removedImportSpecs.has(s))) {
+        removedStatements.add(stmt);
+      }
+    }
+  }
+
+  // Step 3: assemble text edits, preserving newline counts for client line-number alignment.
   const edits: Replacement[] = [];
   for (const stmt of body) {
     if (removedStatements.has(stmt)) {
-      edits.push({ start: stmt.start, end: stmt.end, text: '' });
+      edits.push({
+        start: stmt.start,
+        end: stmt.end,
+        text: keepLineCount(code.slice(stmt.start, stmt.end), ''),
+      });
       continue;
     }
     const partial = partialReplacements.get(stmt);
     if (partial) {
-      edits.push(...partial);
+      for (const p of partial) {
+        edits.push({
+          start: p.start,
+          end: p.end,
+          text: keepLineCount(code.slice(p.start, p.end), p.text),
+        });
+      }
       continue;
     }
     if (stmt.type === 'VariableDeclaration') {
@@ -412,7 +736,10 @@ export const stripServerLoader = (
         edits.push({
           start: stmt.start,
           end: stmt.end,
-          text: `${stmt.kind as string} ${kept};`,
+          text: keepLineCount(
+            code.slice(stmt.start, stmt.end),
+            `${stmt.kind as string} ${kept};`
+          ),
         });
       }
     } else if (stmt.type === 'ImportDeclaration') {
@@ -438,7 +765,10 @@ export const stripServerLoader = (
         edits.push({
           start: stmt.start,
           end: stmt.end,
-          text: `import ${parts.join(', ')} from ${source};`,
+          text: keepLineCount(
+            code.slice(stmt.start, stmt.end),
+            `import ${parts.join(', ')} from ${source};`
+          ),
         });
       }
     }

@@ -73,14 +73,39 @@ export type StaticHandler = {
   query(request: Request): Promise<StaticHandlerContext | Response>;
 };
 
-const jsonDataResponse = (body: unknown, status: number) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'X-Lithent-Router-Data': '1',
-    },
-  });
+const jsonDataResponse = (
+  body: unknown,
+  status: number,
+  extraHeaders?: Headers
+) => {
+  const headers = new Headers();
+  if (extraHeaders) {
+    extraHeaders.forEach((value, key) => {
+      const lower = key.toLowerCase();
+      if (
+        lower !== 'location' &&
+        lower !== 'content-type' &&
+        lower !== 'content-length' &&
+        lower !== 'set-cookie'
+      ) {
+        headers.append(key, value);
+      }
+    });
+    const cookies =
+      typeof (extraHeaders as Headers & { getSetCookie?: () => string[] })
+        .getSetCookie === 'function'
+        ? (
+            extraHeaders as Headers & { getSetCookie: () => string[] }
+          ).getSetCookie()
+        : extraHeaders.has('set-cookie')
+          ? [extraHeaders.get('set-cookie')!]
+          : [];
+    for (const cookie of cookies) headers.append('Set-Cookie', cookie);
+  }
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  headers.set('X-Lithent-Router-Data', '1');
+  return new Response(JSON.stringify(body), { status, headers });
+};
 
 export const createStaticHandler = (
   routes: RouteObject[],
@@ -157,7 +182,8 @@ export const createStaticHandler = (
                 status: redirect.status,
               },
             },
-            200
+            200,
+            redirect.headers
           );
         }
         const target = redirectUrl(

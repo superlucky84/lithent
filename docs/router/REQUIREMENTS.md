@@ -2,7 +2,7 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `72222f3`
 - 작성일: 2026-11-26
-- 상태: **Phase 13~17 계획 완료 (후속 이슈 #150·#151·#152·#153)** — 확정: DC-1~DC-32 ([DESIGN.md](./DESIGN.md) §15)
+- 상태: **Phase 13~17 완료 (후속 이슈 #150·#151·#152·#153)** — 확정: DC-1~DC-32 ([DESIGN.md](./DESIGN.md) §15)
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 사용자 대화 (2026-11-26, 후속 2026-12-06). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
   routeStore를 직접 만들어 쓴다. 중첩 라우트, 데이터 로더, 코드 스플리팅을 갖추고 concurrent 렌더링과 맞물리게 한다"

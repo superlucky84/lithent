@@ -56,6 +56,10 @@ const buildSplitClient = async (
   }
 };
 
+import { createHash } from 'node:crypto';
+import { parseAst } from 'vite';
+import { stripServerLoader } from '../split-route';
+
 describe('AST route module splitting edge cases (DC-31, #151)', () => {
   it('strips export async function loader() and its transitive server-only helpers', async () => {
     const chunk = await buildSplitClient(
@@ -121,5 +125,114 @@ export default function About() { return 'ABOUT_PAGE'; }
     );
     expect(chunk).not.toContain('hasServerLoader');
     expect(chunk).toContain('ABOUT_PAGE');
+  });
+
+  it('tracks lexical scopes so shadowed local variables or params do not keep server imports alive', async () => {
+    const chunk = await buildSplitClient(
+      `import { db } from '../server-db';
+export async function loader() { return db.query(); }
+export default function Page() {
+  const db = 'LOCAL_CLIENT_VAL';
+  const fn = (db) => db + '_PARAM';
+  return db + fn('OK');
+}
+`,
+      {
+        'src/server-db.ts': `import { readFileSync } from 'node:fs';
+export const db = { query: () => typeof readFileSync + 'SERVER_DB_SECRET' };
+`,
+      }
+    );
+    expect(chunk).not.toContain('node:fs');
+    expect(chunk).not.toContain('SERVER_DB_SECRET');
+    expect(chunk).toContain('LOCAL_CLIENT_VAL');
+    expect(chunk).toContain('hasServerLoader');
+  });
+
+  it('preserves sibling exports in destructured loader declarations and ignores re-exports & import.meta', () => {
+    const src = `import { db } from './server-db';
+import { makeRoute } from './route-factory';
+export { db } from './client-safe';
+export const { loader, meta } = makeRoute(db);
+export const envMode = import.meta.env;
+export default function Page() { return 'UI'; }
+`;
+    const res = stripServerLoader(src, parseAst);
+    expect(res.hasLoader).toBe(true);
+    expect(res.code).toContain('export const { meta } = makeRoute(db);');
+    expect(res.code).toContain("export { db } from './client-safe';");
+    expect(res.code).not.toMatch(/export\s+const\s+\{[^}]*\bloader\b/);
+
+    // Re-exporting `db` from './client-safe' must NOT prevent stripping server-only `import { db } from './server-db'`
+    const srcReexportOnly = `import { db } from './server-db';
+export { db } from './client-safe';
+export async function loader() { return db(); }
+export const mode = import.meta.env;
+export default function Page() { return 'UI'; }
+`;
+    const res2 = stripServerLoader(srcReexportOnly, parseAst);
+    expect(res2.hasLoader).toBe(true);
+    expect(res2.code).not.toContain('./server-db');
+    expect(res2.code).toContain("export { db } from './client-safe';");
+    expect(res2.code).toContain('import.meta.env');
+  });
+
+  it('prunes mutually recursive server-only helpers, hashes helper edits, and preserves client line numbers', () => {
+    const hash = (s: string) =>
+      createHash('sha1').update(s).digest('hex').slice(0, 16);
+
+    const makeSource = (
+      secret: string
+    ) => `import { readFileSync } from 'node:fs';
+function ping(n) {
+  return n > 0 ? pong(n - 1) : typeof readFileSync + '${secret}';
+}
+function pong(n) {
+  return ping(n);
+}
+const loadData = () => ping(2);
+export { loadData as loader };
+export default function Page() {
+  return 'LINE_ALIGNED';
+}
+`;
+    const srcA = makeSource('SECRET_V1');
+    const srcB = makeSource('SECRET_V2');
+    const resA = stripServerLoader(srcA, parseAst, { hash });
+    const resB = stripServerLoader(srcB, parseAst, { hash });
+
+    expect(resA.hasLoader).toBe(true);
+    expect(resA.code).not.toContain('node:fs');
+    expect(resA.code).not.toContain('SECRET_V1');
+    expect(resA.code).not.toContain('function ping');
+    expect(resA.code).not.toContain('function pong');
+    expect(resA.code).toContain('hasServerLoader = true');
+
+    // Editing a loader-only helper changes the dev HDR hash
+    expect(resA.loaderSource).not.toBe(resB.loaderSource);
+    expect(resA.code).not.toBe(resB.code);
+
+    // Editing only a server-only import path also changes the dev HDR hash
+    const imp1 = stripServerLoader(
+      `import { query } from './db-v1';\nexport async function loader() { return query(); }\nexport default () => null;\n`,
+      parseAst,
+      { hash }
+    );
+    const imp2 = stripServerLoader(
+      `import { query } from './db-v2';\nexport async function loader() { return query(); }\nexport default () => null;\n`,
+      parseAst,
+      { hash }
+    );
+    expect(imp1.loaderSource).not.toBe(imp2.loaderSource);
+    expect(imp1.code).not.toBe(imp2.code);
+
+    // Client code stays on the exact original line number
+    const origLine = srcA
+      .split('\n')
+      .findIndex(l => l.includes('export default function Page'));
+    const outLine = resA.code
+      .split('\n')
+      .findIndex(l => l.includes('export default function Page'));
+    expect(outLine).toBe(origLine);
   });
 });

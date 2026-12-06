@@ -12,6 +12,7 @@ import {
   useRouteSearch,
 } from '../index';
 import type {
+  LoaderFunctionArgs,
   RouteErrorBoundaryProps,
   RouteObject,
   RouteProps,
@@ -479,5 +480,156 @@ describe('intent preload (preloadRoute & <Link preload />, DC-32, #152)', () => 
     optOutEl.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
     vi.advanceTimersByTime(100);
     expect(lazyNone).not.toHaveBeenCalled();
+  });
+
+  it('guards prototype keys in search params and supports async Standard Schema v1 on client & SSR', async () => {
+    let rawProto: unknown = 'not-checked';
+    const asyncSchema: StandardSchema<{ q: string; toString: string }> = {
+      '~standard': {
+        validate: async input => {
+          rawProto = Object.getPrototypeOf(input);
+          const raw = input as Record<string, unknown>;
+          await Promise.resolve();
+          if (raw.q === 'bad') {
+            return { issues: [{ message: 'async bad query' }] };
+          }
+          return {
+            value: {
+              q: String(raw.q ?? ''),
+              toString: String(raw.toString ?? ''),
+            },
+          };
+        },
+      },
+    };
+
+    const loaderSpy = vi.fn(
+      ({ search }: LoaderFunctionArgs<typeof asyncSchema>) =>
+        `q=${search?.q}|ts=${search?.toString}`
+    );
+
+    const routes: RouteObject[] = [
+      {
+        id: 'root',
+        path: '/',
+        Component: mount(() => () => <Outlet />),
+        ErrorBoundary: mount<RouteErrorBoundaryProps>(() => props => (
+          <p id="err">{(props.error as Error).message}</p>
+        )),
+        children: [
+          {
+            id: 'search',
+            path: 'search',
+            validateSearch: asyncSchema,
+            loader: loaderSpy,
+            Component: mount<RouteProps>(() => props => (
+              <p id="out">{String(props.loaderData)}</p>
+            )),
+          },
+        ],
+      },
+    ];
+
+    // Prototype keys (?toString=1&constructor=2&__proto__=3) do not collide with Object.prototype
+    const router = createMemoryRouter(routes, {
+      initialEntries: [
+        '/search?q=ok&toString=hello&constructor=safe&__proto__=plain',
+      ],
+    });
+    await router.ready();
+    cleanups.push(() => router.dispose());
+    expect(rawProto).toBeNull();
+    expect(router.state.searchData.search).toEqual({
+      q: 'ok',
+      toString: 'hello',
+    });
+    expect(router.state.loaderData.search).toBe('q=ok|ts=hello');
+    expect(loaderSpy).toHaveBeenCalledTimes(1);
+
+    // Async Standard Schema rejection routes to ErrorBoundary and skips loader
+    await router.navigate('/search?q=bad');
+    expect(loaderSpy).toHaveBeenCalledTimes(1);
+    expect((router.state.errors?.root as Error).message).toContain(
+      'async bad query'
+    );
+
+    // SSR also awaits async Standard Schema v1
+    const handler = createStaticHandler(routes);
+    const ctx = await handler.query(
+      new Request('http://ex.test/search?q=ssr&toString=yes')
+    );
+    if (ctx instanceof Response) throw new Error('unexpected redirect');
+    expect(ctx.searchData.search).toEqual({ q: 'ssr', toString: 'yes' });
+    expect(ctx.loaderData.search).toBe('q=ssr|ts=yes');
+  });
+
+  it('router.invalidate(routeId) revalidates only that route and cancels in-flight preloadRoute cache writes', async () => {
+    let rootRuns = 0;
+    let childRuns = 0;
+    let markStarted!: () => void;
+    const loaderStarted = new Promise<void>(r => {
+      markStarted = r;
+    });
+    let resolveSlowPreload!: (v: string) => void;
+    let targetRuns = 0;
+
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          staleTime: 60_000,
+          loader: () => `root-${++rootRuns}`,
+          children: [
+            {
+              id: 'child',
+              path: 'child',
+              staleTime: 60_000,
+              loader: () => `child-${++childRuns}`,
+            },
+            {
+              id: 'target',
+              path: 'target',
+              staleTime: 60_000,
+              loader: () => {
+                targetRuns += 1;
+                if (targetRuns === 1) {
+                  return new Promise<string>(r => {
+                    resolveSlowPreload = r;
+                    markStarted();
+                  });
+                }
+                return `fresh-${targetRuns}`;
+              },
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/child'] }
+    );
+    await router.ready();
+    cleanups.push(() => router.dispose());
+
+    expect(rootRuns).toBe(1);
+    expect(childRuns).toBe(1);
+
+    // Scoped invalidate('child') re-runs ONLY child, preserving root's fresh cache
+    await router.invalidate('child');
+    expect(rootRuns).toBe(1);
+    expect(childRuns).toBe(2);
+    expect(router.state.loaderData.root).toBe('root-1');
+    expect(router.state.loaderData.child).toBe('child-2');
+
+    // Start slow preloadRoute('/target'), wait until its loader is in flight, then invalidate() BEFORE it finishes
+    const preload = router.preloadRoute('/target');
+    await loaderStarted;
+    await router.invalidate('target', { revalidate: false });
+    resolveSlowPreload('stale-preload-value');
+    await preload;
+
+    // Navigating to /target must NOT see the stale aborted preload value
+    await router.navigate('/target');
+    expect(router.state.loaderData.target).toBe('fresh-2');
+    expect(targetRuns).toBe(2);
   });
 });

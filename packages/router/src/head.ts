@@ -1,23 +1,15 @@
 import { Fragment, h, mount, mountCallback, useRenew } from 'lithent';
 import type { MiddleStateWDom, TagFunction } from 'lithent';
+import { isRouteLoading } from './components';
 import { appLocation, routerOf } from './context';
 import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
 import type { Location } from './history';
-import type { DataWithResponseInit } from './errors';
-import type { LoaderFunction, RouterState } from './router';
+import type { DataRouteMatch, LoaderData, RouterState } from './router';
 import type { Params } from './types';
 
 // `<Meta />` and `<Links />` (docs/router DC-30, #150): separate exports that
 // tree-shake completely out of apps that don't import them (`ROUTER_TYPICAL` +0B).
-
-type LoaderData<L> = L extends LoaderFunction
-  ? Exclude<Awaited<ReturnType<L>>, Response> extends infer D
-    ? D extends DataWithResponseInit<infer T>
-      ? T
-      : D
-    : never
-  : unknown;
 
 /** One entry returned by a route's `meta()` export (React Router 8.x shape). */
 export type MetaDescriptor =
@@ -49,11 +41,15 @@ export type LinkDescriptor = {
 
 export type LinksFunction = () => LinkDescriptor[];
 
-const escapeJson = (value: unknown) =>
-  JSON.stringify(value).replace(
-    /[<>&\u2028\u2029]/g,
-    c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
-  );
+const escapeJson = (value: unknown) => {
+  const json = JSON.stringify(value);
+  return json
+    ? json.replace(
+        /[<>&\u2028\u2029]/g,
+        c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+      )
+    : null;
+};
 
 const renderMetaDescriptor = (desc: MetaDescriptor): MiddleStateWDom => {
   if (!desc || typeof desc !== 'object') return null;
@@ -61,10 +57,10 @@ const renderMetaDescriptor = (desc: MetaDescriptor): MiddleStateWDom => {
     return h('title', {}, String(desc.title));
   }
   if ('script:ld+json' in desc && desc['script:ld+json'] != null) {
-    return h('script', {
-      type: 'application/ld+json',
-      innerHTML: escapeJson(desc['script:ld+json']),
-    });
+    const innerHTML = escapeJson(desc['script:ld+json']);
+    return innerHTML
+      ? h('script', { type: 'application/ld+json', innerHTML })
+      : null;
   }
   const { tagName, charSet, httpEquiv, ...rest } = desc as Record<
     string,
@@ -80,7 +76,28 @@ const committedChanged = (a: RouterState, b: RouterState) =>
   a.location !== b.location ||
   a.matches !== b.matches ||
   a.loaderData !== b.loaderData ||
-  a.errors !== b.errors;
+  a.errors !== b.errors ||
+  a.initialized !== b.initialized;
+
+/** Active match range: matches below an active error boundary are inactive. */
+const activeBoundary = (
+  matches: DataRouteMatch[],
+  errors: Record<string, unknown> | null
+) => {
+  let end = matches.length - 1;
+  let error: unknown;
+  if (errors) {
+    for (let i = 0; i < matches.length; i++) {
+      const id = matches[i].route.id;
+      if (id in errors) {
+        end = i;
+        error = errors[id];
+        break;
+      }
+    }
+  }
+  return { end, error };
+};
 
 /**
  * Renders the active route's `meta()` descriptors inside root `Layout`'s
@@ -107,22 +124,15 @@ export const Meta: TagFunction = /*#__PURE__*/ mount(() => {
   return (): MiddleStateWDom => {
     const { state } = router;
     const { matches, errors } = state;
-    // Matches below a route showing an error boundary are inactive.
-    let end = matches.length - 1;
-    let error: unknown;
-    if (errors) {
-      for (let i = 0; i < matches.length; i++) {
-        const id = matches[i].route.id;
-        if (id in errors) {
-          end = i;
-          error = errors[id];
-          break;
-        }
-      }
-    }
+    const { end, error } = activeBoundary(matches, errors);
     let chosen = -1;
     for (let i = end; i >= 0; i--) {
-      if (typeof matches[i].route.meta === 'function') {
+      const route = matches[i].route;
+      if (
+        typeof route.meta === 'function' &&
+        ((errors && route.id in errors) ||
+          !isRouteLoading(router, state, route))
+      ) {
         chosen = i;
         break;
       }
@@ -176,9 +186,11 @@ export const Links: TagFunction = /*#__PURE__*/ mount(() => {
 
   return (): MiddleStateWDom => {
     const { state } = router;
+    const { end } = activeBoundary(state.matches, state.errors);
     const seenKeys = new Set<string>();
     const elements: MiddleStateWDom[] = [];
-    for (const { route } of state.matches) {
+    for (let i = 0; i <= end; i++) {
+      const { route } = state.matches[i];
       if (typeof route.links !== 'function') continue;
       const list = route.links();
       if (!Array.isArray(list)) continue;

@@ -26,7 +26,7 @@ const mutations = [
     rule: 'a newer navigation drops the older one (abort)',
     file: 'src/router.ts',
     find: 'if (own.signal.aborted) return;\n',
-    count: 2,
+    count: 3,
     replace: '',
     tests: ['src/tests/router.test.ts', 'src/tests/edge.test.tsx'],
   },

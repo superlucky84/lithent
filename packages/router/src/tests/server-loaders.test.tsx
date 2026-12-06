@@ -308,7 +308,7 @@ describe('server-only loaders, ?_data= batching, and clientLoader (DC-31, #151)'
             id: 'combined',
             path: 'combined',
             hasServerLoader: true,
-            clientLoader: combinedClient as ClientLoaderFunction<never>,
+            clientLoader: combinedClient,
           },
           {
             id: 'client-only',
@@ -383,7 +383,7 @@ describe('server-only loaders, ?_data= batching, and clientLoader (DC-31, #151)'
             id: 'page',
             index: true,
             hasServerLoader: true,
-            clientLoader: hydrateLoader as ClientLoaderFunction<never>,
+            clientLoader: hydrateLoader,
             HydrateFallback: mount(() => () => <p class="fb">hydrating...</p>),
             Component: mount<RouteProps>(() => props => (
               <p class="val">{String(props.loaderData)}</p>
@@ -535,5 +535,283 @@ export default function Home() {
     const allServerCode = collectJs(serverOut).join('\n');
     expect(allServerCode).toContain('SECRET_LOADER_BODY');
     expect(allServerCode).toContain('SERVER_ONLY_SECRET_');
+  });
+
+  it('propagates ?_data= 404 errors (keyed at root) and preserves redirect Set-Cookie headers', async () => {
+    const serverHandler = createStaticHandler([
+      {
+        id: 'root',
+        path: '/',
+        children: [
+          {
+            id: 'auth',
+            path: 'auth',
+            loader: () =>
+              redirect('/welcome', {
+                headers: { 'Set-Cookie': 'session=xyz; Path=/', 'X-Auth': '1' },
+              }),
+          },
+          { id: 'welcome', path: 'welcome', loader: () => 'ok' },
+        ],
+      },
+    ]);
+
+    // 1. ?_data= redirect preserves Set-Cookie and custom headers
+    const redirRes = await serverHandler.query(
+      new Request('http://ex.test/auth?_data=auth')
+    );
+    expect(redirRes).toBeInstanceOf(Response);
+    if (redirRes instanceof Response) {
+      expect(redirRes.headers.get('Set-Cookie')).toContain('session=xyz');
+      expect(redirRes.headers.get('X-Auth')).toBe('1');
+      expect(await redirRes.json()).toEqual({
+        __lithentData: true,
+        redirect: { location: '/welcome', status: 302 },
+      });
+    }
+
+    // 2. ?_data= 404 (server returns errors keyed at 'root', client requested 'ghost')
+    // Must reject the waiter and render the 404 ErrorBoundary instead of loaderData: undefined.
+    const clientRouter = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          Component: mount(() => () => <Outlet />),
+          ErrorBoundary: mount<RouteErrorBoundaryProps>(() => props => (
+            <p id="err">
+              {isRouteErrorResponse(props.error)
+                ? `status:${props.error.status}`
+                : 'other'}
+            </p>
+          )),
+          children: [
+            {
+              id: 'home',
+              index: true,
+              Component: mount(() => () => <p>home</p>),
+            },
+            {
+              id: 'ghost',
+              path: 'ghost',
+              hasServerLoader: true,
+              Component: mount<RouteProps>(() => props => (
+                <p id="ghost">{String(props.loaderData)}</p>
+              )),
+            },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/'],
+        fetch: (input, init) =>
+          serverHandler.query(
+            new Request(
+              typeof input === 'string' ? input : input.toString(),
+              init
+            )
+          ) as Promise<Response>,
+      }
+    );
+    await clientRouter.ready();
+    const host = document.createElement('div');
+    const unmount = render(<RouterProvider router={clientRouter} />, host);
+    cleanups.push(() => {
+      unmount();
+      clientRouter.dispose();
+    });
+    await settle();
+
+    await clientRouter.navigate('/ghost');
+    await settle();
+    expect(host.querySelector('#err')!.textContent).toBe('status:404');
+    expect(host.querySelector('#ghost')).toBeNull();
+  });
+
+  it('keeps plain clientLoader parent mounted during child clientLoader.hydrate and guards ready() against concurrent navigation', async () => {
+    // 1. Parent with plain clientLoader (no server loader, not hydrate) stays mounted while child clientLoader.hydrate runs
+    let resolveHydrate!: (v: string) => void;
+    const hydratePromise = new Promise<string>(r => {
+      resolveHydrate = r;
+    });
+    const childHydrate: ClientLoaderFunction = async () => hydratePromise;
+    childHydrate.hydrate = true;
+
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          clientLoader: () => 'parent-client-only',
+          Component: mount(() => () => (
+            <div id="parent-shell">
+              <span>parent-alive</span>
+              <Outlet />
+            </div>
+          )),
+          children: [
+            {
+              id: 'child',
+              path: 'item',
+              clientLoader: childHydrate,
+              HydrateFallback: mount(() => () => <p id="fb">child-loading</p>),
+              Component: mount<RouteProps>(() => props => (
+                <p id="child">{String(props.loaderData)}</p>
+              )),
+            },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/item'],
+        hydrationData: { loaderData: { child: 'ssr-child' }, errors: null },
+      }
+    );
+    const host = document.createElement('div');
+    const unmount = render(<RouterProvider router={router} />, host);
+    cleanups.push(() => {
+      unmount();
+      router.dispose();
+    });
+    await settle();
+
+    // Parent MUST stay mounted (not replaced with null/HydrateFallback) while child hydrates
+    expect(host.querySelector('#parent-shell')!.textContent).toContain(
+      'parent-alive'
+    );
+    expect(host.querySelector('#fb')!.textContent).toBe('child-loading');
+
+    resolveHydrate('hydrated-child');
+    await router.ready();
+    await settle();
+    expect(host.querySelector('#child')!.textContent).toBe('hydrated-child');
+
+    // 2. ready() race guard: resolving lazy clientLoader.hydrate while an IN-FLIGHT async navigation is pending must NOT abort it
+    let resolveLazy!: (mod: { clientLoader: ClientLoaderFunction }) => void;
+    const lazyPromise = new Promise<{ clientLoader: ClientLoaderFunction }>(
+      r => {
+        resolveLazy = r;
+      }
+    );
+    let resolveOther!: (v: string) => void;
+    const otherPromise = new Promise<string>(r => {
+      resolveOther = r;
+    });
+    const r2 = createMemoryRouter(
+      [
+        {
+          id: 'slow-start',
+          path: '/start',
+          lazy: () => lazyPromise,
+        },
+        {
+          id: 'other',
+          path: '/other',
+          loader: () => otherPromise,
+        },
+      ],
+      {
+        initialEntries: ['/start'],
+        hydrationData: { loaderData: { 'slow-start': 'ssr' }, errors: null },
+      }
+    );
+    cleanups.push(() => r2.dispose());
+
+    // Start an async navigation to /other (still pending: state.location is still /start!)
+    const navToOther = r2.navigate('/other');
+    expect(r2.state.navigation.state).toBe('loading');
+    expect(r2.state.location.pathname).toBe('/start');
+
+    // /start's lazy module resolves with clientLoader.hydrate BEFORE /other finishes
+    const lateHydrate: ClientLoaderFunction = () => 'should-not-run';
+    lateHydrate.hydrate = true;
+    resolveLazy({ clientLoader: lateHydrate });
+    await r2.ready();
+
+    // Now finish /other — it must NOT have been aborted by ready()!
+    resolveOther('other-data');
+    await navToOther;
+    await settle();
+    expect(r2.state.location.pathname).toBe('/other');
+    expect(r2.state.loaderData.other).toBe('other-data');
+  });
+
+  it('does not leak a failing child ?_data= error into a parent loader that legitimately returns undefined', async () => {
+    const serverHandler = createStaticHandler([
+      {
+        id: 'root',
+        path: '/',
+        loader: () => undefined,
+        children: [
+          {
+            id: 'boom',
+            path: 'boom',
+            loader: () => {
+              throw new Error('child-boom');
+            },
+          },
+        ],
+      },
+    ]);
+
+    const clientRouter = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          hasServerLoader: true,
+          Component: mount(() => () => (
+            <div id="layout-ok">
+              <span>parent-intact</span>
+              <Outlet />
+            </div>
+          )),
+          ErrorBoundary: mount(() => () => <p id="root-err">root-broken</p>),
+          children: [
+            {
+              id: 'home',
+              index: true,
+              Component: mount(() => () => <p>home</p>),
+            },
+            {
+              id: 'boom',
+              path: 'boom',
+              hasServerLoader: true,
+              ErrorBoundary: mount<RouteErrorBoundaryProps>(() => props => (
+                <p id="child-err">{(props.error as Error).message}</p>
+              )),
+              Component: mount(() => () => <p>never</p>),
+            },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/'],
+        fetch: (input, init) =>
+          serverHandler.query(
+            new Request(
+              typeof input === 'string' ? input : input.toString(),
+              init
+            )
+          ) as Promise<Response>,
+      }
+    );
+    await clientRouter.ready();
+    const host = document.createElement('div');
+    const unmount = render(<RouterProvider router={clientRouter} />, host);
+    cleanups.push(() => {
+      unmount();
+      clientRouter.dispose();
+    });
+    await settle();
+
+    // Force both root (returns undefined) and boom (throws) into one ?_data=root,boom batch
+    await clientRouter.navigate('/boom');
+    await settle();
+    expect(host.querySelector('#layout-ok')!.textContent).toContain(
+      'parent-intact'
+    );
+    expect(host.querySelector('#child-err')!.textContent).toBe('child-boom');
+    expect(host.querySelector('#root-err')).toBeNull();
   });
 });
