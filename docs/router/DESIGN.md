@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 12 진행 중** — 확정: DC-1~DC-27 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
+- 상태: **Phase 13~17 진행 (후속 이슈 #150·#151·#152·#153)** — 확정: DC-1~DC-32 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
   ([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -811,6 +811,25 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 
 ## 15. 결정
 
+후속 이슈(#150·#151·#152·#153) 결정 (2026-12-06):
+
+- [x] **DC-28 후속 기능 크기 예산은 tree-shaking 우선으로 최소화하고, 구현·압축 후 실측 기반으로 `ROUTER_BUDGET`을 상향 확정한다.** (사용자, 2026-12-06 — DC-15와 같은 절차)
+  - 근거: `ROUTER_TYPICAL`은 0.1.0에서 5,981B/6,000B(여유 19B)였다. `<Meta />`·`<Links />`(#150), `createRouterHooks(router)`(#153), `useRouteSearch`(#152)는 별도 export로 분리해 안 쓰는 앱에 **0B**로 tree-shake됨을 esbuild로 확인했다. `createRouter`·`Link` 본체에 들어가는 `clientLoader`·`?_data=` 배치 요청·`validateSearch`·`staleTime` LRU 캐시·`invalidate()`·`preloadRoute`·`<Link preload>`·`isolated`는 중복 정리·압축 후 `ROUTER_TYPICAL` 실측 **7,951B Brotli**(`raw 21,066B / gzip 8,673B`), `scripts/size-report.js`의 `ROUTER_BUDGET`을 **8,000B**(여유 49B)로 확정했다.
+  - 버린 대안: 6,000B 엄격 고정(모든 신규 기능을 래퍼로만 강제).
+- [x] **DC-29 (#153) 라우터 바인딩 읽기 함수는 별도 export `createRouterHooks(router)`로 제공하고, 두 번째 `RouterProvider`는 `isolated` prop으로 opt-in한다.** (사용자, 2026-12-06)
+  - 근거: `createRouterHooks(router)`는 `{ useParams, useLocation, useNavigation, useMatches, useRouteLoaderData, useSearchParams, useNavigate, useRouteSearch }`를 돌려주며, 안 쓰는 앱의 `ROUTER_TYPICAL`에 0B다. `<RouterProvider router={widgetRouter} isolated />`는 문서 전역 `mounted` 슬롯을 건드리지 않아 기존 DC-20(실수로 두 번째 기본 `RouterProvider`를 마운트하면 즉시 오류) 안전성을 그대로 유지한다.
+  - 버린 대안: `router` 인스턴스에 직접 훅 부착(`ROUTER_TYPICAL` 증가), 여러 `RouterProvider` 기본 허용(DC-20 안전성 약화).
+- [x] **DC-30 (#150) `meta`·`links`는 루트 `Layout`의 `<head>` 안에 두는 `<Meta />`·`<Links />` 컴포넌트로 그리고, `meta`는 RR 8.x처럼 `meta`를 export한 가장 깊은 매치가 승리한다.** (사용자, 2026-12-06)
+  - 근거: lithent는 `<html>` 전체를 `renderToString`하고 `document.documentElement`에 hydration하므로, `<Meta />`·`<Links />`가 SSR·hydration·클라이언트 이동 모두 lithent VDOM diff 하나로 동작한다. `ROUTER_TYPICAL` +0B. `meta({ data, params, location, matches, error })`는 부모 `matches`를 받아 확장할 수 있으며, `links()`는 루트→잎 전부 병합하고 동일 디스크립터를 중복 제거한다.
+  - 버린 대안: `meta` 자동 병합, `document.head` 명령형 동기화 전용.
+- [x] **DC-31 (#151) 서버 전용 `loader`·라우트 모듈 분할은 `lithentRouter({ serverLoaders: true })` opt-in으로 켜고, 데이터 요청은 같은 URL의 `?_data=<ids>` 배치 요청을 `createStaticHandler().query(request)`가 직접 처리한다.** (사용자, 2026-12-06)
+  - 근거: 0.1.0 기본값(`serverLoaders: false`)은 그대로 유지해 기존 앱 호환을 깨지 않는다(DC-4). `serverLoaders: true`일 때 Vite 플러그인이 클라이언트 빌드·개발 변환에서 라우트 모듈의 `loader` export와 `loader`만 쓰는 import/선언을 AST로 제거(외부 의존성 0)하고, `virtual:lithent-router/routes`가 서버 데이터 요청(`?_data=id1,id2`)과 `clientLoader`를 연결한다. `createStaticHandler().query(request)`가 `?_data=` 요청을 감지해 `{ loaderData, errors }` 또는 `{ redirect }` JSON `Response`를 반환하므로 기존 Express `server.js`·`entry.server.tsx`·Fetch 서버 코드 수정 없이 동작한다. `clientLoader({ params, request, serverLoader })`와 `clientLoader.hydrate = true`를 지원하며, 분할 모듈에서도 DC-25 HMR/HDR이 유지된다.
+  - 버린 대안: `.data` 경로 접미사(정적 파일·확장자 경로 충돌), `clientLoader` 존재 여부 기반 자동 분할.
+- [x] **DC-32 (#152) TanStack Router 후보 3건(search params 스키마, loader 캐시, intent preload)을 모두 구현한다.** (사용자, 2026-12-06)
+  - ① Search params 스키마: 라우트 객체·모듈의 `validateSearch?: (raw: Record<string, unknown>) => T` (순수 함수 또는 Standard Schema `~standard.validate` 객체 지원, 런타임 의존 0). 검증 결과는 `loader({ params, request, search })`, 라우트 컴포넌트 props `search`, `useRouteSearch(id)`로 노출한다.
+  - ② Loader 캐시: `createRouter` 옵션 `staleTime?: number`(기본 `0` = 비활성) 및 라우트별 `staleTime?: number`, `router.invalidate(routeId?)`. 키는 `(routeId, pathname, search)`. 같은 URL 재방문·HMR·`router.invalidate()`는 캐시를 우회한다.
+  - ③ Intent preload: `router.preloadRoute(to)`, `<Link preload="intent" | "render" | "none" />`, 라우터 옵션 `defaultPreload?: 'intent' | 'render' | 'none'`·`preloadDelay?: number`(기본 `50`ms). 매치된 라우트의 `lazy()` 모듈을 병렬 프리로드하고, `staleTime > 0`인 라우트는 loader를 미리 실행해 캐시를 워밍한다.
+
 Phase 12 진입 결정(2026-12-03):
 
 - [x] **DC-27 `@lithent/router` 첫 발행은 자리 표시 `0.0.0`을 손으로 한 번 발행한 뒤 0.1.0을 CI로 발행한다(B).** (사용자,
@@ -1045,6 +1064,11 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 | DC-25 | hmr-parser: 무시할 export를 비교에서 뺌·없으면 예전처럼 무효화. lithent-vite: `api.lithentHmr`의 이름·코드를 받고 컴포넌트 없는 모듈·SSR 구분. 라우터(`vite.test.ts`): loader 변경→같은 URL replace로 다시 실행, 같은 소스면 안 돎, 가져오는 파일 변경→다시 실행, handle 변경, 화면 밖 라우트, 라우터 없음·dispose·hash→새로고침, 진행 중 이동 뒤·basename, 개발 서버 연결(설치된 패키지보다 먼저 resolve)·빌드·Vitest에서 꺼짐. M-5(`manual-checks/m5.cjs`) |
 | DC-26 | M-4(`manual-checks/m4.cjs`): 경우 4가지(새 화면·같은 라우트 갱신 × 요소·컴포넌트)마다 두 코어 빠진 글자 없음, concurrent 키 지연 최대 < base, 두 코어·매 실행 같은 최종 화면, 페이지 오류 없음. 프레임 간격·long task는 기록 |
 | DC-27 | `scripts/tests/npm-placeholder.test.mjs`: README·package.json만 있는 `0.0.0`(저장소·디렉토리 메타데이터, 코드·스크립트 없음), npm에 이미 있는 패키지·정책 밖 패키지·비어 있지 않은 출력 디렉토리·`0.0.0` 이하 버전 거절(registry 확인을 빼면 실패). baseline 순서는 릴리스 계획의 "Published baseline is missing" 검사(기존). `scripts/tests/release-consumers.test.mjs`: 후보의 선택 peer를 설치해 그것을 쓰는 진입점이 로드되고, 타입 전용 진입점은 건너뜀(각각 고치기 전 실패). 실제 라우터 0.1.0 계획 소비자 통과 |
+| DC-28 | `pnpm size`(`scripts/size-report.js`)로 `ROUTER_TYPICAL` 실측·압축 검증, tree-shaking 확인(미사용 export 0B) (Phase 17) |
+| DC-29 | `createRouterHooks(router)` 바인딩 읽기 함수 8종 + `<RouterProvider isolated />` 공존·비isolated 중복 마운트 오류·늦은 마운트·구독 해제 테스트(두 코어) (Phase 13, M-10) |
+| DC-30 | `<Meta />`·`<Links />` SSR·hydration·클라이언트 이동·가장 깊은 `meta` 승리·`links` 병합/중복 제거·오류 화면 `error` 인자·HMR `meta`/`links` 갱신 테스트(두 코어 + SSR + Vite) (Phase 14, M-10) |
+| DC-31 | `serverLoaders: true` 클라이언트 빌드에서 서버 `loader`·전용 import 제거 검증, `?_data=` 배치 요청(성공·redirect·ErrorResponse·Error·basename·`_data` 스트립), `clientLoader`·`serverLoader()`·`clientLoader.hydrate = true`, 0.1.0 호환(`serverLoaders: false`), 분할 모듈 HMR/HDR 테스트(두 코어 + SSR + Vite) (Phase 15, M-11) |
+| DC-32 | `validateSearch`(순수 함수·Standard Schema·오류 경계·loader/props/`useRouteSearch`), `staleTime` 캐시·라우트 override·`invalidate`·같은 URL 우회, `preloadRoute`·`<Link preload="intent"|"render"|"none">`·`preloadDelay`·캐시 워밍 테스트(두 코어 + SSR) (Phase 16, M-12) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 
@@ -1069,3 +1093,116 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 - 스파이크 안에서 `lithent/ssr`의 hydration이 concurrent에서 `mountCallback`을 돌리지 않은 것은 symlink 배치 때문이었다:
   `lithent/ssr`의 실제 경로에서 `lithent-concurrent`를 찾지 못해 alias가 base로 돌아갔다. 코어 `render(…, true)`를 직접 부르면
   concurrent에서도 `mountCallback`이 돈다. alias를 파일 경로로 바꾼 뒤 hydration 시나리오가 concurrent에서도 통과했다.
+
+## 18. 후속 기능 상세 설계 (#153·#150·#151·#152)
+
+### 18.1 라우터 바인딩 읽기 함수와 `isolated` `RouterProvider` (#153, DC-29)
+
+- `RouterProvider` props: `{ router: Router; isolated?: boolean }`.
+  - `isolated`가 거짓(기본): 기존 DC-20 그대로. 이미 마운트된 기본 `RouterProvider`가 있으면 즉시 throw하고, 마운트 시 문서 전역 `mounted` 슬롯에 등록한다.
+  - `isolated: true`: `getMountedRouter()` 검사 및 `setMountedRouter()` 등록을 건너뛴다. 따라서 메인 앱의 `RouterProvider`와 동시에 마운트할 수 있고, 정리(unmount) 시에도 메인 앱의 `mounted`를 지우지 않는다.
+  - 내부 `RouteRenderer`·`Outlet`·`Link`·`NavLink`는 `currentContext()` 스택과 `mountReadyCallback` → `findContext(key)` 부모 사슬로 자기 `RouterProvider`의 `router`를 찾는다. 단, 늦게 마운트된 `Link`/`NavLink`가 `context`를 찾기 전(초기 1프레임)에 `routerOf`를 부르면 `isolated` 라우터가 메인 라우터를 잠깐 볼 수 있으므로, `useLinkContext`는 `findContext(key)`로 갱신하고, 바인딩 훅으로 명시적 라우터를 쓰거나 `createRouterHooks(router)`가 반환하는 훅을 사용한다.
+- `createRouterHooks(router: Router)`:
+  - 별도 export(`packages/router/src/hooks.ts` → `index.ts`). `ROUTER_TYPICAL`에 포함되지 않아 미사용 앱 +0B.
+  - 반환 객체(`BoundRouterHooks`): `{ useParams, useLocation, useNavigation, useMatches, useRouteLoaderData, useSearchParams, useNavigate, useRouteSearch }`.
+  - 각 함수는 `routerOf()` 대신 전달받은 `router`에 직접 구독한다(첫 빌드·늦은 마운트·서버 렌더·`RouterProvider` 바깥에서도 항상 해당 `router`를 읽음).
+
+### 18.2 라우트 모듈 `meta`·`links` 및 `<Meta />`·`<Links />` (#150, DC-30)
+
+- 라우트 객체·모듈 확장:
+  ```ts
+  type MetaDescriptor =
+    | { title: string }
+    | { charSet: 'utf-8' }
+    | { name: string; content: string }
+    | { property: string; content: string }
+    | { httpEquiv: string; content: string }
+    | { tagName: 'meta' | 'link'; [key: string]: unknown }
+    | { 'script:ld+json': Record<string, unknown> }
+    | Record<string, unknown>;
+
+  type MetaArgs<L = unknown> = {
+    data: LoaderData<L>;
+    params: Params;
+    location: Location;
+    matches: UIMatch[];
+    error?: unknown;
+  };
+  type MetaFunction<L = unknown> = (args: MetaArgs<L>) => MetaDescriptor[];
+
+  type LinkDescriptor = { rel: string; href?: string; [key: string]: unknown };
+  type LinksFunction = () => LinkDescriptor[];
+  ```
+- `<Meta />` (`packages/router/src/head.ts` → `index.ts`, `ROUTER_TYPICAL` +0B):
+  - `router` 상태를 구독해 현재 `matches` 중 **`meta`를 가진 가장 깊은 매치**를 찾는다(RR 8.x 규칙).
+  - 해당 매치의 `meta({ data, params, location, matches, error })`가 돌려준 `MetaDescriptor[]`를 `<title>`, `<meta ... />`, `<link ... />`, `<script type="application/ld+json">` 요소 배열(Fragment)로 그린다.
+  - `charSet`은 HTML 속성 `charset`으로, `httpEquiv`는 `http-equiv`로 매핑한다.
+- `<Links />` (`packages/router/src/head.ts` → `index.ts`, `ROUTER_TYPICAL` +0B):
+  - 현재 `matches`를 루트 → 잎 순서로 순회하며 `route.links()`의 결과를 병합한다.
+  - 속성 키/값 조합이 동일한 디스크립터는 중복 제거(앞선 항목 유지)한 뒤 `<link ... />` 요소 배열로 그린다.
+- SSR·hydration·클라이언트 이동:
+  - 루트 `Layout`의 `<head>` 안에 `<Meta />`·`<Links />`를 두면, `renderToString(<StaticRouterProvider />)`가 `<head>`에 실제 태그를 출력하고, 클라이언트 hydration과 라우트 이동 시 lithent VDOM diff가 `<head>` 태그를 직접 갱신한다.
+- HMR (DC-25): `src/vite.ts`의 `ROUTE_EXPORTS`에 `'meta'`, `'links'`를 추가하고, `HMR_CODE`에서 `route.meta`·`route.links`를 갱신하며 변경 시 화면을 재평가(리렌더)한다.
+
+### 18.3 서버 전용 `loader`·`clientLoader`·데이터 요청·Vite 라우트 모듈 분할 (#151, DC-31)
+
+- **라우트 모듈 계약 확장** (0.1.0 완전 호환):
+  ```ts
+  type ClientLoaderFunctionArgs<L = unknown> = {
+    params: Params;
+    request: Request;
+    serverLoader: () => Promise<LoaderData<L>>;
+    search?: unknown;
+  };
+  type ClientLoaderFunction<L = unknown> = ((
+    args: ClientLoaderFunctionArgs<L>
+  ) => unknown) & { hydrate?: boolean };
+  ```
+  - `RouteObject`·`RouteModule`에 `clientLoader?: ClientLoaderFunction` 및 내부 메타 필드 `hasServerLoader?: boolean`을 추가한다.
+  - `serverLoaders: false`(기본, 0.1.0): `loader`가 서버와 브라우저 모두에서 실행된다. 만약 라우트에 `clientLoader`가 있으면 브라우저 이동에서는 `clientLoader`가 실행되고, 그 안의 `serverLoader()`는 같은 모듈의 `loader`를 호출한다.
+  - `serverLoaders: true`(opt-in):
+    1. **서버(SSR·`createStaticHandler`)**: `loader`가 정상 실행된다. `clientLoader`는 서버에서 실행하지 않는다.
+    2. **클라이언트 빌드·개발(`@lithent/router/vite`)**:
+       - `transform` 훅(브라우저 측, `!options?.ssr`)에서 라우트 파일의 `loader` export와 `loader`에서만 참조되는 import·최상위 선언을 AST(`this.parse`) 기반 다중 패스 미사용 바인딩 제거로 안전하게 제거한다(외부 파서 의존성 0).
+       - `virtual:lithent-router/routes`가 클라이언트용으로 각 라우트에 `hasServerLoader: true`(파일에 `loader` export가 있을 때) 또는 배치 데이터 fetcher를 연결한다.
+    3. **데이터 요청 프로토콜 (`?_data=`)**:
+       - 클라이언트 이동에서 `hasServerLoader`가 참이고(그리고 `clientLoader`가 없거나 `clientLoader`가 `serverLoader()`를 호출할 때) 서버 loader 실행이 필요한 라우트 id들을 모아, 대상 URL에 내부 쿼리 `_data=<comma-separated route ids>`를 붙여 한 번의 `fetch(url, { signal, headers: { Accept: 'application/json' } })`로 요청한다(Single Fetch 배치).
+       - `createStaticHandler().query(request)`는 URL에 `_data` 파라미터가 있으면 데이터 요청으로 처리한다:
+         - `_data`를 제거한 클린 URL `Request`를 만들어 매칭하고, 요청된 라우트 id의 `loader`만 병렬 실행한다.
+         - redirect가 나오면 `{ __lithentData: true, redirect: { location, status } }` JSON(HTTP 200, `X-Lithent-Router-Data: 1`)을 반환한다(`fetch`의 자동 3xx HTML 리다이렉트 추적 방지).
+         - 일반 결과/오류는 `serializeHydrationData`와 같은 오류 직렬화 규칙으로 `{ __lithentData: true, loaderData, errors }` JSON을 반환한다.
+       - 클라이언트는 응답의 `redirect`를 `redirect()` `Response`로, `errors`를 기존 `revive()`로 복원해 기존 이동·오류 경계·리다이렉트 파이프라인에 그대로 합류시킨다.
+    4. **`clientLoader.hydrate = true`**:
+       - SSR `hydrationData`가 있더라도 초기 매치 중 `clientLoader?.hydrate === true`인 라우트가 있으면 `needsLoad`가 참이 되어, 해당 라우트는 `HydrateFallback`(있으면)을 보여 주고 브라우저에서 `clientLoader`를 실행한다(이때 `serverLoader()`는 서버에서 받은 `hydrationData.loaderData[id]`를 즉시 돌려주며, 없으면 서버 데이터 요청을 수행한다).
+    5. **HMR/HDR (DC-25)**:
+       - `ROUTE_EXPORTS`에 `'clientLoader'`를 추가한다.
+       - 개발 서버에서 `serverLoaders: true`일 때 라우트 파일(또는 서버 전용 import)이 수정되면, `handleHotUpdate` / `api.lithentHmr`가 서버 loader 해시 변화를 감지해 클라이언트 `routeModuleUpdated`로 서버 재검증(revalidate)을 트리거한다.
+
+### 18.4 TanStack Router 후보 3건 (#152, DC-32)
+
+1. **Search params 스키마 (`validateSearch`)**:
+   - `SearchValidator<T> = ((search: Record<string, unknown>) => T) | StandardSchemaV1<unknown, T>` (Standard Schema v1 덕 타이핑: `~standard.validate(input)` 지원 — Zod v3.24+/v4, Valibot, ArkType, 순수 함수 모두 런타임 의존성 0으로 호환).
+   - 원시 `URLSearchParams`를 plain object(`Record<string, unknown>`: 중복 키는 `string[]`, 단일 키는 `string`)로 변환해 각 매치의 `validateSearch`에 넘긴다.
+   - 검증 결과는 `state.searchData: Record<string, unknown>`에 저장하고:
+     - `loader({ params, request, search })` 및 `clientLoader({ params, request, serverLoader, search })`의 `search` 인자로 전달.
+     - 라우트 컴포넌트 props `{ loaderData, params, matches, search }`로 전달.
+     - `useRouteSearch<T>(id)` 훅(및 `createRouterHooks(router).useRouteSearch`)으로 다른 컴포넌트에서도 첫 render부터 정확하게 읽기(RQ-17 준수).
+   - `validateSearch`가 throw하거나 Standard Schema가 `issues`를 돌려주면 라우트 오류(`ErrorBoundary`)로 배정한다.
+   - `UIMatch`에도 `search`를 포함하지 않아도 기존 구조 유지(필요 시 `useRouteSearch(id)`로 접근).
+2. **Loader 캐시 (`staleTime`, `router.invalidate`)**:
+   - 옵션: `RouterOptions.staleTime?: number`(기본 `0` = 비활성, 0.1.0 동작 유지), `RouteObject.staleTime?: number`(라우트별 override; `Infinity` 지원).
+   - 캐시 키: `${routeId}\0${match.pathname}\0${location.search}` (최대 엔트리 수 상한 예: 100개로 메모리 누수 방지).
+   - 이동 시 loader 재실행 조건: 기존 조건(새 라우트/pathname 변경/search 변경)이더라도 `staleTime > 0`이고 캐시 엔트리가 신선(`Date.now() - entry.at < staleTime`)하며 **같은 URL 재방문(`sameUrl`)이나 강제 무효화(`invalidate`)가 아닐 때** 캐시 값을 재사용한다(오류·redirect는 캐시하지 않는다).
+   - `router.invalidate(routeId?: string)`: 해당 라우트(또는 전체) 캐시를 비우고, 현재 매치된 라우트가 영향받으면 같은 URL로 replace 재실행(옵션으로 즉시 재검증)할 수 있게 한다 — 단, `router.invalidate(id?, { revalidate?: boolean })` 기본은 캐시 삭제 + 현재 화면 재검증 Promise 반환(또는 `clearCache`만 원하면 `{ revalidate: false }`).
+   - SSR `hydrationData`로 초기화된 라우트도 `staleTime > 0`이면 초기 엔트리를 캐시에 시드한다.
+3. **Intent preload (`router.preloadRoute`, `<Link preload />`)**:
+   - `RouterOptions`: `defaultPreload?: PreloadStrategy` (`'none' | 'intent' | 'render'`, 기본 `'none'`), `preloadDelay?: number` (기본 `50`ms).
+   - `LinkProps` / `NavLinkProps`: `preload?: PreloadStrategy` (지정 시 `defaultPreload` 덮어씀).
+   - `router.preloadRoute(to: To): Promise<void>`:
+     - `to`를 resolve + `matchRoutes`해 매치된 라우트들의 `loadLazy(route)`를 병렬 실행한다.
+     - 추가로 `staleTime > 0`인 라우트에 신선한 캐시가 없으면 loader를 백그라운드 실행해 캐시에 채운다(진행 중 중복 preload는 dedupe, 오류는 삼켜서 실제 이동 시 정상 오류 경계로 처리되게 함).
+   - `<Link>` / `<NavLink>`:
+     - `preload === 'intent'`: `onMouseEnter`/`onFocus`에서 `preloadDelay`ms 타이머 뒤 `router.preloadRoute(target)` 호출, `onMouseLeave`/`onBlur` 및 unmount 시 타이머 정리.
+     - `preload === 'render'`: 마운트 시(`mountCallback`) 한 번 `router.preloadRoute(target)` 호출.
+     - 기존 사용자의 `onMouseEnter`/`onMouseLeave`/`onFocus`/`onBlur` 핸들러는 그대로 체이닝한다.
+

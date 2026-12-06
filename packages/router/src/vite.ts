@@ -4,18 +4,24 @@ import { resolve } from 'node:path';
 import { normalizePath, runnerImport } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite';
 import type { RouteConfig, RouteConfigEntry } from './routes';
+import { stripServerLoader } from './split-route';
 
-// `@lithent/router/vite` (docs/router DESIGN §10.2): runs `routes.ts` in Node,
-// serves the routes as a virtual module that server and browser share, writes
-// a manifest of each route's chunk and CSS for the server, and reloads the
-// page when the routes change. In development, an edit of a route module
-// keeps the screen: lithent-vite updates its components and this plugin its
-// `loader` and `handle`, running the screen's loaders again when their data
-// may have changed (React Router's HMR and HDR, DC-25).
+// `@lithent/router/vite` (docs/router DESIGN §10.2, §18.3): runs `routes.ts` in
+// Node, serves the routes as a virtual module that server and browser share,
+// writes a manifest of each route's chunk and CSS for the server, reloads the
+// page when the routes change, and optionally splits server-only `loader`
+// exports out of client route modules (`serverLoaders: true`, DC-31). In
+// development, an edit of a route module keeps the screen (DC-25).
 
 export type LithentRouterOptions = {
   /** Where `root.tsx`, `routes.ts` and the route files live (DC-12). */
   appDirectory?: string;
+  /**
+   * Opt-in (DC-31, #151): strip `loader` and its server-only imports from
+   * client route modules so `loader` runs only on the server and client
+   * navigations fetch `?_data=`. Defaults to `false` (0.1.0 contract).
+   */
+  serverLoaders?: boolean;
 };
 
 /** Route id → the client chunk of its module, the chunks it imports and its CSS. */
@@ -29,10 +35,21 @@ export const MANIFEST_FILE = 'lithent-router-manifest.json';
 const RESOLVED = `\0${ROUTES_MODULE}`;
 const HMR_MODULE = 'virtual:lithent-router/hmr';
 const HMR_RESOLVED = `\0${HMR_MODULE}`;
+const REVALIDATE_EVENT = 'lithent-router:revalidate';
 /** `@lithent/router` as the app imports it in development, in the browser. */
 const DEV_ENTRY = '\0lithent-router:dev-entry';
-/** Route module exports this plugin updates itself (DC-25). */
-const ROUTE_EXPORTS = ['loader', 'handle'];
+/** Route module exports this plugin updates itself (DC-25, DC-30, DC-31, DC-32). */
+const ROUTE_EXPORTS = [
+  'loader',
+  'clientLoader',
+  'hasServerLoader',
+  '__lithentServerLoaderHash',
+  'validateSearch',
+  'staleTime',
+  'handle',
+  'meta',
+  'links',
+];
 
 /**
  * `@lithent/router` in development, in the browser: the same exports, and a
@@ -41,17 +58,23 @@ const ROUTE_EXPORTS = ['loader', 'handle'];
  */
 const DEV_ENTRY_CODE = `export * from '@lithent/router';
 import { createBrowserRouter as create } from '@lithent/router';
-import { register } from '${HMR_MODULE}';
+import { register, revalidateRoutes } from '${HMR_MODULE}';
 export const createBrowserRouter = (routes, options) => register(create(routes, options));
+if (import.meta.hot) {
+  import.meta.hot.on('${REVALIDATE_EVENT}', ({ ids }) => {
+    if (Array.isArray(ids)) revalidateRoutes(ids, () => window.location.reload());
+  });
+}
 `;
 
 /**
  * Applies a route module's update to the registered routers (DC-25). A new
- * `loader` or `handle` goes into the route; when the loader changed, or a
- * file the module imports did (the loader may use it), or the handle
- * changed, the screen showing the route runs its loaders again: the same URL,
- * replacing the entry (React Router's same-URL navigation), scroll kept.
- * Without a registered router (a router made another way), the page reloads.
+ * `loader`, `clientLoader`, `validateSearch`, `staleTime`, `handle`, `meta` or
+ * `links` goes into the route; when any of them changed, or a file the module
+ * imports did (the loader may use it), the screen showing the route runs its
+ * loaders again: the same URL, replacing the entry (React Router's same-URL
+ * navigation), scroll kept. Without a registered router (a router made another
+ * way), the page reloads.
  */
 const HMR_CODE = `const routers = new Set();
 export const register = router => {
@@ -102,6 +125,14 @@ const revalidate = () => {
   }
   pending.clear();
 };
+export const revalidateRoutes = (ids, reload) => {
+  for (const router of routers) {
+    if (ids.some(id => router.state.matches.some(m => m.route.id === id))) {
+      if (!pending.size) queueMicrotask(revalidate);
+      pending.set(router, reload);
+    }
+  }
+};
 /** \`ownSource\`: the module's own file changed; otherwise a file it imports. */
 export const routeModuleUpdated = (ids, mod, ownSource, reload) => {
   if (!routers.size) return reload();
@@ -111,10 +142,26 @@ export const routeModuleUpdated = (ids, mod, ownSource, reload) => {
       // Not loaded yet: its lazy() brings the new module.
       if (!route || route.lazy) continue;
       const rerun =
-        (ownSource ? !same(route.loader, mod.loader) : !!(route.loader || mod.loader)) ||
-        !same(route.handle, mod.handle);
+        (ownSource
+          ? !same(route.loader, mod.loader) ||
+            !same(route.clientLoader, mod.clientLoader) ||
+            !same(route.hasServerLoader, mod.hasServerLoader) ||
+            !same(route.__lithentServerLoaderHash, mod.__lithentServerLoaderHash)
+          : !!(route.loader || mod.loader || route.clientLoader || mod.clientLoader || route.hasServerLoader || mod.hasServerLoader)) ||
+        !same(route.validateSearch, mod.validateSearch) ||
+        !same(route.staleTime, mod.staleTime) ||
+        !same(route.handle, mod.handle) ||
+        !same(route.meta, mod.meta) ||
+        !same(route.links, mod.links);
       route.loader = mod.loader;
+      route.clientLoader = mod.clientLoader;
+      route.hasServerLoader = mod.hasServerLoader;
+      route.__lithentServerLoaderHash = mod.__lithentServerLoaderHash;
+      route.validateSearch = mod.validateSearch;
+      route.staleTime = mod.staleTime;
       route.handle = mod.handle;
+      route.meta = mod.meta;
+      route.links = mod.links;
       // lithent-vite keeps the components' identity; this only matters
       // for one it does not wrap, which reloads the page anyway.
       route.Component = mod.default;
@@ -158,6 +205,7 @@ const findFile = (base: string) =>
 
 const lithentRouter = ({
   appDirectory = 'src',
+  serverLoaders = false,
 }: LithentRouterOptions = {}): Plugin => {
   let config: ResolvedConfig;
   let appDir = '';
@@ -313,6 +361,66 @@ const lithentRouter = ({
       if (id === HMR_RESOLVED) return HMR_CODE;
       if (id === DEV_ENTRY) return DEV_ENTRY_CODE;
       return undefined;
+    },
+    transform(source, id, options) {
+      if (!serverLoaders || options?.ssr) return null;
+      const cleanId = normalizePath(id.split('?')[0]);
+      if (!routeFiles.has(cleanId)) return null;
+      const result = stripServerLoader(
+        source,
+        codeToParse => this.parse(codeToParse),
+        dev
+          ? {
+              hash: loaderSrc =>
+                createHash('sha1').update(loaderSrc).digest('hex').slice(0, 16),
+            }
+          : {}
+      );
+      if (!result.hasLoader) return null;
+      return { code: result.code, map: null };
+    },
+    handleHotUpdate({ file, server }) {
+      if (!serverLoaders || !dev) return;
+      const changed = normalizePath(file);
+      // If a server-only dependency of a route's loader changed, it isn't in
+      // the client module graph: walk SSR importers and ask the browser to
+      // revalidate any matched routes that depend on it.
+      const ssrGraph =
+        server.environments && server.environments.ssr
+          ? server.environments.ssr.moduleGraph
+          : server.moduleGraph;
+      const mods = ssrGraph.getModulesByFile(changed);
+      if (!mods || !mods.size) return;
+      const affected = new Set<string>();
+      const visited = new Set<unknown>();
+      const walk = (mod: {
+        file?: string | null;
+        importers?: Set<unknown>;
+      }) => {
+        if (visited.has(mod)) return;
+        visited.add(mod);
+        if (mod.file) {
+          const ids = routeFiles.get(normalizePath(mod.file));
+          if (ids && normalizePath(mod.file) !== changed) {
+            ids.forEach(id => affected.add(id));
+          }
+        }
+        if (mod.importers) {
+          mod.importers.forEach(imp =>
+            walk(imp as { file?: string | null; importers?: Set<unknown> })
+          );
+        }
+      };
+      mods.forEach(mod =>
+        walk(mod as { file?: string | null; importers?: Set<unknown> })
+      );
+      if (affected.size) {
+        server.ws.send({
+          type: 'custom',
+          event: REVALIDATE_EVENT,
+          data: { ids: [...affected] },
+        });
+      }
     },
     configureServer(server) {
       // `routes.ts` (or a file it imports) edited, or a route file added or

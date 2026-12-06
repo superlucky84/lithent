@@ -24,25 +24,23 @@ import {
 import type { RouteContext } from './context';
 import { useLocation, useNavigation, uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
-import type { DataWithResponseInit } from './errors';
-import type { LoaderFunction, Router, RouteComponent } from './router';
+import type {
+  LoaderData,
+  PreloadStrategy,
+  RouteComponent,
+  Router,
+  SearchData,
+} from './router';
 import type { Params, To } from './types';
 
 // The router's components, drawn with lithent (docs/router DESIGN §6, §7.4).
 
-type LoaderData<L> = L extends LoaderFunction
-  ? Exclude<Awaited<ReturnType<L>>, Response> extends infer D
-    ? D extends DataWithResponseInit<infer T>
-      ? T
-      : D
-    : never
-  : unknown;
-
-/** Props of a route component: `mount<RouteProps<typeof loader>>(…)`. */
-export type RouteProps<L = unknown> = {
+/** Props of a route component: `mount<RouteProps<typeof loader, typeof validateSearch>>(…)`. */
+export type RouteProps<L = unknown, S = unknown> = {
   loaderData: LoaderData<L>;
   params: Params;
   matches: UIMatch[];
+  search: SearchData<S>;
 };
 
 /**
@@ -89,7 +87,10 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
       : null;
   } else if (
     !state.initialized &&
-    (route.lazy || (route.loader && !(route.id in state.loaderData)))
+    (route.lazy ||
+      ((route.loader || route.hasServerLoader || route.clientLoader) &&
+        !(route.id in state.loaderData)) ||
+      route.clientLoader?.hydrate)
   ) {
     element = route.HydrateFallback
       ? h(asTag(route.HydrateFallback), {})
@@ -100,6 +101,7 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
           loaderData: state.loaderData[route.id],
           params,
           matches: uiMatches(state),
+          search: state.searchData[route.id],
         })
       : h(Outlet, {});
     // A render error under this route draws its error view in place (DC-11).
@@ -157,25 +159,37 @@ export const drawRoute = (
     : null;
 };
 
+export type RouterProviderProps = {
+  router: Router;
+  /**
+   * Mount without registering as the document's single router (DC-29): lets a
+   * second memory router live on the same page alongside the main app, paired
+   * with `createRouterHooks(router)`.
+   */
+  isolated?: boolean;
+};
+
 /**
  * Draws the current location's matches from the root. A document can have one
- * mounted at a time (DC-20): with one, the read functions of a component
- * mounted later always know which router to read.
+ * non-isolated provider mounted at a time (DC-20); pass `isolated` for a
+ * secondary memory router on the same page (DC-29).
  */
-export const RouterProvider = /*#__PURE__*/ mount<{ router: Router }>(
+export const RouterProvider = /*#__PURE__*/ mount<RouterProviderProps>(
   (renew, props) => {
-    const { router } = props;
+    const { router, isolated } = props;
     const alreadyMounted = () =>
       new Error(
         'One RouterProvider per document: unmount the other one first.'
       );
-    if (getMountedRouter()) throw alreadyMounted();
+    if (!isolated && getMountedRouter()) throw alreadyMounted();
     const resets = new Set<() => void>();
     let seen = router.state;
 
     mountCallback(() => {
-      if (getMountedRouter()) throw alreadyMounted();
-      setMountedRouter(router);
+      if (!isolated) {
+        if (getMountedRouter()) throw alreadyMounted();
+        setMountedRouter(router);
+      }
       const update = () => {
         const moved = router.state.location !== seen.location;
         const changed = router.state !== seen;
@@ -192,7 +206,7 @@ export const RouterProvider = /*#__PURE__*/ mount<{ router: Router }>(
       const unsubscribe = router.subscribe(update);
       return () => {
         unsubscribe();
-        if (getMountedRouter() === router) setMountedRouter(null);
+        if (!isolated && getMountedRouter() === router) setMountedRouter(null);
       };
     });
 
@@ -244,10 +258,65 @@ export type LinkProps = {
   replace?: boolean;
   state?: unknown;
   preventScrollReset?: boolean;
+  /** Preload strategy (`'intent' | 'render' | 'none'`); overrides router `defaultPreload` (DC-32). */
+  preload?: PreloadStrategy;
   [attribute: string]: unknown;
 };
 
 type ClickHandler = (event: MouseEvent) => void;
+type EventHandler = (event: Event) => void;
+
+/** Manages `'intent'` and `'render'` preload timers for a Link or NavLink. */
+const useLinkPreload = (
+  link: ReturnType<typeof useLinkContext>,
+  props: LinkProps
+) => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const cancel = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  mountCallback(() => {
+    const router = link.router();
+    if ((props.preload ?? router.defaultPreload) === 'render') {
+      router.preloadRoute(link.resolve(props.to));
+    }
+    return cancel;
+  });
+
+  return (
+    router: Router,
+    target: ReturnType<typeof resolveTo>,
+    currentProps: LinkProps
+  ): Record<string, unknown> | null => {
+    const strategy = currentProps.preload ?? router.defaultPreload;
+    if (strategy !== 'intent') return null;
+    const schedule = () => {
+      cancel();
+      const delay = router.preloadDelay;
+      if (delay <= 0) router.preloadRoute(target);
+      else
+        timer = setTimeout(() => {
+          timer = null;
+          router.preloadRoute(target);
+        }, delay);
+    };
+    const wrap =
+      (existing: unknown, fn: () => void): EventHandler =>
+      event => {
+        if (typeof existing === 'function') (existing as EventHandler)(event);
+        fn();
+      };
+    return {
+      onMouseEnter: wrap(currentProps.onMouseEnter, schedule),
+      onFocus: wrap(currentProps.onFocus, schedule),
+      onMouseLeave: wrap(currentProps.onMouseLeave, cancel),
+      onBlur: wrap(currentProps.onBlur, cancel),
+    };
+  };
+};
 
 /**
  * The `<a>` of a Link or NavLink: the router's own props are taken out, the
@@ -258,10 +327,18 @@ const anchor = (
   props: LinkProps,
   target: ReturnType<typeof resolveTo>,
   children: unknown[],
-  extra?: Record<string, unknown>
+  extra?: Record<string, unknown> | null
 ) => {
-  const { to, replace, state, preventScrollReset, onClick, end, ...rest } =
-    props;
+  const {
+    to,
+    replace,
+    state,
+    preventScrollReset,
+    preload,
+    onClick,
+    end,
+    ...rest
+  } = props;
   const click: ClickHandler = event => {
     if (onClick) (onClick as ClickHandler)(event);
     if (
@@ -289,7 +366,18 @@ const anchor = (
 export const Link = /*#__PURE__*/ mount<LinkProps>(
   (_renew, props, children) => {
     const link = useLinkContext();
-    return () => anchor(link.router(), props, link.resolve(props.to), children);
+    const preloadHandlers = useLinkPreload(link, props);
+    return () => {
+      const router = link.router();
+      const target = link.resolve(props.to);
+      return anchor(
+        router,
+        props,
+        target,
+        children,
+        preloadHandlers(router, target, props)
+      );
+    };
   }
 );
 
@@ -300,6 +388,7 @@ export type NavLinkProps = {
   replace?: boolean;
   state?: unknown;
   preventScrollReset?: boolean;
+  preload?: PreloadStrategy;
   end?: boolean;
   class?: string | ((state: NavLinkState) => string);
   [attribute: string]: unknown;
@@ -316,6 +405,7 @@ const isAt = (pathname: string, target: string, end?: boolean) =>
 export const NavLink = /*#__PURE__*/ mount<NavLinkProps>(
   (_renew, props, children) => {
     const link = useLinkContext();
+    const preloadHandlers = useLinkPreload(link, props as LinkProps);
     const location = useLocation();
     const navigation = useNavigation();
     return () => {
@@ -336,6 +426,7 @@ export const NavLink = /*#__PURE__*/ mount<NavLinkProps>(
         );
       const { class: className } = props;
       return anchor(router, props as LinkProps, target, children, {
+        ...preloadHandlers(router, target, props as LinkProps),
         class:
           typeof className === 'function'
             ? className({ isActive, isPending })

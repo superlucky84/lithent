@@ -575,7 +575,17 @@ describe('route module updates in development (DC-25)', () => {
       ).lithentHmr;
       const file = normalizePath(join(dir, 'src/routes/a.tsx'));
       const extra = api.module(file, 'source', false);
-      expect(extra.ignoredExports).toEqual(['loader', 'handle']);
+      expect(extra.ignoredExports).toEqual([
+        'loader',
+        'clientLoader',
+        'hasServerLoader',
+        '__lithentServerLoaderHash',
+        'validateSearch',
+        'staleTime',
+        'handle',
+        'meta',
+        'links',
+      ]);
       expect(extra.code).toContain('["routes/a","again"]');
       expect(extra.code).toContain("from 'virtual:lithent-router/hmr'");
       // The hash follows the source.

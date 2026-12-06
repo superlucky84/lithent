@@ -47,12 +47,11 @@ const sameParams = (a: Params, b: Params) => {
  * component mounts (not at all on the server), catches up on what changed in
  * between, and renews only when the value read changed.
  */
-const useRouterValue = <T>(
-  name: string,
+const useRouterValueFor = <T>(
+  router: Router,
   select: (router: Router) => T,
   same: (a: T, b: T) => boolean = Object.is
 ): { value: T } => {
-  const router = routerOf(name);
   const renew = useRenew();
   const box = { value: select(router) };
   mountCallback(() => {
@@ -69,31 +68,29 @@ const useRouterValue = <T>(
   return box;
 };
 
-/** The params of the current location, from every route. */
-export const useParams = () =>
-  useRouterValue('useParams', r => paramsOf(r.state), sameParams);
+const paramsFor = (router: Router) =>
+  useRouterValueFor(router, r => paramsOf(r.state), sameParams);
 
-/** The current location, without the basename. */
-export const useLocation = () =>
-  useRouterValue(
-    'useLocation',
+const locationFor = (router: Router) =>
+  useRouterValueFor(
+    router,
     r => appLocation(r, r.state.location),
     (a: Location, b: Location) =>
       a.key === b.key && createPath(a) === createPath(b)
   );
 
-export const useNavigation = () =>
-  useRouterValue(
-    'useNavigation',
+const navigationFor = (router: Router) =>
+  useRouterValueFor(
+    router,
     r => r.state.navigation,
     (a: Navigation, b: Navigation) =>
       a.state === b.state &&
       (a.state === 'idle' || a.location === (b as typeof a).location)
   );
 
-export const useMatches = () =>
-  useRouterValue(
-    'useMatches',
+const matchesFor = (router: Router) =>
+  useRouterValueFor(
+    router,
     r => uiMatches(r.state),
     (a, b) =>
       a.length === b.length &&
@@ -105,9 +102,11 @@ export const useMatches = () =>
       )
   );
 
-/** The loader data of the route with this id, while it is matched. */
-export const useRouteLoaderData = <T = unknown>(id: string) =>
-  useRouterValue('useRouteLoaderData', r => r.state.loaderData[id] as T);
+const routeLoaderDataFor = <T = unknown>(router: Router, id: string) =>
+  useRouterValueFor(router, r => r.state.loaderData[id] as T);
+
+const routeSearchFor = <T = unknown>(router: Router, id: string) =>
+  useRouterValueFor(router, r => r.state.searchData[id] as T);
 
 type SearchInit =
   | string
@@ -115,13 +114,12 @@ type SearchInit =
   | Record<string, string>
   | [string, string][];
 
-export const useSearchParams = () => {
-  const search = useRouterValue(
-    'useSearchParams',
+const searchParamsFor = (router: Router) => {
+  const search = useRouterValueFor(
+    router,
     r => r.state.location.search,
     Object.is
   );
-  const router = routerOf('useSearchParams');
   const params = {
     get value() {
       return new URLSearchParams(search.value);
@@ -141,18 +139,73 @@ export const useSearchParams = () => {
   return [params, setSearchParams] as const;
 };
 
+const navigateFor = (router: Router) => {
+  const key = getComponentKey();
+  return (to: To | number, options?: NavigateOptions) => {
+    if (typeof to === 'number') return router.navigate(to);
+    const context = key ? findContext(key) : undefined;
+    return router.navigate(
+      resolveTo(
+        router,
+        context && context.router === router ? context : undefined,
+        to
+      ),
+      options
+    );
+  };
+};
+
+/** The params of the current location, from every route. */
+export const useParams = () => paramsFor(routerOf('useParams'));
+
+/** The current location, without the basename. */
+export const useLocation = () => locationFor(routerOf('useLocation'));
+
+export const useNavigation = () => navigationFor(routerOf('useNavigation'));
+
+export const useMatches = () => matchesFor(routerOf('useMatches'));
+
+/** The loader data of the route with this id, while it is matched. */
+export const useRouteLoaderData = <T = unknown>(id: string) =>
+  routeLoaderDataFor<T>(routerOf('useRouteLoaderData'), id);
+
+/** The validated search params of the route with this id, while it is matched (DC-32, #152). */
+export const useRouteSearch = <T = unknown>(id: string) =>
+  routeSearchFor<T>(routerOf('useRouteSearch'), id);
+
+export const useSearchParams = () =>
+  searchParamsFor(routerOf('useSearchParams'));
+
 /**
  * A function that navigates. Relative paths start from the route the
  * component is drawn under, found when the function is called.
  */
-export const useNavigate = () => {
-  const router = routerOf('useNavigate');
-  const key = getComponentKey();
-  return (to: To | number, options?: NavigateOptions) =>
-    typeof to === 'number'
-      ? router.navigate(to)
-      : router.navigate(
-          resolveTo(router, key ? findContext(key) : undefined, to),
-          options
-        );
+export const useNavigate = () => navigateFor(routerOf('useNavigate'));
+
+export type BoundRouterHooks = {
+  useParams: typeof useParams;
+  useLocation: typeof useLocation;
+  useNavigation: typeof useNavigation;
+  useMatches: typeof useMatches;
+  useRouteLoaderData: typeof useRouteLoaderData;
+  useRouteSearch: typeof useRouteSearch;
+  useSearchParams: typeof useSearchParams;
+  useNavigate: typeof useNavigate;
 };
+
+/**
+ * Read functions bound directly to a specific `router` instance (DC-29, #153).
+ * Always reads that router regardless of tree position or mounted providers,
+ * and tree-shakes out of apps that don't import it.
+ */
+export const createRouterHooks = (router: Router): BoundRouterHooks => ({
+  useParams: () => paramsFor(router),
+  useLocation: () => locationFor(router),
+  useNavigation: () => navigationFor(router),
+  useMatches: () => matchesFor(router),
+  useRouteLoaderData: <T = unknown>(id: string) =>
+    routeLoaderDataFor<T>(router, id),
+  useRouteSearch: <T = unknown>(id: string) => routeSearchFor<T>(router, id),
+  useSearchParams: () => searchParamsFor(router),
+  useNavigate: () => navigateFor(router),
+});
