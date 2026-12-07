@@ -835,7 +835,7 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [x] **DC-34 (#154) `@lithent/router/vite`가 `ssr.noExternal`과 `test.server.deps.inline`에 `@lithent/router`와 함께 `'lithent'`를 추가한다.** (사용자, 2026-12-07)
   - 근거: 실제 `node_modules` 복사본 실측에서 `/^lithent$/` → `lithent-concurrent` alias는 외부 모듈로 실행되는 `lithent/ssr`·`lithent/helper`·`lithent/test`에 닿지 않아 Vite dev SSR·`vite build --ssr`·Vitest 모두에서 두 코어가 섞이는 문제를 확인했다(§8). Vite/Vitest는 패키지 이름(`'lithent'`)으로 매칭하므로 `'lithent'`를 추가해 3개 환경 모두 단일 코어를 보장한다.
 - [x] **DC-35 (#149) 라우트 `action`·`clientAction`·`<Form>`·`useSubmit`·`useActionData`·`submit`·SSR POST·`serverLoaders` `action` 분할을 구현하되, 제출 엔진(`action.ts`·`form.ts`)은 tree-shakeable하게 분리해 기존 8,500B 예산을 유지한다.** (사용자, 2026-12-07)
-  - 근거: 제출 로직을 `src/action.ts`(`submit(router, target, options)`)와 `src/form.ts`(`<Form>`)에 분리하고 `router.ts`에는 최소 `routerInternals` WeakMap만 둠으로써, 폼/액션을 쓰지 않는 앱(`ROUTER_TYPICAL`)이 **8,442 / 8,500B**(58B 여유, 기존 DC-28 예산 유지, `<Form>`·`useSubmit`·`useActionData`·`submit` 0B)에 머문다. `actionData`는 라우트 props(`RouteProps<L, S, A>.actionData`)와 `useActionData(routeId?)`(RQ-17 첫 render 정확) 양쪽으로 제공한다.
+  - 근거: 제출 로직을 `src/action.ts`(`submit(router, target, options)`)와 `src/form.ts`(`<Form>`)에 분리하고 `router.ts`에는 최소 `routerInternals` WeakMap만 둠으로써, 폼/액션을 쓰지 않는 앱(`ROUTER_TYPICAL`)이 **8,463 / 8,500B**(37B 여유, 기존 DC-28 예산 유지, `<Form>`·`useSubmit`·`useActionData`·`submit` 0B)에 머문다. `actionData`는 라우트 props(`RouteProps<L, S, A>.actionData`)와 `useActionData(routeId?)`(RQ-17 첫 render 정확) 양쪽으로 제공한다.
 
 Phase 12 진입 결정(2026-12-03):
 

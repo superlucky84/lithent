@@ -1,7 +1,7 @@
 {
   "type": "module",
   "name": "@lithent/router",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Nested routes, data loaders and code splitting for lithent, modeled on React Router's data and framework modes.",
   "main": "./dist/lithentRouter.cjs",
   "module": "./dist/lithentRouter.mjs",
@@ -80,7 +80,7 @@
     "check:mutations": "node scripts/check-mutations.mjs"
   },
   "peerDependencies": {
-    "lithent": "^1.27.1",
+    "lithent": "^1.28.0",
     "vite": "^8.0.0"
   },
   "peerDependenciesMeta": {

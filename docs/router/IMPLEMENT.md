@@ -881,9 +881,9 @@ Refs: RQ-25, DC-35, M-13
   - [x] `packages/router/src/router.ts`·`context.ts`·`components.tsx`·`hooks.ts`·`index.ts`: `action`/`clientAction`/`hasServerAction`·`actionData`·`Navigation` `'submitting'` 상태·`routerInternals` WeakMap·`resolveActionTarget`·`RouteProps<L, S, A>.actionData`·`useSubmit()`·`useActionData(routeId?)`(RQ-17 첫 render 정확, `createRouterHooks` 포함) 구현.
   - [x] `packages/router/src/server.tsx`: `createStaticHandler().query(request)` 비-GET(POST/PUT/PATCH/DELETE) 처리(전체 SSR POST: `action` → 쿠키 보존 GET `loader`·`data(..., status)` HTTP 상태 전파·오류 시 경계 상위 loader만 실행·`actionData` 직렬화/hydration, 및 `?_data=` POST JSON 응답·`Set-Cookie` 리다이렉트 보존).
   - [x] `packages/router/src/split-route.ts`·`vite.ts`: `serverLoaders: true`에서 `action` export 및 전용/공유 서버 import·헬퍼 AST 제거(`export const hasServerAction = true;`), HMR `ROUTE_EXPORTS` 및 `HMR_CODE`에 `action`·`clientAction`·`hasServerAction` 연결.
-  - [x] 테스트·변이·크기·문서: `src/tests/actions.test.tsx`(7개), `split-route.test.ts`(8개), `vite.test.ts`(`serverLoaders` action client/SSR e2e), `check-mutations.mjs` 21건(두 코어 21/21 DETECTED), `ROUTER_TYPICAL` **8,442 / 8,500B**(기존 DC-28 예산 내 58B 여유, `<Form>`/`useSubmit`/`useActionData`/`submit` 0B), README·설계 문서 동기화.
+  - [x] 테스트·변이·크기·문서: `src/tests/actions.test.tsx`(10개), `split-route.test.ts`(8개), `vite.test.ts`(`serverLoaders` action client/SSR e2e), `check-mutations.mjs` 21건(두 코어 21/21 DETECTED), `ROUTER_TYPICAL` **8,463 / 8,500B**(기존 DC-28 예산 내 37B 여유, `<Form>`/`useSubmit`/`useActionData`/`submit` 0B), README·설계 문서·공동 릴리스 메타데이터(`lithent` 1.28.0 + `@lithent/router` 0.2.0, `peerDependencies.lithent: "^1.28.0"`, `CHANGELOG.md`, `RELEASING.md`) 동기화.
 - 기본 테스트:
-  - [x] `pnpm build:router`, `typecheck`, `pnpm size`(8,442/8,500B), `pnpm test:router`(두 코어 18파일 208개 × 2), `check:mutations`(두 코어 21/21), `pnpm test:core`, `lithent-helper` 두 코어(17파일 81개 × 2), `pnpm verify:release` 통과.
+  - [x] `pnpm build`, `typecheck`, `pnpm size`(8,463/8,500B), `pnpm test:router`(두 코어 18파일 211개 × 2), `check:mutations`(두 코어 21/21), `pnpm test:core`, `lithent-helper` 두 코어(17파일 81개 × 2), `pnpm verify:release`, `pnpm release:plan` + `verify-plan-consumers` 통과.
 
 Files:
 - `packages/router/src/action.ts` (added)
@@ -901,6 +901,10 @@ Files:
 - `packages/router/src/tests/vite.test.ts` (modified)
 - `packages/router/scripts/check-mutations.mjs` (modified)
 - `packages/router/README.md` (modified)
+- `package.json` (modified)
+- `packages/router/package.json` (modified)
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
 - `docs/router/REQUIREMENTS.md` (modified)
 - `docs/router/DESIGN.md` (modified)
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
@@ -908,8 +912,7 @@ Files:
 
 ## Handoff
 
-- 완료: Phase 18~20 완료 — 남은 라우터 관련 이슈 **#155**(`lithent/helper` `<ErrorBoundary resetKeys>` + 라우터 `resets` Set 제거), **#154**(실제 `node_modules` concurrent alias 실측 + `@lithent/router/vite` `'lithent'` 인라인 추가), **#149**(라우트 `action`/`clientAction`/`hasServerAction`, `<Form>`, `useSubmit`, `useActionData`, `submit`, `submitting` 내비게이션 상태, SSR POST + `?_data=` POST, `serverLoaders: true` `action` AST 제거) 구현·검증·독립 리뷰 1차 지적(Critical 3건·Warning 6건·Nit) 반영·문서 동기화 완료.
-- 릴리스 주의(Warning #4): `@lithent/router`가 `lithent/helper` `<ErrorBoundary resetKeys>`(#155)에 의존하므로, `@lithent/router`를 npm에 발행하기 전에 반드시 `lithent`(1.28.0)와 함께 공동 릴리스로 묶어 `packages/router/package.json`의 `peerDependencies.lithent`를 상향(`^1.28.0`)하고 `CHANGELOG.md`·`RELEASING.md`·`docs/router/REQUIREMENTS.md` §4를 갱신해야 한다.
-- 다음: `doc-driven-reviewer-v1` 독립 재리뷰 통과 후 `feat/router-actions-and-cleanup` 브랜치 푸시·PR 생성 및 `lithent` + `@lithent/router` 공동 릴리스 준비 여부 사용자 확인.
+- 완료: Phase 18~20 완료 및 공동 릴리스(`lithent` 1.28.0 + `@lithent/router` 0.2.0, `peerDependencies.lithent: "^1.28.0"`) 준비 완료 — **#155**(`lithent/helper` `<ErrorBoundary resetKeys>` + 라우터 `resets` Set 제거), **#154**(실제 `node_modules` concurrent alias 실측 + `@lithent/router/vite` `'lithent'` 인라인 추가), **#149**(라우트 `action`/`clientAction`/`hasServerAction`, `<Form>`, `useSubmit`, `useActionData`, `submit`, `submitting` 내비게이션 상태, SSR POST + `?_data=` POST, `serverLoaders: true` `action` AST 제거) 구현·검증·독립 코드 리뷰 Round 2 `APPROVE`·릴리스 계획/소비자 검증 완료.
+- 다음: PR 병합 후 `main`에서 Validate 수동 실행으로 `lithent@1.28.0` → `@lithent/router@0.2.0` OIDC 발행. 발행 후 별도 후속 PR에서 `createLithent/{express,basic}` 템플릿 의존성을 `@lithent/router ^0.2.0`·`lithent ^1.28.0`으로 상향(DC-17).
 - 막힌 것: 없음.
 - 기준 커밋: `feat/router-actions-and-cleanup` 최신 커밋

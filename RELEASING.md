@@ -1,5 +1,28 @@
 # 릴리스 절차
 
+## lithent 1.28.0 / @lithent/router 0.2.0 릴리스
+
+2026-12-07 사용자 요청으로 라우터 후속 이슈 7건(`#149`·`#150`·`#151`·`#152`·`#153`·`#154`·`#155`)을 함께 배포한다(라우터
+[REQUIREMENTS](./docs/router/REQUIREMENTS.md)·[DESIGN](./docs/router/DESIGN.md) DC-28~DC-35·[IMPLEMENT](./docs/router/IMPLEMENT.md)
+Phase 13~20). 대상은 **`lithent` 1.28.0**과 **`@lithent/router` 0.2.0** 두 패키지이며, 변경 내용은
+[CHANGELOG](./CHANGELOG.md#2026-12-07)의 2026-12-07 절에 기록한다.
+
+- **공동 릴리스 이유**: `@lithent/router` 0.2.0이 `lithent/helper` `<ErrorBoundary resetKeys>`(#155)에 의존하므로
+  `packages/router/package.json`의 `peerDependencies.lithent`를 `^1.28.0`으로 올리고 `lithent` 1.28.0과 함께 발행한다.
+  `lithent` 코어(`src/`, `lithentConcurrent/src/`)는 0B 무변경이며 `lithent/helper`에 `resetKeys`를 추가하는 minor(1.27.1 → 1.28.0)다.
+  이전 릴리스에서 Unreleased에 남아 있던 `SKILL.md` 버전 치환 수정도 `lithent` 1.28.0에 함께 나간다.
+- **`@lithent/router` 0.1.0 → 0.2.0**: 라우트 `action`·`clientAction`·`<Form>`·`useSubmit`·`useActionData`·`submit`·SSR POST·`?_data=` POST·`serverLoaders` `action` AST 분할(#149), 서버 전용 `loader`·`clientLoader`·`?_data=` 배치 요청(#151), `meta`/`links`·`<Meta />`/`<Links />`(#150), `validateSearch`·`staleTime`/`router.invalidate`·`preloadRoute`/`<Link preload>`(#152), `createRouterHooks`·`<RouterProvider isolated />`(#153), `@lithent/router/vite` `lithent/*` concurrent alias 전파(#154), `<ErrorBoundary resetKeys={[state.location]}>` 정리(#155). 대표 앱 묶음(`ROUTER_TYPICAL`) brotli **8,463 / 8,500B**(DC-28 예산 내 37B 여유, `<Form>`·`useSubmit`·`useActionData`·`submit`·`<Meta />`·`<Links />`·`createRouterHooks` 미사용 시 0B).
+- **템플릿 제외(DC-17)**: `createLithent/{express,basic}`의 의존성은 `@lithent/router ^0.1.0`·`lithent ^1.27.1`을 유지한다.
+  `lithent` 1.28.0과 `@lithent/router` 0.2.0이 npm에 발행된 뒤 별도 PR에서 템플릿 의존성을 상향한다.
+
+**발행 순서 (사용자)**:
+
+1. PR CI(Validate: Quality·Chromium·Firefox·WebKit)가 모두 통과하면 merge commit으로 `main`에 병합한다.
+2. 병합 뒤 `main`을 대상으로 Validate 워크플로를 수동 실행(`workflow_dispatch`)한다. 두 패키지 모두 Trusted Publisher가 이미 설정돼 있어
+   `lithent@1.28.0` → `@lithent/router@0.2.0` 순서로 OIDC·provenance 발행 및 태그 생성·문서 배포가 진행된다.
+3. npm의 `lithent@1.28.0`·`@lithent/router@0.2.0` 및 provenance, 태그(`lithent@1.28.0`, `@lithent/router@0.2.0`)를 확인한 뒤
+   이 절에 발행 완료 기록을 남긴다. (이 절은 배포 계획이며 완료 기록이 아니다.)
+
 ## @lithent/router 0.1.0 릴리스
 
 2026-12-03 사용자 요청으로 새 패키지 `@lithent/router`를 처음 발행한다(라우터 [REQUIREMENTS](./docs/router/REQUIREMENTS.md)·

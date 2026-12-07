@@ -1,13 +1,58 @@
 # Release notes
 
-## Unreleased
+## 2026-12-07
 
-### lithent (next release)
+### lithent 1.28.0
 
+- `lithent/helper` `<ErrorBoundary>` accepts `resetKeys?: readonly unknown[]`
+  to automatically reset an active fallback error state when any key changes
+  (compared via `Object.is`, #155). Base and concurrent core bundles remain
+  unchanged (0B core impact).
 - The agent skill's `SKILL.md` shows the package version again. Since 1.25.3
   its front matter said `version: { { VERSION } }`: a formatter had rewritten
   the placeholder, and the build no longer replaced it. The build now fails
   when a placeholder is left in a built skill file.
+
+### @lithent/router 0.2.0
+
+- **Route `action` & `<Form>` (#149)**: Added route `action`, `clientAction`
+  (with `serverAction()`), `hasServerAction`, `<Form>`, `useSubmit()`,
+  `useActionData(routeId?)`, `submit(router, target, options)`,
+  `RouteProps.actionData`, and `useNavigation().state === 'submitting'`
+  (`formMethod`, `formAction`, `formEncType`, `formData`). Supports `?index`
+  disambiguation (including across pathless layouts), 405 error handling,
+  `staleTime` cache invalidation and loader revalidation, full-document SSR
+  POST (`action` → cookie-preserving GET loaders, `actionData` hydration),
+  `?_data=` POST JSON responses (preserving custom headers like `Set-Cookie`),
+  and AST stripping of `action` exports in client builds when
+  `serverLoaders: true`. Tree-shakes `<Form>`, `useSubmit`, `useActionData`,
+  and `submit` to 0B when unused (`ROUTER_TYPICAL` 8,463 / 8,500B).
+- **Server-only `loader` & `clientLoader` (#151)**: Opt-in
+  `lithentRouter({ serverLoaders: true })` strips server `loader` and
+  server-only imports from client bundles via AST analysis, batches client
+  navigations through `?_data=` requests handled directly by
+  `createStaticHandler().query(request)`, and supports `clientLoader` and
+  `clientLoader.hydrate = true` with HMR/HDR.
+- **Route `meta` / `links` & `<Meta />` / `<Links />` (#150)**: Deepest-match
+  `meta` resolution and root-to-leaf deduplicated `links` rendering across SSR,
+  hydration, client transitions, and Vite HMR.
+- **Search validation, loader cache, and intent preload (#152)**: Added
+  `validateSearch` (plain functions and Standard Schema v1) with
+  `useRouteSearch(id)`, `staleTime` LRU loader caching with
+  `router.invalidate(routeId?)`, and `router.preloadRoute(to)` /
+  `<Link preload="intent" | "render" | "none" />`.
+- **Multi-router support (#153)**: Added `createRouterHooks(router)` and
+  `<RouterProvider isolated />` so independent memory routers can coexist with
+  the main document router.
+- **Concurrent alias propagation (#154)** & **ErrorBoundary cleanup (#155)**:
+  `@lithent/router/vite` now includes `'lithent'` alongside `'@lithent/router'`
+  in `ssr.noExternal` and Vitest `test.server.deps.inline` so `lithent/ssr`,
+  `lithent/helper`, and `lithent/test` follow `/^lithent$/` →
+  `lithent-concurrent` aliases; route error boundaries now reset via
+  `<ErrorBoundary resetKeys={[state.location]}>`.
+- Requires `lithent` ^1.28.0.
+
+## 2026-12-03
 
 ### create-lithent templates (no package release)
 
@@ -17,8 +62,6 @@
   use `@lithent/lithent-vite` ^0.5.0.
 - Docs: Router, Routes from files and Server rendering guides (English and
   Korean).
-
-## 2026-12-03
 
 ### @lithent/router 0.1.0 (new package)
 
