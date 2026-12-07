@@ -908,9 +908,8 @@ Files:
 
 ## Handoff
 
-- 완료: Phase 18~20 완료 — 남은 라우터 관련 이슈 **#155**(`lithent/helper` `<ErrorBoundary resetKeys>` + 라우터 `resets` Set 제거), **#154**(실제 `node_modules` concurrent alias 실측 + `@lithent/router/vite` `'lithent'` 인라인 추가), **#149**(라우트 `action`/`clientAction`/`hasServerAction`, `<Form>`, `useSubmit`, `useActionData`, `submit`, `submitting` 내비게이션 상태, SSR POST + `?_data=` POST, `serverLoaders: true` `action` AST 제거) 구현·검증·크기 예산(8,442/8,500B, 기존 DC-28 예산 내 유지)·문서 동기화 완료.
-- 다음: `doc-driven-reviewer-v1` 독립 리뷰 수행 후 `feat/router-actions-and-cleanup` 브랜치 푸시·PR 생성 및 `lithent` + `@lithent/router` 공동 릴리스 준비 여부 사용자 확인.
+- 완료: Phase 18~20 완료 — 남은 라우터 관련 이슈 **#155**(`lithent/helper` `<ErrorBoundary resetKeys>` + 라우터 `resets` Set 제거), **#154**(실제 `node_modules` concurrent alias 실측 + `@lithent/router/vite` `'lithent'` 인라인 추가), **#149**(라우트 `action`/`clientAction`/`hasServerAction`, `<Form>`, `useSubmit`, `useActionData`, `submit`, `submitting` 내비게이션 상태, SSR POST + `?_data=` POST, `serverLoaders: true` `action` AST 제거) 구현·검증·독립 리뷰 1차 지적(Critical 3건·Warning 6건·Nit) 반영·문서 동기화 완료.
+- 릴리스 주의(Warning #4): `@lithent/router`가 `lithent/helper` `<ErrorBoundary resetKeys>`(#155)에 의존하므로, `@lithent/router`를 npm에 발행하기 전에 반드시 `lithent`(1.28.0)와 함께 공동 릴리스로 묶어 `packages/router/package.json`의 `peerDependencies.lithent`를 상향(`^1.28.0`)하고 `CHANGELOG.md`·`RELEASING.md`·`docs/router/REQUIREMENTS.md` §4를 갱신해야 한다.
+- 다음: `doc-driven-reviewer-v1` 독립 재리뷰 통과 후 `feat/router-actions-and-cleanup` 브랜치 푸시·PR 생성 및 `lithent` + `@lithent/router` 공동 릴리스 준비 여부 사용자 확인.
 - 막힌 것: 없음.
 - 기준 커밋: `feat/router-actions-and-cleanup` 최신 커밋
-
-

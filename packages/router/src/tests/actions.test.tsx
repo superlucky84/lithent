@@ -24,6 +24,7 @@ import {
   redirect,
   submit,
   useActionData,
+  useLocation,
   useNavigation,
   useSubmit,
 } from '../index';
@@ -644,9 +645,9 @@ describe('route action, <Form>, useSubmit, useActionData, and SSR POST (#149)', 
               }
               return data({ fieldError: 'Invalid email' }, { status: 400 });
             },
-            Component: mount<RouteProps>(() => ({ loaderData, actionData }) => {
+            Component: mount<RouteProps>(() => {
               const ad = useActionData<{ fieldError?: string }>();
-              return (
+              return ({ loaderData, actionData }) => (
                 <section>
                   <span>{String(loaderData)}</span>
                   <strong id="prop">
@@ -819,4 +820,299 @@ describe('route action, <Form>, useSubmit, useActionData, and SSR POST (#149)', 
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it('handles basename DOM <Form> submissions via useSubmit and submit() without double-prepending basename', async () => {
+    const hits: string[] = [];
+    let formSubmit: ReturnType<typeof useSubmit> | undefined;
+
+    const routes: RouteObject[] = [
+      {
+        id: 'root',
+        path: '/',
+        Component: mount(() => () => (
+          <div>
+            <Outlet />
+          </div>
+        )),
+        children: [
+          {
+            id: 'idx',
+            index: true,
+            action: async ({ request }) => {
+              const fd = await request.formData();
+              hits.push(`idx:${fd.get('v')}`);
+              return { from: 'idx', v: fd.get('v') };
+            },
+            Component: mount(() => {
+              const submitForm = useSubmit();
+              formSubmit = submitForm;
+              const ad = useActionData<{ from: string; v: string }>();
+              return () => (
+                <div>
+                  <Form method="post" data-testid="post-form">
+                    <input name="v" value="from-index" />
+                    <button type="submit">Send</button>
+                  </Form>
+                  <Form method="get" action="/search" data-testid="get-form">
+                    <input name="q" value="hello" />
+                  </Form>
+                  <span data-testid="res">
+                    {ad.value ? `${ad.value.from}:${ad.value.v}` : 'none'}
+                  </span>
+                </div>
+              );
+            }),
+          },
+          {
+            id: 'search',
+            path: 'search',
+            action: async ({ request }) => {
+              const fd = await request.formData();
+              hits.push(`search:${fd.get('k')}`);
+              return { from: 'search', k: fd.get('k') };
+            },
+            Component: mount(() => {
+              const loc = useLocation();
+              return () => (
+                <div data-testid="search">
+                  {loc.value.pathname}
+                  {loc.value.search}
+                </div>
+              );
+            }),
+          },
+        ],
+      },
+    ];
+
+    const router = createMemoryRouter(routes, {
+      basename: '/app',
+      initialEntries: ['/app/'],
+    });
+    const { container, unmount } = render(<RouterProvider router={router} />);
+
+    try {
+      const formEl = container.querySelector(
+        '[data-testid="post-form"]'
+      ) as HTMLFormElement;
+      const getFormEl = container.querySelector(
+        '[data-testid="get-form"]'
+      ) as HTMLFormElement;
+      expect(formEl.getAttribute('action')).toBe('/app?index');
+      expect(getFormEl.getAttribute('action')).toBe('/app/search');
+
+      // 1. useSubmit(formEl) on a DOM <Form> with basename="/app"
+      await act(() => formSubmit!(formEl));
+      expect(hits).toEqual(['idx:from-index']);
+      expect(router.state.errors).toBeNull();
+      expect(container.querySelector('[data-testid="res"]')?.textContent).toBe(
+        'idx:from-index'
+      );
+
+      // 2. Direct submit(router, formEl) with basename="/app"
+      await act(() => submit(router, formEl));
+      expect(hits).toEqual(['idx:from-index', 'idx:from-index']);
+      expect(router.state.errors).toBeNull();
+
+      // 3. GET <Form action="/search"> submitted via submit(router, getFormEl)
+      await act(() => submit(router, getFormEl));
+      expect(router.state.location.pathname).toBe('/app/search');
+      expect(router.state.location.search).toBe('?q=hello');
+      expect(
+        container.querySelector('[data-testid="search"]')?.textContent
+      ).toBe('/search?q=hello');
+    } finally {
+      unmount();
+      router.dispose();
+    }
+  });
+
+  it('does not duplicate fields or include unchecked checkboxes when passing a non-submit input to submit()', async () => {
+    let received: Array<[string, string]> = [];
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'save',
+          path: '/',
+          action: async ({ request }) => {
+            const fd = await request.formData();
+            received = Array.from(fd.entries()).map(([k, v]) => [k, String(v)]);
+            return { ok: true };
+          },
+          Component: mount(() => () => <div />),
+        },
+      ],
+      { initialEntries: ['/'] }
+    );
+
+    const form = document.createElement('form');
+    form.setAttribute('method', 'post');
+    const textInput = document.createElement('input');
+    textInput.name = 'title';
+    textInput.value = 'Note';
+    const uncheckedBox = document.createElement('input');
+    uncheckedBox.type = 'checkbox';
+    uncheckedBox.name = 'done';
+    uncheckedBox.value = 'yes';
+    uncheckedBox.checked = false;
+    form.appendChild(textInput);
+    form.appendChild(uncheckedBox);
+    document.body.appendChild(form);
+
+    try {
+      await submit(router, textInput);
+      expect(received).toEqual([['title', 'Note']]);
+
+      await submit(router, uncheckedBox);
+      expect(received).toEqual([['title', 'Note']]);
+
+      uncheckedBox.checked = true;
+      await submit(router, uncheckedBox);
+      expect(received).toEqual([
+        ['title', 'Note'],
+        ['done', 'yes'],
+      ]);
+    } finally {
+      form.remove();
+      router.dispose();
+    }
+  });
+
+  it('resolves actions across pathless layouts, handles ?index=2&index, targets layout pathnameBase on <Form>, preserves ?_data= POST headers, and skips target="_blank"', async () => {
+    const called: string[] = [];
+    const routes: RouteObject[] = [
+      {
+        id: 'root',
+        path: '/',
+        action: async () => {
+          called.push('root');
+          return data(
+            { hit: 'root' },
+            { headers: { 'Set-Cookie': 'action_ck=1' } }
+          );
+        },
+        Component: mount(() => () => (
+          <div>
+            <Outlet />
+          </div>
+        )),
+        children: [
+          {
+            id: 'auth',
+            Component: mount(() => () => (
+              <div>
+                <Outlet />
+              </div>
+            )),
+            children: [
+              {
+                id: 'auth-index',
+                index: true,
+                action: async () => {
+                  called.push('auth-index');
+                  return { hit: 'auth-index' };
+                },
+                Component: mount(() => () => <p>home</p>),
+              },
+            ],
+          },
+          {
+            id: 'dashboard',
+            path: 'dashboard',
+            action: async () => {
+              called.push('dashboard');
+              return { hit: 'dashboard' };
+            },
+            Component: mount(() => () => (
+              <div>
+                <Form method="post" data-testid="layout-form">
+                  <button type="submit">Layout Save</button>
+                </Form>
+                <Form method="post" target="_blank" data-testid="blank-form">
+                  <button type="submit">External</button>
+                </Form>
+                <Outlet />
+              </div>
+            )),
+            children: [
+              {
+                id: 'settings',
+                path: 'settings',
+                action: async () => {
+                  called.push('settings');
+                  return { hit: 'settings' };
+                },
+                Component: mount(() => () => <p>settings</p>),
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    // 1. Pathless layout: POST / hits root (layout), POST /?index and POST /?index=2&index hit auth-index
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/'],
+    });
+    await submit(router, { a: '1' }, { method: 'post', action: '/' });
+    expect(called).toEqual(['root']);
+
+    await submit(router, { a: '2' }, { method: 'post', action: '/?index' });
+    expect(called).toEqual(['root', 'auth-index']);
+
+    await submit(
+      router,
+      { a: '3' },
+      { method: 'post', action: '/?index=2&index' }
+    );
+    expect(called).toEqual(['root', 'auth-index', 'auth-index']);
+
+    // 2. Layout <Form method="post"> without action while on child /dashboard/settings targets /dashboard
+    await router.navigate('/dashboard/settings');
+    const { container, unmount } = render(<RouterProvider router={router} />);
+    try {
+      const layoutForm = container.querySelector(
+        '[data-testid="layout-form"]'
+      ) as HTMLFormElement;
+      expect(layoutForm.getAttribute('action')).toBe('/dashboard');
+      await act(async () => {
+        layoutForm.dispatchEvent(
+          new Event('submit', { bubbles: true, cancelable: true })
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(called[called.length - 1]).toBe('dashboard');
+
+      // 3. <Form target="_blank"> is not intercepted by the router
+      const blankForm = container.querySelector(
+        '[data-testid="blank-form"]'
+      ) as HTMLFormElement;
+      const blankEvent = new Event('submit', {
+        bubbles: true,
+        cancelable: true,
+      });
+      blankForm.dispatchEvent(blankEvent);
+      expect(blankEvent.defaultPrevented).toBe(false);
+    } finally {
+      unmount();
+      router.dispose();
+    }
+
+    // 4. Non-redirect data(..., { headers }) preserves Set-Cookie on ?_data= POST
+    const handler = createStaticHandler(routes);
+    const dataRes = (await handler.query(
+      new Request('http://localhost/?_data=root', {
+        method: 'POST',
+        body: new URLSearchParams({ ok: '1' }),
+      })
+    )) as Response;
+    expect(dataRes).toBeInstanceOf(Response);
+    expect(dataRes.headers.get('Set-Cookie')).toBe('action_ck=1');
+    expect(await dataRes.json()).toEqual({
+      __lithentData: true,
+      actionData: { root: { hit: 'root' } },
+      errors: null,
+    });
+  });
 });

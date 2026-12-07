@@ -2,7 +2,7 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `72222f3`
 - 작성일: 2026-11-26
-- 상태: **Phase 13~17 완료 (후속 이슈 #150·#151·#152·#153)** — 확정: DC-1~DC-32 ([DESIGN.md](./DESIGN.md) §15)
+- 상태: **Phase 13~20 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155)** — 확정: DC-1~DC-35 ([DESIGN.md](./DESIGN.md) §15)
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 사용자 대화 (2026-11-26, 후속 2026-12-06). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
   routeStore를 직접 만들어 쓴다. 중첩 라우트, 데이터 로더, 코드 스플리팅을 갖추고 concurrent 렌더링과 맞물리게 한다"
@@ -98,7 +98,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-16 | 문서: 문서 사이트 가이드(영어·한국어), 패키지 README, 에이전트 스킬 참고 문서, **디렉토리 규칙을 직접 만드는 예제**(§1.3) | 문서 빌드, M-7 |
 | RQ-18 | 스크롤: `<ScrollRestoration getKey? nonce?>`를 넣으면 RR과 같이 새 이동은 맨 위(`preventScrollReset`이면 그대로), hash는 그 요소, 뒤로·앞으로는 보던 위치로 간다. 위치는 새로고침 뒤에도 복원되고, SSR 페이지는 hydration 전에 복원된다(인라인 스크립트, CSP `nonce`). 넣지 않으면 라우터는 스크롤을 건드리지 않는다(DC-18) | 단위 테스트(두 코어), M-2 |
 | RQ-17 | 공개 읽기 API는 첫 빌드·업데이트 중 늦은 마운트·서버 렌더·hydration 어디서 불러도 **첫 render부터 정확한 값**을 준다. 트리 위치에 따라 늦게 맞춰지는 읽기 함수는 두지 않고, 사용자가 피해서 써야 하는 경우를 남기지 않는다(DESIGN §6.2, DC-6) | 읽기 함수마다 네 경우의 첫 render 값 테스트, M-1 |
-| RQ-19 | 멀티 라우터(#153, DC-29): `createRouterHooks(router)`가 특정 라우터에 묶인 읽기 함수(`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useSearchParams`·`useNavigate`·`useRouteSearch`)를 돌려준다. `<RouterProvider router={widgetRouter} isolated />`는 문서 전역 슬롯을 건드리지 않고 기존 `RouterProvider`와 공존하며, `isolated`가 없는 두 번째 `RouterProvider`는 DC-20대로 즉시 오류를 낸다 | 단위 테스트(두 코어), M-10 |
+| RQ-19 | 멀티 라우터(#153, DC-29): `createRouterHooks(router)`가 특정 라우터에 묶인 읽기 함수(`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useSearchParams`·`useNavigate`·`useRouteSearch`·`useActionData`·`useSubmit`)를 돌려준다. `<RouterProvider router={widgetRouter} isolated />`는 문서 전역 슬롯을 건드리지 않고 기존 `RouterProvider`와 공존하며, `isolated`가 없는 두 번째 `RouterProvider`는 DC-20대로 즉시 오류를 낸다 | 단위 테스트(두 코어), M-10 |
 | RQ-20 | `meta`·`links`(#150, DC-30): 라우트 객체·라우트 모듈이 `meta({ data, params, location, matches, error })`와 `links()`를 export할 수 있다. 루트 `Layout`의 `<head>` 안에 둔 `<Meta />`·`<Links />`가 SSR·hydration·클라이언트 이동에서 태그를 그린다. `meta`는 `meta`를 export한 가장 깊은 매치가 승리(RR 8.x)하고, `links`는 루트→잎 병합·중복 제거한다. 개발 HMR에서 `meta`·`links` 수정이 페이지를 유지한다 | 단위 테스트(두 코어 + SSR + Vite HMR), M-10 |
 | RQ-21 | 서버 전용 `loader`·`clientLoader`·모듈 분할(#151, DC-31): `lithentRouter({ serverLoaders: true })`를 켠 앱에서 클라이언트 빌드·개발은 라우트 모듈의 `loader`와 그 전용 import를 제거하고, 클라이언트 이동 시 같은 URL의 `?_data=` 배치 요청으로 서버 loader를 실행한다. `createStaticHandler().query(request)`가 `?_data=` 요청을 감지해 `{ loaderData, errors }` 또는 `{ redirect }` JSON `Response`를 반환한다. `clientLoader({ params, request, serverLoader })`와 `clientLoader.hydrate = true`를 지원한다. 0.1.0 기본 동작(`serverLoaders` 미설정)은 그대로 유지되고, 분할 모듈에서도 DC-25 HMR/HDR이 동작한다 | 단위 테스트(두 코어 + SSR + Vite 빌드/HMR), M-11 |
 | RQ-22 | TanStack 후보 3건(#152, DC-32): ① `validateSearch` 라우트 스키마 검증(`loader` 인자 `search`, 라우트 props `search`, `useRouteSearch(id)`, 순수 함수·Standard Schema 호환, 런타임 의존 0) ② loader 캐시(`staleTime` 라우터 기본 0·라우트별 override, `router.invalidate(routeId?)`, 같은 URL·HMR·`invalidate`는 캐시 우회) ③ intent preload(`router.preloadRoute(to)`, `<Link preload="intent" \| "render" \| "none" />`, `defaultPreload`·`preloadDelay`, chunk 프리로드 및 `staleTime > 0` 시 loader 워밍) | 단위 테스트(두 코어 + SSR), M-12 |

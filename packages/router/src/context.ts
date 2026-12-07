@@ -123,8 +123,23 @@ export const resolveTo = (
   return resolvePath(path, from);
 };
 
+/** Strips router `basename` from an absolute DOM `action`/`formaction` attribute. */
+export const stripActionBasename = (action: To, basename: string): To => {
+  if (
+    typeof action !== 'string' ||
+    action.charAt(0) !== '/' ||
+    action.charAt(1) === '/'
+  ) {
+    return action;
+  }
+  const parsed = parsePath(action);
+  const stripped = stripBasename(parsed.pathname || '/', basename);
+  return stripped != null ? { ...parsed, pathname: stripped } : action;
+};
+
 /**
- * Resolves a form/submit action relative to `context`, adding `?index` when a
+ * Resolves a form/submit action relative to `context`, targeting the current
+ * route's `pathnameBase` when `action` is omitted and adding `?index` when a
  * non-GET submission omits `action` inside an index route (DC-35, #149).
  */
 export const resolveActionTarget = (
@@ -135,14 +150,16 @@ export const resolveActionTarget = (
 ): Path => {
   if (action != null) return resolveTo(router, context, action);
   const loc = appLocation(router, router.state.location);
-  let search = loc.search;
+  const match = context ? router.state.matches[context.index] : undefined;
+  const pathname = match ? match.pathnameBase || '/' : loc.pathname;
+  const isLeaf = !context || context.index === router.state.matches.length - 1;
+  let search = isLeaf || pathname === loc.pathname ? loc.search : '';
   if (
     method.toUpperCase() !== 'GET' &&
-    context &&
-    router.state.matches[context.index]?.route.index &&
-    new URLSearchParams(search).get('index') !== ''
+    match?.route.index &&
+    !new URLSearchParams(search).getAll('index').includes('')
   ) {
     search = search ? `${search}&index` : '?index';
   }
-  return { pathname: loc.pathname, search, hash: '' };
+  return { pathname, search, hash: '' };
 };

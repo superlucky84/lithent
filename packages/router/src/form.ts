@@ -8,6 +8,7 @@ import {
   resolveActionTarget,
   resolveTo,
   routerOf,
+  stripActionBasename,
 } from './context';
 import type { FormEncType, FormMethod } from './router';
 import type { To } from './types';
@@ -66,9 +67,13 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
     const handleSubmit = (event: SubmitEvent) => {
       if (onSubmit) onSubmit(event);
       if (event.defaultPrevented) return;
-      event.preventDefault();
       const form = event.currentTarget as HTMLFormElement;
       const submitter = (event as SubmitEvent).submitter || null;
+      const formTarget =
+        submitter?.getAttribute('formtarget') ||
+        (rest.target as string | undefined);
+      if (formTarget && formTarget !== '_self') return;
+      event.preventDefault();
       const submitterMethod =
         (submitter?.getAttribute('formmethod') as FormMethod | null) || method;
       const submitterAction = submitter?.getAttribute('formaction');
@@ -77,7 +82,11 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
         encType;
       const resolvedAction =
         submitterAction != null
-          ? resolveTo(router, context, submitterAction)
+          ? resolveTo(
+              router,
+              context,
+              stripActionBasename(submitterAction, router.basename)
+            )
           : resolveActionTarget(router, context, action, submitterMethod);
 
       submit(router, form, {
@@ -96,7 +105,7 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
         ...rest,
         method: htmlMethod,
         action: router.createHref(target),
-        ...(encType ? { encType } : null),
+        ...(encType ? { enctype: encType } : null),
         onSubmit: handleSubmit,
       },
       ...(children as MiddleStateWDom[])

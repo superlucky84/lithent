@@ -366,7 +366,7 @@ const stripServerExportsFromDeclarator = (
         p.type === 'Property' ? (p.value as AstNode) : p,
         pNames
       );
-      if (pNames.size === 1 && [...pNames].every(n => SERVER_EXPORTS.has(n))) {
+      if (pNames.size > 0 && [...pNames].every(n => SERVER_EXPORTS.has(n))) {
         stripped.push(code.slice(p.start, p.end));
       } else {
         keptProps.push(code.slice(p.start, p.end));
@@ -390,10 +390,7 @@ const stripServerExportsFromDeclarator = (
       }
       const elNames = new Set<string>();
       collectPatternBindings(el, elNames);
-      if (
-        elNames.size === 1 &&
-        [...elNames].every(n => SERVER_EXPORTS.has(n))
-      ) {
+      if (elNames.size > 0 && [...elNames].every(n => SERVER_EXPORTS.has(n))) {
         stripped.push(code.slice(el.start, el.end));
         keptEls.push('');
       } else {

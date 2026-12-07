@@ -8,6 +8,7 @@ import {
   resolveActionTarget,
   resolveTo,
   routerOf,
+  stripActionBasename,
 } from './context';
 import type { Location } from './history';
 import type {
@@ -88,10 +89,13 @@ const navigationFor = (router: Router) =>
     router,
     r => r.state.navigation,
     (a: Navigation, b: Navigation) =>
-      a.state === b.state &&
-      (a.state === 'idle' ||
-        (a.location === (b as typeof a).location &&
-          a.formMethod === (b as typeof a).formMethod))
+      a === b ||
+      (a.state === b.state &&
+        (a.state === 'idle' ||
+          (a.location === (b as typeof a).location &&
+            a.formMethod === (b as typeof a).formMethod &&
+            a.formAction === (b as typeof a).formAction &&
+            a.formData === (b as typeof a).formData)))
   );
 
 const matchesFor = (router: Router) =>
@@ -115,12 +119,12 @@ const routeSearchFor = <T = unknown>(router: Router, id: string) =>
   useRouterValueFor(router, r => r.state.searchData[id] as T);
 
 const actionDataFor = <T = unknown>(router: Router, id?: string) =>
-  useRouterValueFor(router, r => {
+  useRouterValueFor<T | undefined>(router, r => {
     const ad = r.state.actionData;
-    if (!ad) return undefined as T;
-    if (id != null) return ad[id] as T;
+    if (!ad) return undefined;
+    if (id != null) return ad[id] as T | undefined;
     const keys = Object.keys(ad);
-    return (keys.length ? ad[keys[0]] : undefined) as T;
+    return (keys.length ? ad[keys[0]] : undefined) as T | undefined;
   });
 
 type SearchInit =
@@ -190,19 +194,16 @@ const submitFor = (router: Router) => {
       el?.getAttribute('method') ||
       el?.form?.getAttribute('method') ||
       'get';
-    const rawAction =
-      options.action ??
+    const domAction =
       submitter?.getAttribute('formaction') ??
       el?.getAttribute('formaction') ??
       el?.getAttribute('action') ??
       el?.form?.getAttribute('action') ??
       undefined;
-    const action = resolveActionTarget(
-      router,
-      context,
-      rawAction || undefined,
-      method
-    );
+    const rawAction =
+      options.action ??
+      (domAction ? stripActionBasename(domAction, router.basename) : undefined);
+    const action = resolveActionTarget(router, context, rawAction, method);
     return submit(router, target, { ...options, action });
   };
 };

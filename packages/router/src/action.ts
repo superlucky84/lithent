@@ -1,6 +1,7 @@
 import { ErrorResponse, notFound } from './errors';
 import { createLocation } from './history';
 import { createPath, resolvePath } from './path';
+import { stripActionBasename } from './context';
 import {
   DATA_PARAM,
   IDLE,
@@ -28,9 +29,9 @@ import type { To } from './types';
 
 /**
  * Picks which matched route handles a non-GET action submission (DC-35, #149):
- * `?index` targets the matched index route; otherwise a parent layout at the
- * same pathname with an action beats its index child, else deepest route with
- * an action wins.
+ * `?index` targets the matched index route; otherwise any ancestor layout at
+ * the same pathname with an action beats its index child (including across
+ * pathless layouts), else deepest route with an action wins.
  */
 export const findActionMatch = (
   matches: DataRouteMatch[],
@@ -38,17 +39,14 @@ export const findActionMatch = (
   hasAction: (route: DataRoute) => boolean
 ): DataRouteMatch | undefined => {
   const last = matches[matches.length - 1];
-  if (new URLSearchParams(search).get('index') === '') {
+  if (new URLSearchParams(search).getAll('index').includes('')) {
     return last && last.route.index && hasAction(last.route) ? last : undefined;
   }
-  if (
-    last &&
-    last.route.index &&
-    matches.length > 1 &&
-    matches[matches.length - 2].pathname === last.pathname &&
-    hasAction(matches[matches.length - 2].route)
-  ) {
-    return matches[matches.length - 2];
+  if (last && last.route.index) {
+    for (let i = matches.length - 2; i >= 0; i--) {
+      if (matches[i].pathname !== last.pathname) break;
+      if (hasAction(matches[i].route)) return matches[i];
+    }
   }
   for (let i = matches.length - 1; i >= 0; i--) {
     if (hasAction(matches[i].route)) return matches[i];
@@ -70,8 +68,18 @@ const isTag = (el: unknown, tags: string[]): el is HTMLElement =>
   typeof (el as { tagName?: unknown }).tagName === 'string' &&
   tags.includes((el as HTMLElement).tagName.toUpperCase());
 
+const isSubmitButton = (el: HTMLElement | null): boolean => {
+  if (!el) return false;
+  const tag = el.tagName.toUpperCase();
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  if (tag === 'BUTTON') return type !== 'button' && type !== 'reset';
+  if (tag === 'INPUT') return type === 'submit' || type === 'image';
+  return false;
+};
+
 const extractSubmission = (
   target: SubmitTarget,
+  basename: string,
   options: SubmitOptions = {}
 ): {
   formMethod: Uppercase<FormMethod>;
@@ -81,20 +89,26 @@ const extractSubmission = (
 } => {
   let form: HTMLFormElement | null = null;
   let submitter: HTMLElement | null = options.submitter || null;
+  let standaloneControl: HTMLButtonElement | HTMLInputElement | null = null;
   let formData: FormData;
 
   if (isTag(target, ['FORM'])) {
     form = target as HTMLFormElement;
   } else if (isTag(target, ['BUTTON', 'INPUT'])) {
-    submitter = target;
-    form =
-      (target as unknown as HTMLButtonElement | HTMLInputElement).form || null;
+    const control = target as unknown as HTMLButtonElement | HTMLInputElement;
+    form = control.form || null;
+    if (isSubmitButton(target)) {
+      submitter = target;
+    } else if (!form) {
+      standaloneControl = control;
+    }
   }
 
   if (form) {
     formData = new FormData(form);
     if (
       submitter &&
+      isSubmitButton(submitter) &&
       (submitter as HTMLButtonElement).name &&
       !(submitter as HTMLButtonElement).disabled
     ) {
@@ -113,6 +127,17 @@ const extractSubmission = (
         (submitter as HTMLButtonElement).name,
         (submitter as HTMLButtonElement).value || ''
       );
+    }
+  } else if (standaloneControl) {
+    formData = new FormData();
+    const type = (standaloneControl.getAttribute('type') || '').toLowerCase();
+    const isCheckable = type === 'checkbox' || type === 'radio';
+    if (
+      standaloneControl.name &&
+      !standaloneControl.disabled &&
+      (!isCheckable || (standaloneControl as HTMLInputElement).checked)
+    ) {
+      formData.append(standaloneControl.name, standaloneControl.value || '');
     }
   } else if (target instanceof FormData) {
     formData = target;
@@ -139,11 +164,13 @@ const extractSubmission = (
     submitter?.getAttribute('formenctype') ||
     form?.getAttribute('enctype') ||
     'application/x-www-form-urlencoded';
-  const action =
-    options.action ??
+  const domAction =
     submitter?.getAttribute('formaction') ??
     form?.getAttribute('action') ??
     undefined;
+  const action =
+    options.action ??
+    (domAction ? stripActionBasename(domAction, basename) : undefined);
 
   return {
     formMethod: rawMethod.toUpperCase() as Uppercase<FormMethod>,
@@ -208,7 +235,7 @@ export const submit = async (
     formEncType,
     formData,
     action: rawAction,
-  } = extractSubmission(target, options);
+  } = extractSubmission(target, basename, options);
 
   if (formMethod === 'GET') {
     const params = new URLSearchParams();
@@ -442,9 +469,14 @@ export const submit = async (
       if (typeof window !== 'undefined') window.location.replace(url.href);
       return;
     }
+    const nextPath = url.pathname + url.search + url.hash;
+    const replace =
+      options.replace == null
+        ? nextPath === createPath(router.state.location)
+        : options.replace;
     return startNavigation(
-      createLocation(url.pathname + url.search + url.hash),
-      options.replace ? 'REPLACE' : 'PUSH',
+      createLocation(nextPath),
+      replace ? 'REPLACE' : 'PUSH',
       {
         redirects: 1,
         forceRevalidate: true,

@@ -563,9 +563,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   - 다시 돌리기: 같은 URL로 replace 이동(`preventScrollReset`, 기록 state 유지), 진행 중인 이동이 있으면 끝난 뒤. 등록된 라우터가
     없거나(다른 방법으로 만든 라우터) URL에 hash가 있으면 새로고침. 컴포넌트가 없는 라우트 모듈은 accept가 없어 예전처럼 새로고침
   - 같은 파일을 두 라우트가 쓰면 두 id 모두 갱신하고, 매니페스트에도 두 id를 쓴다
-- `config` 훅에서 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`를 더한다. 그래야 Vite SSR과 Vitest에서도
-  라우터가 사용자 alias를 따라 앱과 같은 코어를 쓴다(§8, Phase 1에서 `ssrLoadModule` 기본값은 base, `noExternal`이면 concurrent로
-  확인. Vitest는 Phase 5에서 확인).
+- `config` 훅에서 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`와 `lithent`를 더한다. 그래야 Vite SSR과 Vitest에서도
+  라우터와 `lithent/ssr`·`lithent/helper`·`lithent/test` 서브패스 모두 사용자 alias를 따라 앱과 같은 코어를 쓴다(§8, DC-34, #154).
 - 구현(2026-12-01, Phase 5): `@lithent/router/routes`(`src/routes.ts`), `@lithent/router/vite`(`src/vite.ts`, 기본 export가
   플러그인, `ROUTES_MODULE`·`MANIFEST_FILE` 상수). `routes.ts`는 Vite `runnerImport`로 실행하고 앱의 `resolve.alias`를 넘긴다.
   개발 서버: `routes.ts` 변경, 또는 루트·`routes.ts`에 적힌 라우트 파일의 추가·삭제 → 가상 모듈 무효화 + 전체 새로고침.

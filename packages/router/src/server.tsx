@@ -1,7 +1,7 @@
 import { mount } from 'lithent';
 import { drawRoute } from './components';
 import { renderErrorHandlers, scrollScripts } from './context';
-import { isRouteErrorResponse } from './errors';
+import { DataWithResponseInit, isRouteErrorResponse } from './errors';
 import { createLocation } from './history';
 import type { Location } from './history';
 import { matchRoutes } from './match';
@@ -330,12 +330,18 @@ export const createStaticHandler = (
           );
         }
 
-        const actionOutcome = await settle(() =>
-          targetMatch.route.action!({
+        let actionHeaders: Headers | undefined;
+        const actionOutcome = await settle(async () => {
+          const raw = await targetMatch.route.action!({
             params: targetMatch.params,
             request: effectiveRequest,
-          })
-        );
+          });
+          if (raw instanceof Response) actionHeaders = raw.headers;
+          else if (raw instanceof DataWithResponseInit && raw.init.headers) {
+            actionHeaders = new Headers(raw.init.headers);
+          }
+          return raw;
+        });
 
         if ('redirect' in actionOutcome) {
           return toRedirectResponse(
@@ -363,7 +369,8 @@ export const createStaticHandler = (
               actionData,
               errors: null,
             },
-            actionStatus || 200
+            actionStatus || 200,
+            actionHeaders
           );
         }
 

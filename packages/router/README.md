@@ -83,22 +83,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   return redirect('/items');
 };
 
-export default mount<RouteProps<never, never, typeof action>>(
-  () =>
-    ({ actionData }) => {
-      const nav = useNavigation();
-      const latest = useActionData<{ error?: string }>();
-      return (
-        <Form method="post">
-          <input name="title" />
-          <button disabled={nav.value.state === 'submitting'}>Save</button>
-          {(actionData?.error || latest.value?.error) && (
-            <p>{actionData?.error || latest.value?.error}</p>
-          )}
-        </Form>
-      );
-    }
-);
+export default mount<RouteProps<never, never, typeof action>>(() => {
+  const nav = useNavigation();
+  const latest = useActionData<{ error?: string }>();
+  return ({ actionData }) => (
+    <Form method="post">
+      <input name="title" />
+      <button disabled={nav.value.state === 'submitting'}>Save</button>
+      {(actionData?.error || latest.value?.error) && (
+        <p>{actionData?.error || latest.value?.error}</p>
+      )}
+    </Form>
+  );
+});
 ```
 
 - `<Form>` renders a real `<form>` for progressive enhancement and intercepts
@@ -247,15 +244,15 @@ their request straight to `query`.
 
 ## Entry points
 
-| Path                        | Runs in         | Contents                                                                                                                                      |
-| --------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Path                        | Runs in         | Contents                                                                                                                                   |
+| --------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@lithent/router`           | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `Meta`, `Links`, `ScrollRestoration`, hooks, `createRouterHooks` |
-| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                        |
-| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                          |
-| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                |
-| `@lithent/router/vite`      | Node (build)    | the Vite plugin (needs `vite` 8)                                                                                                              |
-| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                            |
-| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                     |
+| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                     |
+| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                       |
+| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                             |
+| `@lithent/router/vite`      | Node (build)    | the Vite plugin (needs `vite` 8)                                                                                                           |
+| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                         |
+| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                  |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

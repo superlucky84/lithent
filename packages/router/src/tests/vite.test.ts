@@ -299,6 +299,7 @@ describe('the Vite plugin, on a small project', () => {
           exports: {
             '.': './index.mjs',
             './ssr': './ssr.mjs',
+            './helper': './helper.mjs',
             './test': './test.mjs',
           },
         })
@@ -307,6 +308,10 @@ describe('the Vite plugin, on a small project', () => {
       put(
         'node_modules/lithent/ssr.mjs',
         "import { core } from 'lithent';\nexport const ssrCore = core;\n"
+      );
+      put(
+        'node_modules/lithent/helper.mjs',
+        "import { core } from 'lithent';\nexport const helperCore = core;\n"
       );
       put(
         'node_modules/lithent/test.mjs',
@@ -331,8 +336,9 @@ describe('the Vite plugin, on a small project', () => {
         [
           "import { core } from 'lithent';",
           "import { ssrCore } from 'lithent/ssr';",
+          "import { helperCore } from 'lithent/helper';",
           "import { testCore } from 'lithent/test';",
-          'export const cores = { app: core, ssr: ssrCore, test: testCore };',
+          'export const cores = { app: core, ssr: ssrCore, helper: helperCore, test: testCore };',
         ].join('\n')
       );
 
@@ -355,6 +361,7 @@ describe('the Vite plugin, on a small project', () => {
         expect(mod.cores).toEqual({
           app: 'concurrent',
           ssr: 'concurrent',
+          helper: 'concurrent',
           test: 'concurrent',
         });
       } finally {
@@ -380,6 +387,7 @@ describe('the Vite plugin, on a small project', () => {
       expect(built.cores).toEqual({
         app: 'concurrent',
         ssr: 'concurrent',
+        helper: 'concurrent',
         test: 'concurrent',
       });
     } finally {

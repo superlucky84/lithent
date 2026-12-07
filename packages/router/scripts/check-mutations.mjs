@@ -161,7 +161,7 @@ const mutations = [
     id: 'action-index-target',
     rule: '?index disambiguates index route action from parent layout action (DC-35, #149)',
     file: 'src/action.ts',
-    find: "  if (new URLSearchParams(search).get('index') === '') {\n    return last && last.route.index && hasAction(last.route) ? last : undefined;\n  }\n",
+    find: "  if (new URLSearchParams(search).getAll('index').includes('')) {\n    return last && last.route.index && hasAction(last.route) ? last : undefined;\n  }\n",
     replace: '',
     tests: ['src/tests/actions.test.tsx'],
   },
