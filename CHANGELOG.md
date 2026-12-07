@@ -2,6 +2,11 @@
 
 ## 2026-12-07
 
+### create-lithent templates (no package release)
+
+- express and basic templates now target `@lithent/router` `^0.2.0` and
+  `lithent` `^1.28.0` after the 2026-12-07 joint release.
+
 ### lithent 1.28.0
 
 - `lithent/helper` `<ErrorBoundary>` accepts `resetKeys?: readonly unknown[]`

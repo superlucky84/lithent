@@ -9,10 +9,10 @@
     "start": "cross-env NODE_ENV=production node server.js"
   },
   "dependencies": {
-    "@lithent/router": "^0.1.0",
+    "@lithent/router": "^0.2.0",
     "cross-env": "^7.0.3",
     "express": "^4.21.1",
-    "lithent": "^1.27.1"
+    "lithent": "^1.28.0"
   },
   "devDependencies": {
     "@lithent/lithent-mdx": "^0.3.0",
