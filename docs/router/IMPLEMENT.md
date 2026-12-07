@@ -832,11 +832,85 @@ Files:
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
+## Phase 18 — #155 `lithent/helper` `<ErrorBoundary resetKeys>` 및 라우터 `resets` 제거: done
+
+Refs: RQ-23, DC-33, M-13
+
+- 진입 조건: Batch 1(Phase 13~17) `main` 병합(`632837f`), DC-33 확정.
+- 작업:
+  - [x] `helper/src/component/errorBoundary.tsx`: `ErrorBoundaryProps`에 `resetKeys?: readonly unknown[]` 추가, `Object.is` 배열 비교(`sameResetKeys`)와 스냅샷으로 첫 렌더 이후 키 변경 시 `phase === 'fallback'`일 때만 오류 상태를 자동 초기화(`phase === 'catching'`은 보존). 코어(`src/`, `lithentConcurrent/src/`) 무변경 0B.
+  - [x] `helper/src/tests/errorBoundary.test.tsx`: 테스트 29·30 추가(`resetKeys` 복구 시 실패 자식 재실행 없음, `Object.is(NaN, NaN)` 동등성, 배열 길이 변화, 교체된 자식의 새 오류 재포착).
+  - [x] `packages/router/src/{context.ts,components.tsx,server.tsx}`: `<ErrorBoundary>`에 `resetKeys: [state.location]`을 전달하고 `RouteContext.resets`·`RouterProvider` `resets` Set·`moved` 정리 로직 제거 (`ROUTER_TYPICAL` 8,368B → 8,350B, −18B).
+  - [x] `packages/router/scripts/check-mutations.mjs`: `error-reset` 변이를 `resetKeys: [state.location]` 대상으로 갱신.
+- 기본 테스트:
+  - [x] `pnpm build:helper`, `lithent-helper` 두 코어 테스트(17파일 81개 × 2), `pnpm build:router`, `pnpm test:router`(두 코어), `pnpm size`(코어 무변경 base 4,859B / concurrent 6,997B, 라우터 8,350B).
+
+Files:
+- `helper/src/component/errorBoundary.tsx` (modified)
+- `helper/src/tests/errorBoundary.test.tsx` (modified)
+- `packages/router/src/context.ts` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+
+## Phase 19 — #154 `lithent/ssr`·`lithent/helper`·`lithent/test` concurrent alias 실측 및 수정: done
+
+Refs: RQ-24, DC-34, M-13
+
+- 진입 조건: Phase 18 완료, DC-34 확정.
+- 작업:
+  - [x] 실제 `node_modules` 복사본(symlink 없음)으로 `/^lithent$/` → `lithent-concurrent` alias 매트릭스 실측: 기존 `['@lithent/router']`만 있을 때는 Vite dev SSR(`ssrLoadModule`)·`vite build --ssr`·Vitest 모두에서 `lithent/ssr`·`lithent/helper`·`lithent/test`가 base 코어를 로드해 `<StaticRouterProvider>`/`<ErrorBoundary>`/`lithent/test` `mountCallback`이 깨짐을 확인. `['@lithent/router', 'lithent']` 적용 후 3개 환경 모두 단일 concurrent 코어(및 비-alias base 코어) 정상 동작 확인.
+  - [x] `packages/router/src/vite.ts`: `config()` 훅을 `ssr: { noExternal: ['@lithent/router', 'lithent'] }`, `test: { server: { deps: { inline: ['@lithent/router', 'lithent'] } } }`로 확장.
+  - [x] `packages/router/src/tests/vite.test.ts` + `packages/router/scripts/check-mutations.mjs`: 실제 `node_modules` 픽스처로 `ssrLoadModule`·`vite build --ssr` 회귀 테스트 및 `concurrent-subpath-alias` 변이 추가.
+- 기본 테스트:
+  - [x] `vite.test.ts` 17/17 통과(두 코어), `concurrent-subpath-alias` 변이 DETECTED.
+
+Files:
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+
+## Phase 20 — #149 라우트 `action`·`<Form>`·`useSubmit`·`useActionData`·SSR POST·AST 분할: done
+
+Refs: RQ-25, DC-35, M-13
+
+- 진입 조건: Phase 19 완료, DC-35 확정.
+- 작업:
+  - [x] `packages/router/src/action.ts`(신규, 미사용 앱 0B tree-shake): `submit(router, target, options)`, `findActionMatch`(`?index` 구분·부모 레이아웃/인덱스 우선순위), `methodNotAllowed`(405), `extractSubmission`(HTMLFormElement·button/input·FormData·URLSearchParams·객체·`null` + `submitter` 속성 오버라이드), `makeRequestBody`(`urlencoded`/`multipart`/`text/plain`), `clientAction` + `serverAction()`(body 이중 소비 방지), `hasServerAction`(`?_data=` POST), 캐시/프리로드 무효화·리다이렉트·오류 경계·재검증 구현.
+  - [x] `packages/router/src/form.ts`(신규, 0B tree-shake): `<Form>` 컴포넌트(`/*#__PURE__*/`, 점진적 향상 `<form>`, `isolated` 및 늦은 마운트 context 지원, `submitter` `formaction`/`formmethod`/`formenctype` 해석).
+  - [x] `packages/router/src/router.ts`·`context.ts`·`components.tsx`·`hooks.ts`·`index.ts`: `action`/`clientAction`/`hasServerAction`·`actionData`·`Navigation` `'submitting'` 상태·`routerInternals` WeakMap·`resolveActionTarget`·`RouteProps<L, S, A>.actionData`·`useSubmit()`·`useActionData(routeId?)`(RQ-17 첫 render 정확, `createRouterHooks` 포함) 구현.
+  - [x] `packages/router/src/server.tsx`: `createStaticHandler().query(request)` 비-GET(POST/PUT/PATCH/DELETE) 처리(전체 SSR POST: `action` → 쿠키 보존 GET `loader`·`data(..., status)` HTTP 상태 전파·오류 시 경계 상위 loader만 실행·`actionData` 직렬화/hydration, 및 `?_data=` POST JSON 응답·`Set-Cookie` 리다이렉트 보존).
+  - [x] `packages/router/src/split-route.ts`·`vite.ts`: `serverLoaders: true`에서 `action` export 및 전용/공유 서버 import·헬퍼 AST 제거(`export const hasServerAction = true;`), HMR `ROUTE_EXPORTS` 및 `HMR_CODE`에 `action`·`clientAction`·`hasServerAction` 연결.
+  - [x] 테스트·변이·크기·문서: `src/tests/actions.test.tsx`(7개), `split-route.test.ts`(8개), `vite.test.ts`(`serverLoaders` action client/SSR e2e), `check-mutations.mjs` 21건(두 코어 21/21 DETECTED), `ROUTER_TYPICAL` **8,442 / 8,500B**(기존 DC-28 예산 내 58B 여유, `<Form>`/`useSubmit`/`useActionData`/`submit` 0B), README·설계 문서 동기화.
+- 기본 테스트:
+  - [x] `pnpm build:router`, `typecheck`, `pnpm size`(8,442/8,500B), `pnpm test:router`(두 코어 18파일 208개 × 2), `check:mutations`(두 코어 21/21), `pnpm test:core`, `lithent-helper` 두 코어(17파일 81개 × 2), `pnpm verify:release` 통과.
+
+Files:
+- `packages/router/src/action.ts` (added)
+- `packages/router/src/form.ts` (added)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/context.ts` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/hooks.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/split-route.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/tests/actions.test.tsx` (added)
+- `packages/router/src/tests/split-route.test.ts` (modified)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+- `packages/router/README.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+
 ## Handoff
 
-- 완료: Phase 13~17 완료 및 `doc-driven-reviewer-v1` 1·2차 리뷰 지적사항 전량 반영 — 라우터 후속 이슈 **#153**(`createRouterHooks` + `<RouterProvider isolated />`), **#150**(`meta`·`links` + `<Meta />`·`<Links />`), **#151**(`serverLoaders: true` AST 모듈 분할 + `?_data=` 배치 요청 + `clientLoader`·`clientLoader.hydrate`), **#152**(`validateSearch` 동기/비동기 Standard Schema v1 + `staleTime` LRU/`invalidate()` + `preloadRoute`/`<Link preload />`) 구현·테스트(17파일 199개 × 두 코어, mutation 18/18 × 두 코어)·크기 예산(DC-28: 8,368B / 8,500B)·문서 동기화 완료.
-- 다음: 재리뷰(`doc-driven-reviewer-v1`) 및 브랜치 `feat/router-followups` 푸시 / PR 생성 여부 사용자 확인. 남은 라우터 후속 이슈: #149(`action`/폼), #154(concurrent alias SSR/Vitest 확인), #155(helper `<ErrorBoundary>` `resetKeys`).
+- 완료: Phase 18~20 완료 — 남은 라우터 관련 이슈 **#155**(`lithent/helper` `<ErrorBoundary resetKeys>` + 라우터 `resets` Set 제거), **#154**(실제 `node_modules` concurrent alias 실측 + `@lithent/router/vite` `'lithent'` 인라인 추가), **#149**(라우트 `action`/`clientAction`/`hasServerAction`, `<Form>`, `useSubmit`, `useActionData`, `submit`, `submitting` 내비게이션 상태, SSR POST + `?_data=` POST, `serverLoaders: true` `action` AST 제거) 구현·검증·크기 예산(8,442/8,500B, 기존 DC-28 예산 내 유지)·문서 동기화 완료.
+- 다음: `doc-driven-reviewer-v1` 독립 리뷰 수행 후 `feat/router-actions-and-cleanup` 브랜치 푸시·PR 생성 및 `lithent` + `@lithent/router` 공동 릴리스 준비 여부 사용자 확인.
 - 막힌 것: 없음.
-- 기준 커밋: `feat/router-followups` 최신 커밋
+- 기준 커밋: `feat/router-actions-and-cleanup` 최신 커밋
 
 

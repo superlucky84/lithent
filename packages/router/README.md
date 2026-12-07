@@ -58,11 +58,64 @@ const router = createBrowserRouter([
 render(<RouterProvider router={router} />, document.getElementById('root')!);
 ```
 
-Route components get `loaderData`, `params`, `matches` and `search` as props. A
-route's `ErrorBoundary` draws loader errors, `validateSearch` errors and errors
-thrown while the route renders. A root route that draws the whole document puts
+Route components get `loaderData`, `actionData`, `params`, `matches` and `search` as props. A
+route's `ErrorBoundary` draws loader errors, action errors, `validateSearch` errors and errors
+thrown while the route renders (clearing automatically on navigation via `lithent/helper`'s `<ErrorBoundary resetKeys>`). A root route that draws the whole document puts
 `<html>` in a `Layout` export, as in React Router: its component, error view and
 fallback are drawn inside it, so the document stays when one replaces another.
+
+## Actions and forms
+
+Route objects and route modules can export `action({ params, request })` (and
+`clientAction({ params, request, serverAction })`) to handle non-GET submissions
+(`POST`, `PUT`, `PATCH`, `DELETE`):
+
+```tsx
+import { mount } from 'lithent';
+import { Form, redirect, useActionData, useNavigation } from '@lithent/router';
+import type { ActionFunctionArgs, RouteProps } from '@lithent/router';
+
+export const action = async ({ request }: ActionFunctionArgs) => {
+  const formData = await request.formData();
+  const title = String(formData.get('title') || '').trim();
+  if (!title) return { error: 'Title is required' };
+  await saveItem(title);
+  return redirect('/items');
+};
+
+export default mount<RouteProps<never, never, typeof action>>(
+  () =>
+    ({ actionData }) => {
+      const nav = useNavigation();
+      const latest = useActionData<{ error?: string }>();
+      return (
+        <Form method="post">
+          <input name="title" />
+          <button disabled={nav.value.state === 'submitting'}>Save</button>
+          {(actionData?.error || latest.value?.error) && (
+            <p>{actionData?.error || latest.value?.error}</p>
+          )}
+        </Form>
+      );
+    }
+);
+```
+
+- `<Form>` renders a real `<form>` for progressive enhancement and intercepts
+  submissions in the browser. GET forms serialize into query params; non-GET
+  forms run the matched route's `action` (disambiguating index vs layout routes
+  with `?index`), clear `staleTime` caches, and revalidate active loaders.
+- Use `useSubmit()` (or `submit(router, target, options)` outside components)
+  for programmatic submissions, and `useActionData(routeId?)` or
+  `props.actionData` to read non-redirecting action results.
+- `useNavigation().value` exposes `state: 'submitting'` (with `formMethod`,
+  `formAction`, `formEncType`, `formData`) while the action runs, transitioning
+  to `'loading'` while loaders revalidate.
+- `createStaticHandler().query(request)` handles both full-document SSR POST
+  requests (running `action` then GET `loader`s, preserving `actionData` for
+  hydration) and `?_data=` JSON action requests.
+- Apps that do not import `<Form>`, `useSubmit`, `useActionData`, or `submit`
+  tree-shake the submission engine out completely.
 
 ## Head tags (`meta` and `links`)
 
@@ -72,7 +125,7 @@ Route modules can export `meta({ data, params, location, matches, error })` and
 normal rendering. The deepest matched route with `meta` wins; `links` merges
 from root to leaf and deduplicates identical tags.
 
-## Framework mode & server-only loaders
+## Framework mode & server-only loaders and actions
 
 ```ts
 // vite.config.ts
@@ -94,17 +147,22 @@ export default [
 
 The plugin serves the routes as `virtual:lithent-router/routes`, splits every
 route into its own chunk and writes `lithent-router-manifest.json` for the
-server. `flatRoutes()` follows React Router's flat routes convention.
+server. `flatRoutes()` follows React Router's flat routes convention. It also
+adds `@lithent/router` and `lithent` to Vite's `ssr.noExternal` and Vitest's
+`test.server.deps.inline` so apps aliasing `lithent` to `lithent-concurrent`
+share one core across `@lithent/router`, `lithent/ssr`, `lithent/helper`, and
+`lithent/test`.
 
 With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility):
 
-- `loader` and its server-only imports are stripped from client route chunks and
-  run only on the server.
-- Client navigations batch server loaders into a single `?_data=` request
-  answered automatically by `createStaticHandler().query(request)`.
-- Export `clientLoader({ params, request, serverLoader, search })` for browser
-  data loading (set `clientLoader.hydrate = true` to also run on initial
-  hydration).
+- `loader`, `action`, and their server-only imports are stripped from client
+  route chunks and run only on the server.
+- Client navigations batch server loaders into a single `?_data=` GET request,
+  and server actions submit via `?_data=` POST/PUT/PATCH/DELETE — both answered
+  automatically by `createStaticHandler().query(request)`.
+- Export `clientLoader({ params, request, serverLoader, search })` (with
+  optional `clientLoader.hydrate = true`) and
+  `clientAction({ params, request, serverAction })` for browser-side logic.
 
 ## Search schema, loader cache & intent preload
 
@@ -175,28 +233,29 @@ their request straight to `query`.
 - Read functions (`useParams`, `useNavigation`, `useMatches`, …) are called
   once in a component's setup and return `{ value }`, read in render.
 - There is no `useLoaderData` or `useRouteError`: route components get
-  `loaderData` as a prop and error views get `error`; other components read a
-  route by id with `useRouteLoaderData(id)`. A component mounted later does
-  not know its nearest route when it starts, so a function that depends on it
-  could be wrong there.
+  `loaderData` (and `actionData`) as props and error views get `error`; other
+  components read loader data by id with `useRouteLoaderData(id)` and action
+  results with `useActionData(routeId?)`. A component mounted later does not
+  know its nearest route when it starts, so a function that depends on it could
+  be wrong there.
 - One non-isolated `RouterProvider` per document; a second one throws until the
   first is unmounted. Use `isolated` + `createRouterHooks(router)` for a
   secondary memory router on the same page.
 - `navigate()` to the address on screen replaces the history entry.
 - `flatRoutes()` takes only `.tsx .ts .jsx .js .md .mdx` files as routes.
-- Not yet: actions and forms, `<Await>` and streaming.
+- Not yet: `useFetcher`, `<Await>`, and streaming SSR.
 
 ## Entry points
 
-| Path                        | Runs in         | Contents                                                                                                                 |
-| --------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `@lithent/router`           | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Meta`, `Links`, `ScrollRestoration`, hooks, `createRouterHooks` |
-| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                   |
-| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                     |
-| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                           |
-| `@lithent/router/vite`      | Node (build)    | the Vite plugin (needs `vite` 8)                                                                                         |
-| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                       |
-| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                |
+| Path                        | Runs in         | Contents                                                                                                                                      |
+| --------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@lithent/router`           | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `Meta`, `Links`, `ScrollRestoration`, hooks, `createRouterHooks` |
+| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                        |
+| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                          |
+| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                |
+| `@lithent/router/vite`      | Node (build)    | the Vite plugin (needs `vite` 8)                                                                                                              |
+| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                            |
+| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                     |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

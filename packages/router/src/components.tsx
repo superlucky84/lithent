@@ -26,6 +26,7 @@ import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
 import { serverRendered } from './router';
 import type {
+  ActionData,
   DataRoute,
   LoaderData,
   PreloadStrategy,
@@ -38,9 +39,10 @@ import type { Params, To } from './types';
 
 // The router's components, drawn with lithent (docs/router DESIGN §6, §7.4).
 
-/** Props of a route component: `mount<RouteProps<typeof loader, typeof validateSearch>>(…)`. */
-export type RouteProps<L = unknown, S = unknown> = {
+/** Props of a route component: `mount<RouteProps<typeof loader, typeof validateSearch, typeof action>>(…)`. */
+export type RouteProps<L = unknown, S = unknown, A = unknown> = {
   loaderData: LoaderData<L>;
+  actionData?: ActionData<A>;
   params: Params;
   matches: UIMatch[];
   search: SearchData<S>;
@@ -91,7 +93,7 @@ const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
  * the root route, inside its `Layout` when it has one.
  */
 const drawMatch = (context: RouteContext): MiddleStateWDom => {
-  const { router, index, resets } = context;
+  const { router, index } = context;
   const { state } = router;
   const match = state.matches[index];
   if (!match) return null;
@@ -111,21 +113,21 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
     element = route.Component
       ? h(asTag(route.Component), {
           loaderData: state.loaderData[route.id],
+          actionData: state.actionData ? state.actionData[route.id] : undefined,
           params,
           matches: uiMatches(state),
           search: state.searchData[route.id],
         })
       : h(Outlet, {});
-    // A render error under this route draws its error view in place (DC-11).
+    // A render error under this route draws its error view in place and clears
+    // automatically on navigation via resetKeys (DC-11, #155).
     if (View) {
       element = h(
         Boundary as unknown as TagFunction,
         {
-          fallback: (error: unknown, reset: () => void) => {
-            resets.add(reset);
-            return h(asTag(View), { error, params });
-          },
+          fallback: (error: unknown) => h(asTag(View), { error, params }),
           onError: renderErrorHandlers.get(router),
+          resetKeys: [state.location],
         },
         element
       );
@@ -147,17 +149,12 @@ const RouteRenderer: TagFunction = /*#__PURE__*/ mount<RouteContext>(
     return (): MiddleStateWDom => {
       context.router = props.router;
       context.index = props.index;
-      context.resets = props.resets;
       return withContext(context, () => drawMatch(context));
     };
   }
 ) as unknown as TagFunction;
 
-export const drawRoute = (
-  router: Router,
-  index: number,
-  resets: Set<() => void>
-): MiddleStateWDom => {
+export const drawRoute = (router: Router, index: number): MiddleStateWDom => {
   const match = router.state.matches[index];
   return match
     ? [
@@ -165,7 +162,6 @@ export const drawRoute = (
           key: match.route.id,
           router,
           index,
-          resets,
         }),
       ]
     : null;
@@ -194,7 +190,6 @@ export const RouterProvider = /*#__PURE__*/ mount<RouterProviderProps>(
         'One RouterProvider per document: unmount the other one first.'
       );
     if (!isolated && getMountedRouter()) throw alreadyMounted();
-    const resets = new Set<() => void>();
     let seen = router.state;
 
     mountCallback(() => {
@@ -203,15 +198,9 @@ export const RouterProvider = /*#__PURE__*/ mount<RouterProviderProps>(
         setMountedRouter(router);
       }
       const update = () => {
-        const moved = router.state.location !== seen.location;
-        const changed = router.state !== seen;
-        seen = router.state;
-        if (changed) renew();
-        // A navigation clears the route errors, render errors included: after
-        // the boundaries get the new route elements (docs/router DESIGN §7.4).
-        if (moved) {
-          resets.forEach(reset => reset());
-          resets.clear();
+        if (router.state !== seen) {
+          seen = router.state;
+          renew();
         }
       };
       update();
@@ -222,7 +211,7 @@ export const RouterProvider = /*#__PURE__*/ mount<RouterProviderProps>(
       };
     });
 
-    return () => drawRoute(router, 0, resets);
+    return () => drawRoute(router, 0);
   }
 );
 
@@ -241,9 +230,7 @@ export const Outlet: TagFunction = /*#__PURE__*/ mount(renew => {
     });
   }
   return (): MiddleStateWDom =>
-    context
-      ? drawRoute(context.router, context.index + 1, context.resets)
-      : null;
+    context ? drawRoute(context.router, context.index + 1) : null;
 }) as unknown as TagFunction;
 
 export type LinkProps = {

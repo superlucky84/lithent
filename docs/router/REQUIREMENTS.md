@@ -102,20 +102,23 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-20 | `meta`·`links`(#150, DC-30): 라우트 객체·라우트 모듈이 `meta({ data, params, location, matches, error })`와 `links()`를 export할 수 있다. 루트 `Layout`의 `<head>` 안에 둔 `<Meta />`·`<Links />`가 SSR·hydration·클라이언트 이동에서 태그를 그린다. `meta`는 `meta`를 export한 가장 깊은 매치가 승리(RR 8.x)하고, `links`는 루트→잎 병합·중복 제거한다. 개발 HMR에서 `meta`·`links` 수정이 페이지를 유지한다 | 단위 테스트(두 코어 + SSR + Vite HMR), M-10 |
 | RQ-21 | 서버 전용 `loader`·`clientLoader`·모듈 분할(#151, DC-31): `lithentRouter({ serverLoaders: true })`를 켠 앱에서 클라이언트 빌드·개발은 라우트 모듈의 `loader`와 그 전용 import를 제거하고, 클라이언트 이동 시 같은 URL의 `?_data=` 배치 요청으로 서버 loader를 실행한다. `createStaticHandler().query(request)`가 `?_data=` 요청을 감지해 `{ loaderData, errors }` 또는 `{ redirect }` JSON `Response`를 반환한다. `clientLoader({ params, request, serverLoader })`와 `clientLoader.hydrate = true`를 지원한다. 0.1.0 기본 동작(`serverLoaders` 미설정)은 그대로 유지되고, 분할 모듈에서도 DC-25 HMR/HDR이 동작한다 | 단위 테스트(두 코어 + SSR + Vite 빌드/HMR), M-11 |
 | RQ-22 | TanStack 후보 3건(#152, DC-32): ① `validateSearch` 라우트 스키마 검증(`loader` 인자 `search`, 라우트 props `search`, `useRouteSearch(id)`, 순수 함수·Standard Schema 호환, 런타임 의존 0) ② loader 캐시(`staleTime` 라우터 기본 0·라우트별 override, `router.invalidate(routeId?)`, 같은 URL·HMR·`invalidate`는 캐시 우회) ③ intent preload(`router.preloadRoute(to)`, `<Link preload="intent" \| "render" \| "none" />`, `defaultPreload`·`preloadDelay`, chunk 프리로드 및 `staleTime > 0` 시 loader 워밍) | 단위 테스트(두 코어 + SSR), M-12 |
+| RQ-23 | `ErrorBoundary` `resetKeys`(#155, DC-33): `lithent/helper`의 `<ErrorBoundary>`가 `resetKeys?: readonly unknown[]` prop을 받아 `Object.is` 비교로 변경 시 fallback 오류 상태를 자동 초기화한다(코어 0B). 라우터는 `resetKeys: [state.location]`을 전달해 내부 `resets` Set을 제거한다 | `lithent-helper`·`@lithent/router` 두 코어 단위 테스트, `pnpm size` |
+| RQ-24 | `lithent/*` concurrent alias 도달(#154, DC-34): `@lithent/router/vite`가 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`와 함께 `'lithent'`를 포함해, `node_modules`에 설치된 `lithent/ssr`·`lithent/helper`·`lithent/test`가 Vite dev SSR(`ssrLoadModule`)·`vite build --ssr`·Vitest 모두에서 사용자의 `/^lithent$/` → `lithent-concurrent` alias를 따른다 | `vite.test.ts` 실제 `node_modules` SSR dev·build 회귀 테스트 + 실측 매트릭스 |
+| RQ-25 | 라우트 `action`·폼 제출(#149, DC-35): 라우트 객체·모듈의 `action`·`clientAction`·`hasServerAction`, `<Form>`, `useSubmit()`, `useActionData(routeId?)`, `submit(router, ...)`, `RouteProps.actionData`, `useNavigation().state === 'submitting'`(`formMethod`·`formAction`·`formEncType`·`formData`), `?index` 구분·405 오류·`staleTime` 캐시 무효화·loader 재검증, SSR POST(`action` → GET `loader`·`actionData` 직렬화/hydration) 및 `?_data=` POST, `serverLoaders: true`의 `action` AST 제거. 미사용 앱은 `<Form>`·`useSubmit`·`useActionData`·`submit`이 0B로 tree-shake된다 | `actions.test.tsx`·`split-route.test.ts`·`vite.test.ts`(두 코어 + SSR + Vite 빌드), `pnpm size`, M-13 |
 
 ## 3. 비목표 (1차 · 후속 현황)
 
 후속 단계 후보 — RR·TanStack에서 가져올 것:
 
-- action·`<Form>`·fetcher (RR) — 이슈 #149
-- ~~서버 전용 `loader` + `clientLoader` + 데이터 요청 (RR framework mode) — DC-4~~ → **이번 범위(이슈 #151, RQ-21, DC-31)**
-- `shouldRevalidate`, `<Scripts />` (RR). ~~`meta`·`links` export, `<Meta />`·`<Links />`~~ → **이번 범위(이슈 #150, RQ-20, DC-30)**
-- ~~search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)~~ → **이번 범위(이슈 #152, RQ-22, DC-32)**
+- ~~action·`<Form>` (RR) — 이슈 #149~~ → **완료 (RQ-25, DC-35)** (`useFetcher`는 후속)
+- ~~서버 전용 `loader` + `clientLoader` + 데이터 요청 (RR framework mode) — DC-4~~ → **완료 (이슈 #151, RQ-21, DC-31)**
+- `shouldRevalidate`, `<Scripts />` (RR). ~~`meta`·`links` export, `<Meta />`·`<Links />`~~ → **완료 (이슈 #150, RQ-20, DC-30)**
+- ~~search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)~~ → **완료 (이슈 #152, RQ-22, DC-32)**
 - 타입 생성(RR `+types`). 1차는 `typeof loader`로 데이터 타입만 추론한다
 - ~~코어가 컴포넌트를 만든 쪽(owner)을 기록하는 작은 기능(DESIGN DC-19 후보 B)~~ — 기각(2026-11-29). 측정: base +19B, concurrent
   +13B, 늦은 마운트 render 2 → 1번. 이득이 작고 모든 앱에 비용이 붙어, API 설계(RQ-17)로 대신 해결한다
-- 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, 이슈 #154)
-- helper `<ErrorBoundary>`의 `resetKeys`(DESIGN §7.4, 이슈 #155)
+- ~~설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, 이슈 #154)~~ → **완료 (RQ-24, DC-34)**
+- ~~helper `<ErrorBoundary>`의 `resetKeys`(DESIGN §7.4, 이슈 #155)~~ → **완료 (RQ-23, DC-33)**
 - **base 코어의 render 오류 뒤 회복** (코어 신뢰성, 라우터와 별개, 2026-11-29 발견): 다시 그리다 오류가 한 번 나면 원인을 없애도
   앱 전체가 갱신되지 않는다. concurrent 코어는 회복한다. 최소한 "원인이 사라지면 다시 동작"을 base에도 맞춘다(DESIGN §7).
   → 고침: `lithent` 1.26.2 (2026-11-29 발행, [../render-error-recovery/](../render-error-recovery/REQUIREMENTS.md))

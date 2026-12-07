@@ -13,8 +13,6 @@ import type { Params, Path, To } from './types';
 export type RouteContext = {
   router: Router;
   index: number;
-  /** Error boundaries showing a render error, reset after a navigation. */
-  resets: Set<() => void>;
 };
 
 const stack: RouteContext[] = [];
@@ -123,4 +121,28 @@ export const resolveTo = (
     from = index >= 0 ? bases[index] || '/' : '/';
   }
   return resolvePath(path, from);
+};
+
+/**
+ * Resolves a form/submit action relative to `context`, adding `?index` when a
+ * non-GET submission omits `action` inside an index route (DC-35, #149).
+ */
+export const resolveActionTarget = (
+  router: Router,
+  context: RouteContext | undefined,
+  action: To | undefined,
+  method: string
+): Path => {
+  if (action != null) return resolveTo(router, context, action);
+  const loc = appLocation(router, router.state.location);
+  let search = loc.search;
+  if (
+    method.toUpperCase() !== 'GET' &&
+    context &&
+    router.state.matches[context.index]?.route.index &&
+    new URLSearchParams(search).get('index') !== ''
+  ) {
+    search = search ? `${search}&index` : '?index';
+  }
+  return { pathname: loc.pathname, search, hash: '' };
 };

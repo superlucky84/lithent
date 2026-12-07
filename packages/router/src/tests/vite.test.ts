@@ -190,11 +190,202 @@ describe('the Vite plugin, on a small project', () => {
     );
   }, 60_000);
 
-  it('makes Vite SSR and Vitest load the router through the app, so it follows the lithent alias', () => {
+  it('strips server action from client chunks while executing it in the built SSR bundle when serverLoaders: true (#149)', async () => {
+    const splitDir = mkdtempSync(join(tmpdir(), 'lithent-router-act-e2e-'));
+    const put = (file: string, text: string) => {
+      mkdirSync(join(splitDir, file, '..'), { recursive: true });
+      writeFileSync(join(splitDir, file), text);
+    };
+    try {
+      put('package.json', JSON.stringify({ name: 'act-e2e', type: 'module' }));
+      put('src/root.tsx', 'export default () => null;\n');
+      put(
+        'src/routes.ts',
+        "import { route } from '@lithent/router/routes';\nexport default [route('save', 'routes/save.tsx')];\n"
+      );
+      put(
+        'src/routes/save.tsx',
+        [
+          "import { basename } from 'node:path';",
+          'const TOKEN = "ACTION_SERVER_ONLY_TOKEN";',
+          'export async function action({ request }: { request: Request }) {',
+          '  const fd = await request.formData();',
+          '  return { saved: basename(String(fd.get("file"))) + ":" + TOKEN };',
+          '}',
+          'export default () => "ui";',
+        ].join('\n')
+      );
+      put(
+        'src/entry.ts',
+        `import routes from '${ROUTES_MODULE}';\n(globalThis as { r?: unknown }).r = routes;\nexport default routes;\n`
+      );
+      const cfg = {
+        root: splitDir,
+        configFile: false as const,
+        logLevel: 'silent' as const,
+        resolve: { alias },
+        plugins: [lithentRouter({ serverLoaders: true })],
+      };
+      await build({
+        ...cfg,
+        build: {
+          outDir: 'dist/client',
+          rollupOptions: { input: join(splitDir, 'src/entry.ts') },
+        },
+      });
+      const manifest: RouteManifest = JSON.parse(
+        readFileSync(join(splitDir, 'dist/client', MANIFEST_FILE), 'utf8')
+      );
+      const clientChunk = readFileSync(
+        join(splitDir, 'dist/client', manifest['routes/save'].file),
+        'utf8'
+      );
+      expect(clientChunk).not.toContain('ACTION_SERVER_ONLY_TOKEN');
+      expect(clientChunk).not.toContain('node:path');
+      expect(clientChunk).toContain('hasServerAction');
+
+      await build({
+        ...cfg,
+        build: { outDir: 'dist/server', ssr: join(splitDir, 'src/entry.ts') },
+      });
+      const { default: serverRoutes } = (await import(
+        pathToFileURL(join(splitDir, 'dist/server/entry.js')).href +
+          `?t=${Date.now()}`
+      )) as { default: RouteObject[] };
+
+      const res = await createStaticHandler(serverRoutes).query(
+        new Request('http://localhost/save?_data=routes/save', {
+          method: 'POST',
+          body: new URLSearchParams({ file: '/a/b/c.txt' }),
+        })
+      );
+      expect(res).toBeInstanceOf(Response);
+      expect(await (res as Response).json()).toEqual({
+        __lithentData: true,
+        actionData: {
+          'routes/save': { saved: 'c.txt:ACTION_SERVER_ONLY_TOKEN' },
+        },
+        errors: null,
+      });
+    } finally {
+      rmSync(splitDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('makes Vite SSR and Vitest load the router and lithent/* subpaths through the app, so they follow the lithent alias (#154)', async () => {
     const config = (lithentRouter().config as () => Record<string, any>)();
-    expect(config.ssr.noExternal).toContain('@lithent/router');
-    expect(config.test.server.deps.inline).toContain('@lithent/router');
-  });
+    expect(config.ssr.noExternal).toEqual(
+      expect.arrayContaining(['@lithent/router', 'lithent'])
+    );
+    expect(config.test.server.deps.inline).toEqual(
+      expect.arrayContaining(['@lithent/router', 'lithent'])
+    );
+
+    const fixture = mkdtempSync(join(tmpdir(), 'lithent-router-alias-'));
+    const put = (file: string, text: string) => {
+      mkdirSync(join(fixture, file, '..'), { recursive: true });
+      writeFileSync(join(fixture, file), text);
+    };
+    try {
+      put(
+        'package.json',
+        JSON.stringify({ name: 'alias-app', type: 'module' })
+      );
+      put(
+        'node_modules/lithent/package.json',
+        JSON.stringify({
+          name: 'lithent',
+          type: 'module',
+          exports: {
+            '.': './index.mjs',
+            './ssr': './ssr.mjs',
+            './test': './test.mjs',
+          },
+        })
+      );
+      put('node_modules/lithent/index.mjs', "export const core = 'base';\n");
+      put(
+        'node_modules/lithent/ssr.mjs',
+        "import { core } from 'lithent';\nexport const ssrCore = core;\n"
+      );
+      put(
+        'node_modules/lithent/test.mjs',
+        "import { core } from 'lithent';\nexport const testCore = core;\n"
+      );
+      put(
+        'node_modules/lithent-concurrent/package.json',
+        JSON.stringify({
+          name: 'lithent-concurrent',
+          type: 'module',
+          exports: { '.': './index.mjs' },
+        })
+      );
+      put(
+        'node_modules/lithent-concurrent/index.mjs',
+        "export const core = 'concurrent';\n"
+      );
+      put('src/root.tsx', 'export default () => null;\n');
+      put('src/routes.ts', 'export default [];\n');
+      put(
+        'src/entry-ssr.mjs',
+        [
+          "import { core } from 'lithent';",
+          "import { ssrCore } from 'lithent/ssr';",
+          "import { testCore } from 'lithent/test';",
+          'export const cores = { app: core, ssr: ssrCore, test: testCore };',
+        ].join('\n')
+      );
+
+      const concurrentAlias = [
+        { find: /^lithent$/, replacement: 'lithent-concurrent' },
+      ];
+
+      // 1. Vite dev server SSR (ssrLoadModule)
+      const server = await createServer({
+        root: fixture,
+        configFile: false,
+        logLevel: 'silent',
+        resolve: { alias: concurrentAlias },
+        plugins: [lithentRouter()],
+        server: { middlewareMode: true },
+        appType: 'custom',
+      });
+      try {
+        const mod = await server.ssrLoadModule('/src/entry-ssr.mjs');
+        expect(mod.cores).toEqual({
+          app: 'concurrent',
+          ssr: 'concurrent',
+          test: 'concurrent',
+        });
+      } finally {
+        await server.close();
+      }
+
+      // 2. vite build --ssr
+      await build({
+        root: fixture,
+        configFile: false,
+        logLevel: 'silent',
+        resolve: { alias: concurrentAlias },
+        plugins: [lithentRouter()],
+        build: {
+          outDir: 'dist-ssr',
+          ssr: join(fixture, 'src/entry-ssr.mjs'),
+        },
+      });
+      const built = (await import(
+        pathToFileURL(join(fixture, 'dist-ssr/entry-ssr.js')).href +
+          `?t=${Date.now()}`
+      )) as { cores: Record<string, string> };
+      expect(built.cores).toEqual({
+        app: 'concurrent',
+        ssr: 'concurrent',
+        test: 'concurrent',
+      });
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it('in development, editing routes.ts reloads the page with the new routes', async () => {
     const server = await createServer(
@@ -581,6 +772,9 @@ describe('route module updates in development (DC-25)', () => {
         'clientLoader',
         'hasServerLoader',
         '__lithentServerLoaderHash',
+        'action',
+        'clientAction',
+        'hasServerAction',
         'validateSearch',
         'staleTime',
         'handle',

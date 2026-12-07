@@ -1,9 +1,11 @@
 import { getComponentKey, mountCallback, useRenew } from 'lithent';
+import { submit } from './action';
 import { createPath } from './path';
 import {
   appLocation,
   findContext,
   paramsOf,
+  resolveActionTarget,
   resolveTo,
   routerOf,
 } from './context';
@@ -13,6 +15,8 @@ import type {
   Navigation,
   Router,
   RouterState,
+  SubmitOptions,
+  SubmitTarget,
 } from './router';
 import type { Params, To } from './types';
 
@@ -85,7 +89,9 @@ const navigationFor = (router: Router) =>
     r => r.state.navigation,
     (a: Navigation, b: Navigation) =>
       a.state === b.state &&
-      (a.state === 'idle' || a.location === (b as typeof a).location)
+      (a.state === 'idle' ||
+        (a.location === (b as typeof a).location &&
+          a.formMethod === (b as typeof a).formMethod))
   );
 
 const matchesFor = (router: Router) =>
@@ -107,6 +113,15 @@ const routeLoaderDataFor = <T = unknown>(router: Router, id: string) =>
 
 const routeSearchFor = <T = unknown>(router: Router, id: string) =>
   useRouterValueFor(router, r => r.state.searchData[id] as T);
+
+const actionDataFor = <T = unknown>(router: Router, id?: string) =>
+  useRouterValueFor(router, r => {
+    const ad = r.state.actionData;
+    if (!ad) return undefined as T;
+    if (id != null) return ad[id] as T;
+    const keys = Object.keys(ad);
+    return (keys.length ? ad[keys[0]] : undefined) as T;
+  });
 
 type SearchInit =
   | string
@@ -155,6 +170,43 @@ const navigateFor = (router: Router) => {
   };
 };
 
+const submitFor = (router: Router) => {
+  const key = getComponentKey();
+  return (target: SubmitTarget, options: SubmitOptions = {}) => {
+    const found = key ? findContext(key) : undefined;
+    const context = found && found.router === router ? found : undefined;
+    const el =
+      target &&
+      typeof target === 'object' &&
+      'getAttribute' in target &&
+      typeof target.getAttribute === 'function'
+        ? (target as HTMLElement & { form?: HTMLFormElement | null })
+        : null;
+    const submitter = options.submitter || null;
+    const method =
+      options.method ||
+      submitter?.getAttribute('formmethod') ||
+      el?.getAttribute('formmethod') ||
+      el?.getAttribute('method') ||
+      el?.form?.getAttribute('method') ||
+      'get';
+    const rawAction =
+      options.action ??
+      submitter?.getAttribute('formaction') ??
+      el?.getAttribute('formaction') ??
+      el?.getAttribute('action') ??
+      el?.form?.getAttribute('action') ??
+      undefined;
+    const action = resolveActionTarget(
+      router,
+      context,
+      rawAction || undefined,
+      method
+    );
+    return submit(router, target, { ...options, action });
+  };
+};
+
 /** The params of the current location, from every route. */
 export const useParams = () => paramsFor(routerOf('useParams'));
 
@@ -173,6 +225,10 @@ export const useRouteLoaderData = <T = unknown>(id: string) =>
 export const useRouteSearch = <T = unknown>(id: string) =>
   routeSearchFor<T>(routerOf('useRouteSearch'), id);
 
+/** The result of the last non-redirecting action submission (optionally scoped by `routeId`, DC-35, #149). */
+export const useActionData = <T = unknown>(routeId?: string) =>
+  actionDataFor<T>(routerOf('useActionData'), routeId);
+
 export const useSearchParams = () =>
   searchParamsFor(routerOf('useSearchParams'));
 
@@ -182,6 +238,12 @@ export const useSearchParams = () =>
  */
 export const useNavigate = () => navigateFor(routerOf('useNavigate'));
 
+/**
+ * Programmatic form/data submission. Relative `options.action` starts from the
+ * route the component is drawn under (DC-35, #149).
+ */
+export const useSubmit = () => submitFor(routerOf('useSubmit'));
+
 export type BoundRouterHooks = {
   useParams: typeof useParams;
   useLocation: typeof useLocation;
@@ -189,8 +251,10 @@ export type BoundRouterHooks = {
   useMatches: typeof useMatches;
   useRouteLoaderData: typeof useRouteLoaderData;
   useRouteSearch: typeof useRouteSearch;
+  useActionData: typeof useActionData;
   useSearchParams: typeof useSearchParams;
   useNavigate: typeof useNavigate;
+  useSubmit: typeof useSubmit;
 };
 
 /**
@@ -206,6 +270,9 @@ export const createRouterHooks = (router: Router): BoundRouterHooks => ({
   useRouteLoaderData: <T = unknown>(id: string) =>
     routeLoaderDataFor<T>(router, id),
   useRouteSearch: <T = unknown>(id: string) => routeSearchFor<T>(router, id),
+  useActionData: <T = unknown>(routeId?: string) =>
+    actionDataFor<T>(router, routeId),
   useSearchParams: () => searchParamsFor(router),
   useNavigate: () => navigateFor(router),
+  useSubmit: () => submitFor(router),
 });

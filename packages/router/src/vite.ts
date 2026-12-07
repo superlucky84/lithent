@@ -44,6 +44,9 @@ const ROUTE_EXPORTS = [
   'clientLoader',
   'hasServerLoader',
   '__lithentServerLoaderHash',
+  'action',
+  'clientAction',
+  'hasServerAction',
   'validateSearch',
   'staleTime',
   'handle',
@@ -69,12 +72,13 @@ if (import.meta.hot) {
 
 /**
  * Applies a route module's update to the registered routers (DC-25). A new
- * `loader`, `clientLoader`, `validateSearch`, `staleTime`, `handle`, `meta` or
- * `links` goes into the route; when any of them changed, or a file the module
- * imports did (the loader may use it), the screen showing the route runs its
- * loaders again: the same URL, replacing the entry (React Router's same-URL
- * navigation), scroll kept. Without a registered router (a router made another
- * way), the page reloads.
+ * `loader`, `clientLoader`, `action`, `clientAction`, `validateSearch`,
+ * `staleTime`, `handle`, `meta` or `links` goes into the route; when any
+ * loader-affecting export changed, or a file the module imports did (the
+ * loader may use it), the screen showing the route runs its loaders again:
+ * the same URL, replacing the entry (React Router's same-URL navigation),
+ * scroll kept. Without a registered router (a router made another way), the
+ * page reloads.
  */
 const HMR_CODE = `const routers = new Set();
 export const register = router => {
@@ -160,6 +164,9 @@ export const routeModuleUpdated = (ids, mod, ownSource, reload) => {
       route.clientLoader = mod.clientLoader;
       route.hasServerLoader = mod.hasServerLoader;
       route.__lithentServerLoaderHash = mod.__lithentServerLoaderHash;
+      route.action = mod.action;
+      route.clientAction = mod.clientAction;
+      route.hasServerAction = mod.hasServerAction;
       route.validateSearch = mod.validateSearch;
       route.staleTime = mod.staleTime;
       route.handle = mod.handle;
@@ -317,12 +324,14 @@ const lithentRouter = ({
 
   return {
     name: 'lithent-router',
-    // The router follows the app's `lithent` alias in Vite SSR and in Vitest
-    // too: as an external dependency it would load the base core (DESIGN §8).
+    // The router and `lithent/*` subpaths (`lithent/ssr`, `lithent/helper`,
+    // `lithent/test`, …) follow the app's `lithent` alias in Vite SSR and
+    // Vitest too: left external, installed subpaths resolve `'lithent'` to the
+    // base core and split the runtime across two cores (DESIGN §8, #154).
     config: () =>
       ({
-        ssr: { noExternal: ['@lithent/router'] },
-        test: { server: { deps: { inline: ['@lithent/router'] } } },
+        ssr: { noExternal: ['@lithent/router', 'lithent'] },
+        test: { server: { deps: { inline: ['@lithent/router', 'lithent'] } } },
       }) as UserConfig,
     configResolved(resolved) {
       config = resolved;
@@ -382,7 +391,7 @@ const lithentRouter = ({
             }
           : {}
       );
-      if (!result.hasLoader) return null;
+      if (!result.hasLoader && !result.hasAction) return null;
       return { code: result.code, map: null };
     },
     handleHotUpdate({ file, server }) {
