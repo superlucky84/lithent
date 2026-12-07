@@ -14,10 +14,72 @@ import {
   createMemoryHistory,
 } from './history';
 import type { Action, History, Location } from './history';
+import type { LinksFunction, MetaFunction } from './head';
 import type { Params, Path, RouteMatch, To } from './types';
 
-export type LoaderFunctionArgs = { params: Params; request: Request };
-export type LoaderFunction = (args: LoaderFunctionArgs) => unknown;
+export type StandardSchemaResult<T> =
+  | { readonly value: T; readonly issues?: undefined }
+  | { readonly issues: readonly { readonly message: string }[] };
+
+/** Standard Schema v1 duck-type (Zod, Valibot, ArkType, …) — zero runtime deps. */
+export type StandardSchema<T = unknown> = {
+  readonly '~standard': {
+    readonly validate: (
+      value: unknown
+    ) => StandardSchemaResult<T> | PromiseLike<StandardSchemaResult<T>>;
+  };
+};
+
+export type SearchValidator<T = unknown> =
+  | ((search: Record<string, unknown>) => T | PromiseLike<T>)
+  | StandardSchema<T>;
+
+export type SearchData<V> = V extends (
+  search: Record<string, unknown>
+) => infer T
+  ? Awaited<T>
+  : V extends StandardSchema<infer T>
+    ? T
+    : unknown;
+
+export type PreloadStrategy = 'none' | 'intent' | 'render';
+
+export type InvalidateOptions = {
+  /** Re-run matched loaders immediately after clearing cache (default `true`). */
+  revalidate?: boolean;
+};
+
+export type LoaderData<L> =
+  L extends LoaderFunction<never>
+    ? Exclude<Awaited<ReturnType<L>>, Response> extends infer D
+      ? D extends DataWithResponseInit<infer T>
+        ? T
+        : D
+      : never
+    : unknown;
+
+export type LoaderFunctionArgs<S = unknown> = {
+  params: Params;
+  request: Request;
+  search?: SearchData<S>;
+};
+export type LoaderFunction<S = unknown> = (
+  args: LoaderFunctionArgs<S>
+) => unknown;
+
+export type ClientLoaderFunctionArgs<L = unknown, S = unknown> = {
+  params: Params;
+  request: Request;
+  serverLoader: () => Promise<LoaderData<L>>;
+  search?: SearchData<S>;
+};
+
+export type ClientLoaderFunction<L = unknown, S = unknown> = ((
+  args: ClientLoaderFunctionArgs<L, S>
+) => unknown) & {
+  /** Also run this clientLoader during initial hydration after SSR (DC-31). */
+  hydrate?: boolean;
+};
 
 /**
  * A component a route draws: anything `mount` or `lmount` made, whatever
@@ -28,10 +90,17 @@ export type RouteComponent = (props: never, children?: never) => unknown;
 /** What a route's `lazy()` resolves to: a route module. */
 export type RouteModule = {
   default?: RouteComponent;
-  loader?: LoaderFunction;
+  loader?: LoaderFunction<never>;
+  clientLoader?: ClientLoaderFunction<never, never>;
+  /** Set by `@lithent/router/vite` when `serverLoaders: true` strips `loader` from the client bundle. */
+  hasServerLoader?: boolean;
+  validateSearch?: SearchValidator<unknown>;
+  staleTime?: number;
   ErrorBoundary?: RouteComponent;
   HydrateFallback?: RouteComponent;
   Layout?: RouteComponent;
+  meta?: MetaFunction<never>;
+  links?: LinksFunction;
   handle?: unknown;
 };
 
@@ -43,7 +112,15 @@ export type RouteObject = {
   caseSensitive?: boolean;
   children?: RouteObject[];
   Component?: RouteComponent;
-  loader?: LoaderFunction;
+  loader?: LoaderFunction<never>;
+  /** Runs in the browser on client navigation (and on hydration when `.hydrate = true`, DC-31). */
+  clientLoader?: ClientLoaderFunction<never, never>;
+  /** Marks a route whose `loader` runs only on the server and is fetched via `?_data=` (DC-31). */
+  hasServerLoader?: boolean;
+  /** Validates and parses URL search params for this route (DC-32, #152). */
+  validateSearch?: SearchValidator<unknown>;
+  /** Milliseconds to reuse cached loader data for this route (overrides router `staleTime`, DC-32). */
+  staleTime?: number;
   /** The route's error view (docs/router DC-11). */
   ErrorBoundary?: RouteComponent;
   /** Drawn while the first location's loaders run, without server data (DC-21). */
@@ -54,6 +131,8 @@ export type RouteObject = {
    * root `Layout`). It gets them as children.
    */
   Layout?: RouteComponent;
+  meta?: MetaFunction<never>;
+  links?: LinksFunction;
   handle?: unknown;
   lazy?: () => Promise<RouteModule>;
 };
@@ -76,6 +155,8 @@ export type RouterState = {
   matches: DataRouteMatch[];
   /** Route id → loader data. */
   loaderData: Record<string, unknown>;
+  /** Route id → validated search params (DC-32). */
+  searchData: Record<string, unknown>;
   /** Route id of the error view to draw → the error. */
   errors: Record<string, unknown> | null;
   navigation: Navigation;
@@ -106,16 +187,30 @@ export type RouterOptions = {
   hydrationData?: HydrationData;
   /** How the new screen is drawn on the concurrent core (docs/router DC-9). */
   priority?: Priority;
+  /** Custom `fetch` implementation for server loader `?_data=` requests (DC-31). */
+  fetch?: typeof globalThis.fetch;
+  /** Default milliseconds to reuse cached loader data (default `0`, disabled; DC-32). */
+  staleTime?: number;
+  /** Default preload strategy for `<Link>` and `<NavLink>` (default `'none'`, DC-32). */
+  defaultPreload?: PreloadStrategy;
+  /** Milliseconds before `'intent'` preload fires on hover/focus (default `50`, DC-32). */
+  preloadDelay?: number;
 };
 
 export type Router = {
   readonly state: RouterState;
   readonly basename: string;
   readonly routes: DataRoute[];
+  readonly defaultPreload: PreloadStrategy;
+  readonly preloadDelay: number;
   subscribe(listener: (state: RouterState) => void): () => void;
   navigate(to: To | number, options?: NavigateOptions): Promise<void>;
   /** The href for `to`, basename included, relative paths from the current location. */
   createHref(to: To): string;
+  /** Clears cached loader data (all or for one route) and optionally revalidates (DC-32). */
+  invalidate(routeId?: string, options?: InvalidateOptions): Promise<void>;
+  /** Preloads lazy chunks (and warms cached loaders when `staleTime > 0`) for `to` (DC-32). */
+  preloadRoute(to: To): Promise<void>;
   /** Resolves once the first location's lazy modules (and loaders, without hydration data) are in. */
   ready(): Promise<void>;
   dispose(): void;
@@ -171,30 +266,27 @@ export const loadLazy = (route: DataRoute): Promise<void> | void => {
   return load;
 };
 
+const unwrapValue = (value: unknown) =>
+  value instanceof Response
+    ? readBody(value)
+    : value instanceof DataWithResponseInit
+      ? value.data
+      : value;
+
 export const settle = async (run: () => unknown): Promise<Outcome> => {
   try {
     const value = await run();
     if (isRedirectResponse(value)) return { redirect: value };
-    if (value instanceof Response) return { value: await readBody(value) };
-    if (value instanceof DataWithResponseInit) return { value: value.data };
-    return { value };
+    return { value: await unwrapValue(value) };
   } catch (error) {
     if (isRedirectResponse(error)) return { redirect: error };
-    if (error instanceof Response) {
+    if (error instanceof Response || error instanceof DataWithResponseInit) {
+      const init = error instanceof Response ? error : error.init;
       return {
         error: new ErrorResponse(
-          error.status,
-          error.statusText,
-          await readBody(error)
-        ),
-      };
-    }
-    if (error instanceof DataWithResponseInit) {
-      return {
-        error: new ErrorResponse(
-          error.init.status || 500,
-          error.init.statusText || '',
-          error.data
+          init.status || 500,
+          init.statusText || '',
+          await unwrapValue(error)
         ),
       };
     }
@@ -223,6 +315,7 @@ export const notFoundState = (routes: DataRoute[], location: Location) => {
   return {
     matches: [{ params: {}, pathname: '', pathnameBase: '', route }],
     loaderData: {},
+    searchData: {},
     errors: { [route.id]: notFound(location.pathname) },
   };
 };
@@ -246,23 +339,68 @@ export const hrefFrom = (basename: string, location: Location, to: To) =>
     withBasename(basename, resolvePath(to, appPathname(basename, location)))
   );
 
+const parseRawSearch = (search: string): Record<string, unknown> => {
+  const out: Record<string, unknown> = Object.create(null);
+  if (!search || search === '?') return out;
+  new URLSearchParams(search).forEach((value, key) => {
+    out[key] =
+      key in out
+        ? Array.isArray(out[key])
+          ? [...(out[key] as string[]), value]
+          : [out[key], value]
+        : value;
+  });
+  return out;
+};
+
+const isThenable = (v: unknown): v is PromiseLike<unknown> =>
+  !!v && typeof (v as PromiseLike<unknown>).then === 'function';
+
+const unwrapStandard = (res: StandardSchemaResult<unknown>) => {
+  if (res?.issues) {
+    throw new Error(
+      res.issues.map(i => i.message).join('; ') || 'Invalid search params'
+    );
+  }
+  return res.value;
+};
+
+const runSearchValidator = (
+  validator: SearchValidator<unknown>,
+  raw: Record<string, unknown>
+): unknown => {
+  if (typeof validator === 'function') return validator(raw);
+  const res = validator['~standard'].validate(raw);
+  return isThenable(res)
+    ? Promise.resolve(res).then(unwrapStandard)
+    : unwrapStandard(res);
+};
+
 /** The matches' loaders (those `rerun` picks) after their lazy modules, all at once. */
 export const runLoaders = (
   matches: DataRouteMatch[],
   request: Request,
-  rerun: (match: DataRouteMatch, index: number) => boolean
-) =>
-  Promise.all(
+  rerun: (match: DataRouteMatch, index: number) => boolean,
+  searchData?: Record<string, unknown>
+) => {
+  const raw = parseRawSearch(new URL(request.url).search);
+  return Promise.all(
     matches.map((m, i) =>
       settle(async () => {
         await loadLazy(m.route);
+        let search: unknown;
+        if (m.route.validateSearch) {
+          search = await runSearchValidator(m.route.validateSearch, raw);
+          if (searchData) searchData[m.route.id] = search;
+        }
         const { loader } = m.route;
         return loader && rerun(m, i)
-          ? loader({ params: m.params, request })
+          ? loader({ params: m.params, request, search: search as never })
           : KEEP;
       })
     )
   );
+};
 
 /** Loader data and errors from the outcomes; data of routes not run again is kept. */
 export const collect = (
@@ -327,6 +465,99 @@ const revive = (errors: Record<string, unknown>) => {
   return revived;
 };
 
+export const DATA_PARAM = '_data';
+const CACHE_MAX = 100;
+
+type ServerDataPayload = {
+  __lithentData?: boolean;
+  redirect?: { location: string; status: number };
+  loaderData?: Record<string, unknown>;
+  errors?: Record<string, unknown> | null;
+};
+
+/** Unwraps a local loader result when invoked via `serverLoader()` inside a `clientLoader`. */
+const unwrapLocalLoader = async (run: () => unknown) => {
+  const value = await run();
+  if (isRedirectResponse(value)) throw value;
+  return unwrapValue(value);
+};
+
+/**
+ * Coalesces all server loader requests triggered within one microtask of a
+ * navigation into a single `GET <url>?_data=id1,id2` fetch (DC-31, #151).
+ */
+const createServerBatch = (
+  targetUrl: string,
+  signal: AbortSignal,
+  fetchImpl: typeof globalThis.fetch
+) => {
+  type Waiter = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
+  let pending: Map<string, Waiter[]> | null = null;
+
+  const flush = async (batch: Map<string, Waiter[]>) => {
+    const rejectAll = (err: unknown) =>
+      batch.forEach(list => list.forEach(w => w.reject(err)));
+    const url = new URL(targetUrl);
+    url.hash = '';
+    url.searchParams.set(DATA_PARAM, [...batch.keys()].join(','));
+    try {
+      const res = await fetchImpl(url.href, {
+        signal,
+        headers: { Accept: 'application/json' },
+      });
+      const text = await res.text();
+      let payload: ServerDataPayload | undefined;
+      try {
+        payload = JSON.parse(text) as ServerDataPayload;
+      } catch {
+        // non-JSON response
+      }
+      if (!payload || !payload.__lithentData) {
+        return rejectAll(
+          new ErrorResponse(res.status || 500, res.statusText || '', text)
+        );
+      }
+      if (payload.redirect) {
+        return rejectAll(
+          new Response(null, {
+            status: payload.redirect.status || 302,
+            headers: { Location: payload.redirect.location },
+          })
+        );
+      }
+      const errors = payload.errors ? revive(payload.errors) : null;
+      const unmatched = errors && Object.keys(errors).find(k => !batch.has(k));
+      const fallback = unmatched ? errors[unmatched] : undefined;
+      const dataMap = payload.loaderData || {};
+      batch.forEach((list, id) =>
+        list.forEach(w =>
+          errors && id in errors
+            ? w.reject(errors[id])
+            : !(id in dataMap) && fallback !== undefined
+              ? w.reject(fallback)
+              : w.resolve(dataMap[id])
+        )
+      );
+    } catch (error) {
+      rejectAll(error);
+    }
+  };
+
+  return (id: string) =>
+    new Promise<unknown>((resolve, reject) => {
+      if (!pending) {
+        const current = (pending = new Map());
+        queueMicrotask(() => {
+          pending = null;
+          flush(current);
+        });
+      }
+      const list = pending.get(id) || [];
+      list.push({ resolve, reject });
+      pending.set(id, list);
+    });
+};
+
 /**
  * The router: state, navigation and loaders, without anything drawn. The
  * order of a navigation is React Router's (docs/router DESIGN §5.2).
@@ -337,16 +568,137 @@ export const createRouter = ({
   basename: givenBasename,
   hydrationData,
   priority = 'auto',
+  fetch: fetchOption,
+  staleTime: defaultStaleTime = 0,
+  defaultPreload = 'none',
+  preloadDelay = 50,
 }: RouterOptions): Router => {
   const basename = normalizeBasename(givenBasename);
   const dataRoutes = toDataRoutes(routes);
   const subscribers = new Set<(state: RouterState) => void>();
+  const cache = new Map<string, { value: unknown; at: number }>();
+  const inFlightPreloads = new Map<
+    string,
+    { task: Promise<void>; pc: AbortController }
+  >();
   const defer = (core as { deferRender?: (fn: () => void) => void })
     .deferRender;
   let controller: AbortController | null = null;
+  let disposed = false;
+  let cacheGen = 0;
+  let navSeq = 0;
+
+  const abortPreloads = () => {
+    cacheGen += 1;
+    inFlightPreloads.forEach(p => p.pc.abort());
+    inFlightPreloads.clear();
+  };
 
   const match = (location: Location) =>
     matchRoutes(dataRoutes, location, basename);
+
+  const resolveTarget = (to: To) =>
+    withBasename(
+      basename,
+      resolvePath(to, appPathname(basename, state.location))
+    );
+
+  const ttlOf = (route: DataRoute) =>
+    route.staleTime != null ? route.staleTime : defaultStaleTime;
+
+  const cacheKey = (id: string, pathname: string, search: string) =>
+    `${id}\0${pathname}\0${search}`;
+
+  const getCached = (route: DataRoute, pathname: string, search: string) => {
+    const ttl = ttlOf(route);
+    if (!(ttl > 0)) return undefined;
+    const key = cacheKey(route.id, pathname, search);
+    const entry = cache.get(key);
+    if (entry && Date.now() - entry.at < ttl) {
+      cache.delete(key);
+      cache.set(key, entry);
+      return entry;
+    }
+    if (entry) cache.delete(key);
+    return undefined;
+  };
+
+  const setCached = (
+    route: DataRoute,
+    pathname: string,
+    search: string,
+    value: unknown
+  ) => {
+    if (!(ttlOf(route) > 0)) return;
+    const key = cacheKey(route.id, pathname, search);
+    cache.delete(key);
+    if (cache.size >= CACHE_MAX) {
+      cache.delete(cache.keys().next().value!);
+    }
+    cache.set(key, { value, at: Date.now() });
+  };
+
+  const seedHydration = (matches: DataRouteMatch[], search: string) => {
+    const data = hydrationData && hydrationData.loaderData;
+    if (!data) return;
+    for (const m of matches) {
+      if (m.route.id in data) {
+        setCached(m.route, m.pathname, search, data[m.route.id]);
+      }
+    }
+  };
+
+  const validateMatches = (
+    matches: DataRouteMatch[],
+    search: string,
+    skip?: (i: number) => boolean
+  ) => {
+    const raw = parseRawSearch(search);
+    const searchData: Record<string, unknown> = {};
+    const errors = new Map<number, unknown>();
+    const pending: Promise<void>[] = [];
+    matches.forEach((m, i) => {
+      if ((skip && skip(i)) || !m.route.validateSearch) return;
+      try {
+        const res = runSearchValidator(m.route.validateSearch, raw);
+        if (isThenable(res)) {
+          pending.push(
+            Promise.resolve(res).then(
+              v => {
+                searchData[m.route.id] = v;
+              },
+              err => {
+                errors.set(i, err);
+              }
+            )
+          );
+        } else {
+          searchData[m.route.id] = res;
+        }
+      } catch (error) {
+        errors.set(i, error);
+      }
+    });
+    return {
+      searchData,
+      errors,
+      done: pending.length ? Promise.all(pending).then(() => {}) : null,
+    };
+  };
+
+  const assignSearchErrors = (
+    matches: DataRouteMatch[],
+    errors: Map<number, unknown>,
+    base: Record<string, unknown> | null
+  ) => {
+    if (!errors.size) return base;
+    const out = base ? { ...base } : {};
+    errors.forEach((error, i) => {
+      const boundary = matches[boundaryIndex(matches, i)].route.id;
+      if (!(boundary in out)) out[boundary] = error;
+    });
+    return out;
+  };
 
   const emit = (next: Partial<RouterState>, final: boolean) => {
     state = { ...state, ...next };
@@ -356,11 +708,70 @@ export const createRouter = ({
     defer && deferred ? defer(notify) : notify();
   };
 
+  const executeMatchLoader = (
+    m: DataRouteMatch,
+    request: Request,
+    search: unknown,
+    fetchServer: (id: string) => Promise<unknown>,
+    hydrating: boolean,
+    previousData: Record<string, unknown>
+  ): Promise<Outcome> | Outcome => {
+    const { route } = m;
+    if (route.clientLoader) {
+      const serverLoader = () =>
+        hydrating && route.id in previousData
+          ? Promise.resolve(previousData[route.id])
+          : route.hasServerLoader
+            ? fetchServer(route.id)
+            : route.loader
+              ? unwrapLocalLoader(() =>
+                  route.loader!({
+                    params: m.params,
+                    request,
+                    search: search as never,
+                  })
+                )
+              : Promise.resolve(undefined);
+      return settle(() =>
+        route.clientLoader!({
+          params: m.params,
+          request,
+          search: search as never,
+          serverLoader: serverLoader as () => Promise<never>,
+        })
+      );
+    }
+    if (route.hasServerLoader) return settle(() => fetchServer(route.id));
+    if (route.loader) {
+      return settle(() =>
+        route.loader!({ params: m.params, request, search: search as never })
+      );
+    }
+    return { value: KEEP };
+  };
+
+  const makeFetch = (loc: Location, signal: AbortSignal) => {
+    const url = history.origin + createPath(loc);
+    return {
+      request: new Request(url, { signal }),
+      fetchServer: createServerBatch(
+        url,
+        signal,
+        fetchOption || globalThis.fetch
+      ),
+    };
+  };
+
   const startNavigation = async (
     location: Location,
     action: Action,
-    options: NavigateOptions & { redirects?: number } = {}
+    options: NavigateOptions & {
+      redirects?: number;
+      hydrating?: boolean;
+      forceRevalidate?: boolean | string;
+    } = {}
   ): Promise<void> => {
+    navSeq += 1;
     controller && controller.abort();
     const own = (controller = new AbortController());
     const matches = match(location);
@@ -385,39 +796,92 @@ export const createRouter = ({
     if (!matches) return commit(notFoundState(dataRoutes, location));
 
     const previous = state;
+    const hydrating = !!options.hydrating;
+    const forceRevalidate = options.forceRevalidate;
+    const forceRoute = (id: string) =>
+      forceRevalidate === true || forceRevalidate === id;
     const sameUrl =
-      previous.initialized && pathOf(previous.location) === pathOf(location);
+      !hydrating &&
+      previous.initialized &&
+      pathOf(previous.location) === pathOf(location);
     // Only the hash: commit without loaders. Dropping the hash is not a hash
     // change, so it runs the loaders like the same URL (React Router's
     // isHashChangeOnly).
-    if (sameUrl && location.hash) {
+    if (sameUrl && location.hash && !forceRevalidate) {
       return commit({
         matches,
         loaderData: previous.loaderData,
+        searchData: previous.searchData,
         errors: previous.errors,
       });
     }
 
     emit({ navigation: { state: 'loading', location } }, false);
 
-    const request = new Request(history.origin + createPath(location), {
-      signal: own.signal,
-    });
+    const { request, fetchServer } = makeFetch(location, own.signal);
     const searchChanged = previous.location.search !== location.search;
+
+    // Load lazy route modules in parallel first when any matched route is
+    // lazy, so `clientLoader`, `hasServerLoader`, `validateSearch` and
+    // `staleTime` are visible before batching data requests.
+    let lazyOutcomes: Outcome[] | null = null;
+    if (matches.some(m => m.route.lazy)) {
+      lazyOutcomes = await Promise.all(
+        matches.map(m => settle(() => loadLazy(m.route)))
+      );
+      if (own.signal.aborted) return;
+    }
+
+    const validated = validateMatches(
+      matches,
+      location.search,
+      i => !!(lazyOutcomes && 'error' in lazyOutcomes[i])
+    );
+    if (validated.done) {
+      await validated.done;
+      if (own.signal.aborted) return;
+    }
+    const { searchData, errors: searchErrors } = validated;
+
+    const ranFresh: boolean[] = [];
 
     // A loader runs again when its route has no data — a new route, the
     // first load, or a loader that failed before (React Router's
     // isNewLoader) — when its pathname changed, the search changed, or the
     // URL is the same. A route with data was in the previous matches at the
     // same depth, so `previous.matches[i]` is that route.
-    const outcomes = await runLoaders(
-      matches,
-      request,
-      (m, i) =>
-        !(m.route.id in previous.loaderData) ||
-        previous.matches[i].pathname !== m.pathname ||
-        searchChanged ||
-        sameUrl
+    const outcomes = await Promise.all(
+      matches.map((m, i) => {
+        if (lazyOutcomes && 'error' in lazyOutcomes[i]) return lazyOutcomes[i];
+        if (searchErrors.has(i)) {
+          return { error: searchErrors.get(i) } as Outcome;
+        }
+        const { route } = m;
+        const shouldRun = hydrating
+          ? !!route.clientLoader?.hydrate
+          : forceRevalidate
+            ? forceRoute(route.id)
+            : !(route.id in previous.loaderData) ||
+              previous.matches[i].pathname !== m.pathname ||
+              searchChanged ||
+              sameUrl;
+        if (!shouldRun) return { value: KEEP } as Outcome;
+
+        if (!sameUrl && !forceRevalidate && !hydrating) {
+          const hit = getCached(route, m.pathname, location.search);
+          if (hit) return { value: hit.value } as Outcome;
+        }
+
+        ranFresh[i] = true;
+        return executeMatchLoader(
+          m,
+          request,
+          searchData[route.id],
+          fetchServer,
+          hydrating,
+          previous.loaderData
+        );
+      })
     );
 
     if (own.signal.aborted) return;
@@ -430,6 +894,7 @@ export const createRouter = ({
         return commit({
           matches,
           loaderData: previous.loaderData,
+          searchData,
           errors: {
             [matches[boundaryIndex(matches, 0)].route.id]: new Error(
               `Too many redirects, the last to "${url.href}".`
@@ -451,39 +916,121 @@ export const createRouter = ({
       );
     }
 
-    commit({ matches, ...collect(matches, outcomes, previous.loaderData) });
+    outcomes.forEach((outcome, i) => {
+      if (ranFresh[i] && 'value' in outcome && outcome.value !== KEEP) {
+        setCached(
+          matches[i].route,
+          matches[i].pathname,
+          location.search,
+          outcome.value
+        );
+      }
+    });
+
+    commit({
+      matches,
+      searchData,
+      ...collect(matches, outcomes, previous.loaderData),
+    });
   };
+
+  const hasAnyLoader = (r: DataRoute) =>
+    !!(r.loader || r.clientLoader || r.hasServerLoader);
 
   const initialLocation = history.location;
   const initialMatches = match(initialLocation);
+  const initialValidated = initialMatches
+    ? validateMatches(initialMatches, initialLocation.search)
+    : { searchData: {}, errors: new Map<number, unknown>(), done: null };
+  if (initialMatches) seedHydration(initialMatches, initialLocation.search);
+
+  const needsHydrateClient =
+    !!hydrationData &&
+    !!initialMatches &&
+    initialMatches.some(m => m.route.clientLoader?.hydrate);
   const needsLoad =
     !hydrationData &&
     !!initialMatches &&
-    initialMatches.some(m => m.route.loader || m.route.lazy);
+    initialMatches.some(m => hasAnyLoader(m.route) || m.route.lazy);
+
+  const initialErrors =
+    hydrationData && hydrationData.errors
+      ? revive(hydrationData.errors)
+      : initialMatches
+        ? assignSearchErrors(initialMatches, initialValidated.errors, null)
+        : null;
 
   let state: RouterState = {
     location: initialLocation,
     historyAction: 'POP',
     navigation: IDLE,
     preventScrollReset: false,
-    initialized: !needsLoad,
+    initialized: !needsLoad && !needsHydrateClient,
     ...(initialMatches
       ? {
           matches: initialMatches,
           loaderData: (hydrationData && hydrationData.loaderData) || {},
-          errors:
-            hydrationData && hydrationData.errors
-              ? revive(hydrationData.errors)
-              : null,
+          searchData: initialValidated.searchData,
+          errors: initialErrors,
         }
       : notFoundState(dataRoutes, initialLocation)),
   };
 
   const ready = needsLoad
     ? startNavigation(initialLocation, 'POP')
-    : Promise.all((initialMatches || []).map(m => loadLazy(m.route))).then(
-        () => undefined
-      );
+    : needsHydrateClient
+      ? startNavigation(initialLocation, 'POP', { hydrating: true })
+      : (async () => {
+          await Promise.all([
+            ...(initialMatches || []).map(m => loadLazy(m.route)),
+            initialValidated.done,
+          ]);
+          if (
+            disposed ||
+            navSeq > 0 ||
+            state.location !== initialLocation ||
+            !initialMatches
+          )
+            return;
+          const post = validateMatches(
+            initialMatches,
+            initialLocation.search,
+            i =>
+              initialMatches[i].route.id in initialValidated.searchData ||
+              initialValidated.errors.has(i)
+          );
+          if (post.done) await post.done;
+          if (disposed || navSeq > 0 || state.location !== initialLocation)
+            return;
+          if (
+            initialValidated.done ||
+            Object.keys(post.searchData).length ||
+            post.errors.size
+          ) {
+            emit(
+              {
+                searchData: {
+                  ...initialValidated.searchData,
+                  ...post.searchData,
+                },
+                errors: assignSearchErrors(
+                  initialMatches,
+                  new Map([...initialValidated.errors, ...post.errors]),
+                  state.errors
+                ),
+              },
+              true
+            );
+          }
+          seedHydration(initialMatches, initialLocation.search);
+          if (
+            hydrationData &&
+            initialMatches.some(m => m.route.clientLoader?.hydrate)
+          ) {
+            emit({ initialized: false }, false);
+            await startNavigation(initialLocation, 'POP', { hydrating: true });
+          }
+        })();
   // A failed lazy load is the navigation's error, not an unhandled rejection.
   ready.catch(() => {});
 
@@ -495,6 +1042,8 @@ export const createRouter = ({
     },
     basename,
     routes: dataRoutes,
+    defaultPreload,
+    preloadDelay,
     subscribe(listener) {
       subscribers.add(listener);
       return () => subscribers.delete(listener);
@@ -504,10 +1053,7 @@ export const createRouter = ({
         history.go(to);
         return Promise.resolve();
       }
-      const path = withBasename(
-        basename,
-        resolvePath(to, appPathname(basename, state.location))
-      );
+      const path = resolveTarget(to);
       const location = createLocation(path, options.state);
       const replace =
         options.replace == null
@@ -516,11 +1062,86 @@ export const createRouter = ({
       return startNavigation(location, replace ? 'REPLACE' : 'PUSH', options);
     },
     createHref: to => hrefFrom(basename, state.location, to),
+    invalidate(routeId, options = {}) {
+      abortPreloads();
+      if (routeId) {
+        const prefix = `${routeId}\0`;
+        cache.forEach((_v, k) => {
+          if (k.startsWith(prefix)) cache.delete(k);
+        });
+      } else {
+        cache.clear();
+      }
+      return options.revalidate !== false &&
+        (!routeId || state.matches.some(m => m.route.id === routeId))
+        ? startNavigation({ ...state.location }, 'REPLACE', {
+            preventScrollReset: true,
+            forceRevalidate: routeId || true,
+          })
+        : Promise.resolve();
+    },
+    preloadRoute(to) {
+      if (disposed) return Promise.resolve();
+      const targetLocation = createLocation(resolveTarget(to));
+      const matches = match(targetLocation);
+      if (!matches) return Promise.resolve();
+      const key = pathOf(targetLocation);
+      const existing = inFlightPreloads.get(key);
+      if (existing) return existing.task;
+
+      const gen = cacheGen;
+      const pc = new AbortController();
+      const stale = () => disposed || pc.signal.aborted || gen !== cacheGen;
+
+      const task = (async () => {
+        await Promise.allSettled(matches.map(m => loadLazy(m.route)));
+        if (stale()) return;
+        const toWarm = matches.filter(
+          m =>
+            ttlOf(m.route) > 0 &&
+            !getCached(m.route, m.pathname, targetLocation.search) &&
+            hasAnyLoader(m.route)
+        );
+        if (!toWarm.length) return;
+        const { request, fetchServer } = makeFetch(targetLocation, pc.signal);
+        const validated = validateMatches(toWarm, targetLocation.search);
+        if (validated.done) await validated.done;
+        if (stale()) return;
+        await Promise.all(
+          toWarm.map(async (m, i) => {
+            if (validated.errors.has(i)) return;
+            const outcome = await executeMatchLoader(
+              m,
+              request,
+              validated.searchData[m.route.id],
+              fetchServer,
+              false,
+              state.loaderData
+            );
+            if (!stale() && 'value' in outcome && outcome.value !== KEEP) {
+              setCached(
+                m.route,
+                m.pathname,
+                targetLocation.search,
+                outcome.value
+              );
+            }
+          })
+        );
+      })().finally(() => {
+        if (inFlightPreloads.get(key)?.pc === pc) inFlightPreloads.delete(key);
+      });
+      inFlightPreloads.set(key, { task, pc });
+      return task;
+    },
     ready: () => ready,
     dispose() {
+      disposed = true;
       unlisten();
       controller && controller.abort();
+      abortPreloads();
       subscribers.clear();
+      cache.clear();
     },
   };
   if (hydrationData) serverRendered.add(router);

@@ -2,9 +2,9 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `72222f3`
 - 작성일: 2026-11-26
-- 상태: **Phase 2 완료, Phase 3 대기** — 열린 결정은 [DESIGN.md](./DESIGN.md) §15
+- 상태: **Phase 13~17 완료 (후속 이슈 #150·#151·#152·#153)** — 확정: DC-1~DC-32 ([DESIGN.md](./DESIGN.md) §15)
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
-- 출처: 사용자 대화 (2026-11-26). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
+- 출처: 사용자 대화 (2026-11-26, 후속 2026-12-06). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
   routeStore를 직접 만들어 쓴다. 중첩 라우트, 데이터 로더, 코드 스플리팅을 갖추고 concurrent 렌더링과 맞물리게 한다"
 - 문서 위치: `docs/router/` — 새 패키지, 두 템플릿, 문서 사이트, 릴리스 스크립트에 걸친 작업이라 저장소 `docs/` 아래에
   둔다(기존 `docs/<feature>/` 관례).
@@ -67,6 +67,12 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - 2026-12-01: SSR 데이터 없이 처음 열 때 loader를 기다리는 동안은 RR처럼 라우트 모듈의 `HydrateFallback`을 그린다(DC-21).
 - 2026-12-01: 스크롤은 RR처럼 `<ScrollRestoration />`을 넣었을 때만 다루고, 위치는 새로고침 뒤에도 복원한다. 템플릿에는 기본으로
   넣는다(DC-18, RQ-18).
+- 2026-12-06 (후속 이슈 #150·#151·#152·#153):
+  - 크기 예산은 tree-shaking 우선으로 `ROUTER_TYPICAL` 증가를 최소화하되, 구현·압축 후 실측 기반으로 `ROUTER_BUDGET`을 상향 확정한다(DC-28, DC-15 방식).
+  - `#153`: 별도 export `createRouterHooks(router)` + `<RouterProvider router={widgetRouter} isolated />` opt-in으로 기존 DC-20 안전성을 유지하면서 멀티 메모리 라우터를 지원한다(DC-29, RQ-19).
+  - `#150`: 루트 `Layout`의 `<head>`에 넣는 `<Meta />`·`<Links />` 컴포넌트를 추가하고, `meta`는 RR 8.x처럼 `meta`를 export한 가장 깊은 라우트가 승리하며 `links`는 루트→잎 병합·중복 제거한다(DC-30, RQ-20).
+  - `#151`: `lithentRouter({ serverLoaders: true })` opt-in으로 클라이언트 번들에서 서버 `loader`와 서버 전용 import를 AST 분할 제거하고, 같은 URL의 `?_data=` 배치 요청을 `createStaticHandler().query(request)`가 직접 처리하며 `clientLoader({ params, request, serverLoader })`·`clientLoader.hydrate`·HMR/HDR을 지원한다(DC-31, RQ-21).
+  - `#152`: TanStack Router 후보 3건 모두 구현한다 — `validateSearch`(search params 스키마), `staleTime`·`router.invalidate`(loader 캐시), `router.preloadRoute`·`<Link preload="intent" | "render" | "none" />`(intent preload)(DC-32, RQ-22).
 
 나머지 항목은 **제안**이며 DESIGN §15에서 `TBD`로 관리한다.
 
@@ -87,24 +93,29 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-11 | config: `routes.ts`에서 `route`·`index`·`layout`·`prefix`로 URL과 파일을 연결한다. 파일 위치는 사용자가 정한다. Vite 플러그인이 라우트마다 chunk를 만들고, 서버와 클라이언트가 같이 쓰는 라우트 모듈과 manifest를 만든다 | 픽스처 프로젝트 빌드 테스트, M-5 |
 | RQ-12 | `flatRoutes()`: RR `@react-router/fs-routes`와 같은 결과를 낸다 — 점(`.`) 중첩, `$param`, `_index`, `_` pathless, 세그먼트 끝 `_` 중첩 탈출, `$` splat, `($opt)`, `[ ]` 이스케이프, 폴더 + `route.tsx`(폴더 안 다른 파일은 라우트 아님), `ignoredRouteFiles`, `rootDirectory`. 예외 하나(DC-22): routes 폴더 바로 아래 파일은 라우트 모듈(`.js .jsx .ts .tsx .md .mdx`)만 라우트다 — RR은 `styles.css` 같은 파일도 라우트로 본다 | RR 문서 예시를 옮긴 단위 테스트, M-6 |
 | RQ-13 | 템플릿: express 템플릿이 라우터로 옮겨 간다. URL, 404·500 응답, 쿼리 직렬화 안전성(create-lithent-templates M-4), 즐겨찾기, `<title>`이 지금과 같게 동작하고 `.mdx` 라우트 파일도 쓸 수 있다. `route.ts`·`routeStore.ts`·`sortFiles.js`·`getScriptPath` 검색은 없어진다. basic은 DC-14 | `check:scaffold`(두 코어), e2e, M-3 |
-| RQ-14 | 코어 무변경: `lithent` 코어의 크기·API를 바꾸지 않는다. 라우터 런타임 크기 예산은 DC-15 | `pnpm size`, 코어 소스 diff 없음, 라우터 크기 측정 |
+| RQ-14 | 코어 무변경: `lithent` 코어의 크기·API를 바꾸지 않는다. 라우터 런타임 크기 예산은 DC-15·DC-28 | `pnpm size`, 코어 소스 diff 없음, 라우터 크기 측정 |
 | RQ-15 | 배포: ESM·CommonJS, `.d.ts`·`.d.cts`. 런타임 의존성 없음(peer: `lithent`, 플러그인 entry만 `vite`) | 설치 소비자 검사(ESM·CJS·타입) |
 | RQ-16 | 문서: 문서 사이트 가이드(영어·한국어), 패키지 README, 에이전트 스킬 참고 문서, **디렉토리 규칙을 직접 만드는 예제**(§1.3) | 문서 빌드, M-7 |
 | RQ-18 | 스크롤: `<ScrollRestoration getKey? nonce?>`를 넣으면 RR과 같이 새 이동은 맨 위(`preventScrollReset`이면 그대로), hash는 그 요소, 뒤로·앞으로는 보던 위치로 간다. 위치는 새로고침 뒤에도 복원되고, SSR 페이지는 hydration 전에 복원된다(인라인 스크립트, CSP `nonce`). 넣지 않으면 라우터는 스크롤을 건드리지 않는다(DC-18) | 단위 테스트(두 코어), M-2 |
 | RQ-17 | 공개 읽기 API는 첫 빌드·업데이트 중 늦은 마운트·서버 렌더·hydration 어디서 불러도 **첫 render부터 정확한 값**을 준다. 트리 위치에 따라 늦게 맞춰지는 읽기 함수는 두지 않고, 사용자가 피해서 써야 하는 경우를 남기지 않는다(DESIGN §6.2, DC-6) | 읽기 함수마다 네 경우의 첫 render 값 테스트, M-1 |
+| RQ-19 | 멀티 라우터(#153, DC-29): `createRouterHooks(router)`가 특정 라우터에 묶인 읽기 함수(`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useSearchParams`·`useNavigate`·`useRouteSearch`)를 돌려준다. `<RouterProvider router={widgetRouter} isolated />`는 문서 전역 슬롯을 건드리지 않고 기존 `RouterProvider`와 공존하며, `isolated`가 없는 두 번째 `RouterProvider`는 DC-20대로 즉시 오류를 낸다 | 단위 테스트(두 코어), M-10 |
+| RQ-20 | `meta`·`links`(#150, DC-30): 라우트 객체·라우트 모듈이 `meta({ data, params, location, matches, error })`와 `links()`를 export할 수 있다. 루트 `Layout`의 `<head>` 안에 둔 `<Meta />`·`<Links />`가 SSR·hydration·클라이언트 이동에서 태그를 그린다. `meta`는 `meta`를 export한 가장 깊은 매치가 승리(RR 8.x)하고, `links`는 루트→잎 병합·중복 제거한다. 개발 HMR에서 `meta`·`links` 수정이 페이지를 유지한다 | 단위 테스트(두 코어 + SSR + Vite HMR), M-10 |
+| RQ-21 | 서버 전용 `loader`·`clientLoader`·모듈 분할(#151, DC-31): `lithentRouter({ serverLoaders: true })`를 켠 앱에서 클라이언트 빌드·개발은 라우트 모듈의 `loader`와 그 전용 import를 제거하고, 클라이언트 이동 시 같은 URL의 `?_data=` 배치 요청으로 서버 loader를 실행한다. `createStaticHandler().query(request)`가 `?_data=` 요청을 감지해 `{ loaderData, errors }` 또는 `{ redirect }` JSON `Response`를 반환한다. `clientLoader({ params, request, serverLoader })`와 `clientLoader.hydrate = true`를 지원한다. 0.1.0 기본 동작(`serverLoaders` 미설정)은 그대로 유지되고, 분할 모듈에서도 DC-25 HMR/HDR이 동작한다 | 단위 테스트(두 코어 + SSR + Vite 빌드/HMR), M-11 |
+| RQ-22 | TanStack 후보 3건(#152, DC-32): ① `validateSearch` 라우트 스키마 검증(`loader` 인자 `search`, 라우트 props `search`, `useRouteSearch(id)`, 순수 함수·Standard Schema 호환, 런타임 의존 0) ② loader 캐시(`staleTime` 라우터 기본 0·라우트별 override, `router.invalidate(routeId?)`, 같은 URL·HMR·`invalidate`는 캐시 우회) ③ intent preload(`router.preloadRoute(to)`, `<Link preload="intent" \| "render" \| "none" />`, `defaultPreload`·`preloadDelay`, chunk 프리로드 및 `staleTime > 0` 시 loader 워밍) | 단위 테스트(두 코어 + SSR), M-12 |
 
-## 3. 비목표 (1차)
+## 3. 비목표 (1차 · 후속 현황)
 
 후속 단계 후보 — RR·TanStack에서 가져올 것:
 
-- action·`<Form>`·fetcher (RR) — 후속 1순위
-- 서버 전용 `loader` + `clientLoader` + 데이터 요청 (RR framework mode) — DC-4
-- `shouldRevalidate`, `meta`·`links` export, `<Scripts />`·`<Meta />`·`<Links />` (RR)
-- search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)
+- action·`<Form>`·fetcher (RR) — 이슈 #149
+- ~~서버 전용 `loader` + `clientLoader` + 데이터 요청 (RR framework mode) — DC-4~~ → **이번 범위(이슈 #151, RQ-21, DC-31)**
+- `shouldRevalidate`, `<Scripts />` (RR). ~~`meta`·`links` export, `<Meta />`·`<Links />`~~ → **이번 범위(이슈 #150, RQ-20, DC-30)**
+- ~~search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)~~ → **이번 범위(이슈 #152, RQ-22, DC-32)**
 - 타입 생성(RR `+types`). 1차는 `typeof loader`로 데이터 타입만 추론한다
 - ~~코어가 컴포넌트를 만든 쪽(owner)을 기록하는 작은 기능(DESIGN DC-19 후보 B)~~ — 기각(2026-11-29). 측정: base +19B, concurrent
   +13B, 늦은 마운트 render 2 → 1번. 이득이 작고 모든 앱에 비용이 붙어, API 설계(RQ-17)로 대신 해결한다
-- 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, Phase 1에서 확인 못 함)
+- 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, 이슈 #154)
+- helper `<ErrorBoundary>`의 `resetKeys`(DESIGN §7.4, 이슈 #155)
 - **base 코어의 render 오류 뒤 회복** (코어 신뢰성, 라우터와 별개, 2026-11-29 발견): 다시 그리다 오류가 한 번 나면 원인을 없애도
   앱 전체가 갱신되지 않는다. concurrent 코어는 회복한다. 최소한 "원인이 사라지면 다시 동작"을 base에도 맞춘다(DESIGN §7).
   → 고침: `lithent` 1.26.2 (2026-11-29 발행, [../render-error-recovery/](../render-error-recovery/REQUIREMENTS.md))

@@ -8,6 +8,7 @@ export {
 export { createBrowserHistory, createMemoryHistory } from './history';
 export { redirect, data, isRouteErrorResponse, ErrorResponse } from './errors';
 export { RouterProvider, Outlet, Link, NavLink } from './components';
+export { Meta, Links } from './head';
 export { ScrollRestoration } from './scroll';
 export {
   useParams,
@@ -15,8 +16,10 @@ export {
   useNavigation,
   useMatches,
   useRouteLoaderData,
+  useRouteSearch,
   useSearchParams,
   useNavigate,
+  createRouterHooks,
 } from './hooks';
 
 export type {
@@ -30,17 +33,34 @@ export type {
 } from './types';
 export type { Action, History, Location } from './history';
 export type {
+  RouterProviderProps,
   RouteProps,
   RouteErrorBoundaryProps,
   LinkProps,
   NavLinkProps,
 } from './components';
-export type { UIMatch } from './hooks';
+export type {
+  MetaDescriptor,
+  MetaArgs,
+  MetaFunction,
+  LinkDescriptor,
+  LinksFunction,
+} from './head';
+export type { UIMatch, BoundRouterHooks } from './hooks';
 export type { ScrollRestorationProps } from './scroll';
 export type {
   RouteComponent,
+  StandardSchema,
+  StandardSchemaResult,
+  SearchValidator,
+  SearchData,
+  PreloadStrategy,
+  InvalidateOptions,
+  LoaderData,
   LoaderFunction,
   LoaderFunctionArgs,
+  ClientLoaderFunction,
+  ClientLoaderFunctionArgs,
   RouteModule,
   RouteObject,
   DataRoute,

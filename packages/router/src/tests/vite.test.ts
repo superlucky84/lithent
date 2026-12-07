@@ -352,6 +352,7 @@ describe('the Vite plugin with flatRoutes(), in development', () => {
 describe('route module updates in development (DC-25)', () => {
   type Hmr = {
     register: <T>(router: T) => T;
+    revalidateRoutes: (ids: string[], reload: () => void) => void;
     routeModuleUpdated: (
       ids: string[],
       mod: Record<string, unknown>,
@@ -364,7 +365,7 @@ describe('route module updates in development (DC-25)', () => {
     const load = lithentRouter().load as (id: string) => string;
     const code = load('\0virtual:lithent-router/hmr');
     return new Function(
-      `${code.replaceAll('export const ', 'const ')}\nreturn { register, routeModuleUpdated };`
+      `${code.replaceAll('export const ', 'const ')}\nreturn { register, revalidateRoutes, routeModuleUpdated };`
     )();
   };
   // Two loaders made here have the same source: an edit elsewhere in the file.
@@ -575,7 +576,17 @@ describe('route module updates in development (DC-25)', () => {
       ).lithentHmr;
       const file = normalizePath(join(dir, 'src/routes/a.tsx'));
       const extra = api.module(file, 'source', false);
-      expect(extra.ignoredExports).toEqual(['loader', 'handle']);
+      expect(extra.ignoredExports).toEqual([
+        'loader',
+        'clientLoader',
+        'hasServerLoader',
+        '__lithentServerLoaderHash',
+        'validateSearch',
+        'staleTime',
+        'handle',
+        'meta',
+        'links',
+      ]);
       expect(extra.code).toContain('["routes/a","again"]');
       expect(extra.code).toContain("from 'virtual:lithent-router/hmr'");
       // The hash follows the source.
@@ -624,5 +635,128 @@ describe('route module updates in development (DC-25)', () => {
     const api = (plugin.api as { lithentHmr: { module: Function } }).lithentHmr;
     // process.env.VITEST is set here.
     expect(api.module('/x/src/routes/a.tsx', 'x', false)).toBeUndefined();
+  });
+
+  it('revalidates on meta/links/__lithentServerLoaderHash changes, invalidates off-screen caches, and handles revalidateRoutes HDR', async () => {
+    const hmr = loadHmr();
+    const reload = vi.fn();
+    let aRuns = 0;
+    let bRuns = 0;
+    const loaderA = () => `a-${++aRuns}`;
+    const loaderB = () => `b-${++bRuns}`;
+    const meta1 = () => [{ title: 'T1' }];
+    const meta2 = () => [{ title: 'T2' }];
+    const links1 = () => [{ rel: 'stylesheet', href: '/1.css' }];
+    const links2 = () => [{ rel: 'stylesheet', href: '/2.css' }];
+
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          children: [
+            {
+              id: 'a',
+              path: 'a',
+              staleTime: 60_000,
+              loader: loaderA,
+              meta: meta1,
+              links: links1,
+            },
+            {
+              id: 'b',
+              path: 'b',
+              staleTime: 60_000,
+              loader: loaderB,
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/a'] }
+    );
+    await router.ready();
+    hmr.register(router);
+
+    // Warm /b cache then return to /a (so /b is off-screen and cached)
+    await router.navigate('/b');
+    expect(bRuns).toBe(1);
+    await router.navigate('/a');
+    expect(aRuns).toBe(1);
+
+    const flush = async () => {
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+        await new Promise(r => setTimeout(r, 0));
+      }
+    };
+
+    // 1. Updating `meta` and `links` on active route triggers revalidation and updates route fields
+    hmr.routeModuleUpdated(
+      ['a'],
+      { loader: loaderA, meta: meta2, links: links2, staleTime: 60_000 },
+      true,
+      reload
+    );
+    await flush();
+    expect(router.routes[0].children![0].meta).toBe(meta2);
+    expect(router.routes[0].children![0].links).toBe(links2);
+    expect(aRuns).toBe(2);
+
+    // 2. Updating off-screen route /b clears its staleTime cache even though /b is not matched
+    const loaderB2 = () => `b2-${++bRuns}`;
+    hmr.routeModuleUpdated(
+      ['b'],
+      { loader: loaderB2, staleTime: 60_000 },
+      true,
+      reload
+    );
+    await flush();
+    expect(bRuns).toBe(1); // off-screen: not immediately run
+    await router.navigate('/b');
+    expect(bRuns).toBe(2); // cache was invalidated on HMR!
+    expect(router.state.loaderData.b).toBe('b2-2');
+
+    // 3. __lithentServerLoaderHash change triggers revalidation; identical hash skips
+    await router.navigate('/a');
+    const runsBeforeHash = aRuns;
+    hmr.routeModuleUpdated(
+      ['a'],
+      {
+        loader: loaderA,
+        meta: meta2,
+        links: links2,
+        staleTime: 60_000,
+        __lithentServerLoaderHash: 'hash-v1',
+      },
+      true,
+      reload
+    );
+    await flush();
+    expect(aRuns).toBe(runsBeforeHash + 1);
+
+    hmr.routeModuleUpdated(
+      ['a'],
+      {
+        loader: loaderA,
+        meta: meta2,
+        links: links2,
+        staleTime: 60_000,
+        __lithentServerLoaderHash: 'hash-v1',
+      },
+      true,
+      reload
+    );
+    await flush();
+    expect(aRuns).toBe(runsBeforeHash + 1);
+
+    // 4. revalidateRoutes (server-only dependency HDR) revalidates matched route and clears off-screen cache
+    hmr.revalidateRoutes(['a', 'b'], reload);
+    await flush();
+    expect(aRuns).toBe(runsBeforeHash + 2);
+    await router.navigate('/b');
+    expect(bRuns).toBe(3);
+    expect(reload).not.toHaveBeenCalled();
+
+    router.dispose();
   });
 });
