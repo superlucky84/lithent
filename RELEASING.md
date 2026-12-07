@@ -7,21 +7,28 @@
 Phase 13~20). 대상은 **`lithent` 1.28.0**과 **`@lithent/router` 0.2.0** 두 패키지이며, 변경 내용은
 [CHANGELOG](./CHANGELOG.md#2026-12-07)의 2026-12-07 절에 기록한다.
 
+**발행 기록 (2026-12-07)**: PR [#158](https://github.com/superlucky84/lithent/pull/158)을 17:06 UTC에 merge commit
+`0fba2c9`로 병합했다(이슈 `#149`·`#154`·`#155` 자동 닫힘). 병합 push Validate run
+[47874774351](https://github.com/superlucky84/lithent/actions/runs/47874774351)과 Deploy docs run
+[47874774344](https://github.com/superlucky84/lithent/actions/runs/47874774344) 통과 뒤, `main`에서 수동 실행한 Validate run
+[47878248775](https://github.com/superlucky84/lithent/actions/runs/47878248775)(17:23 UTC)이 첫 시도에 Quality·Chromium·Firefox·
+WebKit·CI·Publish·Record tags 전부를 통과했다.
+
+- 발행 job이 `lithent` 1.28.0 → `@lithent/router` 0.2.0 순서로 OIDC·provenance 발행했고, 기록 job이 태그
+  `lithent@1.28.0`·`@lithent/router@0.2.0`을 `0fba2c9`에 생성하고 문서 배포 run
+  [47881906182](https://github.com/superlucky84/lithent/actions/runs/47881906182)(성공)를 실행했다.
+- 발행 뒤 확인 (2026-12-07, npm에 올라간 패키지로):
+  - `lithent@1.28.0`: `latest` 1.28.0, `dist.integrity` `sha512-BChF+a34…KDYihp0A==`, SLSA v1 provenance 확인.
+  - `@lithent/router@0.2.0`: `latest` 0.2.0, `peerDependencies.lithent: "^1.28.0"`, `dist.integrity` `sha512-sUUeLrqb…VasfwhbO…`, SLSA v1 provenance 확인.
+  - 빈 디렉터리에 `npm install lithent@1.28.0 @lithent/router@0.2.0` 설치 후 `npm audit signatures` 통과(서명 2건·attestation 2건 검증) 및 `lithent/helper` `ErrorBoundary`·`@lithent/router` (`Form`, `useSubmit`, `useActionData`, `Meta`, `Links`, `createRouterHooks`) ESM 로드 확인.
+- 후속 PR에서 `createLithent/{express,basic}` 템플릿 의존성을 `@lithent/router ^0.2.0`·`lithent ^1.28.0`으로 상향한다(DC-17).
+
 - **공동 릴리스 이유**: `@lithent/router` 0.2.0이 `lithent/helper` `<ErrorBoundary resetKeys>`(#155)에 의존하므로
   `packages/router/package.json`의 `peerDependencies.lithent`를 `^1.28.0`으로 올리고 `lithent` 1.28.0과 함께 발행한다.
   `lithent` 코어(`src/`, `lithentConcurrent/src/`)는 0B 무변경이며 `lithent/helper`에 `resetKeys`를 추가하는 minor(1.27.1 → 1.28.0)다.
   이전 릴리스에서 Unreleased에 남아 있던 `SKILL.md` 버전 치환 수정도 `lithent` 1.28.0에 함께 나간다.
 - **`@lithent/router` 0.1.0 → 0.2.0**: 라우트 `action`·`clientAction`·`<Form>`·`useSubmit`·`useActionData`·`submit`·SSR POST·`?_data=` POST·`serverLoaders` `action` AST 분할(#149), 서버 전용 `loader`·`clientLoader`·`?_data=` 배치 요청(#151), `meta`/`links`·`<Meta />`/`<Links />`(#150), `validateSearch`·`staleTime`/`router.invalidate`·`preloadRoute`/`<Link preload>`(#152), `createRouterHooks`·`<RouterProvider isolated />`(#153), `@lithent/router/vite` `lithent/*` concurrent alias 전파(#154), `<ErrorBoundary resetKeys={[state.location]}>` 정리(#155). 대표 앱 묶음(`ROUTER_TYPICAL`) brotli **8,463 / 8,500B**(DC-28 예산 내 37B 여유, `<Form>`·`useSubmit`·`useActionData`·`submit`·`<Meta />`·`<Links />`·`createRouterHooks` 미사용 시 0B).
-- **템플릿 제외(DC-17)**: `createLithent/{express,basic}`의 의존성은 `@lithent/router ^0.1.0`·`lithent ^1.27.1`을 유지한다.
-  `lithent` 1.28.0과 `@lithent/router` 0.2.0이 npm에 발행된 뒤 별도 PR에서 템플릿 의존성을 상향한다.
-
-**발행 순서 (사용자)**:
-
-1. PR CI(Validate: Quality·Chromium·Firefox·WebKit)가 모두 통과하면 merge commit으로 `main`에 병합한다.
-2. 병합 뒤 `main`을 대상으로 Validate 워크플로를 수동 실행(`workflow_dispatch`)한다. 두 패키지 모두 Trusted Publisher가 이미 설정돼 있어
-   `lithent@1.28.0` → `@lithent/router@0.2.0` 순서로 OIDC·provenance 발행 및 태그 생성·문서 배포가 진행된다.
-3. npm의 `lithent@1.28.0`·`@lithent/router@0.2.0` 및 provenance, 태그(`lithent@1.28.0`, `@lithent/router@0.2.0`)를 확인한 뒤
-   이 절에 발행 완료 기록을 남긴다. (이 절은 배포 계획이며 완료 기록이 아니다.)
+- **템플릿 분리(DC-17)**: `createLithent/{express,basic}`의 의존성은 발행 전까지 `@lithent/router ^0.1.0`·`lithent ^1.27.1`을 유지했고, 발행 확인 뒤 후속 PR에서 `^0.2.0`·`^1.28.0`으로 상향했다.
 
 ## @lithent/router 0.1.0 릴리스
 

@@ -912,7 +912,7 @@ Files:
 
 ## Handoff
 
-- 완료: Phase 18~20 완료 및 공동 릴리스(`lithent` 1.28.0 + `@lithent/router` 0.2.0, `peerDependencies.lithent: "^1.28.0"`) 준비 완료 — **#155**(`lithent/helper` `<ErrorBoundary resetKeys>` + 라우터 `resets` Set 제거), **#154**(실제 `node_modules` concurrent alias 실측 + `@lithent/router/vite` `'lithent'` 인라인 추가), **#149**(라우트 `action`/`clientAction`/`hasServerAction`, `<Form>`, `useSubmit`, `useActionData`, `submit`, `submitting` 내비게이션 상태, SSR POST + `?_data=` POST, `serverLoaders: true` `action` AST 제거) 구현·검증·독립 코드 리뷰 Round 2 `APPROVE`·릴리스 계획/소비자 검증 완료.
-- 다음: PR 병합 후 `main`에서 Validate 수동 실행으로 `lithent@1.28.0` → `@lithent/router@0.2.0` OIDC 발행. 발행 후 별도 후속 PR에서 `createLithent/{express,basic}` 템플릿 의존성을 `@lithent/router ^0.2.0`·`lithent ^1.28.0`으로 상향(DC-17).
+- 완료: Phase 18~20 구현·병합(PR #158, `0fba2c9`), 공동 릴리스(`lithent@1.28.0` → `@lithent/router@0.2.0`, Validate run `47878248775`, Deploy docs `47881906182`, npm SLSA v1 provenance·서명 확인), 그리고 발행 후 `createLithent/{express,basic}` 템플릿 의존성 상향(`@lithent/router ^0.2.0`·`lithent ^1.28.0`, DC-17) 및 `RELEASING.md` 발행 기록 정리 완료.
+- 다음: 없음 (라우터 후속 이슈 `#149`~`#155` 전체 완료 및 배포 완료).
 - 막힌 것: 없음.
-- 기준 커밋: `feat/router-actions-and-cleanup` 최신 커밋
+- 기준 커밋: `chore/templates-router-0.2.0` 최신 커밋
