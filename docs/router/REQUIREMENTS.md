@@ -2,7 +2,7 @@
 
 - 브랜치: `claude/laughing-cray-axwyfr` / 기준 커밋 `72222f3`
 - 작성일: 2026-11-26
-- 상태: **Phase 13~17 완료 (후속 이슈 #150·#151·#152·#153)** — 확정: DC-1~DC-32 ([DESIGN.md](./DESIGN.md) §15)
+- 상태: **Phase 13~20 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155)** — 확정: DC-1~DC-35 ([DESIGN.md](./DESIGN.md) §15)
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 사용자 대화 (2026-11-26, 후속 2026-12-06). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
   routeStore를 직접 만들어 쓴다. 중첩 라우트, 데이터 로더, 코드 스플리팅을 갖추고 concurrent 렌더링과 맞물리게 한다"
@@ -98,24 +98,27 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-16 | 문서: 문서 사이트 가이드(영어·한국어), 패키지 README, 에이전트 스킬 참고 문서, **디렉토리 규칙을 직접 만드는 예제**(§1.3) | 문서 빌드, M-7 |
 | RQ-18 | 스크롤: `<ScrollRestoration getKey? nonce?>`를 넣으면 RR과 같이 새 이동은 맨 위(`preventScrollReset`이면 그대로), hash는 그 요소, 뒤로·앞으로는 보던 위치로 간다. 위치는 새로고침 뒤에도 복원되고, SSR 페이지는 hydration 전에 복원된다(인라인 스크립트, CSP `nonce`). 넣지 않으면 라우터는 스크롤을 건드리지 않는다(DC-18) | 단위 테스트(두 코어), M-2 |
 | RQ-17 | 공개 읽기 API는 첫 빌드·업데이트 중 늦은 마운트·서버 렌더·hydration 어디서 불러도 **첫 render부터 정확한 값**을 준다. 트리 위치에 따라 늦게 맞춰지는 읽기 함수는 두지 않고, 사용자가 피해서 써야 하는 경우를 남기지 않는다(DESIGN §6.2, DC-6) | 읽기 함수마다 네 경우의 첫 render 값 테스트, M-1 |
-| RQ-19 | 멀티 라우터(#153, DC-29): `createRouterHooks(router)`가 특정 라우터에 묶인 읽기 함수(`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useSearchParams`·`useNavigate`·`useRouteSearch`)를 돌려준다. `<RouterProvider router={widgetRouter} isolated />`는 문서 전역 슬롯을 건드리지 않고 기존 `RouterProvider`와 공존하며, `isolated`가 없는 두 번째 `RouterProvider`는 DC-20대로 즉시 오류를 낸다 | 단위 테스트(두 코어), M-10 |
+| RQ-19 | 멀티 라우터(#153, DC-29): `createRouterHooks(router)`가 특정 라우터에 묶인 읽기 함수(`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useSearchParams`·`useNavigate`·`useRouteSearch`·`useActionData`·`useSubmit`)를 돌려준다. `<RouterProvider router={widgetRouter} isolated />`는 문서 전역 슬롯을 건드리지 않고 기존 `RouterProvider`와 공존하며, `isolated`가 없는 두 번째 `RouterProvider`는 DC-20대로 즉시 오류를 낸다 | 단위 테스트(두 코어), M-10 |
 | RQ-20 | `meta`·`links`(#150, DC-30): 라우트 객체·라우트 모듈이 `meta({ data, params, location, matches, error })`와 `links()`를 export할 수 있다. 루트 `Layout`의 `<head>` 안에 둔 `<Meta />`·`<Links />`가 SSR·hydration·클라이언트 이동에서 태그를 그린다. `meta`는 `meta`를 export한 가장 깊은 매치가 승리(RR 8.x)하고, `links`는 루트→잎 병합·중복 제거한다. 개발 HMR에서 `meta`·`links` 수정이 페이지를 유지한다 | 단위 테스트(두 코어 + SSR + Vite HMR), M-10 |
 | RQ-21 | 서버 전용 `loader`·`clientLoader`·모듈 분할(#151, DC-31): `lithentRouter({ serverLoaders: true })`를 켠 앱에서 클라이언트 빌드·개발은 라우트 모듈의 `loader`와 그 전용 import를 제거하고, 클라이언트 이동 시 같은 URL의 `?_data=` 배치 요청으로 서버 loader를 실행한다. `createStaticHandler().query(request)`가 `?_data=` 요청을 감지해 `{ loaderData, errors }` 또는 `{ redirect }` JSON `Response`를 반환한다. `clientLoader({ params, request, serverLoader })`와 `clientLoader.hydrate = true`를 지원한다. 0.1.0 기본 동작(`serverLoaders` 미설정)은 그대로 유지되고, 분할 모듈에서도 DC-25 HMR/HDR이 동작한다 | 단위 테스트(두 코어 + SSR + Vite 빌드/HMR), M-11 |
 | RQ-22 | TanStack 후보 3건(#152, DC-32): ① `validateSearch` 라우트 스키마 검증(`loader` 인자 `search`, 라우트 props `search`, `useRouteSearch(id)`, 순수 함수·Standard Schema 호환, 런타임 의존 0) ② loader 캐시(`staleTime` 라우터 기본 0·라우트별 override, `router.invalidate(routeId?)`, 같은 URL·HMR·`invalidate`는 캐시 우회) ③ intent preload(`router.preloadRoute(to)`, `<Link preload="intent" \| "render" \| "none" />`, `defaultPreload`·`preloadDelay`, chunk 프리로드 및 `staleTime > 0` 시 loader 워밍) | 단위 테스트(두 코어 + SSR), M-12 |
+| RQ-23 | `ErrorBoundary` `resetKeys`(#155, DC-33): `lithent/helper`의 `<ErrorBoundary>`가 `resetKeys?: readonly unknown[]` prop을 받아 `Object.is` 비교로 변경 시 fallback 오류 상태를 자동 초기화한다(코어 0B). 라우터는 `resetKeys: [state.location]`을 전달해 내부 `resets` Set을 제거한다 | `lithent-helper`·`@lithent/router` 두 코어 단위 테스트, `pnpm size` |
+| RQ-24 | `lithent/*` concurrent alias 도달(#154, DC-34): `@lithent/router/vite`가 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`와 함께 `'lithent'`를 포함해, `node_modules`에 설치된 `lithent/ssr`·`lithent/helper`·`lithent/test`가 Vite dev SSR(`ssrLoadModule`)·`vite build --ssr`·Vitest 모두에서 사용자의 `/^lithent$/` → `lithent-concurrent` alias를 따른다 | `vite.test.ts` 실제 `node_modules` SSR dev·build 회귀 테스트 + 실측 매트릭스 |
+| RQ-25 | 라우트 `action`·폼 제출(#149, DC-35): 라우트 객체·모듈의 `action`·`clientAction`·`hasServerAction`, `<Form>`, `useSubmit()`, `useActionData(routeId?)`, `submit(router, ...)`, `RouteProps.actionData`, `useNavigation().state === 'submitting'`(`formMethod`·`formAction`·`formEncType`·`formData`), `?index` 구분·405 오류·`staleTime` 캐시 무효화·loader 재검증, SSR POST(`action` → GET `loader`·`actionData` 직렬화/hydration) 및 `?_data=` POST, `serverLoaders: true`의 `action` AST 제거. 미사용 앱은 `<Form>`·`useSubmit`·`useActionData`·`submit`이 0B로 tree-shake된다 | `actions.test.tsx`·`split-route.test.ts`·`vite.test.ts`(두 코어 + SSR + Vite 빌드), `pnpm size`, M-13 |
 
 ## 3. 비목표 (1차 · 후속 현황)
 
 후속 단계 후보 — RR·TanStack에서 가져올 것:
 
-- action·`<Form>`·fetcher (RR) — 이슈 #149
-- ~~서버 전용 `loader` + `clientLoader` + 데이터 요청 (RR framework mode) — DC-4~~ → **이번 범위(이슈 #151, RQ-21, DC-31)**
-- `shouldRevalidate`, `<Scripts />` (RR). ~~`meta`·`links` export, `<Meta />`·`<Links />`~~ → **이번 범위(이슈 #150, RQ-20, DC-30)**
-- ~~search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)~~ → **이번 범위(이슈 #152, RQ-22, DC-32)**
+- ~~action·`<Form>` (RR) — 이슈 #149~~ → **완료 (RQ-25, DC-35)** (`useFetcher`는 후속)
+- ~~서버 전용 `loader` + `clientLoader` + 데이터 요청 (RR framework mode) — DC-4~~ → **완료 (이슈 #151, RQ-21, DC-31)**
+- `shouldRevalidate`, `<Scripts />` (RR). ~~`meta`·`links` export, `<Meta />`·`<Links />`~~ → **완료 (이슈 #150, RQ-20, DC-30)**
+- ~~search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)~~ → **완료 (이슈 #152, RQ-22, DC-32)**
 - 타입 생성(RR `+types`). 1차는 `typeof loader`로 데이터 타입만 추론한다
 - ~~코어가 컴포넌트를 만든 쪽(owner)을 기록하는 작은 기능(DESIGN DC-19 후보 B)~~ — 기각(2026-11-29). 측정: base +19B, concurrent
   +13B, 늦은 마운트 render 2 → 1번. 이득이 작고 모든 앱에 비용이 붙어, API 설계(RQ-17)로 대신 해결한다
-- 설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, 이슈 #154)
-- helper `<ErrorBoundary>`의 `resetKeys`(DESIGN §7.4, 이슈 #155)
+- ~~설치된 `lithent/ssr`·`lithent/test`가 Vite SSR·Vitest에서 사용자의 concurrent alias를 받는지 확인(DESIGN §8, 이슈 #154)~~ → **완료 (RQ-24, DC-34)**
+- ~~helper `<ErrorBoundary>`의 `resetKeys`(DESIGN §7.4, 이슈 #155)~~ → **완료 (RQ-23, DC-33)**
 - **base 코어의 render 오류 뒤 회복** (코어 신뢰성, 라우터와 별개, 2026-11-29 발견): 다시 그리다 오류가 한 번 나면 원인을 없애도
   앱 전체가 갱신되지 않는다. concurrent 코어는 회복한다. 최소한 "원인이 사라지면 다시 동작"을 base에도 맞춘다(DESIGN §7).
   → 고침: `lithent` 1.26.2 (2026-11-29 발행, [../render-error-recovery/](../render-error-recovery/REQUIREMENTS.md))
@@ -145,7 +148,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 - 개발 환경: 저장소는 Node 24.22.1을 요구하고 이 컨테이너는 22.23.5다. 저장소 안에서 `npx`가 `EBADDEVENGINES`로 멈추므로,
   pnpm은 `pnpm_config_runtime_on_fail=ignore`로 실행한다(test-utils Phase 4 기록과 같음).
 - RR 기준 버전은 8.5.3 문서다. RR 규칙과 다르게 하는 곳은 DESIGN에 이유와 함께 적는다.
-- `lithent` ≥ 1.27.0을 peer로 요구한다(`lithent/helper`의 `<ErrorBoundary>`, `onRenderError`). concurrent는 `lithent-concurrent` ≥ 0.3.0.
+- `lithent` ≥ 1.28.0을 peer로 요구한다(`lithent/helper`의 `<ErrorBoundary resetKeys>`, `onRenderError`, #155). concurrent는 `lithent-concurrent` ≥ 0.3.0.
 
 ## 5. 이전(migration)
 

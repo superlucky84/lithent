@@ -235,4 +235,42 @@ export default function Page() {
       .findIndex(l => l.includes('export default function Page'));
     expect(outLine).toBe(origLine);
   });
+
+  it('strips server action exports (alone or with loader) and prunes server-only helpers shared by them (#149)', () => {
+    const actionOnly = `import { writeFileSync } from 'node:fs';
+const save = v => writeFileSync('/tmp/x', v);
+export async function action({ request }) {
+  save(await request.text());
+  return { ok: true };
+}
+export default function Page() { return 'UI'; }
+`;
+    const res1 = stripServerLoader(actionOnly, parseAst);
+    expect(res1.hasLoader).toBe(false);
+    expect(res1.hasAction).toBe(true);
+    expect(res1.code).not.toContain('node:fs');
+    expect(res1.code).not.toContain('writeFileSync');
+    expect(res1.code).not.toContain('const save');
+    expect(res1.code).not.toContain('hasServerLoader');
+    expect(res1.code).toContain('export const hasServerAction = true;');
+    expect(res1.code).toContain('export default function Page');
+
+    const both = `import { db, clientUtil } from './shared';
+import { secret } from './server-secret';
+const query = () => db(secret);
+export const loader = () => query();
+export const action = () => query();
+export const clientAction = ({ serverAction }) => serverAction();
+export default function Page() { return clientUtil(); }
+`;
+    const res2 = stripServerLoader(both, parseAst);
+    expect(res2.hasLoader).toBe(true);
+    expect(res2.hasAction).toBe(true);
+    expect(res2.code).not.toContain('./server-secret');
+    expect(res2.code).not.toContain('const query');
+    expect(res2.code).toContain("import { clientUtil } from './shared';");
+    expect(res2.code).toContain('export const clientAction');
+    expect(res2.code).toContain('export const hasServerLoader = true;');
+    expect(res2.code).toContain('export const hasServerAction = true;');
+  });
 });

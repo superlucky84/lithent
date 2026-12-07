@@ -8,6 +8,8 @@ export {
 export { createBrowserHistory, createMemoryHistory } from './history';
 export { redirect, data, isRouteErrorResponse, ErrorResponse } from './errors';
 export { RouterProvider, Outlet, Link, NavLink } from './components';
+export { submit } from './action';
+export { Form } from './form';
 export { Meta, Links } from './head';
 export { ScrollRestoration } from './scroll';
 export {
@@ -17,8 +19,10 @@ export {
   useMatches,
   useRouteLoaderData,
   useRouteSearch,
+  useActionData,
   useSearchParams,
   useNavigate,
+  useSubmit,
   createRouterHooks,
 } from './hooks';
 
@@ -39,6 +43,7 @@ export type {
   LinkProps,
   NavLinkProps,
 } from './components';
+export type { FormProps } from './form';
 export type {
   MetaDescriptor,
   MetaArgs,
@@ -61,6 +66,16 @@ export type {
   LoaderFunctionArgs,
   ClientLoaderFunction,
   ClientLoaderFunctionArgs,
+  FormMethod,
+  FormEncType,
+  ActionData,
+  ActionFunction,
+  ActionFunctionArgs,
+  ClientActionFunction,
+  ClientActionFunctionArgs,
+  SubmitTarget,
+  SubmitOptions,
+  NavigationSubmission,
   RouteModule,
   RouteObject,
   DataRoute,

@@ -81,6 +81,66 @@ export type ClientLoaderFunction<L = unknown, S = unknown> = ((
   hydrate?: boolean;
 };
 
+export type FormMethod =
+  | 'get'
+  | 'post'
+  | 'put'
+  | 'patch'
+  | 'delete'
+  | 'GET'
+  | 'POST'
+  | 'PUT'
+  | 'PATCH'
+  | 'DELETE';
+
+export type FormEncType =
+  | 'application/x-www-form-urlencoded'
+  | 'multipart/form-data'
+  | 'text/plain';
+
+export type ActionFunctionArgs = {
+  params: Params;
+  request: Request;
+};
+export type ActionFunction = (args: ActionFunctionArgs) => unknown;
+
+export type ActionData<A> = A extends ActionFunction
+  ? Exclude<Awaited<ReturnType<A>>, Response> extends infer D
+    ? D extends DataWithResponseInit<infer T>
+      ? T
+      : D
+    : never
+  : unknown;
+
+export type ClientActionFunctionArgs<A = unknown> = {
+  params: Params;
+  request: Request;
+  serverAction: () => Promise<ActionData<A>>;
+};
+
+export type ClientActionFunction<A = unknown> = (
+  args: ClientActionFunctionArgs<A>
+) => unknown;
+
+export type SubmitTarget =
+  | HTMLFormElement
+  | HTMLButtonElement
+  | HTMLInputElement
+  | FormData
+  | URLSearchParams
+  | Record<string, string | string[]>
+  | null;
+
+export type SubmitOptions = {
+  method?: FormMethod;
+  action?: To;
+  encType?: FormEncType;
+  replace?: boolean;
+  preventScrollReset?: boolean;
+  /** Specific submitter button/input (used by `<Form>` from `SubmitEvent.submitter`). */
+  submitter?: HTMLElement | null;
+};
+
 /**
  * A component a route draws: anything `mount` or `lmount` made, whatever
  * its props type (`mount<RouteProps<typeof loader>>`).
@@ -94,6 +154,10 @@ export type RouteModule = {
   clientLoader?: ClientLoaderFunction<never, never>;
   /** Set by `@lithent/router/vite` when `serverLoaders: true` strips `loader` from the client bundle. */
   hasServerLoader?: boolean;
+  action?: ActionFunction;
+  clientAction?: ClientActionFunction<never>;
+  /** Set by `@lithent/router/vite` when `serverLoaders: true` strips `action` from the client bundle. */
+  hasServerAction?: boolean;
   validateSearch?: SearchValidator<unknown>;
   staleTime?: number;
   ErrorBoundary?: RouteComponent;
@@ -117,6 +181,12 @@ export type RouteObject = {
   clientLoader?: ClientLoaderFunction<never, never>;
   /** Marks a route whose `loader` runs only on the server and is fetched via `?_data=` (DC-31). */
   hasServerLoader?: boolean;
+  /** Runs on non-GET form/data submissions (DC-35, #149). */
+  action?: ActionFunction;
+  /** Runs in the browser on non-GET submissions, with `serverAction()` fallback (DC-35, #149). */
+  clientAction?: ClientActionFunction<never>;
+  /** Marks a route whose `action` runs only on the server and is called via `?_data=` POST (DC-35, #149). */
+  hasServerAction?: boolean;
   /** Validates and parses URL search params for this route (DC-32, #152). */
   validateSearch?: SearchValidator<unknown>;
   /** Milliseconds to reuse cached loader data for this route (overrides router `staleTime`, DC-32). */
@@ -145,9 +215,17 @@ export type DataRoute = Omit<RouteObject, 'children'> & {
 
 export type DataRouteMatch = RouteMatch<DataRoute>;
 
+export type NavigationSubmission = {
+  formMethod: Uppercase<FormMethod>;
+  formAction: string;
+  formEncType: FormEncType;
+  formData?: FormData;
+};
+
 export type Navigation =
   | { state: 'idle' }
-  | { state: 'loading'; location: Location };
+  | ({ state: 'loading'; location: Location } & Partial<NavigationSubmission>)
+  | ({ state: 'submitting'; location: Location } & NavigationSubmission);
 
 export type RouterState = {
   /** The browser's location, basename included. */
@@ -155,6 +233,8 @@ export type RouterState = {
   matches: DataRouteMatch[];
   /** Route id → loader data. */
   loaderData: Record<string, unknown>;
+  /** Route id → last non-redirecting action result, or `null` (DC-35, #149). */
+  actionData: Record<string, unknown> | null;
   /** Route id → validated search params (DC-32). */
   searchData: Record<string, unknown>;
   /** Route id of the error view to draw → the error. */
@@ -169,6 +249,7 @@ export type RouterState = {
 
 export type HydrationData = {
   loaderData?: Record<string, unknown>;
+  actionData?: Record<string, unknown> | null;
   errors?: Record<string, unknown> | null;
 };
 
@@ -221,7 +302,7 @@ export const KEEP = {};
 export const MAX_REDIRECTS = 20;
 
 export type Outcome =
-  | { value: unknown }
+  | { value: unknown; status?: number }
   | { error: unknown }
   | { redirect: Response };
 
@@ -277,7 +358,16 @@ export const settle = async (run: () => unknown): Promise<Outcome> => {
   try {
     const value = await run();
     if (isRedirectResponse(value)) return { redirect: value };
-    return { value: await unwrapValue(value) };
+    const status =
+      value instanceof Response
+        ? value.status
+        : value instanceof DataWithResponseInit
+          ? value.init.status
+          : undefined;
+    return {
+      value: await unwrapValue(value),
+      ...(status != null ? { status } : null),
+    };
   } catch (error) {
     if (isRedirectResponse(error)) return { redirect: error };
     if (error instanceof Response || error instanceof DataWithResponseInit) {
@@ -315,6 +405,7 @@ export const notFoundState = (routes: DataRoute[], location: Location) => {
   return {
     matches: [{ params: {}, pathname: '', pathnameBase: '', route }],
     loaderData: {},
+    actionData: null,
     searchData: {},
     errors: { [route.id]: notFound(location.pathname) },
   };
@@ -450,7 +541,7 @@ export const redirectUrl = (
 };
 
 /** Errors from hydration data back to objects (serializeHydrationData). */
-const revive = (errors: Record<string, unknown>) => {
+export const revive = (errors: Record<string, unknown>) => {
   const revived: Record<string, unknown> = {};
   for (const id in errors) {
     const e = errors[id] as Record<string, never>;
@@ -468,19 +559,73 @@ const revive = (errors: Record<string, unknown>) => {
 export const DATA_PARAM = '_data';
 const CACHE_MAX = 100;
 
-type ServerDataPayload = {
+export type ServerDataPayload = {
   __lithentData?: boolean;
   redirect?: { location: string; status: number };
   loaderData?: Record<string, unknown>;
+  actionData?: Record<string, unknown> | null;
   errors?: Record<string, unknown> | null;
 };
 
-/** Unwraps a local loader result when invoked via `serverLoader()` inside a `clientLoader`. */
-const unwrapLocalLoader = async (run: () => unknown) => {
+/** Unwraps a local loader/action result when invoked via `serverLoader()` / `serverAction()`. */
+export const unwrapLocalLoader = async (run: () => unknown) => {
   const value = await run();
   if (isRedirectResponse(value)) throw value;
   return unwrapValue(value);
 };
+
+export const readDataPayload = async (
+  res: Response
+): Promise<ServerDataPayload> => {
+  const text = await res.text();
+  let payload: ServerDataPayload | undefined;
+  try {
+    payload = JSON.parse(text) as ServerDataPayload;
+  } catch {
+    // non-JSON response
+  }
+  if (!payload || !payload.__lithentData) {
+    throw new ErrorResponse(res.status || 500, res.statusText || '', text);
+  }
+  if (payload.redirect) {
+    throw new Response(null, {
+      status: payload.redirect.status || 302,
+      headers: { Location: payload.redirect.location },
+    });
+  }
+  return payload;
+};
+
+export type RouterInternals = {
+  /** history */
+  h: History;
+  /** fetchOption */
+  f?: typeof globalThis.fetch;
+  /** match */
+  m: (location: Location) => DataRouteMatch[] | null;
+  /** resolveTarget */
+  r: (to: To) => Path;
+  /** beginOp */
+  b: () => AbortController;
+  /** clearController */
+  c: (own: AbortController) => void;
+  /** emit */
+  e: (next: Partial<RouterState>, final: boolean) => void;
+  /** startNavigation */
+  s: (
+    location: Location,
+    action: Action,
+    options?: NavigateOptions & {
+      redirects?: number;
+      hydrating?: boolean;
+      forceRevalidate?: boolean | string;
+      actionData?: Record<string, unknown> | null;
+      submission?: NavigationSubmission;
+    }
+  ) => Promise<void>;
+};
+
+export const routerInternals = new WeakMap<Router, RouterInternals>();
 
 /**
  * Coalesces all server loader requests triggered within one microtask of a
@@ -505,26 +650,7 @@ const createServerBatch = (
         signal,
         headers: { Accept: 'application/json' },
       });
-      const text = await res.text();
-      let payload: ServerDataPayload | undefined;
-      try {
-        payload = JSON.parse(text) as ServerDataPayload;
-      } catch {
-        // non-JSON response
-      }
-      if (!payload || !payload.__lithentData) {
-        return rejectAll(
-          new ErrorResponse(res.status || 500, res.statusText || '', text)
-        );
-      }
-      if (payload.redirect) {
-        return rejectAll(
-          new Response(null, {
-            status: payload.redirect.status || 302,
-            headers: { Location: payload.redirect.location },
-          })
-        );
-      }
+      const payload = await readDataPayload(res);
       const errors = payload.errors ? revive(payload.errors) : null;
       const unmatched = errors && Object.keys(errors).find(k => !batch.has(k));
       const fallback = unmatched ? errors[unmatched] : undefined;
@@ -762,6 +888,12 @@ export const createRouter = ({
     };
   };
 
+  const beginOp = () => {
+    navSeq += 1;
+    controller && controller.abort();
+    return (controller = new AbortController());
+  };
+
   const startNavigation = async (
     location: Location,
     action: Action,
@@ -769,11 +901,11 @@ export const createRouter = ({
       redirects?: number;
       hydrating?: boolean;
       forceRevalidate?: boolean | string;
+      actionData?: Record<string, unknown> | null;
+      submission?: NavigationSubmission;
     } = {}
   ): Promise<void> => {
-    navSeq += 1;
-    controller && controller.abort();
-    const own = (controller = new AbortController());
+    const own = beginOp();
     const matches = match(location);
 
     const commit = (next: Partial<RouterState>) => {
@@ -787,6 +919,7 @@ export const createRouter = ({
           navigation: IDLE,
           initialized: true,
           preventScrollReset: !!options.preventScrollReset,
+          actionData: options.actionData ?? null,
           ...next,
         },
         true
@@ -811,12 +944,22 @@ export const createRouter = ({
       return commit({
         matches,
         loaderData: previous.loaderData,
+        actionData: previous.actionData,
         searchData: previous.searchData,
         errors: previous.errors,
       });
     }
 
-    emit({ navigation: { state: 'loading', location } }, false);
+    emit(
+      {
+        navigation: {
+          state: 'loading',
+          location,
+          ...options.submission,
+        },
+      },
+      false
+    );
 
     const { request, fetchServer } = makeFetch(location, own.signal);
     const searchChanged = previous.location.search !== location.search;
@@ -930,6 +1073,7 @@ export const createRouter = ({
     commit({
       matches,
       searchData,
+      ...(hydrating ? { actionData: previous.actionData } : null),
       ...collect(matches, outcomes, previous.loaderData),
     });
   };
@@ -970,6 +1114,7 @@ export const createRouter = ({
       ? {
           matches: initialMatches,
           loaderData: (hydrationData && hydrationData.loaderData) || {},
+          actionData: (hydrationData && hydrationData.actionData) || null,
           searchData: initialValidated.searchData,
           errors: initialErrors,
         }
@@ -1145,6 +1290,18 @@ export const createRouter = ({
     },
   };
   if (hydrationData) serverRendered.add(router);
+  routerInternals.set(router, {
+    h: history,
+    f: fetchOption,
+    m: match,
+    r: resolveTarget,
+    b: beginOp,
+    c: own => {
+      if (controller === own) controller = null;
+    },
+    e: emit,
+    s: startNavigation,
+  });
   return router;
 };
 

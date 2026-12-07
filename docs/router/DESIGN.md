@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 13~17 완료 (후속 이슈 #150·#151·#152·#153)** — 확정: DC-1~DC-32 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
+- 상태: **Phase 13~20 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155)** — 확정: DC-1~DC-35 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
   ([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -17,13 +17,13 @@ RR의 hook은 렌더할 때마다 다시 호출돼 그 시점의 값을 돌려�
 | Data mode: `createBrowserRouter`, 라우트 객체 | `createBrowserRouter`, 라우트 객체 | core. 플러그인 없이 동작 |
 | Framework mode: `app/routes.ts`, `route`·`index`·`layout`·`prefix` | 같음 (`@lithent/router/routes`) | Vite 플러그인 필요 |
 | `@react-router/fs-routes`의 `flatRoutes()` | `@lithent/router/fs-routes`의 `flatRoutes()` | 규칙 동일 (RQ-12) |
-| 라우트 모듈 `default`·`loader`·`clientLoader`·`ErrorBoundary`·`handle`·`meta`·`links` | 같음 (DC-11·DC-30·DC-31 확정, render 오류도 잡음 — §7.4·§18) | `action`은 후속(#149) |
-| 라우트 컴포넌트 props `loaderData`·`params`·`matches`·`search` | 같음 (DC-5·DC-32) | RR framework mode의 `Route.ComponentProps` |
-| `useParams()`·`useLocation()` 등 hook | 같은 이름, setup에서 호출하고 `.value`로 읽음 (DC-6) | 이름은 같고 호출 시점이 다르다 |
+| 라우트 모듈 `default`·`loader`·`clientLoader`·`action`·`clientAction`·`ErrorBoundary`·`handle`·`meta`·`links` | 같음 (DC-11·DC-30·DC-31·DC-35 확정, render 오류도 잡음 — §7.4·§18) | |
+| 라우트 컴포넌트 props `loaderData`·`actionData`·`params`·`matches`·`search` | 같음 (DC-5·DC-32·DC-35) | RR framework mode의 `Route.ComponentProps` |
+| `useParams()`·`useLocation()`·`useActionData()`·`useSubmit()` 등 hook | 같은 이름, setup에서 호출하고 `.value`로 읽음 (DC-6·DC-35) | 이름은 같고 호출 시점이 다르다 |
 | `useLoaderData()`·`useRouteError()` | **두지 않는다** — props `loaderData`·`error`, 다른 컴포넌트는 `useRouteLoaderData(id)` (DC-6, RQ-17) | 가장 가까운 라우트를 알아야 하는 읽기 함수는 늦게 마운트될 때 정확할 수 없다 |
-| `useNavigation().state` | 같음 | `idle`·`loading` (`submitting`은 action과 함께 후속) |
+| `useNavigation().state` | 같음 | `idle`·`loading`·`submitting` (`formMethod`·`formAction`·`formEncType`·`formData`, DC-35) |
 | `redirect()`·`data()`·`isRouteErrorResponse()` | 같음 | |
-| `createStaticHandler`·`StaticRouterProvider` | 같음 (`@lithent/router/server`) | SSR + `?_data=` 배치 요청(§18.3) |
+| `createStaticHandler`·`StaticRouterProvider` | 같음 (`@lithent/router/server`) | SSR GET/POST + `?_data=` 배치/액션 요청(§18.3·§18.7) |
 | `<Await>`·`defer`·스트리밍 | 없음 | Suspense 없음 (비목표) |
 | `startTransition` 기반 전환 | concurrent 코어의 `deferRender` (DC-9) | base 코어에서는 동기 |
 
@@ -443,12 +443,11 @@ base 4,845B(guard 4,900B 안, "~4.9KB" 그대로, SVG 네임스페이스 수정 
 - **alias가 닿는 범위**(Phase 1, §17): 사용자의 `/^lithent$/` → `lithent-concurrent` alias는 브라우저 쪽(Vite 개발 서버의 의존성
   사전 번들, `vite build`)에서는 `node_modules` 안 라우터에도 닿는다. **Vite SSR(`ssrLoadModule`)과 Vitest는 기본으로 의존성을
   외부 모듈로 실행해서 닿지 않는다** — 앱 코드는 concurrent, 라우터는 base가 되어 두 코어가 섞인다. 대응:
-  - `@lithent/router/vite` 플러그인이 `ssr.noExternal`에 `@lithent/router`를 넣는다(§10.2).
-  - Vitest는 `test.server.deps.inline: ['@lithent/router']`가 필요하다. **Phase 5 확인(2026-12-01, Vitest 4.1.12)**: 플러그인의
-    `config` 훅이 넣은 값도 적용된다(같은 alias에서 플러그인 없이 base, 있으면 alias한 코어). 그래서 플러그인이 함께 넣는다.
-    플러그인을 쓰지 않는 data mode 앱은 이 한 줄을 직접 쓴다(문서 안내).
-  - 같은 원리라면 `lithent/ssr`·`lithent/test` 같은 설치된 하위 경로도 영향을 받을 수 있다 — 이 스파이크에서는 확인하지 못했다
-    (symlink 배치 때문, §17). 후속 과제로 기록한다.
+  - `@lithent/router/vite` 플러그인이 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`와 함께 `'lithent'`를 넣는다(§10.2, DC-34, #154).
+  - **#154 실측 결과 (2026-12-07, 실제 `node_modules` 복사본, symlink 없음)**:
+    - 기존 `['@lithent/router']`만 있을 때 `/^lithent$/` → `lithent-concurrent` alias를 쓰면 **Vite dev SSR(`ssrLoadModule`)·`vite build --ssr`·Vitest 3곳 모두에서** 설치된 `lithent/ssr`·`lithent/helper`·`lithent/test`가 외부 모듈로 실행되어 base `lithent`를 로드한다 — 그 결과 `renderToString`의 `onRenderError` 연결이 끊어지고 `<ErrorBoundary>`/`<StaticRouterProvider>` render 오류 포착 및 `lithent/test`의 `mountCallback`이 깨진다.
+    - `ssr.noExternal`과 `test.server.deps.inline`에 `'lithent'`(Vite가 패키지 이름 기준으로 매칭하므로 `/^lithent\//`는 매칭되지 않으며 `'lithent'`가 모든 `lithent/*` 하위 경로에 적용됨)를 추가하면 3개 환경 모두에서 `lithent/ssr`·`lithent/helper`·`lithent/test`·`@lithent/router`가 단일 `lithent-concurrent` 코어를 공유하며, alias가 없는 base 코어 앱도 동일하게 정상 동작한다.
+    - 플러그인을 쓰지 않는 data mode 앱에서 `lithent-concurrent`를 쓸 때는 `ssr.noExternal` / `test.server.deps.inline`에 `['@lithent/router', 'lithent']`를 직접 넣는다.
 
 ## 9. SSR·hydration (DC-4·DC-10 확정)
 
@@ -564,9 +563,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   - 다시 돌리기: 같은 URL로 replace 이동(`preventScrollReset`, 기록 state 유지), 진행 중인 이동이 있으면 끝난 뒤. 등록된 라우터가
     없거나(다른 방법으로 만든 라우터) URL에 hash가 있으면 새로고침. 컴포넌트가 없는 라우트 모듈은 accept가 없어 예전처럼 새로고침
   - 같은 파일을 두 라우트가 쓰면 두 id 모두 갱신하고, 매니페스트에도 두 id를 쓴다
-- `config` 훅에서 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`를 더한다. 그래야 Vite SSR과 Vitest에서도
-  라우터가 사용자 alias를 따라 앱과 같은 코어를 쓴다(§8, Phase 1에서 `ssrLoadModule` 기본값은 base, `noExternal`이면 concurrent로
-  확인. Vitest는 Phase 5에서 확인).
+- `config` 훅에서 `ssr.noExternal`과 Vitest `test.server.deps.inline`에 `@lithent/router`와 `lithent`를 더한다. 그래야 Vite SSR과 Vitest에서도
+  라우터와 `lithent/ssr`·`lithent/helper`·`lithent/test` 서브패스 모두 사용자 alias를 따라 앱과 같은 코어를 쓴다(§8, DC-34, #154).
 - 구현(2026-12-01, Phase 5): `@lithent/router/routes`(`src/routes.ts`), `@lithent/router/vite`(`src/vite.ts`, 기본 export가
   플러그인, `ROUTES_MODULE`·`MANIFEST_FILE` 상수). `routes.ts`는 Vite `runnerImport`로 실행하고 앱의 `resolve.alias`를 넘긴다.
   개발 서버: `routes.ts` 변경, 또는 루트·`routes.ts`에 적힌 라우트 파일의 추가·삭제 → 가상 모듈 무효화 + 전체 새로고침.
@@ -830,6 +828,15 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   - ② Loader 캐시: `createRouter` 옵션 `staleTime?: number`(기본 `0` = 비활성) 및 라우트별 `staleTime?: number`, `router.invalidate(routeId?)`. 키는 `(routeId, pathname, search)`. 같은 URL 재방문·HMR·`router.invalidate()`는 캐시를 우회한다.
   - ③ Intent preload: `router.preloadRoute(to)`, `<Link preload="intent" | "render" | "none" />`, 라우터 옵션 `defaultPreload?: 'intent' | 'render' | 'none'`·`preloadDelay?: number`(기본 `50`ms). 매치된 라우트의 `lazy()` 모듈을 병렬 프리로드하고, `staleTime > 0`인 라우트는 loader를 미리 실행해 캐시를 워밍한다.
 
+후속 이슈(#155·#154·#149) 결정 (2026-12-07):
+
+- [x] **DC-33 (#155) `lithent/helper` `<ErrorBoundary>`에 `resetKeys?: readonly unknown[]` prop을 추가하고, 라우터의 `resets` Set을 제거한다.** (사용자, 2026-12-07)
+  - 근거: `ErrorBoundary`가 첫 렌더 이후 `resetKeys` 배열을 `Object.is`로 비교해 값이 달라지고 현재 `phase === 'fallback'`일 때 오류 상태를 자동 초기화한다(`phase === 'catching'`은 같은 갱신 틱의 오류를 잃지 않도록 유지). 코어(`src/`, `lithentConcurrent/src/`)는 0B 무변경이며, 라우터는 `resetKeys: [state.location]` 한 줄로 `resets` Set과 `moved` 정리 코드를 제거해 크기가 18B 줄었다(8,368B → 8,350B).
+- [x] **DC-34 (#154) `@lithent/router/vite`가 `ssr.noExternal`과 `test.server.deps.inline`에 `@lithent/router`와 함께 `'lithent'`를 추가한다.** (사용자, 2026-12-07)
+  - 근거: 실제 `node_modules` 복사본 실측에서 `/^lithent$/` → `lithent-concurrent` alias는 외부 모듈로 실행되는 `lithent/ssr`·`lithent/helper`·`lithent/test`에 닿지 않아 Vite dev SSR·`vite build --ssr`·Vitest 모두에서 두 코어가 섞이는 문제를 확인했다(§8). Vite/Vitest는 패키지 이름(`'lithent'`)으로 매칭하므로 `'lithent'`를 추가해 3개 환경 모두 단일 코어를 보장한다.
+- [x] **DC-35 (#149) 라우트 `action`·`clientAction`·`<Form>`·`useSubmit`·`useActionData`·`submit`·SSR POST·`serverLoaders` `action` 분할을 구현하되, 제출 엔진(`action.ts`·`form.ts`)은 tree-shakeable하게 분리해 기존 8,500B 예산을 유지한다.** (사용자, 2026-12-07)
+  - 근거: 제출 로직을 `src/action.ts`(`submit(router, target, options)`)와 `src/form.ts`(`<Form>`)에 분리하고 `router.ts`에는 최소 `routerInternals` WeakMap만 둠으로써, 폼/액션을 쓰지 않는 앱(`ROUTER_TYPICAL`)이 **8,463 / 8,500B**(37B 여유, 기존 DC-28 예산 유지, `<Form>`·`useSubmit`·`useActionData`·`submit` 0B)에 머문다. `actionData`는 라우트 props(`RouteProps<L, S, A>.actionData`)와 `useActionData(routeId?)`(RQ-17 첫 render 정확) 양쪽으로 제공한다.
+
 Phase 12 진입 결정(2026-12-03):
 
 - [x] **DC-27 `@lithent/router` 첫 발행은 자리 표시 `0.0.0`을 손으로 한 번 발행한 뒤 0.1.0을 CI로 발행한다(B).** (사용자,
@@ -1069,6 +1076,9 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 | DC-30 | `<Meta />`·`<Links />` SSR·hydration·클라이언트 이동·가장 깊은 `meta` 승리·`links` 병합/중복 제거·오류 화면 `error` 인자·HMR `meta`/`links` 갱신 테스트(두 코어 + SSR + Vite) (Phase 14, M-10) |
 | DC-31 | `serverLoaders: true` 클라이언트 빌드에서 서버 `loader`·전용 import 제거 검증, `?_data=` 배치 요청(성공·redirect·ErrorResponse·Error·basename·`_data` 스트립), `clientLoader`·`serverLoader()`·`clientLoader.hydrate = true`, 0.1.0 호환(`serverLoaders: false`), 분할 모듈 HMR/HDR 테스트(두 코어 + SSR + Vite) (Phase 15, M-11) |
 | DC-32 | `validateSearch`(순수 함수·Standard Schema·오류 경계·loader/props/`useRouteSearch`), `staleTime` 캐시·라우트 override·`invalidate`·같은 URL 우회, `preloadRoute`·`<Link preload="intent"|"render"|"none">`·`preloadDelay`·캐시 워밍 테스트(두 코어 + SSR) (Phase 16, M-12) |
+| DC-33 | `helper/src/tests/errorBoundary.test.tsx` 29·30(`resetKeys` 복구·`Object.is(NaN, NaN)`·새 오류 재포착, 두 코어), `@lithent/router` `components.test.tsx` render 오류 리셋 + `error-reset` 변이 (Phase 18, M-13) |
+| DC-34 | `packages/router/src/tests/vite.test.ts` 실제 `node_modules` 픽스처의 `ssrLoadModule`·`vite build --ssr` alias 회귀 테스트 + `concurrent-subpath-alias` 변이 + 실측 매트릭스(§8) (Phase 19, M-13) |
+| DC-35 | `actions.test.tsx` 7개(GET/POST `<Form>`, `submitting`→`loading`→`idle`, `actionData`/`useActionData`/`createRouterHooks`, PUT/PATCH/DELETE·redirect·405·`?index`, `clientAction`+`serverAction()`, `?_data=` POST/`Set-Cookie`, SSR POST+hydration), `split-route.test.ts` action 분할, `vite.test.ts` `serverLoaders` action SSR 실행 e2e, 변이 `action-cache-clear`/`action-index-target`, `pnpm size`(8,442/8,500B, 0B tree-shake) (Phase 20, M-13) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 
@@ -1205,4 +1215,34 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
      - `preload === 'intent'`: `onMouseEnter`/`onFocus`에서 `preloadDelay`ms 타이머 뒤 `router.preloadRoute(target)` 호출, `onMouseLeave`/`onBlur` 및 unmount 시 타이머 정리.
      - `preload === 'render'`: 마운트 시(`mountCallback`) 한 번 `router.preloadRoute(target)` 호출.
      - 기존 사용자의 `onMouseEnter`/`onMouseLeave`/`onFocus`/`onBlur` 핸들러는 그대로 체이닝한다.
+
+### 18.5 `lithent/helper` `<ErrorBoundary resetKeys>` 및 라우터 정리 (#155, DC-33)
+
+- `helper/src/component/errorBoundary.tsx`의 `ErrorBoundaryProps`에 `resetKeys?: readonly unknown[]`를 추가한다(코어 0B).
+- 각 렌더에서 이전 `resetKeys` 스냅샷과 현재 `props.resetKeys`를 `Object.is`로 길이·요소 비교(`sameResetKeys`)한다.
+  - 첫 렌더가 아니고 키가 달라졌으며 현재 `phase === 'fallback'`이면 `phase = 'ok'`, `caughtError = undefined`, `needsReport = false`로 초기화한 뒤 새 children을 그린다(`phase === 'catching'`은 같은 갱신 틱의 오류를 유지).
+- 라우터(`packages/router/src/components.tsx`)는 `<ErrorBoundary>`에 `resetKeys: [state.location]`을 넘겨 이동마다 render 오류를 자동 해제하고, 기존 `RouteContext.resets`·`RouterProvider` `resets` Set·`moved` 정리 코드를 삭제한다.
+
+### 18.6 `lithent/*` 하위 경로 concurrent alias 도달 (#154, DC-34)
+
+- 실측 결과와 설정 근거는 §8에 기록했다.
+- `@lithent/router/vite`의 `config()` 훅이 `ssr: { noExternal: ['@lithent/router', 'lithent'] }`와 `test: { server: { deps: { inline: ['@lithent/router', 'lithent'] } } }`를 반환해 `node_modules`에 설치된 `lithent/ssr`·`lithent/helper`·`lithent/test`·`@lithent/router` 모두가 앱의 `/^lithent$/` → `lithent-concurrent` alias를 따르도록 한다.
+
+### 18.7 라우트 `action`·`<Form>`·`useSubmit`·`useActionData`·SSR POST (#149, DC-35)
+
+- **라우트 계약 확장**:
+  - `RouteObject`·`RouteModule`에 `action?: ActionFunction`, `clientAction?: ClientActionFunction<never>`, `hasServerAction?: boolean` 추가.
+  - `RouteProps<L, S, A>`에 `actionData?: ActionData<A>` 추가(`drawMatch`가 `state.actionData?.[route.id]` 전달).
+  - `Navigation`에 `'submitting'` 상태(`{ state: 'submitting', location, formMethod, formAction, formEncType, formData }`) 추가, 재검증 `'loading'` 상태에서도 제출 메타데이터를 유지.
+- **Tree-shaking 분리 (`src/action.ts`, `src/form.ts`, `src/hooks.ts`)**:
+  - `submit(router, target, options)`·`extractSubmission`·`makeRequestBody`·`findActionMatch`·`methodNotAllowed`를 별도 모듈 `src/action.ts`에 두고, `router.ts`는 `routerInternals` WeakMap으로 최소 내부 훅만 노출한다.
+  - `<Form>`(`src/form.ts`, `/*#__PURE__*/`), `useSubmit()`, `useActionData(routeId?)`, `submit(router, ...)` 모두 `ROUTER_TYPICAL`에 포함되지 않아 미사용 앱에서 **0B**로 제거된다(`ROUTER_TYPICAL` 실측 **8,442 / 8,500B**, 기존 DC-28 예산 내 유지).
+- **제출·재검증·오류 흐름**:
+  - GET 제출: `FormData`를 쿼리스트링으로 직렬화해 `router.navigate(...)`로 위임.
+  - 비-GET(`POST`·`PUT`·`PATCH`·`DELETE`) 제출: 진행 중 이동/제출 중단 → `'submitting'` emit → 대상 매치 및 lazy 로드 → `findActionMatch`로 대상 라우트 선택(`?index`는 인덱스 라우트 우선, 미지정 시 동일 경로의 `action` 있는 부모 레이아웃이 인덱스보다 우선, 없으면 가장 깊은 `action` 라우트, 전무하면 405 `ErrorResponse`) → `clientAction`(body 이중 소비를 막기 위해 `serverAction()` 호출마다 새 `Request` 생성) / `hasServerAction`(`?_data=<id>` POST) / 로컬 `action` 실행.
+  - 성공 시 `router.invalidate(undefined, { revalidate: false })`로 `staleTime` 캐시와 진행 중 preload를 비운 뒤, redirect면 대상 URL로 `'loading'` 이동(`forceRevalidate: true`, `actionData: null`), 값이면 현재 URL의 loader를 재검증(`forceRevalidate: true`)하고 `actionData: { [id]: value }`를 함께 커밋한다.
+  - 일반 GET 이동 시 `actionData`는 `null`로 초기화되며, hash 전용 이동과 SSR hydration(`clientLoader.hydrate`)에서는 유지된다.
+- **SSR & `?_data=` POST (`src/server.tsx`) 및 AST 분할 (`src/split-route.ts`·`src/vite.ts`)**:
+  - `createStaticHandler().query(request)`가 비-GET 요청을 감지해 `?_data=` 요청에는 body를 포워딩해 JSON(`{ __lithentData: true, actionData | redirect | errors }`, `Set-Cookie` 보존)을 반환하고, 전체 문서 SSR POST에서는 `action` 실행 후 쿠키·인증 헤더를 보존한 새 GET `Request`로 loader를 실행한다(`data(val, status)`의 HTTP 상태 코드 전파, action throw 시 오류 경계 위쪽 loader만 실행, `serializeHydrationData`가 `actionData`를 직렬화).
+  - `lithentRouter({ serverLoaders: true })`에서 `stripServerLoader`가 `loader`와 함께 `action` export 및 전용/공유 서버 import·헬퍼를 AST로 제거하고 `export const hasServerAction = true;`를 주입한다. `vite.ts` HMR `ROUTE_EXPORTS` 및 `HMR_CODE`에 `action`·`clientAction`·`hasServerAction`을 반영한다.
 

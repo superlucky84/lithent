@@ -1466,4 +1466,100 @@ describe('ErrorBoundary', () => {
       false
     );
   });
+
+  it('29. resets a tripped ErrorBoundary when resetKeys changes and renders new children without re-running old failing ones', async () => {
+    let route = '/bad';
+    let badRenders = 0;
+    let setRoute = (_next: string) => {};
+    const errors: string[] = [];
+
+    const Bad = mount(() => () => {
+      badRenders += 1;
+      throw new Error('boom-bad');
+    });
+    const Good = mount(() => () => <p>good-route</p>);
+
+    const App = mount(renew => {
+      setRoute = next => {
+        route = next;
+        renew();
+      };
+      return () => (
+        <ErrorBoundary
+          resetKeys={[route]}
+          fallback={err => <em>err:{(err as Error).message}</em>}
+          onError={err => errors.push((err as Error).message)}
+        >
+          {route === '/bad' ? <Bad /> : <Good />}
+        </ErrorBoundary>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+    expect(host.innerHTML).toBe('<em>err:boom-bad</em>');
+    expect(badRenders).toBe(1);
+    expect(errors).toEqual(['boom-bad']);
+
+    // Same resetKeys value -> stays in fallback, does NOT re-run Bad
+    setRoute('/bad');
+    await settle();
+    expect(host.innerHTML).toBe('<em>err:boom-bad</em>');
+    expect(badRenders).toBe(1);
+
+    // Changing resetKeys resets boundary and renders Good directly (Bad never re-runs)
+    setRoute('/good');
+    await settle();
+    expect(host.innerHTML).toBe('<p>good-route</p>');
+    expect(badRenders).toBe(1);
+  });
+
+  it('30. catches a fresh error when resetKeys changes to another throwing child and handles NaN/length changes', async () => {
+    let keys: unknown[] = [Number.NaN];
+    let failMsg: string | null = 'first';
+    let update = (_nextKeys: unknown[], _msg: string | null) => {};
+    const seen: string[] = [];
+
+    const Child = mount<{ msg: string | null }>(() => props => {
+      if (props.msg) throw new Error(props.msg);
+      return <span>recovered</span>;
+    });
+
+    const App = mount(renew => {
+      update = (nextKeys, msg) => {
+        keys = nextKeys;
+        failMsg = msg;
+        renew();
+      };
+      return () => (
+        <ErrorBoundary
+          resetKeys={keys}
+          fallback={err => <b>{(err as Error).message}</b>}
+          onError={err => seen.push((err as Error).message)}
+        >
+          <Child msg={failMsg} />
+        </ErrorBoundary>
+      );
+    });
+
+    const host = document.createElement('div');
+    render(<App />, host);
+    expect(host.innerHTML).toBe('<b>first</b>');
+
+    // Object.is(NaN, NaN) is true -> stays in fallback
+    update([Number.NaN], null);
+    await settle();
+    expect(host.innerHTML).toBe('<b>first</b>');
+
+    // Different key length -> resets, and catches new error from replacement child
+    update([Number.NaN, 1], 'second');
+    await settle();
+    expect(host.innerHTML).toBe('<b>second</b>');
+    expect(seen).toEqual(['first', 'second']);
+
+    // Next key change recovers cleanly
+    update([Number.NaN, 2], null);
+    await settle();
+    expect(host.innerHTML).toBe('<span>recovered</span>');
+  });
 });

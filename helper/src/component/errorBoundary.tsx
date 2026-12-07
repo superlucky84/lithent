@@ -19,7 +19,19 @@ import type {
 export type ErrorBoundaryProps = {
   fallback: (error: unknown, reset: () => void) => MiddleStateWDom;
   onError?: (error: unknown) => void;
+  /** When any entry changes (Object.is), a tripped boundary resets and renders its new children. */
+  resetKeys?: readonly unknown[];
 };
+
+const sameResetKeys = (
+  a: readonly unknown[] | undefined,
+  b: readonly unknown[] | undefined
+) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.length === b.length &&
+    a.every((value, i) => Object.is(value, b[i])));
 
 type BoundaryPhase = 'ok' | 'catching' | 'fallback';
 
@@ -230,6 +242,9 @@ function createErrorBoundary() {
     let caughtError: unknown = undefined;
     let needsReport = false;
     let mounted = false;
+    let prevResetKeys: unknown[] | undefined = props.resetKeys
+      ? [...props.resetKeys]
+      : undefined;
 
     const reset = () => {
       phase = 'ok';
@@ -256,6 +271,16 @@ function createErrorBoundary() {
     return () => {
       const isFirst = !mounted;
       mounted = true;
+
+      const nextResetKeys = props.resetKeys;
+      const keysChanged =
+        !isFirst && !sameResetKeys(prevResetKeys, nextResetKeys);
+      prevResetKeys = nextResetKeys ? [...nextResetKeys] : undefined;
+      if (keysChanged && phase === 'fallback') {
+        phase = 'ok';
+        caughtError = undefined;
+        needsReport = false;
+      }
 
       if (phase === 'ok') {
         const claimed = claimFirstBuildError(children);

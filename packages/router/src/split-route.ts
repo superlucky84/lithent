@@ -344,8 +344,10 @@ const keepLineCount = (original: string, replacement: string) => {
   return diff > 0 ? replacement + '\n'.repeat(diff) : replacement;
 };
 
-/** Rewrites a destructuring declarator to omit only the `loader` binding, preserving siblings. */
-const stripLoaderFromDeclarator = (
+const SERVER_EXPORTS = new Set(['loader', 'action']);
+
+/** Rewrites a destructuring declarator to omit server-only bindings (`loader`, `action`), preserving siblings. */
+const stripServerExportsFromDeclarator = (
   d: AstNode,
   code: string
 ): { keptText: string | null; strippedSlice: string } => {
@@ -364,7 +366,7 @@ const stripLoaderFromDeclarator = (
         p.type === 'Property' ? (p.value as AstNode) : p,
         pNames
       );
-      if (pNames.size === 1 && pNames.has('loader')) {
+      if (pNames.size > 0 && [...pNames].every(n => SERVER_EXPORTS.has(n))) {
         stripped.push(code.slice(p.start, p.end));
       } else {
         keptProps.push(code.slice(p.start, p.end));
@@ -388,7 +390,7 @@ const stripLoaderFromDeclarator = (
       }
       const elNames = new Set<string>();
       collectPatternBindings(el, elNames);
-      if (elNames.size === 1 && elNames.has('loader')) {
+      if (elNames.size > 0 && [...elNames].every(n => SERVER_EXPORTS.has(n))) {
         stripped.push(code.slice(el.start, el.end));
         keptEls.push('');
       } else {
@@ -420,14 +422,15 @@ type PrunableUnit = {
 export type SplitRouteResult = {
   code: string;
   hasLoader: boolean;
-  /** Raw source slice(s) of the stripped `loader` export and its exclusive helpers, for dev HMR hashing. */
+  hasAction: boolean;
+  /** Raw source slice(s) of stripped server exports and exclusive helpers, for dev HMR hashing. */
   loaderSource: string;
 };
 
 /**
- * Removes the `loader` export and top-level declarations/imports reachable only
- * from `loader` (taint + mark-and-sweep reachability). Returns `hasLoader: false`
- * with the original code untouched when the module does not export `loader`.
+ * Removes `loader` and `action` exports and top-level declarations/imports
+ * reachable only from them (taint + mark-and-sweep reachability). Returns
+ * `hasLoader: false, hasAction: false` untouched when neither is exported.
  */
 export const stripServerLoader = (
   code: string,
@@ -443,8 +446,14 @@ export const stripServerLoader = (
   const keptPartialRefs = new Map<AstNode, Set<string>>();
   const loaderSlices: string[] = [];
   let hasLoader = false;
+  let hasAction = false;
 
-  // Step 1: find and remove the `loader` export (function, variable, destructured, or specifier).
+  const markServerExport = (name: string) => {
+    if (name === 'loader') hasLoader = true;
+    else if (name === 'action') hasAction = true;
+  };
+
+  // Step 1: find and remove `loader` and `action` exports (function, variable, destructured, or specifier).
   for (const stmt of body) {
     if (stmt.type !== 'ExportNamedDeclaration') continue;
     const decl = stmt.declaration as AstNode | null;
@@ -452,8 +461,8 @@ export const stripServerLoader = (
     if (decl) {
       if (decl.type === 'FunctionDeclaration') {
         const id = decl.id as AstNode | null;
-        if (id && id.name === 'loader') {
-          hasLoader = true;
+        if (id && SERVER_EXPORTS.has(id.name as string)) {
+          markServerExport(id.name as string);
           removedStatements.add(stmt);
           loaderSlices.push(code.slice(stmt.start, stmt.end));
           collectRefs(decl, loaderSeedRefs);
@@ -467,20 +476,19 @@ export const stripServerLoader = (
         for (const d of declarators) {
           const names = new Set<string>();
           collectPatternBindings(d.id as AstNode, names);
-          if (!names.has('loader')) {
+          const hit = [...names].filter(n => SERVER_EXPORTS.has(n));
+          if (!hit.length) {
             keptDeclTexts.push(code.slice(d.start, d.end));
             collectRefs(d, keptRefSet);
             continue;
           }
           matchedAny = true;
-          hasLoader = true;
-          if (names.size > 1) {
-            // Destructured export with siblings (e.g. `export const { loader, meta } = ...`).
+          hit.forEach(markServerExport);
+          if (names.size > hit.length) {
+            // Destructured export with client siblings (e.g. `export const { loader, action, meta } = ...`).
             // Preserve sibling bindings and keep `init` live.
-            const { keptText, strippedSlice } = stripLoaderFromDeclarator(
-              d,
-              code
-            );
+            const { keptText, strippedSlice } =
+              stripServerExportsFromDeclarator(d, code);
             loaderSlices.push(strippedSlice);
             if (keptText) {
               keptDeclTexts.push(keptText);
@@ -511,12 +519,12 @@ export const stripServerLoader = (
     }
 
     const specifiers = (stmt.specifiers as AstNode[]) || [];
-    const loaderSpecs = specifiers.filter(
-      s => isNode(s.exported) && s.exported.name === 'loader'
+    const serverSpecs = specifiers.filter(
+      s => isNode(s.exported) && SERVER_EXPORTS.has(s.exported.name as string)
     );
-    if (loaderSpecs.length) {
-      hasLoader = true;
-      for (const s of loaderSpecs) {
+    if (serverSpecs.length) {
+      for (const s of serverSpecs) {
+        markServerExport((s.exported as AstNode).name as string);
         loaderSlices.push(
           stmt.source
             ? `${code.slice(s.start, s.end)} from ${code.slice((stmt.source as AstNode).start, (stmt.source as AstNode).end)}`
@@ -526,10 +534,10 @@ export const stripServerLoader = (
           loaderSeedRefs.add(s.local.name as string);
         }
       }
-      if (loaderSpecs.length === specifiers.length) {
+      if (serverSpecs.length === specifiers.length) {
         removedStatements.add(stmt);
       } else {
-        const keptSpecs = specifiers.filter(s => !loaderSpecs.includes(s));
+        const keptSpecs = specifiers.filter(s => !serverSpecs.includes(s));
         const keptRefSet = new Set<string>();
         if (!stmt.source) {
           for (const s of keptSpecs) collectRefs(s, keptRefSet);
@@ -549,8 +557,8 @@ export const stripServerLoader = (
     }
   }
 
-  if (!hasLoader) {
-    return { code, hasLoader: false, loaderSource: '' };
+  if (!hasLoader && !hasAction) {
+    return { code, hasLoader: false, hasAction: false, loaderSource: '' };
   }
 
   // Step 2: collect all prunable top-level declaration/import units.
@@ -781,14 +789,21 @@ export const stripServerLoader = (
   }
 
   const loaderSource = loaderSlices.join('\n');
-  const devHash = options.hash ? options.hash(loaderSource) : '';
-  const trailer = devHash
-    ? `\nexport const hasServerLoader = true;\nexport const __lithentServerLoaderHash = ${JSON.stringify(devHash)};\n`
-    : `\nexport const hasServerLoader = true;\n`;
+  const devHash = hasLoader && options.hash ? options.hash(loaderSource) : '';
+  const trailerLines: string[] = [];
+  if (hasLoader) trailerLines.push('export const hasServerLoader = true;');
+  if (hasAction) trailerLines.push('export const hasServerAction = true;');
+  if (devHash) {
+    trailerLines.push(
+      `export const __lithentServerLoaderHash = ${JSON.stringify(devHash)};`
+    );
+  }
+  const trailer = `\n${trailerLines.join('\n')}\n`;
 
   return {
     code: out + trailer,
-    hasLoader: true,
+    hasLoader,
+    hasAction,
     loaderSource,
   };
 };
