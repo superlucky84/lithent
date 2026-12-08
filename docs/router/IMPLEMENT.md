@@ -910,9 +910,83 @@ Files:
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
+## Phase 21 — #160 `useFetcher`·`useFetchers`·`<fetcher.Form>` (비이동 mutation·load): done
+
+Refs: RQ-26, DC-36, M-14
+
+- 진입 조건: Phase 20 완료, DC-36 확정.
+- 작업:
+  - [x] `packages/router/src/action.ts`: `extractSubmission`, `makeRequestBody`, `hasAnyAction` 등 공통 제출 헬퍼 export(기존 `submit()` 동작 무변경).
+  - [x] `packages/router/src/router.ts`: `parseRawSearch`, `runSearchValidator` export(트리셰이킹 0B).
+  - [x] `packages/router/src/fetcher.ts`(신규, 미사용 앱 0B tree-shake): `FetcherStore`(`WeakMap<Router, FetcherStore>` + 최초 1회 `router.dispose` 래핑), `useFetcher<T>({ key? })`·`useFetchers()`·`fetcherFor`·`fetchersFor`, 라이브 getter 반응형 상태(`state`, `data`, `formMethod`, `formAction`, `formEncType`, `formData`), 안정적 `<fetcher.Form>` 컴포넌트, `fetcher.load(href)`(`validateSearch`·`clientLoader`·`hasServerLoader` `?_data=` GET·`?index`·`basename`), `fetcher.submit(target, options)`(GET 비이동 로드 및 비-GET `submitting`→`loading` + `staleTime` 캐시 무효화 + 활성 loader 재검증→`idle`, `clientAction`/`hasServerAction` `?_data=` POST, redirect·404·405·오류 경계, 다중 독립 동시 실행 + `{ key }` 공유 refcount, 언마운트·`dispose()` 중단/정리, SSR 안전).
+  - [x] `packages/router/src/hooks.ts` & `packages/router/src/index.ts`: `createRouterHooks(router)`의 `BoundRouterHooks`에 바인딩된 `useFetcher`·`useFetchers` 추가 및 공개 export.
+- 기본 테스트:
+  - [x] `packages/router/src/tests/fetcher.test.tsx`(두 코어 9/9 × 2 + SSR): 독립 concurrent fetcher, `{ key }` 공유 fetcher(부분 언마운트 지속·전체 언마운트 중단·RQ-17 늦은 마운트 첫 렌더), `fetcher.load` / `fetcher.submit` GET·POST·PUT·PATCH·DELETE, `<fetcher.Form>`(DOM 유지·`submitter` 오버라이드), `submitting`→`loading`→`idle`·`staleTime` 무효화·활성 loader 재검증, redirect·404·405·throw 오류 경계, `serverLoaders: true` `?_data=` GET/POST, `clientLoader`/`clientAction`, `basename`, `isolated` + `createRouterHooks`, `useFetchers()`, unmount·`dispose()` 중단/정리, SSR `renderToString`.
+- 종료 조건: `pnpm build:router`, `typecheck`, `pnpm test:router`(두 코어) 통과, `pnpm size` `ROUTER_TYPICAL` 8,480 / 8,500B(`fetcher.ts` 미사용 앱 0B 확인).
+
+Files:
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/fetcher.ts` (added)
+- `packages/router/src/hooks.ts` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/tests/fetcher.test.tsx` (added)
+- `docs/router/IMPLEMENT.md` (modified)
+
+## Phase 22 — #161 라우트 타입 생성 (`+types`) 및 CLI (`lithent-router typegen`): done
+
+Refs: RQ-27, DC-37, M-15
+
+- 진입 조건: Phase 21 완료, DC-37 확정.
+- 작업:
+  - [x] `packages/router/src/route-types.ts`(신규, pure type-only, JS 번들 0B) 및 `packages/router/src/index.ts` `export type`: `InferRouteData`, `CreateLoaderArgs`, `CreateClientLoaderArgs`, `CreateActionArgs`, `CreateClientActionArgs`, `CreateComponentProps`, `CreateErrorBoundaryProps`, `CreateMetaArgs`, `CreateRouteMatch` 등 공변/반공변 안전(`(...args: never[]) => infer R`) 헬퍼 타입 정의.
+  - [x] `packages/router/src/components.tsx`: `RouteErrorBoundaryProps`에 `loaderData?: unknown`, `actionData?: unknown` 추가 및 `drawMatch`에서 `ErrorBoundary`에 `loaderData`·`actionData` 전달(`ROUTER_TYPICAL` 8,490 / 8,500B 예산 내 확인).
+  - [x] `packages/router/src/typegen.ts`(신규, Node/Vite 도구 전용, 브라우저 런타임 0B): 경로 세그먼트 파서(`:param`, `:param?`, `*`, 부모 체인 상속, 다중 라우트 공유 파일 유니온), `.lithent-router/types/<rel-dir>/+types/<file>.d.ts` 생성(`Route.LoaderArgs`, `Route.ClientLoaderArgs`, `Route.ActionArgs`, `Route.ClientActionArgs`, `Route.ComponentProps`, `Route.ErrorBoundaryProps`, `Route.MetaArgs`, 부모 `matches` 튜플, `.mdx`/`.md` 안전 처리), 변경분만 쓰기 및 오래된 `.d.ts`·빈 디렉토리 자동 정리, `runTypegen`·`runTypegenCli`.
+  - [x] `packages/router/src/vite.ts`: `LithentRouterOptions.typegen?: boolean | { outDir?: string }`(기본 `true`) 추가, `loadRoutes()`에서 dev 시작·`routes.ts` 수정·라우트 추가/삭제/이름변경·build 시 자동 타입 생성, `configureServer` watcher의 `outDir` 무시 보호, `generateRouteTypes`·`runTypegen`·`runTypegenCli` 재export.
+  - [x] `packages/router/bin/lithent-router.mjs` + `packages/router/package.json` + `.gitignore`: `lithent-router typegen` CLI bin(`--root`, `--app-dir`, `--out-dir`, `--help`) 및 `"bin"`/`"files"` 등록, `.lithent-router` ignore 추가.
+- 기본 테스트:
+  - [x] `packages/router/src/tests/typegen.test.ts`(4/4 통과): 생성 단위 테스트 + 실제 `tsc --noEmit --strict` 양성/음성 검증(중첩·동적/`:opt?`/`*` params 상속, `loader`/`clientLoader`(`hydrate` 유무), `action`/`clientAction`, `validateSearch`(함수·Standard Schema), `ErrorBoundary`, `meta`, 부모 `matches`, 다중 라우트 공유 파일, `.mdx`, 잘못된 param/optional/loaderData 접근 시 `tsc` 실패 확인), Vite dev/build/add/unlink 연동 및 stale `.d.ts` 삭제, `lithent-router typegen` CLI 실행.
+- 종료 조건: `pnpm build:router`, `typecheck`, `pnpm test:router`(두 코어) 통과, `pnpm size` 8,490 / 8,500B(브라우저 런타임 0B, 코어 0B).
+
+Files:
+- `.gitignore` (modified)
+- `packages/router/bin/lithent-router.mjs` (added)
+- `packages/router/package.json` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/route-types.ts` (added)
+- `packages/router/src/typegen.ts` (added)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/typegen.test.ts` (added)
+- `docs/router/IMPLEMENT.md` (modified)
+
+## Phase 23 — Test Hardening·Integration Test·문서 동기화: done
+
+Refs: RQ-26, RQ-27, DC-36, DC-37, M-14, M-15
+
+- 진입 조건: Phase 21~22 완료.
+- 작업:
+  - [x] **Test Hardening**: `packages/router/scripts/check-mutations.mjs`에 `#160`·`#161` 핵심 규칙 변이 4건 추가(`fetcher-cache-clear`, `fetcher-unmount-abort`, `typegen-prune-stale`, `typegen-optional-param`). 변이 검사 중 `fetcher-cache-clear`가 MISSED로 잡은 오프스크린 `staleTime` 캐시 무효화 공백을 `fetcher.test.tsx`에 보강해 두 코어 전체 **25/25 DETECTED** 통과. `ErrorBoundary` `loaderData`·`actionData` 런타임 전달 테스트도 추가.
+  - [x] **크기 & Tree-shaking 검증**: `pnpm size`에서 `ROUTER_TYPICAL` **8,490 / 8,500B** Brotli(`raw 22,399 / gzip 9,267`, 10B 여유), `lithent` base(4,859B)·`lithent-concurrent`(6,997B) 코어 0B 무변경(`git diff --stat src/ lithentConcurrent/src/` 비어 있음), `useFetcher`/`useFetchers`/`+types` 미사용 앱 **0B**(`esbuild` 번들 검증) 확인.
+  - [x] **Integration Test**: `pnpm build:router`, `typecheck`, `eslint`, `pnpm test:router`(두 코어 20파일 225건 × 2), `check:mutations`(두 코어 25/25), `pnpm test:core`, `pnpm test:concurrent`, `pnpm verify:release`(9개 패키지 pack, ESM/CJS/Node16/NodeNext `skipLibCheck: false`, `bin/lithent-router.mjs` 검증 포함) 통과.
+  - [x] **문서 동기화**: `packages/router/README.md`(`useFetcher`/`useFetchers`/`<fetcher.Form>`, `+types` `tsconfig.json` `rootDirs`·`lithent-router typegen` CLI 가이드), `docs/router/{REQUIREMENTS,DESIGN,IMPLEMENT,MANUAL_TEST_CHECKLIST}.md` 최신화 완료.
+- 종료 조건: 모든 자동 테스트·변이·크기·릴리스 소비자 검증 통과, 문서 4종 정렬 및 Handoff 갱신.
+
+Files:
+- `packages/router/scripts/check-mutations.mjs` (modified)
+- `packages/router/src/tests/fetcher.test.tsx` (modified)
+- `packages/router/src/tests/typegen.test.ts` (modified)
+- `packages/router/README.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+
 ## Handoff
 
-- 완료: Phase 18~20 구현·병합(PR #158, `0fba2c9`), 공동 릴리스(`lithent@1.28.0` → `@lithent/router@0.2.0`, Validate run `47878248775`, Deploy docs `47881906182`, npm SLSA v1 provenance·서명 확인), 그리고 발행 후 `createLithent/{express,basic}` 템플릿 의존성 상향(`@lithent/router ^0.2.0`·`lithent ^1.28.0`, DC-17) 및 `RELEASING.md` 발행 기록 정리 완료.
-- 다음: 없음 (라우터 후속 이슈 `#149`~`#155` 전체 완료 및 배포 완료).
+- 완료: `feat/router-fetcher-and-typegen` 브랜치에서 이슈 `#160`(`useFetcher`·`useFetchers`·`<fetcher.Form>`, RQ-26/DC-36) 및 `#161`(`+types` 라우트 타입 생성·Vite 통합·`lithent-router typegen` CLI, RQ-27/DC-37) 문서화·구현·테스트·변이 검사(25/25 × 두 코어)·`verify:release`·문서 동기화(Phase 21~23) 완료.
+- 다음: 사용자 리뷰(`doc-driven-reviewer-v1`) 또는 PR 생성·원격 푸시 여부 확인(후속 남은 이슈: `#162` `shouldRevalidate`/`useBlocker`, `#163` middleware/SSG/view transitions/hash history).
 - 막힌 것: 없음.
-- 기준 커밋: `chore/templates-router-0.2.0` 최신 커밋
+- 기준 커밋: `87b2169` (`feat/router-fetcher-and-typegen`)
+
+

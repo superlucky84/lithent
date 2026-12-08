@@ -837,6 +837,15 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
 - [x] **DC-35 (#149) 라우트 `action`·`clientAction`·`<Form>`·`useSubmit`·`useActionData`·`submit`·SSR POST·`serverLoaders` `action` 분할을 구현하되, 제출 엔진(`action.ts`·`form.ts`)은 tree-shakeable하게 분리해 기존 8,500B 예산을 유지한다.** (사용자, 2026-12-07)
   - 근거: 제출 로직을 `src/action.ts`(`submit(router, target, options)`)와 `src/form.ts`(`<Form>`)에 분리하고 `router.ts`에는 최소 `routerInternals` WeakMap만 둠으로써, 폼/액션을 쓰지 않는 앱(`ROUTER_TYPICAL`)이 **8,463 / 8,500B**(37B 여유, 기존 DC-28 예산 유지, `<Form>`·`useSubmit`·`useActionData`·`submit` 0B)에 머문다. `actionData`는 라우트 props(`RouteProps<L, S, A>.actionData`)와 `useActionData(routeId?)`(RQ-17 첫 render 정확) 양쪽으로 제공한다.
 
+후속 이슈(#160·#161) 결정 (2026-12-08):
+
+- [x] **DC-36 (#160) `useFetcher`·`useFetchers`·`<fetcher.Form>`은 전용 tree-shakeable 모듈(`src/fetcher.ts`)에 구현하고, `WeakMap<Router, FetcherStore>` + 최초 1회 `router.dispose` 래핑으로 `router.ts` 크기 증가를 0B로 유지한다.** (2026-12-08)
+  - 근거: `ROUTER_TYPICAL` 여유가 37B(8,463/8,500B)뿐이므로 fetcher 레지스트리를 `router.ts` 본체에 넣지 않는다. `src/fetcher.ts`가 `WeakMap<Router, FetcherStore>`로 라우터별 fetcher 상태를 보관하고 최초 접근 시 `router.dispose`를 래핑(`vite.ts` HMR 등록과 동일 패턴)해 dispose 시 진행 중 fetcher를 모두 중단·정리한다. `useFetcher<T>({ key? })`는 Lithent의 setup-once 계약(RQ-17 / DC-6)에 맞춰 반응형 라이브 getter(`state`, `data`, `formMethod`, `formAction`, `formEncType`, `formData`), 안정적 `load`/`submit`/`Form` 참조를 반환하고 `mountCallback`에서 구독·catch-up·refcount를 관리한다(SSR 안전). `createRouterHooks(router)`에도 바인딩된 `useFetcher`·`useFetchers`를 노출한다.
+  - 버린 대안: `router.state.fetchers`를 `createRouter` 핵심 상태에 상시 포함(`ROUTER_TYPICAL` 예산 초과), 매 렌더마다 새 `Form` 컴포넌트 생성(DOM `<form>` 언마운트·포커스 유실).
+- [x] **DC-37 (#161) 라우트 타입 생성(`+types`)은 `@lithent/router/vite`에 기본 활성(`typegen?: boolean | { outDir?: string }`, 기본 `true`)으로 통합하고, CI용 `lithent-router typegen` CLI를 함께 제공한다.** (2026-12-08)
+  - 근거: `.lithent-router/types/<rel-dir>/+types/<file>.d.ts`에 per-route `Route` 네임스페이스를 생성하면 사용자가 `tsconfig.json`에 `"rootDirs": [".", "./.lithent-router/types"]`만 추가해 React Router 7과 동일한 `import type { Route } from './+types/<file>'` DX를 얻는다. 타입 헬퍼(`src/route-types.ts`)는 순수 `export type`이고 생성기(`src/typegen.ts`)는 Node/Vite 전용이므로 브라우저 런타임 0B·코어 0B다. `Route.ErrorBoundaryProps`와 런타임을 일치시키기 위해 `drawMatch`가 `ErrorBoundary`에 `loaderData`·`actionData`도 전달한다. 반환 데이터 추론은 `(...args: never[]) => infer R`을 써서 좁혀진 `Route.LoaderArgs`의 `params`와 반공변 충돌을 피하며, 변경된 `.d.ts`만 쓰고 삭제/이름변경된 라우트의 오래된 `.d.ts`는 자동 정리한다. 기존 `RouteProps<L, S, A>` 앱은 `tsconfig.json` 변경 없이 그대로 동작한다(`typegen: false`로 비활성화 가능).
+  - 버린 대안: `LoaderData<typeof loader>`에 직접 의존(`Route.LoaderArgs`의 필수 `params`가 `LoaderFunction<never>`와 반공변 충돌), 수동 CLI 전용(개발 중 라우트 변경 시 stale 타입).
+
 Phase 12 진입 결정(2026-12-03):
 
 - [x] **DC-27 `@lithent/router` 첫 발행은 자리 표시 `0.0.0`을 손으로 한 번 발행한 뒤 0.1.0을 CI로 발행한다(B).** (사용자,
@@ -1079,6 +1088,8 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 | DC-33 | `helper/src/tests/errorBoundary.test.tsx` 29·30(`resetKeys` 복구·`Object.is(NaN, NaN)`·새 오류 재포착, 두 코어), `@lithent/router` `components.test.tsx` render 오류 리셋 + `error-reset` 변이 (Phase 18, M-13) |
 | DC-34 | `packages/router/src/tests/vite.test.ts` 실제 `node_modules` 픽스처의 `ssrLoadModule`·`vite build --ssr` alias 회귀 테스트 + `concurrent-subpath-alias` 변이 + 실측 매트릭스(§8) (Phase 19, M-13) |
 | DC-35 | `actions.test.tsx` 7개(GET/POST `<Form>`, `submitting`→`loading`→`idle`, `actionData`/`useActionData`/`createRouterHooks`, PUT/PATCH/DELETE·redirect·405·`?index`, `clientAction`+`serverAction()`, `?_data=` POST/`Set-Cookie`, SSR POST+hydration), `split-route.test.ts` action 분할, `vite.test.ts` `serverLoaders` action SSR 실행 e2e, 변이 `action-cache-clear`/`action-index-target`, `pnpm size`(8,442/8,500B, 0B tree-shake) (Phase 20, M-13) |
+| DC-36 | `fetcher.test.tsx`(두 코어 + SSR: 다중 독립 concurrent fetcher, `{ key }` 공유 fetcher, `fetcher.load` / `fetcher.submit` GET·POST·PUT·PATCH·DELETE, `<fetcher.Form>`, `submitting`→`loading`→`idle` & `staleTime` 캐시 무효화·loader 재검증, redirect·404·405·throw 오류 경계, `serverLoaders: true` `?_data=` GET/POST, `clientLoader`/`clientAction`, `basename`, `isolated` + `createRouterHooks`, unmount·`dispose()` 중단/정리, `useFetchers()`), 변이 검사, `pnpm size`(≤ 8,500B, 미사용 앱 0B) (Phase 21·23, M-14) |
+| DC-37 | `typegen.test.ts`(생성 단위 테스트 + 실제 `tsc --noEmit --strict` 양성/음성 검증: 중첩·동적/`:opt?`/`*` params 상속, `loader`/`clientLoader`(`hydrate` 유무), `action`/`clientAction`, `validateSearch`, `ErrorBoundary`, `meta`, 부모 `matches` 튜플, 다중 라우트 공유 파일, Vite dev/build/add/unlink·stale `.d.ts` 정리, `lithent-router typegen` CLI), 변이 검사, `pnpm size`(브라우저 런타임 0B, 코어 0B) (Phase 22·23, M-15) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 
@@ -1245,4 +1256,69 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 - **SSR & `?_data=` POST (`src/server.tsx`) 및 AST 분할 (`src/split-route.ts`·`src/vite.ts`)**:
   - `createStaticHandler().query(request)`가 비-GET 요청을 감지해 `?_data=` 요청에는 body를 포워딩해 JSON(`{ __lithentData: true, actionData | redirect | errors }`, `Set-Cookie` 보존)을 반환하고, 전체 문서 SSR POST에서는 `action` 실행 후 쿠키·인증 헤더를 보존한 새 GET `Request`로 loader를 실행한다(`data(val, status)`의 HTTP 상태 코드 전파, action throw 시 오류 경계 위쪽 loader만 실행, `serializeHydrationData`가 `actionData`를 직렬화).
   - `lithentRouter({ serverLoaders: true })`에서 `stripServerLoader`가 `loader`와 함께 `action` export 및 전용/공유 서버 import·헬퍼를 AST로 제거하고 `export const hasServerAction = true;`를 주입한다. `vite.ts` HMR `ROUTE_EXPORTS` 및 `HMR_CODE`에 `action`·`clientAction`·`hasServerAction`을 반영한다.
+
+### 18.8 비이동 mutation·load: `useFetcher`·`useFetchers`·`<fetcher.Form>` (#160, DC-36)
+
+- **모듈 배치 & Tree-shaking (`src/fetcher.ts`)**:
+  - 모든 fetcher 저장소·실행 엔진·`<fetcher.Form>`·`useFetcher`·`useFetchers`는 전용 모듈 `packages/router/src/fetcher.ts`에 두고, `action.ts`의 공통 헬퍼(`extractSubmission`, `makeRequestBody`, `findActionMatch`, `methodNotAllowed`, `hasAnyAction`)와 `router.ts`의 `routerInternals`·`parseRawSearch`·`runSearchValidator`·`settle` 등을 재사용한다.
+  - `WeakMap<Router, FetcherStore>`에 라우터별 fetcher 상태를 보관하고, 스토어 최초 생성 시 `router.dispose`를 한 번 래핑해 dispose 시 모든 진행 중 fetcher `AbortController`를 중단하고 리스너·엔트리를 정리한다(`router.ts` 크기 증가 0B, `ROUTER_TYPICAL` 0B).
+- **Lithent 셋업 1회 읽기 계약 (RQ-17 / DC-6)**:
+  ```ts
+  type FetcherState = 'idle' | 'submitting' | 'loading';
+  type FetcherSnapshot<T = unknown> = {
+    readonly key: string;
+    readonly state: FetcherState;
+    readonly data: T | undefined;
+    readonly formMethod?: Uppercase<FormMethod>;
+    readonly formAction?: string;
+    readonly formEncType?: FormEncType;
+    readonly formData?: FormData;
+  };
+  type Fetcher<T = unknown> = FetcherSnapshot<T> & {
+    load(href: string): Promise<void>;
+    submit(target: SubmitTarget, options?: FetcherSubmitOptions): Promise<void>;
+    Form: TagFunction; // FetcherFormProps
+  };
+  ```
+  - `useFetcher<T>({ key?: string } = {})`는 setup에서 1회 호출되어 **라이브 getter**를 가진 `Fetcher<T>` 객체를 반환한다. 첫 render부터 현재 스토어 값(keyed fetcher가 이미 진행 중이거나 데이터를 갖고 있으면 즉시 그 값)을 정확히 읽는다.
+  - `mountCallback`에서 스토어에 구독·catch-up(`renew()`)하고 키별 `refs` 카운터를 1 증가시킨다. 컴포넌트 언마운트 시 구독을 해제하고 `refs`를 1 감소시키며, `refs <= 0`이면 해당 키의 진행 중 요청을 `abort()`하고 스토어에서 삭제한다(다중 컴포넌트가 같은 `{ key }`를 공유하면 남은 구독자가 있는 동안 중단되지 않는다). SSR에서는 `mountCallback`이 돌지 않으므로 서버 메모리에 아무것도 남지 않는다.
+  - `fetcher.Form`은 `useFetcher` 호출 시 1회 생성되는 안정적 `mount<FetcherFormProps>` 컴포넌트로, 재렌더 시 `<form>` DOM 노드를 유지한다.
+  - `useFetchers()`는 `{ readonly value: FetcherSnapshot[] }` 반응형 박스를 반환하며, 스토어의 모든 활성 fetcher 변경 시 스냅샷을 갱신한다.
+  - `createRouterHooks(router)`의 `BoundRouterHooks`에 바인딩된 `useFetcher`·`useFetchers`를 포함한다(`isolated` 멀티 라우터 지원).
+- **실행 의미론**:
+  - **독립 동시성**: 각 fetcher 키는 자체 `AbortController`를 갖는다. 같은 fetcher에 새 `load`/`submit`을 호출하면 자기 이전 요청만 중단하고, 다른 fetcher나 라우터 내비게이션은 중단하지 않는다.
+  - **`fetcher.load(href)` & GET `fetcher.submit`**: URL을 변경하지 않고 대상 경로를 매칭(상대 경로·`basename`·`?index`·레이아웃/인덱스 우선순위 지원) → lazy 로드 → `validateSearch` → `clientLoader` / `hasServerLoader`(`?_data=<id>` GET) / 로컬 `loader` 실행. GET `submit`은 `FormData`를 쿼리스트링으로 직렬화하고 로딩 중 `formMethod: 'GET'`·`formAction`·`formEncType`·`formData`를 노출한다. 완료 시 `data`를 갱신하고 `state: 'idle'`로 돌아간다.
+  - **비-GET `fetcher.submit` (`POST`·`PUT`·`PATCH`·`DELETE`)**:
+    1. `state: 'submitting'` + 제출 메타데이터 노출(`router.state.navigation`은 건드리지 않음).
+    2. 대상 매칭·lazy 로드·`findActionMatch`(없으면 404/405 오류 경계) → `clientAction`(호출마다 새 `Request` 생성) / `hasServerAction`(`?_data=<id>` POST) / 로컬 `action` 실행.
+    3. 성공 시 `router.invalidate(undefined, { revalidate: false })`로 `staleTime` 캐시와 진행 중 preload를 비운다.
+    4. **redirect 응답**: fetcher를 `'idle'`로 초기화하고 라우터가 대상 URL로 이동한다(외부 origin은 `window.location.replace`, 내부는 `startNavigation(..., { redirects: 1, forceRevalidate: true })`).
+    5. **일반 데이터 응답(`data()` 포함)**: `fetcher.data`를 갱신하고 `state: 'loading'`(제출 메타데이터 유지)으로 전환한 뒤 현재 URL의 활성 route loader들을 재검증(`startNavigation(..., 'REPLACE', { preventScrollReset: true, forceRevalidate: true, actionData: router.state.actionData })`)한다. 재검증이 끝나면 `state: 'idle'`로 전환하고 제출 메타데이터를 비운다.
+  - **오류 처리**: lazy/404/405/`validateSearch`/loader/action throw는 fetcher를 `'idle'`로 되돌린 뒤 현재 화면의 가장 가까운 `ErrorBoundary`로 전파한다.
+
+### 18.9 라우트 타입 생성 (`+types`) 및 CLI (#161, DC-37)
+
+- **생성 경로와 `tsconfig.json` `rootDirs`**:
+  - 프로젝트 루트 `<root>`와 라우트 파일의 상대 경로 `<rel-dir>/<name>.<ext>`에 대해 `.lithent-router/types/<rel-dir>/+types/<name>.d.ts`를 생성한다(`root.tsx` 포함).
+  - 사용자가 `tsconfig.json`에 `"rootDirs": [".", "./.lithent-router/types"]`와 `"include": ["src/**/*", ".lithent-router/types/**/*"]`를 추가하면 각 라우트 파일에서 `import type { Route } from './+types/<name>'`로 자동 타입을 가져올 수 있다.
+- **생성되는 `Route` 네임스페이스와 순환/반공변 방지**:
+  - 순수 타입 전용 헬퍼(`packages/router/src/route-types.ts`, `index.ts`에서 `export type`, JS 번들 **0B**)가 다음을 정의한다:
+    - `Route.LoaderArgs`: `{ params: Params; request: Request; search: Search }` (`validateSearch` export가 있으면 필수 `Search`, 없으면 `search?: unknown`)
+    - `Route.ClientLoaderArgs`: `Route.LoaderArgs & { serverLoader: () => Promise<ServerLoaderData> }`
+    - `Route.ActionArgs`: `{ params: Params; request: Request }`
+    - `Route.ClientActionArgs`: `Route.ActionArgs & { serverAction: () => Promise<ServerActionData> }`
+    - `Route.ComponentProps`: `{ loaderData: LoaderData; actionData?: ActionData; search: Search; params: Params; matches: Matches }`
+    - `Route.ErrorBoundaryProps`: `{ error: unknown; params: Params; loaderData?: LoaderData; actionData?: ActionData }` (런타임 `drawMatch`에서도 `loaderData`·`actionData` 전달)
+    - `Route.MetaArgs`: `{ data: LoaderData; params: Params; location: Location; matches: Matches; error?: unknown }`
+  - `loader`/`clientLoader`/`action`/`clientAction` 반환 데이터 추론은 `F extends (...args: never[]) => infer R`을 사용해 좁혀진 `Route.LoaderArgs`의 `params`와 `LoaderFunction<never>` 간 반공변 충돌을 방지하고, `Response` 제외 및 `DataWithResponseInit<T>` 언래핑을 수행한다.
+  - `loader`와 `clientLoader`가 함께 있을 때 `clientLoader`가 `{ hydrate: true }`이면 `ClientLoaderData`, 아니면 `ServerLoaderData | ClientLoaderData`로 추론한다.
+  - `Params`는 `root`→현재 라우트까지의 경로 세그먼트(`:param` → `string`, `:param?` → `string | undefined`, `*` → `'*': string`)를 상속해 타입 별칭으로 생성한다(같은 파일을 여러 라우트가 공유하면 각 라우트 `Params`의 유니온).
+  - `Matches`는 `[RootMatch, ..., SelfMatch, ...UIMatch[]]` 튜플로 생성해 부모 매치의 `data`·`id`를 타입 안전하게 읽으면서 `UIMatch[]`에도 할당 가능하다.
+  - `.mdx`/`.md` 등 TS 모듈이 아닌 라우트 파일은 `type RouteModule = {}`로 안전 처리한다.
+- **Vite 플러그인 통합 & CLI (`src/typegen.ts`, `src/vite.ts`, `bin/lithent-router.mjs`)**:
+  - `LithentRouterOptions.typegen?: boolean | { outDir?: string }` (기본값 `true`, `outDir` 기본값 `.lithent-router/types`).
+  - `loadRoutes()` 완료 시(`buildStart`의 dev 시작·production build 및 `configureServer`의 `routes.ts` 변경·라우트 파일 추가/삭제/이름변경) `generateRouteTypes()`를 실행한다.
+  - 내용이 바뀐 `.d.ts`만 디스크에 쓰고, 더 이상 존재하지 않는 라우트의 오래된 `.d.ts` 및 빈 디렉토리를 정리한다. `configureServer` watcher는 `outDir` 내부 변경을 무시해 재귀 리로드를 막는다.
+  - CLI `lithent-router typegen [--root <dir>] [--app-dir <dir>] [--out-dir <dir>]`는 Vite `runnerImport`로 `routes.ts`(`flatRoutes()` 포함)를 해석해 CI에서 Vite 서버 없이 `tsc --noEmit` 전에 타입을 생성한다.
+
 
