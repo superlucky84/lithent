@@ -77,7 +77,7 @@ const isSubmitButton = (el: HTMLElement | null): boolean => {
   return false;
 };
 
-const extractSubmission = (
+export const extractSubmission = (
   target: SubmitTarget,
   basename: string,
   options: SubmitOptions = {}
@@ -180,7 +180,7 @@ const extractSubmission = (
   };
 };
 
-const makeRequestBody = (
+export const makeRequestBody = (
   formData: FormData,
   encType: FormEncType
 ): { body: BodyInit; headers?: Record<string, string> } => {
@@ -202,7 +202,7 @@ const makeRequestBody = (
   return { body: params };
 };
 
-const hasAnyAction = (r: DataRoute) =>
+export const hasAnyAction = (r: DataRoute) =>
   !!(r.action || r.clientAction || r.hasServerAction);
 
 /**

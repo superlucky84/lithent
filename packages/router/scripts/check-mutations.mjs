@@ -189,6 +189,39 @@ const mutations = [
     replace: '',
     tests: ['src/tests/tanstack-features.test.tsx'],
   },
+  {
+    id: 'fetcher-cache-clear',
+    rule: 'successful non-GET fetcher invalidates staleTime cache before revalidating (DC-36, #160)',
+    file: 'src/fetcher.ts',
+    find: '  router.invalidate(undefined, { revalidate: false });\n',
+    replace: '',
+    tests: ['src/tests/fetcher.test.tsx'],
+  },
+  {
+    id: 'fetcher-unmount-abort',
+    rule: 'unmounting the last subscriber of a fetcher aborts its in-flight request (DC-36, #160)',
+    file: 'src/fetcher.ts',
+    find: '          if (rec.controller) {\n            rec.controller.abort();\n            rec.controller = null;\n          }\n',
+    replace: '',
+    tests: ['src/tests/fetcher.test.tsx'],
+  },
+  {
+    id: 'typegen-prune-stale',
+    rule: 'route typegen prunes stale .d.ts files when routes are removed (DC-37, #161)',
+    file: 'src/typegen.ts',
+    find: '  pruneStaleDts(outDir, keep, removed);\n',
+    replace: '',
+    tests: ['src/tests/typegen.test.ts'],
+  },
+  {
+    id: 'typegen-optional-param',
+    rule: 'optional :param? segments remain optional in generated +types Params (DC-37, #161)',
+    file: 'src/typegen.ts',
+    find: '      if (optional) {\n        if (!out.get(name)) out.set(name, false);\n      } else {',
+    replace:
+      '      if (optional) {\n        out.set(name, true);\n      } else {',
+    tests: ['src/tests/typegen.test.ts'],
+  },
 ];
 
 const dirty = execFileSync('git', ['status', '--porcelain', '--', 'src'], {

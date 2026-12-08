@@ -1,5 +1,7 @@
 import { getComponentKey, mountCallback, useRenew } from 'lithent';
 import { submit } from './action';
+import { fetcherFor, fetchersFor } from './fetcher';
+import type { UseFetcherOptions, useFetcher, useFetchers } from './fetcher';
 import { createPath } from './path';
 import {
   appLocation,
@@ -256,6 +258,8 @@ export type BoundRouterHooks = {
   useSearchParams: typeof useSearchParams;
   useNavigate: typeof useNavigate;
   useSubmit: typeof useSubmit;
+  useFetcher: typeof useFetcher;
+  useFetchers: typeof useFetchers;
 };
 
 /**
@@ -276,4 +280,7 @@ export const createRouterHooks = (router: Router): BoundRouterHooks => ({
   useSearchParams: () => searchParamsFor(router),
   useNavigate: () => navigateFor(router),
   useSubmit: () => submitFor(router),
+  useFetcher: <T = unknown>(options?: UseFetcherOptions) =>
+    fetcherFor<T>(router, options),
+  useFetchers: () => fetchersFor(router),
 });

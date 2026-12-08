@@ -430,7 +430,7 @@ export const hrefFrom = (basename: string, location: Location, to: To) =>
     withBasename(basename, resolvePath(to, appPathname(basename, location)))
   );
 
-const parseRawSearch = (search: string): Record<string, unknown> => {
+export const parseRawSearch = (search: string): Record<string, unknown> => {
   const out: Record<string, unknown> = Object.create(null);
   if (!search || search === '?') return out;
   new URLSearchParams(search).forEach((value, key) => {
@@ -456,7 +456,7 @@ const unwrapStandard = (res: StandardSchemaResult<unknown>) => {
   return res.value;
 };
 
-const runSearchValidator = (
+export const runSearchValidator = (
   validator: SearchValidator<unknown>,
   raw: Record<string, unknown>
 ): unknown => {

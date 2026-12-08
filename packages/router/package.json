@@ -92,8 +92,12 @@
     "lithent": "workspace:*",
     "vite": "^8.3.6"
   },
+  "bin": {
+    "lithent-router": "./bin/lithent-router.mjs"
+  },
   "files": [
     "dist",
+    "bin",
     "src",
     "!src/tests",
     "virtual.d.ts"

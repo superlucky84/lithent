@@ -52,7 +52,12 @@ export type RouteProps<L = unknown, S = unknown, A = unknown> = {
  * Props of a route's `ErrorBoundary` export. Named apart from
  * `lithent/helper`'s `ErrorBoundaryProps` (`{ fallback, onError }`).
  */
-export type RouteErrorBoundaryProps = { error: unknown; params: Params };
+export type RouteErrorBoundaryProps = {
+  error: unknown;
+  params: Params;
+  loaderData?: unknown;
+  actionData?: unknown;
+};
 
 const asTag = (component: RouteComponent | TagFunction) =>
   component as unknown as TagFunction;
@@ -99,11 +104,18 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
   if (!match) return null;
   const { route, params } = match;
   const View = route.ErrorBoundary || (index ? null : DefaultErrorView);
+  const loaderData = state.loaderData[route.id];
+  const actionData = state.actionData ? state.actionData[route.id] : undefined;
   let element: MiddleStateWDom;
 
   if (state.errors && route.id in state.errors) {
     element = View
-      ? h(asTag(View), { error: state.errors[route.id], params })
+      ? h(asTag(View), {
+          error: state.errors[route.id],
+          params,
+          loaderData,
+          actionData,
+        })
       : null;
   } else if (isRouteLoading(router, state, route)) {
     element = route.HydrateFallback
@@ -112,8 +124,8 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
   } else {
     element = route.Component
       ? h(asTag(route.Component), {
-          loaderData: state.loaderData[route.id],
-          actionData: state.actionData ? state.actionData[route.id] : undefined,
+          loaderData,
+          actionData,
           params,
           matches: uiMatches(state),
           search: state.searchData[route.id],
@@ -125,7 +137,8 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
       element = h(
         Boundary as unknown as TagFunction,
         {
-          fallback: (error: unknown) => h(asTag(View), { error, params }),
+          fallback: (error: unknown) =>
+            h(asTag(View), { error, params, loaderData, actionData }),
           onError: renderErrorHandlers.get(router),
           resetKeys: [state.location],
         },

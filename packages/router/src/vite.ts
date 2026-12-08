@@ -5,23 +5,51 @@ import { normalizePath, runnerImport } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite';
 import type { RouteConfig, RouteConfigEntry } from './routes';
 import { stripServerLoader } from './split-route';
+import {
+  DEFAULT_TYPEGEN_DIR,
+  generateRouteTypes,
+  runTypegen,
+  runTypegenCli,
+} from './typegen';
+import type {
+  GenerateRouteTypesOptions,
+  GenerateRouteTypesResult,
+  RunTypegenOptions,
+  TypegenOptions,
+} from './typegen';
 
-// `@lithent/router/vite` (docs/router DESIGN §10.2, §18.3): runs `routes.ts` in
-// Node, serves the routes as a virtual module that server and browser share,
-// writes a manifest of each route's chunk and CSS for the server, reloads the
-// page when the routes change, and optionally splits server-only `loader`
-// exports out of client route modules (`serverLoaders: true`, DC-31). In
-// development, an edit of a route module keeps the screen (DC-25).
+export { DEFAULT_TYPEGEN_DIR, generateRouteTypes, runTypegen, runTypegenCli };
+export type {
+  GenerateRouteTypesOptions,
+  GenerateRouteTypesResult,
+  RunTypegenOptions,
+  TypegenOptions,
+};
+
+// `@lithent/router/vite` (docs/router DESIGN §10.2, §18.3, §18.9): runs
+// `routes.ts` in Node, serves the routes as a virtual module that server and
+// browser share, writes a manifest of each route's chunk and CSS for the
+// server, reloads the page when the routes change, optionally splits
+// server-only `loader`/`action` exports out of client route modules
+// (`serverLoaders: true`, DC-31, DC-35), and generates per-route `+types`
+// definitions (`typegen`, DC-37). In development, an edit of a route module
+// keeps the screen (DC-25).
 
 export type LithentRouterOptions = {
   /** Where `root.tsx`, `routes.ts` and the route files live (DC-12). */
   appDirectory?: string;
   /**
-   * Opt-in (DC-31, #151): strip `loader` and its server-only imports from
-   * client route modules so `loader` runs only on the server and client
-   * navigations fetch `?_data=`. Defaults to `false` (0.1.0 contract).
+   * Opt-in (DC-31, #151): strip `loader`/`action` and their server-only
+   * imports from client route modules so they run only on the server and
+   * client navigations fetch `?_data=`. Defaults to `false` (0.1.0 contract).
    */
   serverLoaders?: boolean;
+  /**
+   * Generate per-route `+types/<file>.d.ts` files on dev start, route config
+   * changes, and build (DC-37, #161). Defaults to `true` (`.lithent-router/types`);
+   * pass `false` to disable or `{ outDir }` to customize the output directory.
+   */
+  typegen?: boolean | TypegenOptions;
 };
 
 /** Route id → the client chunk of its module, the chunks it imports and its CSS. */
@@ -219,9 +247,11 @@ const findFile = (base: string) =>
 const lithentRouter = ({
   appDirectory = 'src',
   serverLoaders = false,
+  typegen = true,
 }: LithentRouterOptions = {}): Plugin => {
   let config: ResolvedConfig;
   let appDir = '';
+  let typegenOutDir: string | null = null;
   let entries: RouteConfigEntry[] = [];
   let code = '';
   let dependencies: string[] = []; // routes.ts and what it imports
@@ -251,6 +281,15 @@ const lithentRouter = ({
     );
     routeFiles = new Map();
     code = toCode();
+    if (typegenOutDir) {
+      generateRouteTypes({
+        root: config.root,
+        appDir,
+        rootFile: rootFile()!,
+        entries,
+        outDir: typegenOutDir,
+      });
+    }
   };
 
   /** The route objects as code: every module behind `lazy: () => import()`. */
@@ -336,6 +375,14 @@ const lithentRouter = ({
     configResolved(resolved) {
       config = resolved;
       appDir = resolve(config.root, appDirectory);
+      typegenOutDir =
+        typegen === false
+          ? null
+          : resolve(
+              config.root,
+              (typeof typegen === 'object' && typegen.outDir) ||
+                DEFAULT_TYPEGEN_DIR
+            );
       dev = config.command === 'serve' && !process.env.VITEST;
     },
     api: {
@@ -438,14 +485,19 @@ const lithentRouter = ({
       }
     },
     configureServer(server) {
+      const inTypegenDir = (file: string) =>
+        !!typegenOutDir &&
+        normalizePath(file).startsWith(normalizePath(typegenOutDir) + '/');
       // `routes.ts` (or a file it imports) edited, or a route file added or
       // removed: a full reload. A file added or removed elsewhere in the app
       // directory reloads when the routes change (`flatRoutes()` picks it
       // up). Edits inside a route file are left to HMR.
       server.watcher.on('change', file => {
+        if (inTypegenDir(file)) return;
         if (dependencies.includes(normalizePath(file))) reload(server, true);
       });
       const onAddOrRemove = (file: string) => {
+        if (inTypegenDir(file)) return;
         if (isRouteFile(file)) reload(server, true);
         else if (normalizePath(file).startsWith(normalizePath(appDir) + '/')) {
           reload(server, false);
