@@ -188,8 +188,25 @@ describe('useFetcher, useFetchers and <fetcher.Form> (#160, DC-36)', () => {
       };
     });
 
+    let summaryRuns = 0;
+    const Summary = mount<RouteProps<() => { summaryCount: number }>>(
+      (_renew, props) => () => (
+        <span class="summary">{props.loaderData.summaryCount}</span>
+      )
+    );
+
     const router = createMemoryRouter(
       [
+        {
+          id: 'summary',
+          path: '/summary',
+          staleTime: 60_000,
+          loader: () => {
+            summaryRuns += 1;
+            return { summaryCount: count };
+          },
+          Component: Summary,
+        },
         {
           id: 'items',
           path: '/items',
@@ -213,12 +230,18 @@ describe('useFetcher, useFetchers and <fetcher.Form> (#160, DC-36)', () => {
           Component: Page,
         },
       ],
-      { initialEntries: ['/items'] }
+      { initialEntries: ['/summary'] }
     );
     cleanups.push(() => router.dispose());
     await router.ready();
 
     const { host } = mountInto(<RouterProvider router={router} />);
+    await flush();
+    expect(summaryRuns).toBe(1);
+    expect(host.querySelector('.summary')?.textContent).toBe('1');
+
+    // Navigate to /items (leaving /summary cached off-screen with staleTime 60s)
+    await router.navigate('/items');
     await flush();
     expect(loaderRuns).toBe(1);
     expect(host.querySelector('.count')?.textContent).toBe('1');
@@ -260,6 +283,12 @@ describe('useFetcher, useFetchers and <fetcher.Form> (#160, DC-36)', () => {
     expect(host.querySelector('.count')?.textContent).toBe('0');
     expect(host.querySelector('.fdata')?.textContent).toBe('0');
     expect(loaderRuns).toBe(3);
+
+    // Revisiting off-screen /summary must re-run its loader because fetcher mutation invalidated staleTime cache
+    await router.navigate('/summary');
+    await flush();
+    expect(summaryRuns).toBe(2);
+    expect(host.querySelector('.summary')?.textContent).toBe('0');
   });
 
   it('runs multiple independent fetchers concurrently without aborting each other and tracks them in useFetchers()', async () => {
