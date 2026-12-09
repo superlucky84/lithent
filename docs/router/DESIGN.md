@@ -846,6 +846,15 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   - 근거: `.lithent-router/types/<rel-dir>/+types/<file>.d.ts`에 per-route `Route` 네임스페이스를 생성하면 사용자가 `tsconfig.json`에 `"rootDirs": [".", "./.lithent-router/types"]`만 추가해 React Router 7과 동일한 `import type { Route } from './+types/<file>'` DX를 얻는다. 타입 헬퍼(`src/route-types.ts`)는 순수 `export type`이고 생성기(`src/typegen.ts`)는 Node/Vite 전용이므로 브라우저 런타임 0B·코어 0B다. `Route.ErrorBoundaryProps`와 런타임을 일치시키기 위해 `drawMatch`가 `ErrorBoundary`에 `loaderData`·`actionData`도 전달한다. 반환 데이터 추론은 `(...args: never[]) => infer R`을 써서 좁혀진 `Route.LoaderArgs`의 `params`와 반공변 충돌을 피하며, 변경된 `.d.ts`만 쓰고 삭제/이름변경된 라우트의 오래된 `.d.ts`는 자동 정리한다. 기존 `RouteProps<L, S, A>` 앱은 `tsconfig.json` 변경 없이 그대로 동작한다(`typegen: false`로 비활성화 가능).
   - 버린 대안: `LoaderData<typeof loader>`에 직접 의존(`Route.LoaderArgs`의 필수 `params`가 `LoaderFunction<never>`와 반공변 충돌), 수동 CLI 전용(개발 중 라우트 변경 시 stale 타입).
 
+후속 이슈(#162·#163) 결정 (2026-12-09):
+
+- [x] **DC-38 (#162) `shouldRevalidate`는 `startNavigation`에서 기존 매치 라우트별로 평가하고, `useBlocker`는 전용 tree-shakeable 모듈(`src/blocker.ts`)과 `routerInternals` 1필드 가드 훅으로 분리한다.** (2026-12-09)
+  - 근거: `useBlocker`를 `src/blocker.ts`에 분리하고 `WeakMap<Router, BlockerStore>` + `routerInternals.g` 선택적 가드 훅 + `router.dispose` 지연 래핑으로 연결하면, `useBlocker`를 쓰지 않는 앱은 차단기 상태 머신·히스토리 복원 코드를 0B로 tree-shake한다. `shouldRevalidate`는 `route.id in previous.loaderData`인 기존 매치에서만 호출되며 일반 이동·`action`/`fetcher` 재검증(`actionResult`·`actionStatus` 전달)에 모두 적용되고, 명시적 `router.invalidate()`는 재검증을 강제한다.
+- [x] **DC-39 (#163) `middleware`/`clientMiddleware` + 요청별 `context`, SSG(`prerender`), View Transitions(`viewTransition`·`useViewTransitionState`), Hash History(`createHashHistory`·`createHashRouter`)는 모두 opt-in 모듈 분리로 구현한다.** (2026-12-09)
+  - 근거: ① `createContext`/`RouterContextProvider`(`src/route-context.ts`)와 서버 `middleware`(`src/server.tsx`·`src/split-route.ts` AST 제거)는 미사용 브라우저 앱에 0B이며, `clientMiddleware`는 매치 라우트에 정의된 경우에만 부모→자식 순으로 실행한다. ② `prerender`(`src/prerender.ts`)는 `@lithent/router/vite` 전용으로 브라우저 런타임 0B다. ③ `useViewTransitionState`(`src/view-transition.ts`)는 미사용 시 0B이며 `viewTransition` 커밋 훅은 `document.startViewTransition` 미지원 환경에서 무오류 일반 커밋으로 저하한다. ④ `createHashHistory`·`createHashRouter`(`src/hash-router.ts`)는 미사용 시 0B로 tree-shake된다.
+- [x] **DC-40 (#162·#163) `ROUTER_TYPICAL` 크기 예산은 brotli 9,500B로 확정한다 (실측 9,158B, 여유 342B).** (2026-12-09, DC-15 6,000B → DC-28 8,500B와 동일 절차)
+  - 근거: `RouterContextProvider`에 `declare` 필드를 적용해 es2020 `defineProperty` 헬퍼(−258B)를 제거한 뒤 `pnpm size` 실측 **9,158 / 9,500B Brotli**(`raw 24,458 / gzip 9,987`, 여유 342B). `esbuild` 번들 검증으로 `useBlocker`·`createContext`·`useViewTransitionState`·`createHashHistory`·`createHashRouter`·`memoryHistoryIndex`·`prerender` 모두 미사용 앱에서 **0B**로 제거됨을 확인했고, `lithent` base(4,859B)·`lithent-concurrent`(6,997B) 코어(`src/`, `lithentConcurrent/src/`)는 **0B 무변경**을 유지했다. `scripts/size-report.js`의 `ROUTER_BUDGET`을 `9500`으로 확정했다.
+
 Phase 12 진입 결정(2026-12-03):
 
 - [x] **DC-27 `@lithent/router` 첫 발행은 자리 표시 `0.0.0`을 손으로 한 번 발행한 뒤 0.1.0을 CI로 발행한다(B).** (사용자,
@@ -1090,6 +1099,9 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 | DC-35 | `actions.test.tsx` 7개(GET/POST `<Form>`, `submitting`→`loading`→`idle`, `actionData`/`useActionData`/`createRouterHooks`, PUT/PATCH/DELETE·redirect·405·`?index`, `clientAction`+`serverAction()`, `?_data=` POST/`Set-Cookie`, SSR POST+hydration), `split-route.test.ts` action 분할, `vite.test.ts` `serverLoaders` action SSR 실행 e2e, 변이 `action-cache-clear`/`action-index-target`, `pnpm size`(8,442/8,500B, 0B tree-shake) (Phase 20, M-13) |
 | DC-36 | `fetcher.test.tsx`(두 코어 + SSR: 다중 독립 concurrent fetcher, `{ key }` 공유 fetcher, `fetcher.load` / `fetcher.submit` GET·POST·PUT·PATCH·DELETE, `<fetcher.Form>`, `submitting`→`loading`→`idle` & `staleTime` 캐시 무효화·loader 재검증, redirect·404·405·throw 오류 경계, `serverLoaders: true` `?_data=` GET/POST, `clientLoader`/`clientAction`, `basename`, `isolated` + `createRouterHooks`, unmount·`dispose()` 중단/정리, `useFetchers()`), 변이 검사, `pnpm size`(≤ 8,500B, 미사용 앱 0B) (Phase 21·23, M-14) |
 | DC-37 | `typegen.test.ts`(생성 단위 테스트 + 실제 `tsc --noEmit --strict` 양성/음성 검증: 중첩·동적/`:opt?`/`*` params 상속, `loader`/`clientLoader`(`hydrate` 유무), `action`/`clientAction`, `validateSearch`, `ErrorBoundary`, `meta`, 부모 `matches` 튜플, 다중 라우트 공유 파일, Vite dev/build/add/unlink·stale `.d.ts` 정리, `lithent-router typegen` CLI), 변이 검사, `pnpm size`(브라우저 런타임 0B, 코어 0B) (Phase 22·23, M-15) |
+| DC-38 | `navigation-controls.test.tsx`(두 코어 + SSR: `shouldRevalidate` 일반 이동/쿼리/action/fetcher opt-out & opt-in, `router.invalidate()` 강제 재실행, Vite HMR `shouldRevalidate`, `useBlocker` boolean/함수·`<Link>`/`navigate`/`<Form>`/브라우저 `POP` 차단·`reset()` 히스토리 복원·`proceed()` 진행·다중 blocker·언마운트/`dispose()` 정리·`createRouterHooks`), 변이 검사, `pnpm size` (`useBlocker` 0B) (Phase 24·27, M-16) |
+| DC-39 | `middleware.test.tsx`·`split-route.test.ts`(서버 `middleware`·브라우저 `clientMiddleware` 부모→자식 순서·`createContext`/`RouterContextProvider` 공유·redirect/오류 단락·응답 헤더 전파·`serverLoaders: true` `middleware` AST 제거), `prerender.test.ts`(Vite 빌드 SSG 정적/동적 경로 HTML+데이터 생성), `advanced-features.test.tsx`(`viewTransition` 커밋·저하·`useViewTransitionState`, `createHashHistory`·`createHashRouter` `#/` href·hashchange/popstate), 변이 검사 (Phase 25~27, M-17·M-18) |
+| DC-40 | `pnpm size`(`scripts/size-report.js`)로 `ROUTER_TYPICAL` 실측·`ROUTER_BUDGET` 확정, `esbuild` 번들 검증으로 `useBlocker`·`createHashRouter`·`useViewTransitionState`·`createContext`·`prerender` 미사용 시 0B 및 코어 0B 무변경 확인 (Phase 27) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 
@@ -1320,5 +1332,38 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
   - `loadRoutes()` 완료 시(`buildStart`의 dev 시작·production build 및 `configureServer`의 `routes.ts` 변경·라우트 파일 추가/삭제/이름변경) `generateRouteTypes()`를 실행한다.
   - 내용이 바뀐 `.d.ts`만 디스크에 쓰고, 더 이상 존재하지 않는 라우트의 오래된 `.d.ts` 및 빈 디렉토리를 정리한다. `configureServer` watcher는 `outDir` 내부 변경을 무시해 재귀 리로드를 막는다.
   - CLI `lithent-router typegen [--root <dir>] [--app-dir <dir>] [--out-dir <dir>]`는 Vite `runnerImport`로 `routes.ts`(`flatRoutes()` 포함)를 해석해 CI에서 Vite 서버 없이 `tsc --noEmit` 전에 타입을 생성한다.
+
+### 18.10 세밀한 내비게이션 제어: `shouldRevalidate`·`useBlocker` (#162, DC-38)
+
+- **`shouldRevalidate(args)`**:
+  - `RouteObject`·`RouteModule`에 `shouldRevalidate?: ShouldRevalidateFunction` 추가.
+  - 인자: `{ currentUrl: URL, nextUrl: URL, currentParams: Params, nextParams: Params, formMethod?, formAction?, formEncType?, formData?, actionResult?, actionStatus?, defaultShouldRevalidate: boolean }`.
+  - `startNavigation`에서 `!hydrating && !explicitInvalidate && route.id in previous.loaderData`인 매치에 `route.shouldRevalidate`가 있으면 그 반환값으로 loader 재실행 여부를 결정한다(`action.ts`·`fetcher.ts`가 `revalidation` 메타데이터로 `actionResult`/`actionStatus`/`form*`를 전달; `shouldRevalidate`가 `defaultShouldRevalidate === false`를 `true`로 뒤집으면 `staleTime` 캐시를 우회).
+  - Vite HMR `ROUTE_EXPORTS` 및 `HMR_CODE`에 `'shouldRevalidate'` 추가, `+types`에 `Route.ShouldRevalidateFunctionArgs` 추가.
+- **`useBlocker(shouldBlock)` (`src/blocker.ts`, 미사용 앱 0B)**:
+  - `useBlocker(shouldBlock: boolean | BlockerFunction): Blocker` (및 `createRouterHooks(router).useBlocker`).
+  - RQ-17 셋업 1회 계약: 라이브 getter `{ state: 'unblocked' | 'blocked' | 'proceeding', location?: Location, proceed(), reset() }`.
+  - `WeakMap<Router, BlockerStore>` + `routerInternals.g` 가드 훅 + `router.dispose` 지연 래핑으로 명령형 이동(`navigate`·`<Link>`·`<Form>`)과 `POP`(뒤로/앞으로) 전환을 가로챈다.
+  - `POP` 차단 시 히스토리 인덱스 차이(`delta`)만큼 즉시 `history.go(delta)`로 URL을 복원(내부 `ignoreNextPop` 플래그로 재귀 차단 방지)해 `reset()` 시 깨끗한 히스토리를 유지하고, `proceed()` 시 `bypass` 플래그로 실제 이동을 진행한다. 언마운트·`dispose()` 시 차단기를 자동 해제한다. SSR에서는 항상 `'unblocked'` no-op을 반환한다.
+
+### 18.11 Middleware, SSG 프리렌더링, View Transitions, Hash History (#163, DC-39)
+
+- **라우트 `middleware`·`clientMiddleware` & `context` (`src/route-context.ts`, `src/server.tsx`, `src/router.ts`, `src/split-route.ts`)**:
+  - `createContext<T>(defaultValue?)`와 `RouterContextProvider`(`get`/`set`, 기본값 없는 미설정 키 조회 시 오류)를 제공한다.
+  - 서버(`createStaticHandler().query(request)`): 매치된 라우트의 `middleware` 배열을 부모→자식 순으로 양파(onion) 파이프라인 실행해 요청별 `RouterContextProvider`를 `action`·`loader`에 전달한다. `next()` 반환 `Response`의 헤더를 `StaticHandlerContext.headers`로 보존하고, `redirect()`/Response 반환 또는 throw 시 단락·오류 경계로 처리한다.
+  - 브라우저(`createRouter`·`submit`·`fetcher`): 매치된 라우트의 `clientMiddleware` 배열을 부모→자식 순으로 실행해 이동별 `RouterContextProvider`를 `loader`·`clientLoader`·`action`·`clientAction`에 전달한다(`next()` 미호출 정상 반환 시 자동 진행, redirect/throw 시 단락).
+  - `serverLoaders: true`에서 `stripServerLoader`가 `middleware` export와 전용 import/헬퍼를 AST 분할 제거하고, HMR `ROUTE_EXPORTS`에 `'middleware'`·`'clientMiddleware'`를 포함한다.
+- **정적 프리렌더링(SSG, `src/prerender.ts`, `@lithent/router/vite`, 브라우저 0B)**:
+  - `LithentRouterOptions.prerender?: boolean | string[] | (() => string[] | Promise<string[]>) | PrerenderOptions`와 프로그래밍 API `prerenderRoutes()`.
+  - `true`이면 `routes.ts`/`flatRoutes()` 트리에서 동적(`:param`)·splat(`*`) 없는 정적 경로를 자동 수집하고, 배열/함수이면 지정 경로 목록을 사용한다.
+  - 운영 빌드(`closeBundle`)에서 `createStaticHandler` + `renderToString(<StaticRouterProvider />)`로 각 경로를 렌더해 `<outDir>/<path>/index.html`(루트 `Layout` 문서 또는 `index.html` 템플릿 주입 + `hydrationData`)과 `<outDir>/<path>/index.data.json`을 생성한다.
+- **View Transitions (`src/view-transition.ts`, 미사용 훅 0B)**:
+  - `NavigateOptions`, `LinkProps`, `NavLinkProps`, `FormProps`, `SubmitOptions`에 `viewTransition?: boolean` 추가.
+  - 지원 환경(`document.startViewTransition`)에서 최종 커밋 DOM 갱신을 `startViewTransition` 콜백 안에서 수행하고 `nextTick()`을 기다린다(미지원 환경은 일반 커밋으로 무오류 저하).
+  - `useViewTransitionState(to)`(및 `createRouterHooks` 바인딩)는 RQ-17 계약 `{ readonly value: boolean }`으로 대상 경로로의 트랜지션 진행 여부를 노출한다.
+- **Hash History (`src/history.ts`, `src/hash-router.ts`, 미사용 앱 0B)**:
+  - `createHashHistory(win?)`가 `location.hash`(`#/path`)를 읽고 쓰며 `popstate`·`hashchange`를 중복 없이 구독한다.
+  - `createHashRouter(routes, options)`가 `createRouter` 엔진을 공유하고 `createHref(to)`에 `#` 접두사를 붙여 `<Link>`·`<Form>`이 `#/…` 링크를 생성하도록 한다.
+
 
 
