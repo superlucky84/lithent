@@ -1,7 +1,11 @@
 import { getComponentKey, mountCallback, useRenew } from 'lithent';
 import { submit } from './action';
+import { blockerFor } from './blocker';
+import type { BlockerFunction, useBlocker } from './blocker';
 import { fetcherFor, fetchersFor } from './fetcher';
 import type { UseFetcherOptions, useFetcher, useFetchers } from './fetcher';
+import { viewTransitionStateFor } from './view-transition';
+import type { useViewTransitionState } from './view-transition';
 import { createPath } from './path';
 import {
   appLocation,
@@ -260,6 +264,8 @@ export type BoundRouterHooks = {
   useSubmit: typeof useSubmit;
   useFetcher: typeof useFetcher;
   useFetchers: typeof useFetchers;
+  useBlocker: typeof useBlocker;
+  useViewTransitionState: typeof useViewTransitionState;
 };
 
 /**
@@ -283,4 +289,7 @@ export const createRouterHooks = (router: Router): BoundRouterHooks => ({
   useFetcher: <T = unknown>(options?: UseFetcherOptions) =>
     fetcherFor<T>(router, options),
   useFetchers: () => fetchersFor(router),
+  useBlocker: (shouldBlock: boolean | BlockerFunction) =>
+    blockerFor(router, shouldBlock),
+  useViewTransitionState: (to: To) => viewTransitionStateFor(router, to),
 });

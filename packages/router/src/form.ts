@@ -19,6 +19,8 @@ export type FormProps = {
   encType?: FormEncType;
   replace?: boolean;
   preventScrollReset?: boolean;
+  /** Wrap DOM commit in `document.startViewTransition` when supported (DC-39, #163). */
+  viewTransition?: boolean;
   onSubmit?: (event: SubmitEvent) => void;
   [attribute: string]: unknown;
 };
@@ -57,6 +59,7 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
       encType,
       replace,
       preventScrollReset,
+      viewTransition,
       onSubmit,
       ...rest
     } = props;
@@ -95,6 +98,7 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
         encType: submitterEncType,
         replace,
         preventScrollReset,
+        viewTransition,
         submitter,
       });
     };

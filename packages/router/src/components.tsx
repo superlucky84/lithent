@@ -253,6 +253,8 @@ export type LinkProps = {
   preventScrollReset?: boolean;
   /** Preload strategy (`'intent' | 'render' | 'none'`); overrides router `defaultPreload` (DC-32). */
   preload?: PreloadStrategy;
+  /** Wrap DOM commit in `document.startViewTransition` when supported (DC-39, #163). */
+  viewTransition?: boolean;
   [attribute: string]: unknown;
 };
 
@@ -359,6 +361,7 @@ const useLink = (props: NavLinkProps, children: unknown[], watch?: boolean) => {
       state,
       preventScrollReset,
       preload,
+      viewTransition,
       onClick,
       end,
       class: className,
@@ -424,7 +427,12 @@ const useLink = (props: NavLinkProps, children: unknown[], watch?: boolean) => {
         !(event.metaKey || event.altKey || event.ctrlKey || event.shiftKey)
       ) {
         event.preventDefault();
-        router.navigate(target, { replace, state, preventScrollReset });
+        router.navigate(target, {
+          replace,
+          state,
+          preventScrollReset,
+          viewTransition,
+        });
       }
     };
 

@@ -1,11 +1,18 @@
 import { mount } from 'lithent';
 import { drawRoute } from './components';
 import { renderErrorHandlers, scrollScripts } from './context';
-import { DataWithResponseInit, isRouteErrorResponse } from './errors';
+import {
+  DataWithResponseInit,
+  ErrorResponse,
+  isRedirectResponse,
+  isRouteErrorResponse,
+  readBody,
+} from './errors';
 import { createLocation } from './history';
 import type { Location } from './history';
 import { matchRoutes } from './match';
 import { findActionMatch, methodNotAllowed } from './action';
+import { RouterContextProvider } from './route-context';
 import {
   DATA_PARAM,
   IDLE,
@@ -23,7 +30,12 @@ import {
   settle,
   toDataRoutes,
 } from './router';
-import type { DataRouteMatch, RouteObject, Router } from './router';
+import type {
+  DataRouteMatch,
+  MiddlewareFunction,
+  RouteObject,
+  Router,
+} from './router';
 import type { RouteManifest } from './vite';
 
 // `@lithent/router/server`: one request's data, drawn and handed to the
@@ -60,7 +72,7 @@ const serializeErrors = (
   return out;
 };
 
-/** The result of a query: what the request matched, its data and status. */
+/** The result of a query: what the request matched, its data, headers and status. */
 export type StaticHandlerContext = {
   basename: string;
   location: Location;
@@ -69,14 +81,39 @@ export type StaticHandlerContext = {
   actionData: Record<string, unknown> | null;
   searchData: Record<string, unknown>;
   errors: Record<string, unknown> | null;
+  /** Response headers collected from middleware and route handlers (DC-39, #163). */
+  headers: Headers;
   /** 200, the status of the error drawn, or 500; a render error drawn sets 500. */
   statusCode: number;
 };
 
 export type StaticHandler = {
-  /** A redirect or `?_data=` JSON data response comes back as a `Response`; anything else as the context to draw. */
+  /** A redirect, middleware `Response`, or `?_data=` JSON data response comes back as a `Response`; anything else as the context to draw. */
   query(request: Request): Promise<StaticHandlerContext | Response>;
 };
+
+const getSetCookies = (headers: Headers): string[] =>
+  typeof (headers as Headers & { getSetCookie?: () => string[] })
+    .getSetCookie === 'function'
+    ? (headers as Headers & { getSetCookie: () => string[] }).getSetCookie()
+    : headers.has('set-cookie')
+      ? [headers.get('set-cookie')!]
+      : [];
+
+const mergeHeaders = (from: Headers, to: Headers, skip?: Set<string>) => {
+  from.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (lower === 'set-cookie' || (skip && skip.has(lower))) return;
+    to.append(key, value);
+  });
+  for (const cookie of getSetCookies(from)) to.append('Set-Cookie', cookie);
+};
+
+const DATA_SKIP_HEADERS = new Set([
+  'location',
+  'content-type',
+  'content-length',
+]);
 
 const jsonDataResponse = (
   body: unknown,
@@ -84,29 +121,7 @@ const jsonDataResponse = (
   extraHeaders?: Headers
 ) => {
   const headers = new Headers();
-  if (extraHeaders) {
-    extraHeaders.forEach((value, key) => {
-      const lower = key.toLowerCase();
-      if (
-        lower !== 'location' &&
-        lower !== 'content-type' &&
-        lower !== 'content-length' &&
-        lower !== 'set-cookie'
-      ) {
-        headers.append(key, value);
-      }
-    });
-    const cookies =
-      typeof (extraHeaders as Headers & { getSetCookie?: () => string[] })
-        .getSetCookie === 'function'
-        ? (
-            extraHeaders as Headers & { getSetCookie: () => string[] }
-          ).getSetCookie()
-        : extraHeaders.has('set-cookie')
-          ? [extraHeaders.get('set-cookie')!]
-          : [];
-    for (const cookie of cookies) headers.append('Set-Cookie', cookie);
-  }
+  if (extraHeaders) mergeHeaders(extraHeaders, headers, DATA_SKIP_HEADERS);
   headers.set('Content-Type', 'application/json; charset=utf-8');
   headers.set('X-Lithent-Router-Data', '1');
   return new Response(JSON.stringify(body), { status, headers });
@@ -157,6 +172,24 @@ const makeGetRequest = (effectiveUrl: URL, request: Request) => {
   });
 };
 
+const normalizeThrownError = async (error: unknown): Promise<unknown> => {
+  if (error instanceof Response) {
+    return new ErrorResponse(
+      error.status || 500,
+      error.statusText || '',
+      await readBody(error)
+    );
+  }
+  if (error instanceof DataWithResponseInit) {
+    return new ErrorResponse(
+      error.init.status || 500,
+      error.init.statusText || '',
+      error.data
+    );
+  }
+  return error;
+};
+
 export const createStaticHandler = (
   routes: RouteObject[],
   { basename: givenBasename }: { basename?: string } = {}
@@ -189,6 +222,7 @@ export const createStaticHandler = (
         effectiveRequest = new Request(effectiveUrl.href, init);
       }
 
+      const responseHeaders = new Headers();
       const location = createLocation(
         effectiveUrl.pathname + effectiveUrl.search + effectiveUrl.hash,
         null,
@@ -212,6 +246,7 @@ export const createStaticHandler = (
           basename,
           location,
           ...nf,
+          headers: responseHeaders,
           statusCode: 404,
         };
       }
@@ -220,229 +255,349 @@ export const createStaticHandler = (
         ? new Set(dataParam.split(',').filter(Boolean))
         : null;
 
-      let actionData: Record<string, unknown> | null = null;
-      let actionStatus: number | undefined;
-
-      if (isMutation) {
-        if (matches.some(m => m.route.lazy)) {
-          const lazyOutcomes = await Promise.all(
-            matches.map(m => settle(() => loadLazy(m.route)))
-          );
-          const errIdx = lazyOutcomes.findIndex(o => 'error' in o);
-          if (errIdx !== -1) {
-            const err = (lazyOutcomes[errIdx] as { error: unknown }).error;
-            const errId = matches[errIdx].route.id;
-            if (isDataRequest) {
-              return jsonDataResponse(
-                {
-                  __lithentData: true,
-                  actionData: null,
-                  errors: serializeErrors({ [errId]: err }),
-                },
-                500
-              );
-            }
-            const bId = matches[boundaryIndex(matches, errIdx)].route.id;
-            return {
-              basename,
-              location,
-              matches,
-              loaderData: {},
-              actionData: null,
-              searchData: {},
-              errors: { [bId]: err },
-              statusCode: 500,
-            };
-          }
-        }
-
-        const targetMatch =
-          isDataRequest && requestedIds && requestedIds.size > 0
-            ? matches.find(
-                m => requestedIds.has(m.route.id) && !!m.route.action
-              )
-            : findActionMatch(matches, effectiveUrl.search, r => !!r.action);
-
-        const renderActionError = async (
-          error: unknown,
-          matchIndex: number
-        ) => {
-          const status = isRouteErrorResponse(error) ? error.status : 500;
+      // Load lazy route modules upfront so `middleware`, `action`, `loader`,
+      // and `validateSearch` are visible before running the middleware chain.
+      if (matches.some(m => m.route.lazy)) {
+        const lazyOutcomes = await Promise.all(
+          matches.map(m => settle(() => loadLazy(m.route)))
+        );
+        const errIdx = lazyOutcomes.findIndex(o => 'error' in o);
+        if (errIdx !== -1) {
+          const err = (lazyOutcomes[errIdx] as { error: unknown }).error;
+          const errId = matches[errIdx].route.id;
           if (isDataRequest) {
             return jsonDataResponse(
               {
                 __lithentData: true,
-                actionData: null,
-                errors: serializeErrors({
-                  [matches[matchIndex].route.id]: error,
-                }),
+                ...(isMutation ? { actionData: null } : { loaderData: {} }),
+                errors: serializeErrors({ [errId]: err }),
               },
-              status
+              500
             );
           }
-          const bIdx = boundaryIndex(matches, matchIndex);
-          const boundaryId = matches[bIdx].route.id;
-          const searchData: Record<string, unknown> = {};
-          const getReq = makeGetRequest(effectiveUrl, request);
-          const outcomes = await runLoaders(
-            matches,
-            getReq,
-            (_m, i) => i < bIdx,
-            searchData
-          );
-          const redirect = redirectOf(outcomes);
-          if (redirect) {
-            return toRedirectResponse(
-              redirect,
-              basename,
-              effectiveUrl,
-              location,
-              false
-            );
-          }
-          const { loaderData, errors: loaderErrors } = collect(
-            matches,
-            outcomes,
-            {}
-          );
-          const merged: Record<string, unknown> = { ...(loaderErrors || {}) };
-          if (!(boundaryId in merged)) merged[boundaryId] = error;
-          const first = merged[Object.keys(merged)[0]];
+          const bId = matches[boundaryIndex(matches, errIdx)].route.id;
           return {
             basename,
             location,
             matches,
-            loaderData,
+            loaderData: {},
             actionData: null,
-            searchData,
-            errors: merged,
-            statusCode: isRouteErrorResponse(first) ? first.status : 500,
+            searchData: {},
+            errors: { [bId]: err },
+            headers: responseHeaders,
+            statusCode: 500,
           };
-        };
+        }
+      }
 
-        if (!targetMatch) {
-          return renderActionError(
-            methodNotAllowed(
-              method,
-              effectiveUrl.pathname + effectiveUrl.search
-            ),
-            matches.length - 1
+      const requestContext = new RouterContextProvider();
+
+      const renderBoundaryError = async (
+        error: unknown,
+        matchIndex: number
+      ): Promise<StaticHandlerContext | Response> => {
+        const status = isRouteErrorResponse(error) ? error.status : 500;
+        if (isDataRequest) {
+          return jsonDataResponse(
+            {
+              __lithentData: true,
+              ...(isMutation ? { actionData: null } : { loaderData: {} }),
+              errors: serializeErrors({
+                [matches[matchIndex].route.id]: error,
+              }),
+            },
+            status
           );
         }
-
-        let actionHeaders: Headers | undefined;
-        const actionOutcome = await settle(async () => {
-          const raw = await targetMatch.route.action!({
-            params: targetMatch.params,
-            request: effectiveRequest,
-          });
-          if (raw instanceof Response) actionHeaders = raw.headers;
-          else if (raw instanceof DataWithResponseInit && raw.init.headers) {
-            actionHeaders = new Headers(raw.init.headers);
-          }
-          return raw;
-        });
-
-        if ('redirect' in actionOutcome) {
+        const bIdx = boundaryIndex(matches, matchIndex);
+        const boundaryId = matches[bIdx].route.id;
+        const searchData: Record<string, unknown> = {};
+        const getReq = isMutation
+          ? makeGetRequest(effectiveUrl, request)
+          : effectiveRequest;
+        const outcomes = await runLoaders(
+          matches,
+          getReq,
+          (_m, i) => i < bIdx,
+          searchData,
+          requestContext
+        );
+        const redirect = redirectOf(outcomes);
+        if (redirect) {
           return toRedirectResponse(
-            actionOutcome.redirect,
+            redirect,
+            basename,
+            effectiveUrl,
+            location,
+            false
+          );
+        }
+        const { loaderData, errors: loaderErrors } = collect(
+          matches,
+          outcomes,
+          {}
+        );
+        const merged: Record<string, unknown> = { ...(loaderErrors || {}) };
+        if (!(boundaryId in merged)) merged[boundaryId] = error;
+        const first = merged[Object.keys(merged)[0]];
+        return {
+          basename,
+          location,
+          matches,
+          loaderData,
+          actionData: null,
+          searchData,
+          errors: merged,
+          headers: responseHeaders,
+          statusCode: isRouteErrorResponse(first) ? first.status : 500,
+        };
+      };
+
+      const executeRoute = async (): Promise<
+        StaticHandlerContext | Response
+      > => {
+        let actionData: Record<string, unknown> | null = null;
+        let actionStatus: number | undefined;
+        let loaderRequest = effectiveRequest;
+
+        if (isMutation) {
+          const targetMatch =
+            isDataRequest && requestedIds && requestedIds.size > 0
+              ? matches.find(
+                  m => requestedIds.has(m.route.id) && !!m.route.action
+                )
+              : findActionMatch(matches, effectiveUrl.search, r => !!r.action);
+
+          if (!targetMatch) {
+            return renderBoundaryError(
+              methodNotAllowed(
+                method,
+                effectiveUrl.pathname + effectiveUrl.search
+              ),
+              matches.length - 1
+            );
+          }
+
+          let actionHeaders: Headers | undefined;
+          const actionOutcome = await settle(async () => {
+            const raw = await targetMatch.route.action!({
+              params: targetMatch.params,
+              request: effectiveRequest,
+              context: requestContext,
+            });
+            if (raw instanceof Response) actionHeaders = raw.headers;
+            else if (raw instanceof DataWithResponseInit && raw.init.headers) {
+              actionHeaders = new Headers(raw.init.headers);
+            }
+            return raw;
+          });
+
+          if ('redirect' in actionOutcome) {
+            return toRedirectResponse(
+              actionOutcome.redirect,
+              basename,
+              effectiveUrl,
+              location,
+              isDataRequest
+            );
+          }
+          if ('error' in actionOutcome) {
+            return renderBoundaryError(
+              actionOutcome.error,
+              matches.indexOf(targetMatch)
+            );
+          }
+
+          actionData = { [targetMatch.route.id]: actionOutcome.value };
+          actionStatus = actionOutcome.status;
+          if (actionHeaders) mergeHeaders(actionHeaders, responseHeaders);
+
+          if (isDataRequest) {
+            return jsonDataResponse(
+              {
+                __lithentData: true,
+                actionData,
+                errors: null,
+              },
+              actionStatus || 200,
+              actionHeaders
+            );
+          }
+
+          loaderRequest = makeGetRequest(effectiveUrl, request);
+        }
+
+        const searchData: Record<string, unknown> = {};
+        const outcomes = await runLoaders(
+          matches,
+          loaderRequest,
+          m =>
+            requestedIds && requestedIds.size > 0
+              ? requestedIds.has(m.route.id)
+              : true,
+          searchData,
+          requestContext
+        );
+        const redirect = redirectOf(outcomes);
+        if (redirect) {
+          return toRedirectResponse(
+            redirect,
             basename,
             effectiveUrl,
             location,
             isDataRequest
           );
         }
-        if ('error' in actionOutcome) {
-          return renderActionError(
-            actionOutcome.error,
-            matches.indexOf(targetMatch)
-          );
-        }
-
-        actionData = { [targetMatch.route.id]: actionOutcome.value };
-        actionStatus = actionOutcome.status;
 
         if (isDataRequest) {
+          const loaderData: Record<string, unknown> = {};
+          let routeErrors: Record<string, unknown> | null = null;
+          let firstError: unknown;
+          outcomes.forEach((outcome, i) => {
+            const { id } = matches[i].route;
+            if ('error' in outcome) {
+              routeErrors = routeErrors || {};
+              routeErrors[id] = outcome.error;
+              if (firstError === undefined) firstError = outcome.error;
+            } else if ('value' in outcome && outcome.value !== KEEP) {
+              loaderData[id] = outcome.value;
+            }
+          });
+          const statusCode = routeErrors
+            ? isRouteErrorResponse(firstError)
+              ? firstError.status
+              : 500
+            : 200;
           return jsonDataResponse(
             {
               __lithentData: true,
-              actionData,
-              errors: null,
+              loaderData,
+              errors: serializeErrors(routeErrors),
             },
-            actionStatus || 200,
-            actionHeaders
+            statusCode
           );
         }
 
-        effectiveRequest = makeGetRequest(effectiveUrl, request);
-      }
-
-      const searchData: Record<string, unknown> = {};
-      const outcomes = await runLoaders(
-        matches,
-        effectiveRequest,
-        m =>
-          requestedIds && requestedIds.size > 0
-            ? requestedIds.has(m.route.id)
-            : true,
-        searchData
-      );
-      const redirect = redirectOf(outcomes);
-      if (redirect) {
-        return toRedirectResponse(
-          redirect,
+        const { loaderData, errors } = collect(matches, outcomes, {});
+        const first = errors && errors[Object.keys(errors)[0]];
+        return {
           basename,
-          effectiveUrl,
           location,
-          isDataRequest
-        );
-      }
-
-      if (isDataRequest) {
-        const loaderData: Record<string, unknown> = {};
-        let routeErrors: Record<string, unknown> | null = null;
-        let firstError: unknown;
-        outcomes.forEach((outcome, i) => {
-          const { id } = matches[i].route;
-          if ('error' in outcome) {
-            routeErrors = routeErrors || {};
-            routeErrors[id] = outcome.error;
-            if (firstError === undefined) firstError = outcome.error;
-          } else if ('value' in outcome && outcome.value !== KEEP) {
-            loaderData[id] = outcome.value;
-          }
-        });
-        const statusCode = routeErrors
-          ? isRouteErrorResponse(firstError)
-            ? firstError.status
-            : 500
-          : 200;
-        return jsonDataResponse(
-          {
-            __lithentData: true,
-            loaderData,
-            errors: serializeErrors(routeErrors),
-          },
-          statusCode
-        );
-      }
-
-      const { loaderData, errors } = collect(matches, outcomes, {});
-      const first = errors && errors[Object.keys(errors)[0]];
-      return {
-        basename,
-        location,
-        matches,
-        loaderData,
-        actionData,
-        searchData,
-        errors,
-        statusCode: errors
-          ? isRouteErrorResponse(first)
-            ? first.status
-            : 500
-          : actionStatus || 200,
+          matches,
+          loaderData,
+          actionData,
+          searchData,
+          errors,
+          headers: responseHeaders,
+          statusCode: errors
+            ? isRouteErrorResponse(first)
+              ? first.status
+              : 500
+            : actionStatus || 200,
+        };
       };
+
+      const queue: {
+        fn: MiddlewareFunction;
+        match: DataRouteMatch;
+        index: number;
+      }[] = [];
+      matches.forEach((m, index) => {
+        if (m.route.middleware) {
+          for (const fn of m.route.middleware) {
+            queue.push({ fn, match: m, index });
+          }
+        }
+      });
+
+      if (!queue.length) return executeRoute();
+
+      let innerContext: StaticHandlerContext | undefined;
+      let carrier: Response | undefined;
+
+      const wrapInner = (result: StaticHandlerContext | Response): Response => {
+        if (result instanceof Response) {
+          innerContext = undefined;
+          carrier = undefined;
+          return result;
+        }
+        innerContext = result;
+        carrier = new Response(null, {
+          status: result.statusCode,
+          headers: result.headers,
+        });
+        return carrier;
+      };
+
+      const dispatch = async (pos: number): Promise<Response> => {
+        if (pos === queue.length) {
+          return wrapInner(await executeRoute());
+        }
+        const item = queue[pos];
+        let calledNext = false;
+        let nextRes: Response | undefined;
+        const next = async (): Promise<Response> => {
+          if (!calledNext) {
+            calledNext = true;
+            nextRes = await dispatch(pos + 1);
+          }
+          return nextRes!;
+        };
+        try {
+          const returned = await item.fn(
+            {
+              request: effectiveRequest,
+              params: item.match.params,
+              context: requestContext,
+            },
+            next
+          );
+          if (returned instanceof Response) {
+            if (isRedirectResponse(returned)) {
+              innerContext = undefined;
+              carrier = undefined;
+              return toRedirectResponse(
+                returned,
+                basename,
+                effectiveUrl,
+                location,
+                isDataRequest
+              );
+            }
+            if (returned !== carrier && returned !== nextRes) {
+              innerContext = undefined;
+              carrier = undefined;
+              return returned;
+            }
+            return returned;
+          }
+          if (!calledNext) return await next();
+          return nextRes!;
+        } catch (error) {
+          if (isRedirectResponse(error)) {
+            innerContext = undefined;
+            carrier = undefined;
+            return toRedirectResponse(
+              error,
+              basename,
+              effectiveUrl,
+              location,
+              isDataRequest
+            );
+          }
+          const normalized = await normalizeThrownError(error);
+          return wrapInner(await renderBoundaryError(normalized, item.index));
+        }
+      };
+
+      const finalRes = await dispatch(0);
+      if (innerContext && finalRes === carrier) {
+        const synced = new Headers();
+        mergeHeaders(finalRes.headers, synced);
+        innerContext.headers = synced;
+        return innerContext;
+      }
+      return finalRes;
     },
   };
 };
