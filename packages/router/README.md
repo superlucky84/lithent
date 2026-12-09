@@ -114,6 +114,44 @@ export default mount<RouteProps<never, never, typeof action>>(() => {
 - Apps that do not import `<Form>`, `useSubmit`, `useActionData`, or `submit`
   tree-shake the submission engine out completely.
 
+## Non-navigation mutations and loads (`useFetcher`)
+
+Use `useFetcher<T>({ key? })` to submit mutations or load route data **without**
+changing the browser URL (e.g. like buttons, inline edits, cart controls, or
+combobox search):
+
+```tsx
+import { mount } from 'lithent';
+import { useFetcher, useFetchers } from '@lithent/router';
+
+const LikeButton = mount<{ id: string }>((_renew, props) => {
+  const fetcher = useFetcher<{ likes: number }>();
+  return () => (
+    <fetcher.Form method="post" action={`/items/${props.id}/like`}>
+      <button type="submit" disabled={fetcher.state !== 'idle'}>
+        {fetcher.state !== 'idle'
+          ? 'Saving…'
+          : `Like (${fetcher.data?.likes ?? 0})`}
+      </button>
+    </fetcher.Form>
+  );
+});
+```
+
+- Call `useFetcher()` once in setup; live getters (`fetcher.state`,
+  `fetcher.data`, `fetcher.formMethod`, `fetcher.formAction`,
+  `fetcher.formEncType`, `fetcher.formData`) stay reactive across renders, and
+  `<fetcher.Form>` keeps its DOM element identity.
+- Multiple independent fetchers run concurrently without aborting each other.
+  Pass `{ key: 'cart' }` to share state and in-flight work across components.
+- `fetcher.load(href)` and GET `fetcher.submit(...)` run target route loaders
+  without navigating; non-GET mutations invalidate `staleTime` caches and
+  revalidate active route loaders on completion.
+- `useFetchers()` returns `{ value: FetcherSnapshot[] }` for all active fetchers
+  (useful for global indicators or optimistic UI). Bound `useFetcher` /
+  `useFetchers` are also exposed on `createRouterHooks(router)`.
+- Apps that do not import `useFetcher` or `useFetchers` pay **0B** (tree-shaken).
+
 ## Head tags (`meta` and `links`)
 
 Route modules can export `meta({ data, params, location, matches, error })` and
@@ -160,6 +198,56 @@ With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility)
 - Export `clientLoader({ params, request, serverLoader, search })` (with
   optional `clientLoader.hydrate = true`) and
   `clientAction({ params, request, serverAction })` for browser-side logic.
+
+## Route type generation (`+types`)
+
+`@lithent/router/vite` automatically generates per-route type definitions under
+`.lithent-router/types/<route-dir>/+types/<file>.d.ts` from `routes.ts` /
+`flatRoutes()` on dev start, route add/remove/rename, and build (pass
+`typegen: false` to disable, or `typegen: { outDir }` to customize).
+
+Configure `rootDirs` and `include` in `tsconfig.json` (and add `.lithent-router`
+to `.gitignore`):
+
+```json
+{
+  "include": ["src/**/*", ".lithent-router/types/**/*"],
+  "compilerOptions": {
+    "rootDirs": [".", "./.lithent-router/types"]
+  }
+}
+```
+
+Then import `Route` directly in each route module:
+
+```tsx
+import { mount } from 'lithent';
+import type { Route } from './+types/$category.$slug';
+
+export async function loader({ params, search }: Route.LoaderArgs) {
+  return { title: `${params.category}/${params.slug}` };
+}
+
+export function meta({ data, matches }: Route.MetaArgs) {
+  return [{ title: `${data.title} · ${matches[0].data.siteName}` }];
+}
+
+export default mount<Route.ComponentProps>((_renew, props) => () => (
+  <h1>{props.loaderData.title}</h1>
+));
+```
+
+Generated namespaces provide `Route.LoaderArgs`, `Route.ClientLoaderArgs`,
+`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.ComponentProps`,
+`Route.ErrorBoundaryProps`, and `Route.MetaArgs` with typed `params`, `search`,
+`loaderData`, `actionData`, and parent `matches` — with **0B** runtime overhead.
+
+For CI `tsc --noEmit` without starting Vite, run the CLI:
+
+```bash
+npx lithent-router typegen
+# optional flags: --root <dir> --app-dir <dir> --out-dir <dir>
+```
 
 ## Search schema, loader cache & intent preload
 
@@ -240,19 +328,19 @@ their request straight to `query`.
   secondary memory router on the same page.
 - `navigate()` to the address on screen replaces the history entry.
 - `flatRoutes()` takes only `.tsx .ts .jsx .js .md .mdx` files as routes.
-- Not yet: `useFetcher`, `<Await>`, and streaming SSR.
+- Not yet: `shouldRevalidate`, `useBlocker`, `<Await>`, and streaming SSR.
 
 ## Entry points
 
-| Path                        | Runs in         | Contents                                                                                                                                   |
-| --------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@lithent/router`           | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `Meta`, `Links`, `ScrollRestoration`, hooks, `createRouterHooks` |
-| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                     |
-| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                       |
-| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                             |
-| `@lithent/router/vite`      | Node (build)    | the Vite plugin (needs `vite` 8)                                                                                                           |
-| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                         |
-| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                  |
+| Path                        | Runs in         | Contents                                                                                                                                                                |
+| --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@lithent/router`           | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `useFetcher`, `useFetchers`, `Meta`, `Links`, `ScrollRestoration`, hooks, `createRouterHooks` |
+| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                                                  |
+| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                    |
+| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                          |
+| `@lithent/router/vite`      | Node (build)    | Vite plugin, `+types` generator (`generateRouteTypes`, `runTypegen`), and `lithent-router typegen` CLI (needs `vite` 8)                                                 |
+| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                      |
+| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                               |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

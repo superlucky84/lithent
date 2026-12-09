@@ -10,6 +10,7 @@ export { redirect, data, isRouteErrorResponse, ErrorResponse } from './errors';
 export { RouterProvider, Outlet, Link, NavLink } from './components';
 export { submit } from './action';
 export { Form } from './form';
+export { useFetcher, useFetchers } from './fetcher';
 export { Meta, Links } from './head';
 export { ScrollRestoration } from './scroll';
 export {
@@ -44,6 +45,15 @@ export type {
   NavLinkProps,
 } from './components';
 export type { FormProps } from './form';
+export type {
+  Fetcher,
+  FetcherForm,
+  FetcherFormProps,
+  FetcherSnapshot,
+  FetcherState,
+  FetcherSubmitOptions,
+  UseFetcherOptions,
+} from './fetcher';
 export type {
   MetaDescriptor,
   MetaArgs,
@@ -90,3 +100,17 @@ export type {
   BrowserRouterOptions,
   MemoryRouterOptions,
 } from './router';
+export type {
+  InferRouteData,
+  InferLoaderData,
+  InferActionData,
+  InferSearchData,
+  CreateRouteMatch,
+  CreateLoaderArgs,
+  CreateClientLoaderArgs,
+  CreateActionArgs,
+  CreateClientActionArgs,
+  CreateComponentProps,
+  CreateErrorBoundaryProps,
+  CreateMetaArgs,
+} from './route-types';
