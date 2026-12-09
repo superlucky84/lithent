@@ -968,12 +968,16 @@ Refs: RQ-26, RQ-27, DC-36, DC-37, M-14, M-15
 - 작업:
   - [x] **Test Hardening**: `packages/router/scripts/check-mutations.mjs`에 `#160`·`#161` 핵심 규칙 변이 4건 추가(`fetcher-cache-clear`, `fetcher-unmount-abort`, `typegen-prune-stale`, `typegen-optional-param`). 변이 검사 중 `fetcher-cache-clear`가 MISSED로 잡은 오프스크린 `staleTime` 캐시 무효화 공백을 `fetcher.test.tsx`에 보강해 두 코어 전체 **25/25 DETECTED** 통과. `ErrorBoundary` `loaderData`·`actionData` 런타임 전달 테스트도 추가.
   - [x] **크기 & Tree-shaking 검증**: `pnpm size`에서 `ROUTER_TYPICAL` **8,490 / 8,500B** Brotli(`raw 22,399 / gzip 9,267`, 10B 여유), `lithent` base(4,859B)·`lithent-concurrent`(6,997B) 코어 0B 무변경(`git diff --stat src/ lithentConcurrent/src/` 비어 있음), `useFetcher`/`useFetchers`/`+types` 미사용 앱 **0B**(`esbuild` 번들 검증) 확인.
-  - [x] **Integration Test**: `pnpm build:router`, `typecheck`, `eslint`, `pnpm test:router`(두 코어 20파일 225건 × 2), `check:mutations`(두 코어 25/25), `pnpm test:core`, `pnpm test:concurrent`, `pnpm verify:release`(9개 패키지 pack, ESM/CJS/Node16/NodeNext `skipLibCheck: false`, `bin/lithent-router.mjs` 검증 포함) 통과.
+  - [x] **Integration Test**: `pnpm build:router`, `typecheck`, `eslint`, `pnpm test:router`(두 코어 20파일 228건 × 2), `check:mutations`(두 코어 25/25), `pnpm test:core`, `lithent-concurrent`(80/81 파일 기본 통과 + 단일 `core-renderMatrix.test.ts` VM 5.5s 소요로 `--testTimeout=15000` 31/31 통과) + `lithent-concurrent-helper`(8/8), `pnpm verify:release`(9개 패키지 pack, ESM/CJS/Node16/NodeNext `skipLibCheck: false`, `bin/lithent-router.mjs` 검증 포함) 통과.
+  - [x] **코드 리뷰 반영 (`doc-driven-reviewer-v1` 1차)**: Critical 2건(`pruneStaleDts`가 `+types` 내부 생성 헤더 파일만 삭제하고 `node_modules`/`.git` 건너뛰도록 보호, fetcher 재검증이 진행 중 사용자 내비게이션을 중단하지 않고 `waitForIdle` 후 목적지를 재검증) + Warning 5건(리다이렉트 중 fetcher `'loading'` 유지, CLI `--flag=value`·값 누락 검증, `extractParamsFromPath` `match.ts` 정규식 일치, `vite.ts` `inTypegenDir` `+types/*.d.ts` 한정, 테스트 기록 정정) + 언마운트 후 고아 엔트리 방지 가드 및 회귀 테스트 보강 완료.
   - [x] **문서 동기화**: `packages/router/README.md`(`useFetcher`/`useFetchers`/`<fetcher.Form>`, `+types` `tsconfig.json` `rootDirs`·`lithent-router typegen` CLI 가이드), `docs/router/{REQUIREMENTS,DESIGN,IMPLEMENT,MANUAL_TEST_CHECKLIST}.md` 최신화 완료.
 - 종료 조건: 모든 자동 테스트·변이·크기·릴리스 소비자 검증 통과, 문서 4종 정렬 및 Handoff 갱신.
 
 Files:
 - `packages/router/scripts/check-mutations.mjs` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/typegen.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
 - `packages/router/src/tests/fetcher.test.tsx` (modified)
 - `packages/router/src/tests/typegen.test.ts` (modified)
 - `packages/router/README.md` (modified)
@@ -984,9 +988,10 @@ Files:
 
 ## Handoff
 
-- 완료: `feat/router-fetcher-and-typegen` 브랜치에서 이슈 `#160`(`useFetcher`·`useFetchers`·`<fetcher.Form>`, RQ-26/DC-36) 및 `#161`(`+types` 라우트 타입 생성·Vite 통합·`lithent-router typegen` CLI, RQ-27/DC-37) 문서화·구현·테스트·변이 검사(25/25 × 두 코어)·`verify:release`·문서 동기화(Phase 21~23) 완료.
-- 다음: 사용자 리뷰(`doc-driven-reviewer-v1`) 또는 PR 생성·원격 푸시 여부 확인(후속 남은 이슈: `#162` `shouldRevalidate`/`useBlocker`, `#163` middleware/SSG/view transitions/hash history).
+- 완료: `feat/router-fetcher-and-typegen` 브랜치에서 이슈 `#160`(`useFetcher`·`useFetchers`·`<fetcher.Form>`, RQ-26/DC-36) 및 `#161`(`+types` 라우트 타입 생성·Vite 통합·`lithent-router typegen` CLI, RQ-27/DC-37) 문서화·구현·테스트·변이 검사(25/25 × 두 코어)·`verify:release`·`doc-driven-reviewer-v1` 1차 리뷰 반영(Phase 21~23) 완료.
+- 다음: 원격 푸시 및 PR 생성 여부 확인(후속 남은 이슈: `#162` `shouldRevalidate`/`useBlocker`, `#163` middleware/SSG/view transitions/hash history).
 - 막힌 것: 없음.
-- 기준 커밋: `87b2169` (`feat/router-fetcher-and-typegen`)
+- 기준 커밋: `268e439` (`feat/router-fetcher-and-typegen`)
+
 
 

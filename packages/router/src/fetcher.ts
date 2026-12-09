@@ -207,19 +207,32 @@ const clearFetcherOp = (rec: FetcherRecord, own: AbortController) => {
   if (rec.controller === own) rec.controller = null;
 };
 
-const handleFetcherRedirect = (
+const waitForIdle = (router: Router, signal: AbortSignal): Promise<void> =>
+  router.state.navigation.state === 'idle'
+    ? Promise.resolve()
+    : new Promise<void>(resolve => {
+        const done = () => {
+          unsub();
+          signal.removeEventListener('abort', done);
+          resolve();
+        };
+        const unsub = router.subscribe(s => {
+          if (s.navigation.state === 'idle') done();
+        });
+        signal.addEventListener('abort', done, { once: true });
+        if (router.state.navigation.state === 'idle') done();
+      });
+
+const handleFetcherRedirect = async (
   router: Router,
   store: FetcherStore,
   rec: FetcherRecord,
   own: AbortController,
   redirect: Response,
   targetLocation: ReturnType<typeof createLocation>
-) => {
+): Promise<void> => {
   const internal = routerInternals.get(router)!;
   const { h: history, s: startNavigation } = internal;
-  clearFetcherOp(rec, own);
-  setRecordSnapshot(store, rec, idleSnapshot(rec.key, rec.snapshot.data));
-
   const url = redirectUrl(
     redirect,
     router.basename,
@@ -227,12 +240,23 @@ const handleFetcherRedirect = (
     targetLocation
   );
   if (url.origin !== history.origin) {
+    clearFetcherOp(rec, own);
+    setRecordSnapshot(store, rec, idleSnapshot(rec.key, rec.snapshot.data));
     if (typeof window !== 'undefined') window.location.replace(url.href);
-    return Promise.resolve();
+    return;
   }
+
+  // Keep fetcher in 'loading' while the redirect navigation commits so buttons
+  // gated on `fetcher.state !== 'idle'` do not briefly re-enable mid-redirect.
+  setRecordSnapshot(store, rec, {
+    key: rec.key,
+    state: 'loading',
+    data: rec.snapshot.data,
+  });
+
   const nextPath = url.pathname + url.search + url.hash;
   const replace = nextPath === createPath(router.state.location);
-  return startNavigation(
+  await startNavigation(
     createLocation(nextPath),
     replace ? 'REPLACE' : 'PUSH',
     {
@@ -240,6 +264,11 @@ const handleFetcherRedirect = (
       forceRevalidate: true,
     }
   );
+
+  if (own.signal.aborted || store.disposed) return;
+
+  clearFetcherOp(rec, own);
+  setRecordSnapshot(store, rec, idleSnapshot(rec.key, rec.snapshot.data));
 };
 
 const runFetcherLoad = async (
@@ -638,6 +667,13 @@ const runFetcherSubmit = async (
     ...submission,
   });
 
+  // Never abort an in-flight user navigation back to the old URL: wait for it
+  // to commit, then revalidate the committed destination with fresh data.
+  if (router.state.navigation.state !== 'idle') {
+    await waitForIdle(router, own.signal);
+    if (own.signal.aborted || store.disposed) return;
+  }
+
   const cur = router.state.location;
   await startNavigation(
     createLocation(cur.pathname + cur.search + cur.hash, cur.state),
@@ -778,9 +814,11 @@ export const fetcherFor = <T = unknown>(
   };
 
   let seen = currentSnapshot();
+  let unmounted = false;
 
   if (store) {
     mountCallback(() => {
+      unmounted = false;
       const rec = ensureRecord(store, fetcherKey);
       rec.refs += 1;
       const update = () => {
@@ -793,6 +831,7 @@ export const fetcherFor = <T = unknown>(
       rec.listeners.add(update);
       update();
       return () => {
+        unmounted = true;
         rec.listeners.delete(update);
         rec.refs -= 1;
         if (rec.refs <= 0) {
@@ -820,6 +859,7 @@ export const fetcherFor = <T = unknown>(
         new Error('fetcher.submit() cannot run in a server render.')
       );
     }
+    if (unmounted || store.disposed) return Promise.resolve();
     return runFetcherSubmit(
       router,
       store,
@@ -836,6 +876,7 @@ export const fetcherFor = <T = unknown>(
         new Error('fetcher.load() cannot run in a server render.')
       );
     }
+    if (unmounted || store.disposed) return Promise.resolve();
     const target = resolveTo(router, getContext(), href);
     return runFetcherLoad(router, store, fetcherKey, target);
   };

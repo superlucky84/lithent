@@ -935,4 +935,192 @@ describe('useFetcher, useFetchers and <fetcher.Form> (#160, DC-36)', () => {
       actionData: { ok: true },
     });
   });
+
+  it('does not abort an in-flight user navigation when a fetcher mutation finishes and revalidates the destination instead', async () => {
+    let version = 1;
+    let otherLoads = 0;
+    const actionGate = deferred<{ updated: number }>();
+    const otherGate = deferred<{ version: number }>();
+    let otherAborted = false;
+    let fetcherRef!: Fetcher<{ updated: number }>;
+
+    const Layout = mount(() => {
+      const f = useFetcher<{ updated: number }>();
+      fetcherRef = f;
+      return () => (
+        <div>
+          <span class="fstate">{f.state}</span>
+          <Outlet />
+        </div>
+      );
+    });
+
+    const Items = mount(() => () => <p class="page">items</p>);
+    const Other = mount<RouteProps<() => { version: number }>>(
+      (_renew, props) => () => (
+        <p class="other">{`v${props.loaderData.version}`}</p>
+      )
+    );
+
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          Component: Layout,
+          children: [
+            {
+              id: 'items',
+              path: 'items',
+              Component: Items,
+              action: async () => {
+                const res = await actionGate.promise;
+                version = res.updated;
+                return res;
+              },
+            },
+            {
+              id: 'other',
+              path: 'other',
+              Component: Other,
+              loader: async ({ request }) => {
+                otherLoads += 1;
+                if (otherLoads === 1) {
+                  request.signal.addEventListener('abort', () => {
+                    otherAborted = true;
+                  });
+                  return otherGate.promise;
+                }
+                return { version };
+              },
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/items'] }
+    );
+    cleanups.push(() => router.dispose());
+    await router.ready();
+
+    const { host } = mountInto(<RouterProvider router={router} />);
+    await flush();
+
+    // Start slow fetcher POST, then user starts navigating to /other
+    const submitPromise = fetcherRef.submit(
+      {},
+      { method: 'post', action: '/items' }
+    );
+    await flush();
+    const navPromise = router.navigate('/other');
+    await flush();
+    expect(router.state.navigation.state).toBe('loading');
+
+    // Fetcher mutation finishes while /other navigation is still in-flight
+    actionGate.resolve({ updated: 2 });
+    await flush();
+    expect(otherAborted).toBe(false);
+    expect(router.state.navigation.state).toBe('loading');
+
+    // /other commits, then fetcher revalidates /other with fresh version 2
+    otherGate.resolve({ version: 1 });
+    await Promise.all([navPromise, submitPromise]);
+    await flush();
+    expect(otherAborted).toBe(false);
+    expect(router.state.location.pathname).toBe('/other');
+    expect(host.querySelector('.other')?.textContent).toBe('v2');
+    expect(host.querySelector('.fstate')?.textContent).toBe('idle');
+    expect(otherLoads).toBe(2);
+  });
+
+  it('keeps fetcher in loading state while a redirect target loads and ignores stale post-unmount calls', async () => {
+    const destGate = deferred<{ ok: boolean }>();
+    let fetcherRef!: Fetcher<unknown>;
+    let setShow!: (v: boolean) => void;
+    let loadCalls = 0;
+
+    const Child = mount(() => {
+      const f = useFetcher();
+      fetcherRef = f;
+      return () => <span class="child-state">{f.state}</span>;
+    });
+
+    const Root = mount(renew => {
+      const all = useFetchers();
+      let show = true;
+      setShow = v => {
+        show = v;
+        renew();
+      };
+      return () => (
+        <div>
+          <span class="all-len">{all.value.length}</span>
+          {show ? <Child /> : null}
+          <Outlet />
+        </div>
+      );
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          Component: Root,
+          children: [
+            {
+              id: 'home',
+              index: true,
+              Component: mount(() => () => <p>home</p>),
+            },
+            {
+              id: 'redir-load',
+              path: 'go-load',
+              loader: () => redirect('/dest'),
+            },
+            {
+              id: 'dest',
+              path: 'dest',
+              loader: () => destGate.promise,
+              Component: mount(() => () => <p class="dest">arrived</p>),
+            },
+            {
+              id: 'ping',
+              path: 'ping',
+              loader: () => {
+                loadCalls += 1;
+                return { ok: true };
+              },
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/'] }
+    );
+    cleanups.push(() => router.dispose());
+    await router.ready();
+
+    const { host } = mountInto(<RouterProvider router={router} />);
+    await flush();
+
+    // fetcher.load() redirect stays 'loading' until /dest commits
+    const p = fetcherRef.load('/go-load');
+    await flush();
+    expect(fetcherRef.state).toBe('loading');
+    expect(host.querySelector('.child-state')?.textContent).toBe('loading');
+
+    destGate.resolve({ ok: true });
+    await p;
+    await flush();
+    expect(router.state.location.pathname).toBe('/dest');
+    expect(fetcherRef.state).toBe('idle');
+
+    // Unmount Child, then call stale fetcherRef.load() -> safe no-op, no orphan in useFetchers()
+    setShow(false);
+    await flush();
+    expect(host.querySelector('.all-len')?.textContent).toBe('0');
+    await fetcherRef.load('/ping');
+    await flush();
+    expect(loadCalls).toBe(0);
+    expect(host.querySelector('.all-len')?.textContent).toBe('0');
+  });
 });

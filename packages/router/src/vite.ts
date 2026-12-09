@@ -485,9 +485,14 @@ const lithentRouter = ({
       }
     },
     configureServer(server) {
-      const inTypegenDir = (file: string) =>
-        !!typegenOutDir &&
-        normalizePath(file).startsWith(normalizePath(typegenOutDir) + '/');
+      const inTypegenDir = (file: string) => {
+        if (!typegenOutDir) return false;
+        const norm = normalizePath(file);
+        return (
+          norm.startsWith(normalizePath(typegenOutDir) + '/') &&
+          /(?:^|\/)\+types\/[^/]+\.d\.ts$/.test(norm)
+        );
+      };
       // `routes.ts` (or a file it imports) edited, or a route file added or
       // removed: a full reload. A file added or removed elsewhere in the app
       // directory reloads when the routes change (`flatRoutes()` picks it
