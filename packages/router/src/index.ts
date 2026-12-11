@@ -21,6 +21,7 @@ export { useViewTransitionState } from './view-transition';
 export { createContext, RouterContextProvider } from './route-context';
 export { Meta, Links } from './head';
 export { ScrollRestoration } from './scroll';
+export { Scripts } from './scripts';
 export {
   useParams,
   useLocation,
@@ -79,6 +80,7 @@ export type {
 } from './head';
 export type { UIMatch, BoundRouterHooks } from './hooks';
 export type { ScrollRestorationProps } from './scroll';
+export type { ScriptsProps } from './scripts';
 export type {
   RouteComponent,
   StandardSchema,

@@ -28,6 +28,22 @@ export const scrollScripts = new WeakMap<
   (storageKey: string, key: string | null) => string
 >();
 
+export type ScriptPayload = {
+  hydration: () => string;
+  modules: string[];
+  entry?: string;
+  nonce?: string;
+};
+
+/**
+ * Server-only payload for `<Scripts />` and default CSP `nonce` propagation
+ * (RQ-33, DC-41). Marked pure so apps without `<Scripts />` tree-shake it to 0B.
+ */
+export const scriptPayloads = /*#__PURE__*/ new WeakMap<
+  Router,
+  ScriptPayload
+>();
+
 /** Called with a render error a route's error view took (the server sets the status). */
 export const renderErrorHandlers = new WeakMap<
   Router,

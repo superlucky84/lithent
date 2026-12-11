@@ -120,6 +120,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-30 | 정적 프리렌더링(SSG, #163, DC-39): `lithentRouter({ prerender?: boolean \| string[] \| (() => string[] \| Promise<string[]>) \| PrerenderOptions })` 및 `prerenderRoutes()` API가 운영 빌드 시 정적 라우트(또는 지정 경로)를 `createStaticHandler` + `renderToString(<StaticRouterProvider />)`로 렌더해 `<outDir>/<path>/index.html`(및 데이터 JSON)을 생성한다. 브라우저 런타임 0B | `prerender.test.ts`(Vite 빌드 SSG 검증), 변이 검사, M-18 |
 | RQ-31 | View Transitions(#163, DC-39): `<Link>`·`<NavLink>`·`<Form>`·`navigate()`·`submit()`의 `viewTransition?: boolean` 옵션이 `document.startViewTransition` 지원 브라우저에서 커밋을 트랜지션으로 감싸고 미지원 환경에서는 무오류로 일반 커밋한다. `useViewTransitionState(to)`(및 `createRouterHooks` 바인딩)가 대상 경로로 전환 중인 동안 `{ value: true }`를 노출하며 미사용 앱은 0B로 tree-shake된다 | `advanced-features.test.tsx`(두 코어 + SSR), 변이 검사, M-18 |
 | RQ-32 | Hash History(#163, DC-39): `createHashHistory()` 및 `createHashRouter(routes, options)`가 코어 라우터 엔진을 공유하면서 URL hash(`#/path`) 기반 라우팅과 `<Link>`/`<Form>`의 `#/` href 생성을 지원한다. 미사용 앱은 0B로 tree-shake된다 | `advanced-features.test.tsx`(두 코어), 변이 검사, `pnpm size`, M-18 |
+| RQ-33 | `<Scripts />` & CSP `nonce`(DC-41): 루트 `Layout`에서 `<Scripts nonce? entry? globalName? crossOrigin? />`가 SSR 시 직렬화된 hydration 데이터(`window.__lithentRouterState`), 매치된 라우트의 `<link rel="modulepreload">`(`StaticRouterProvider` `manifest`·`assetsBase`), 클라이언트 엔트리 `<script type="module">`을 선언적으로 출력하고 `StaticRouterProvider`의 기본 `nonce`를 `<Scripts />`·`<ScrollRestoration />`로 전파한다. 브라우저 hydration에서는 서버 스크립트 노드를 경고·재실행 없이 보존하며, SSG `prerenderRoutes()`가 `<Scripts />`가 이미 삽입한 hydration 스크립트를 중복 주입하지 않는다. 미사용 앱은 0B로 tree-shake된다 | `scripts.test.tsx`·`prerender.test.ts`(두 코어 + SSR + hydration), 변이 검사, `pnpm size`, M-19 |
 
 ## 3. 비목표 (1차 · 후속 현황)
 
@@ -127,7 +128,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 
 - ~~action·`<Form>` (RR) — 이슈 #149~~ → **완료 (RQ-25, DC-35)**; ~~`useFetcher`·`useFetchers`·`<fetcher.Form>` — 이슈 #160~~ → **완료 (RQ-26, DC-36)**
 - ~~서버 전용 `loader` + `clientLoader` + 데이터 요청 (RR framework mode) — DC-4~~ → **완료 (이슈 #151, RQ-21, DC-31)**
-- ~~`shouldRevalidate`·`useBlocker` (이슈 #162)~~ → **완료 (RQ-28, DC-38)**; ~~route middleware·SSG·view transitions·hash history (이슈 #163)~~ → **완료 (RQ-29~32, DC-39)**; `<Scripts />` (RR). ~~`meta`·`links` export, `<Meta />`·`<Links />`~~ → **완료 (이슈 #150, RQ-20, DC-30)**
+- ~~`shouldRevalidate`·`useBlocker` (이슈 #162)~~ → **완료 (RQ-28, DC-38)**; ~~route middleware·SSG·view transitions·hash history (이슈 #163)~~ → **완료 (RQ-29~32, DC-39)**; ~~`<Scripts />` (RR)~~ → **완료 (RQ-33, DC-41)**. ~~`meta`·`links` export, `<Meta />`·`<Links />`~~ → **완료 (이슈 #150, RQ-20, DC-30)**
 - ~~search param 스키마 검증, loader 캐시(`staleTime`), intent preload (TanStack)~~ → **완료 (이슈 #152, RQ-22, DC-32)**
 - ~~타입 생성(RR `+types`) — 이슈 #161~~ → **완료 (RQ-27, DC-37)**
 - ~~코어가 컴포넌트를 만든 쪽(owner)을 기록하는 작은 기능(DESIGN DC-19 후보 B)~~ — 기각(2026-11-29). 측정: base +19B, concurrent

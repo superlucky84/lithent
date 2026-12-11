@@ -1,6 +1,6 @@
 import { mount } from 'lithent';
 import { drawRoute } from './components';
-import { renderErrorHandlers, scrollScripts } from './context';
+import { renderErrorHandlers, scriptPayloads, scrollScripts } from './context';
 import {
   DataWithResponseInit,
   ErrorResponse,
@@ -616,7 +616,22 @@ const literal = (value: unknown) =>
 const restoreScript = (storageKey: string, key: string | null) =>
   `(function(s,k){try{var p=JSON.parse(sessionStorage.getItem(s)||"{}")[k||(history.state&&history.state.key)||"default"];p&&scrollTo(p[0],p[1])}catch(e){}})(${literal(storageKey)},${literal(key)})`;
 
-const staticRouter = (context: StaticHandlerContext): Router => {
+export type StaticRouterProviderProps = {
+  context: StaticHandlerContext;
+  /** Optional client entry module URL rendered by `<Scripts />` (DC-41). */
+  entry?: string;
+  /** Optional Vite route manifest (`lithent-router-manifest.json`) for `<Scripts />` modulepreload (DC-41). */
+  manifest?: RouteManifest;
+  /** Base URL prefix for manifest asset paths (default `'/'`). */
+  assetsBase?: string;
+  /** Optional CSP nonce propagated as default to `<Scripts />` and `<ScrollRestoration />` (DC-41). */
+  nonce?: string;
+};
+
+const staticRouter = (
+  context: StaticHandlerContext,
+  options?: Omit<StaticRouterProviderProps, 'context'>
+): Router => {
   const router: Router = {
     state: {
       location: context.location,
@@ -645,6 +660,14 @@ const staticRouter = (context: StaticHandlerContext): Router => {
   };
   serverRendered.add(router);
   scrollScripts.set(router, restoreScript);
+  scriptPayloads.set(router, {
+    hydration: () => serializeHydrationData(context),
+    modules: options?.manifest
+      ? routeAssets(options.manifest, context, options.assetsBase).modules
+      : [],
+    entry: options?.entry,
+    nonce: options?.nonce,
+  });
   // A route component that throws while the page is drawn: its error view is
   // drawn in place, and the response is a server error.
   renderErrorHandlers.set(router, () => {
@@ -654,12 +677,16 @@ const staticRouter = (context: StaticHandlerContext): Router => {
 };
 
 /** Draws one request's context, the same tree `RouterProvider` hydrates. */
-export const StaticRouterProvider = /*#__PURE__*/ mount<{
-  context: StaticHandlerContext;
-}>((_renew, props) => {
-  const router = staticRouter(props.context);
-  return () => drawRoute(router, 0);
-});
+export const StaticRouterProvider =
+  /*#__PURE__*/ mount<StaticRouterProviderProps>((_renew, props) => {
+    const router = staticRouter(props.context, {
+      entry: props.entry,
+      manifest: props.manifest,
+      assetsBase: props.assetsBase,
+      nonce: props.nonce,
+    });
+    return () => drawRoute(router, 0);
+  });
 
 /**
  * The context's data as a JavaScript literal for a `<script>`: safe inside

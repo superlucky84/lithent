@@ -213,6 +213,36 @@ describe('SSG prerendering (#163)', () => {
     const aboutHtml = readFileSync(join(outDir, 'about/index.html'), 'utf8');
     expect(aboutHtml).toContain('<h2>Under basename</h2>');
     expect(aboutHtml).not.toContain('404');
+
+    // DC-41: Layout rendering <Scripts /> does not receive a duplicate hydration script
+    const { Scripts } = await import('../index');
+    const scriptsDir = makeTemp('lithent-prerender-scripts-');
+    await prerenderRoutes({
+      routes: [
+        {
+          id: 'root',
+          path: '/',
+          Layout: mount(
+            (_renew, _props, children) => () =>
+              h(
+                'html',
+                {},
+                h('head', {}),
+                h('body', {}, ...children, h(Scripts, { entry: '/app.js' }))
+              )
+          ),
+          loader: () => ({ ready: true }),
+          Component: mount(() => () => h('h1', {}, 'With Scripts')),
+        },
+      ],
+      outDir: scriptsDir,
+      paths: ['/'],
+    });
+    const scriptsHtml = readFileSync(join(scriptsDir, 'index.html'), 'utf8');
+    expect(scriptsHtml.match(/window\.__lithentRouterState=/g)?.length).toBe(1);
+    expect(scriptsHtml).toContain(
+      '<script type="module" src="/app.js"></script>'
+    );
   });
 
   it('integrates with Vite production build for prerender: true and async dynamic path lists', async () => {

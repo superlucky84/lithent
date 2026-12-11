@@ -34,6 +34,7 @@
 | 25 | #163 라우트 `middleware`·`clientMiddleware` & `context` + AST 분할 | done |
 | 26 | #163 정적 프리렌더링(SSG), View Transitions, Hash History | done |
 | 27 | Test Hardening·크기 예산(DC-40)·Integration Test·문서 동기화 | done |
+| 28 | `<Scripts />` 및 CSP `nonce` 전파 (RQ-33, DC-41) | done |
 
 ## Phase 0 — 문서 작성: done
 
@@ -1105,12 +1106,40 @@ Files:
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
+## Phase 28 — `<Scripts />` 및 CSP `nonce` 전파: done
+
+Refs: RQ-33, DC-41, M-19
+
+- 진입 조건: Phase 27 완료, DC-41 확정.
+- 작업:
+  - [x] **opt-in `<Scripts />` (`src/scripts.ts`, `src/context.ts`, `src/index.ts`)**: `scriptPayloads` (`/*#__PURE__*/ WeakMap`)와 `<Scripts nonce? entry? globalName? crossOrigin? />` 구현 및 export. 서버 렌더 시 `window.__lithentRouterState` 직렬화(커스텀 `globalName` 안전 이스케이프), 매치된 라우트의 `<link rel="modulepreload">`, 엔트리 `<script type="module">` 출력; 브라우저에서는 `null` 반환으로 Lithent `hydration()` 무경고 보존.
+  - [x] **`StaticRouterProvider` 확장 & `<ScrollRestoration />` 연동 (`src/server.tsx`, `src/scroll.ts`)**: `StaticRouterProviderProps`에 선택적 `entry`, `manifest`, `assetsBase`, `nonce` 추가(지연 `hydration: () => serializeHydrationData(context)` 직렬화), 기본 `nonce`를 `<Scripts />`와 `<ScrollRestoration />`로 전파(개별 prop 우선).
+  - [x] **SSG 연동 (`src/prerender.ts`)**: 루트 `Layout`이 `<Scripts />`를 렌더해 hydration 스크립트가 이미 포함된 경우 `prerenderRoutes()`가 중복 `<script>` 주입을 건너뛰도록 처리.
+  - [x] **테스트·변이·문서 (`scripts.test.tsx`, `prerender.test.ts`, `check-mutations.mjs`, `README.md`, `docs/router/*`)**: 두 코어 25파일 254건 × 2 통과, 변이 2건 추가(`scripts-hydration-output`, `scripts-csp-nonce`, 총 36/36 × 두 코어), `pnpm size` **9,210 / 9,500B** Brotli(여유 290B, `<Scripts />` 미사용 앱 0B, 코어 0B 무변경), `verify:release` ALL PASS.
+- 종료 조건: 두 코어 테스트·변이·크기·`verify:release`·`docatlas check` 통과.
+
+Files:
+- `packages/router/src/context.ts` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/prerender.ts` (modified)
+- `packages/router/src/scripts.ts` (added)
+- `packages/router/src/scroll.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/prerender.test.ts` (modified)
+- `packages/router/src/tests/scripts.test.tsx` (added)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+- `packages/router/README.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+
 ## Handoff
 
-- 완료: `feat/router-controls-and-advanced` 브랜치에서 이슈 `#162`(`shouldRevalidate`·`useBlocker`, RQ-28/DC-38) 및 `#163`(라우트 `middleware`/`clientMiddleware` + `createContext`/`RouterContextProvider` + AST 분할, SSG `prerender`/`prerenderRoutes`, View Transitions `viewTransition`/`useViewTransitionState`, Hash History `createHashHistory`/`createHashRouter`, RQ-29~32/DC-39/DC-40) 구현 및 `doc-driven-reviewer-v1` 1차 리뷰 결함(C-1~C-4, W-1~W-6, S-1) 수정·회귀 테스트(두 코어 24파일 251건 × 2)·변이 검사(두 코어 34/34 DETECTED)·`pnpm size`(9,190/9,500B, opt-in 0B, 코어 0B)·문서 동기화 완료(Phase 24~27).
+- 완료: `feat/router-controls-and-advanced` 브랜치에서 이슈 `#162`(`shouldRevalidate`·`useBlocker`, RQ-28/DC-38), `#163`(라우트 `middleware`/`clientMiddleware` + `createContext`/`RouterContextProvider` + AST 분할, SSG `prerender`/`prerenderRoutes`, View Transitions `viewTransition`/`useViewTransitionState`, Hash History `createHashHistory`/`createHashRouter`, RQ-29~32/DC-39/DC-40), 1차 리뷰 결함 수정, 그리고 `<Scripts />` + CSP `nonce` 전파(RQ-33/DC-41, Phase 28)까지 구현·검증(두 코어 25파일 254건 × 2, 변이 36/36 × 두 코어, `pnpm size` 9,210/9,500B, `verify:release` ALL PASS) 완료.
 - 다음: PR #165 CI 확인 및 머지.
 - 막힌 것: 없음.
-- 기준 커밋: `b4a3f62` (`feat/router-controls-and-advanced`)
+- 기준 커밋: `7b05d42` (`feat/router-controls-and-advanced`)
 
 
 

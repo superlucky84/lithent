@@ -42,9 +42,9 @@ const mutations = [
     id: 'per-request-data',
     rule: 'every server render draws its own request (DC-10)',
     file: 'src/server.tsx',
-    find: '  const router = staticRouter(props.context);',
+    find: '    const router = staticRouter(props.context, {\n      entry: props.entry,\n      manifest: props.manifest,\n      assetsBase: props.assetsBase,\n      nonce: props.nonce,\n    });',
     replace:
-      '  const router = ((globalThis as Record<string, Router>).__shared ||=\n    staticRouter(props.context));',
+      '    const router = ((globalThis as Record<string, Router>).__shared ||=\n      staticRouter(props.context, {\n        entry: props.entry,\n        manifest: props.manifest,\n        assetsBase: props.assetsBase,\n        nonce: props.nonce,\n      }));',
     tests: ['src/tests/server.test.tsx'],
   },
   {
@@ -295,6 +295,22 @@ const mutations = [
     find: '        if (segs.some(isDynamicSegment)) continue;\n',
     replace: '',
     tests: ['src/tests/prerender.test.ts'],
+  },
+  {
+    id: 'scripts-hydration-output',
+    rule: '<Scripts /> renders SSR hydration data, modulepreload links, and entry script (RQ-33, DC-41)',
+    file: 'src/scripts.ts',
+    find: '  if (!payload) return () => null;',
+    replace: '  if (true || !payload) return () => null;',
+    tests: ['src/tests/scripts.test.tsx'],
+  },
+  {
+    id: 'scripts-csp-nonce',
+    rule: '<Scripts /> propagates CSP nonce from props or StaticRouterProvider to script tags (RQ-33, DC-41)',
+    file: 'src/scripts.ts',
+    find: '  const nonce = props.nonce ?? payload.nonce;',
+    replace: '  const nonce = undefined;',
+    tests: ['src/tests/scripts.test.tsx'],
   },
 ];
 

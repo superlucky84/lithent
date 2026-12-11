@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 13~27 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155·#160·#161·#162·#163)** — 확정: DC-1~DC-40 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
+- 상태: **Phase 13~28 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155·#160·#161·#162·#163 + `<Scripts />`)** — 확정: DC-1~DC-41 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
   ([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
@@ -854,6 +854,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   - 근거: ① `createContext`/`RouterContextProvider`(`src/route-context.ts`)와 서버 `middleware`(`src/server.tsx`·`src/split-route.ts` AST 제거)는 미사용 브라우저 앱에 0B이며, `clientMiddleware`는 매치 라우트에 정의된 경우에만 부모→자식 순으로 실행한다. ② `prerender`(`src/prerender.ts`)는 `@lithent/router/vite` 전용으로 브라우저 런타임 0B다. ③ `useViewTransitionState`(`src/view-transition.ts`)는 미사용 시 0B이며 `viewTransition` 커밋 훅은 `document.startViewTransition` 미지원 환경에서 무오류 일반 커밋으로 저하한다. ④ `createHashHistory`·`createHashRouter`(`src/hash-router.ts`)는 미사용 시 0B로 tree-shake된다.
 - [x] **DC-40 (#162·#163) `ROUTER_TYPICAL` 크기 예산은 brotli 9,500B로 확정한다 (실측 9,158B, 여유 342B).** (2026-12-09, DC-15 6,000B → DC-28 8,500B와 동일 절차)
   - 근거: `RouterContextProvider`에 `declare` 필드를 적용해 es2020 `defineProperty` 헬퍼(−258B)를 제거한 뒤 `pnpm size` 실측 **9,158 / 9,500B Brotli**(`raw 24,458 / gzip 9,987`, 여유 342B). `esbuild` 번들 검증으로 `useBlocker`·`createContext`·`useViewTransitionState`·`createHashHistory`·`createHashRouter`·`memoryHistoryIndex`·`prerender` 모두 미사용 앱에서 **0B**로 제거됨을 확인했고, `lithent` base(4,859B)·`lithent-concurrent`(6,997B) 코어(`src/`, `lithentConcurrent/src/`)는 **0B 무변경**을 유지했다. `scripts/size-report.js`의 `ROUTER_BUDGET`을 `9500`으로 확정했다.
+- [x] **DC-41 `<Scripts />`와 CSP `nonce` 전파는 전용 opt-in 모듈(`src/scripts.ts`)과 `/*#__PURE__*/` `scriptPayloads` WeakMap으로 구현해 미사용 앱 0B 및 무경고 hydration을 보장한다.** (사용자, 2026-12-11)
+  - 근거: `StaticRouterProvider`가 선택적 `entry`·`manifest`·`assetsBase`·`nonce`를 받아 `scriptPayloads.set(router, ...)`에 기록하면, 서버 렌더 시 `<Scripts />`가 hydration 데이터 `<script>`, 매치된 라우트의 `<link rel="modulepreload">`, 엔트리 `<script type="module">`을 선언적으로 출력한다. 브라우저에서는 `scriptPayloads`가 비어 있어 `<Scripts />`가 `null`을 반환하며, Lithent `hydration()`(`ssr/src/hydration.ts`)은 매칭 대상이 없는 서버 스크립트 노드를 경고·재실행 없이 그대로 보존하므로 hydration mismatch와 이중 실행이 없다. `StaticRouterProvider`의 `nonce`는 `<Scripts />`와 `<ScrollRestoration />`의 기본값으로 전파(개별 prop 우선)되고, SSG `prerenderRoutes()`는 `<Scripts />`가 이미 hydration 스크립트를 출력한 경우 중복 주입을 생략한다.
 
 Phase 12 진입 결정(2026-12-03):
 
@@ -1102,6 +1104,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 | DC-38 | `navigation-controls.test.tsx`(두 코어 + SSR: `shouldRevalidate` 일반 이동/쿼리/action/fetcher opt-out & opt-in, `router.invalidate()` 강제 재실행, Vite HMR `shouldRevalidate`, `useBlocker` boolean/함수·`<Link>`/`navigate`/`<Form>`/브라우저 `POP` 차단·`reset()` 히스토리 복원·`proceed()` 진행·다중 blocker·언마운트/`dispose()` 정리·`createRouterHooks`), 변이 검사, `pnpm size` (`useBlocker` 0B) (Phase 24·27, M-16) |
 | DC-39 | `middleware.test.tsx`·`split-route.test.ts`(서버 `middleware`·브라우저 `clientMiddleware` 부모→자식 순서·`createContext`/`RouterContextProvider` 공유·redirect/오류 단락·응답 헤더 전파·`serverLoaders: true` `middleware` AST 제거), `prerender.test.ts`(Vite 빌드 SSG 정적/동적 경로 HTML+데이터 생성), `advanced-features.test.tsx`(`viewTransition` 커밋·저하·`useViewTransitionState`, `createHashHistory`·`createHashRouter` `#/` href·hashchange/popstate), 변이 검사 (Phase 25~27, M-17·M-18) |
 | DC-40 | `pnpm size`(`scripts/size-report.js`)로 `ROUTER_TYPICAL` 실측·`ROUTER_BUDGET` 확정, `esbuild` 번들 검증으로 `useBlocker`·`createHashRouter`·`useViewTransitionState`·`createContext`·`prerender` 미사용 시 0B 및 코어 0B 무변경 확인 (Phase 27) |
+| DC-41 | `scripts.test.tsx`·`prerender.test.ts`(두 코어 + SSR + `document.documentElement` hydration 무경고 검증: `<Scripts />` hydration 상태/`modulepreload`/entry script, `StaticRouterProvider` `nonce` → `<Scripts />`·`<ScrollRestoration />` 전파·개별 prop 우선, `globalName`·`crossOrigin`, SSG 중복 주입 방지), 변이 검사, `pnpm size`(`<Scripts />` 미사용 앱 0B) (Phase 28, M-19) |
 
 ## 17. Phase 1 스파이크 결과 (2026-11-29)
 
@@ -1364,6 +1367,21 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 - **Hash History (`src/history.ts`, `src/hash-router.ts`, 미사용 앱 0B)**:
   - `createHashHistory(win?)`가 `location.hash`(`#/path`)를 읽고 쓰며 `popstate`·`hashchange`를 중복 없이 구독한다.
   - `createHashRouter(routes, options)`가 `createRouter` 엔진을 공유하고 `createHref(to)`에 `#` 접두사를 붙여 `<Link>`·`<Form>`이 `#/…` 링크를 생성하도록 한다.
+
+### 18.12 `<Scripts />` 및 CSP `nonce` 전파 (RQ-33, DC-41)
+
+- **`<Scripts />` (`src/scripts.ts`, `index.ts` 재export, 미사용 앱 0B)**:
+  - Props: `{ nonce?: string; entry?: string; globalName?: string; crossOrigin?: 'anonymous' | 'use-credentials' | '' }`.
+  - 서버(`StaticRouterProvider`가 `scriptPayloads` WeakMap에 등록):
+    1. `<script [nonce]>window.__lithentRouterState=<serialized>;</script>` (커스텀 `globalName` 시 `window["..."]=...`로 안전 직렬화).
+    2. `StaticRouterProvider`에 `manifest`가 전달되면 `routeAssets(manifest, context, assetsBase)`의 `modules`마다 `<link rel="modulepreload" href="..." [crossOrigin] />` 출력.
+    3. `props.entry ?? payload.entry`가 있으면 `<script type="module" src="..." [nonce] [crossOrigin]></script>` 출력.
+  - 브라우저(`scriptPayloads.get(router)` 없음): `null` 반환. Lithent `hydration()`은 매칭 대상이 없는 서버 `<script>`/`<link>` 노드를 경고·재실행 없이 보존한다.
+- **`StaticRouterProvider` 확장 및 `<ScrollRestoration />` 연동**:
+  - `StaticRouterProviderProps`에 선택적 `entry`, `manifest`, `assetsBase`, `nonce` 추가.
+  - `nonce`는 `<Scripts />`와 `<ScrollRestoration />`의 기본값으로 전파되며 컴포넌트 개별 `nonce` prop이 우선한다.
+- **SSG `prerenderRoutes()` 연동**:
+  - 루트 `Layout`이 이미 `<Scripts />`를 렌더해 hydration 스크립트를 포함했다면(`bodyHtml`에 `window.__lithentRouterState` 존재), `prerenderRoutes()`는 중복 `<script>` 주입을 건너뛴다.
 
 
 
