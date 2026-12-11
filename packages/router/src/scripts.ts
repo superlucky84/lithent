@@ -3,7 +3,7 @@ import type { MiddleStateWDom, TagFunction } from 'lithent';
 import { routerOf, scriptPayloads } from './context';
 
 export type ScriptsProps = {
-  /** CSP nonce applied to all `<script>` tags emitted by `<Scripts />`. */
+  /** CSP nonce applied to all `<script>` and `<link rel="modulepreload">` tags emitted by `<Scripts />`. */
   nonce?: string;
   /** Client entry module URL (overrides `StaticRouterProvider`'s `entry` prop). */
   entry?: string;
@@ -14,6 +14,12 @@ export type ScriptsProps = {
 };
 
 const DEFAULT_GLOBAL = '__lithentRouterState';
+
+const escapeScriptLiteral = (value: string) =>
+  JSON.stringify(value).replace(
+    /[<>&\u2028\u2029]/g,
+    c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
 
 /**
  * Renders SSR hydration data, matched route `modulepreload` links, and the
@@ -33,7 +39,7 @@ export const Scripts = /*#__PURE__*/ mount<ScriptsProps>((_renew, props) => {
   const target =
     globalName === DEFAULT_GLOBAL
       ? `window.${DEFAULT_GLOBAL}`
-      : `window[${JSON.stringify(globalName)}]`;
+      : `window[${escapeScriptLiteral(globalName)}]`;
   const nonceAttr = nonce ? { nonce } : {};
   const crossOriginAttr =
     props.crossOrigin !== undefined ? { crossorigin: props.crossOrigin } : {};
@@ -50,6 +56,7 @@ export const Scripts = /*#__PURE__*/ mount<ScriptsProps>((_renew, props) => {
       h('link', {
         rel: 'modulepreload',
         href,
+        ...nonceAttr,
         ...crossOriginAttr,
       })
     );

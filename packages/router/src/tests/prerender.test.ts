@@ -243,6 +243,41 @@ describe('SSG prerendering (#163)', () => {
     expect(scriptsHtml).toContain(
       '<script type="module" src="/app.js"></script>'
     );
+
+    // S-1: Custom globalName on <Scripts /> is also deduplicated in SSG
+    const customGlobalDir = makeTemp('lithent-prerender-custom-global-');
+    await prerenderRoutes({
+      routes: [
+        {
+          id: 'root',
+          path: '/',
+          Layout: mount(
+            (_renew, _props, children) => () =>
+              h(
+                'html',
+                {},
+                h('head', {}),
+                h(
+                  'body',
+                  {},
+                  ...children,
+                  h(Scripts, { globalName: 'customState' })
+                )
+              )
+          ),
+          loader: () => ({ ok: 1 }),
+          Component: mount(() => () => h('h1', {}, 'Custom Global')),
+        },
+      ],
+      outDir: customGlobalDir,
+      paths: ['/'],
+    });
+    const customGlobalHtml = readFileSync(
+      join(customGlobalDir, 'index.html'),
+      'utf8'
+    );
+    expect(customGlobalHtml).toContain('window["customState"]=');
+    expect(customGlobalHtml).not.toContain('window.__lithentRouterState=');
   });
 
   it('integrates with Vite production build for prerender: true and async dynamic path lists', async () => {

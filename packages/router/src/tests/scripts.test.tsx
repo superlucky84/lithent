@@ -87,7 +87,7 @@ describe('<Scripts /> & CSP nonce (RQ-33, DC-41)', () => {
         context={ctx}
         entry="/assets/entry.client.js"
         manifest={manifest}
-        assetsBase="/cdn/"
+        assetsBase="/cdn"
         nonce="req-nonce-123"
       />
     );
@@ -99,15 +99,15 @@ describe('<Scripts /> & CSP nonce (RQ-33, DC-41)', () => {
     expect(html).not.toContain('</script><script>alert(1)</script>');
     expect(html).toContain('\\u003c/script\\u003e');
 
-    // 2. Only matched routes' chunks (+ imports) appear as modulepreload links
+    // 2. Only matched routes' chunks (+ imports) appear as modulepreload links with CSP nonce & normalized base
     expect(html).toContain(
-      '<link rel="modulepreload" href="/cdn/assets/root.js" />'
+      '<link rel="modulepreload" href="/cdn/assets/root.js" nonce="req-nonce-123" />'
     );
     expect(html).toContain(
-      '<link rel="modulepreload" href="/cdn/assets/vendor.js" />'
+      '<link rel="modulepreload" href="/cdn/assets/vendor.js" nonce="req-nonce-123" />'
     );
     expect(html).toContain(
-      '<link rel="modulepreload" href="/cdn/assets/home.js" />'
+      '<link rel="modulepreload" href="/cdn/assets/home.js" nonce="req-nonce-123" />'
     );
     expect(html).not.toContain('/cdn/assets/about.js');
     expect(html).not.toContain('/cdn/assets/shared.js');
@@ -123,15 +123,22 @@ describe('<Scripts /> & CSP nonce (RQ-33, DC-41)', () => {
 
     // 5. Without nonce, no nonce attribute is emitted
     const noNonceHtml = renderToString(
-      <StaticRouterProvider context={ctx} entry="/assets/entry.client.js" />
+      <StaticRouterProvider
+        context={ctx}
+        entry="/assets/entry.client.js"
+        manifest={manifest}
+      />
     );
     expect(noNonceHtml).not.toContain('nonce=');
+    expect(noNonceHtml).toContain(
+      '<link rel="modulepreload" href="/assets/root.js" />'
+    );
     expect(noNonceHtml).toContain(
       '<script type="module" src="/assets/entry.client.js"></script>'
     );
   });
 
-  it('supports prop overrides for nonce, entry, globalName, and crossOrigin', async () => {
+  it('supports prop overrides for nonce, entry, globalName (XSS-escaped), and crossOrigin', async () => {
     const routes: RouteObject[] = [
       {
         id: 'root',
@@ -145,7 +152,7 @@ describe('<Scripts /> & CSP nonce (RQ-33, DC-41)', () => {
               <Scripts
                 nonce="scripts-own"
                 entry="/custom-entry.js"
-                globalName="my-app.state"
+                globalName="my-app</script>state"
                 crossOrigin="anonymous"
               />
             </body>
@@ -171,10 +178,11 @@ describe('<Scripts /> & CSP nonce (RQ-33, DC-41)', () => {
 
     expect(html).toContain('<script nonce="scroll-own">');
     expect(html).toContain(
-      '<script nonce="scripts-own">window["my-app.state"]='
+      '<script nonce="scripts-own">window["my-app\\u003c/script\\u003estate"]='
     );
+    expect(html).not.toContain('window["my-app</script>state"]');
     expect(html).toContain(
-      '<link rel="modulepreload" href="/assets/root.js" crossorigin="anonymous" />'
+      '<link rel="modulepreload" href="/assets/root.js" nonce="scripts-own" crossorigin="anonymous" />'
     );
     expect(html).toContain(
       '<script type="module" src="/custom-entry.js" nonce="scripts-own" crossorigin="anonymous"></script>'

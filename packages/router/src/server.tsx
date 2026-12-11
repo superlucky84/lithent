@@ -715,13 +715,14 @@ export const routeAssets = (
   context: StaticHandlerContext,
   base = '/'
 ) => {
+  const prefix = base.endsWith('/') ? base : `${base}/`;
   const modules = new Set<string>();
   const styles = new Set<string>();
   for (const { route } of context.matches) {
     const entry = manifest[route.id];
     if (!entry) continue;
-    [entry.file, ...entry.imports].forEach(file => modules.add(base + file));
-    entry.css.forEach(file => styles.add(base + file));
+    [entry.file, ...entry.imports].forEach(file => modules.add(prefix + file));
+    entry.css.forEach(file => styles.add(prefix + file));
   }
   return { modules: [...modules], styles: [...styles] };
 };

@@ -247,7 +247,8 @@ export const prerenderRoutes = async ({
     const serialized = rt.serializeHydrationData(result);
     const hydrationScript = `<script>window.__lithentRouterState=${serialized};</script>`;
     const hasInlineState =
-      /<script\b[^>]*>\s*window\.__lithentRouterState\s*=/.test(bodyHtml);
+      /<script\b[^>]*>\s*window\.__lithentRouterState\s*=/.test(bodyHtml) ||
+      bodyHtml.includes(`=${serialized};</script>`);
 
     const html = render
       ? await render({

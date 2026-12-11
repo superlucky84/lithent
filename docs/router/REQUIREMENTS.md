@@ -1,8 +1,8 @@
 # REQUIREMENTS — 공식 라우터 (`@lithent/router`)
 
 - 브랜치: `feat/router-controls-and-advanced` / 기준 커밋 `6222b66`
-- 작성일: 2026-11-26 (갱신: 2026-12-09)
-- 상태: **Phase 24~27 완료 (후속 이슈 #162·#163 완료; Phase 1~27 완료)** — 확정: DC-1~DC-40 ([DESIGN.md](./DESIGN.md) §15)
+- 작성일: 2026-11-26 (갱신: 2026-12-11)
+- 상태: **Phase 24~28 완료 (후속 이슈 #162·#163 + `<Scripts />` 완료; Phase 1~28 완료)** — 확정: DC-1~DC-41 ([DESIGN.md](./DESIGN.md) §15)
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 사용자 대화 (2026-11-26, 후속 2026-12-06). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
   routeStore를 직접 만들어 쓴다. 중첩 라우트, 데이터 로더, 코드 스플리팅을 갖추고 concurrent 렌더링과 맞물리게 한다"

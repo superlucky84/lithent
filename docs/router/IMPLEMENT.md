@@ -1136,10 +1136,10 @@ Files:
 
 ## Handoff
 
-- 완료: `feat/router-controls-and-advanced` 브랜치에서 이슈 `#162`(`shouldRevalidate`·`useBlocker`, RQ-28/DC-38), `#163`(라우트 `middleware`/`clientMiddleware` + `createContext`/`RouterContextProvider` + AST 분할, SSG `prerender`/`prerenderRoutes`, View Transitions `viewTransition`/`useViewTransitionState`, Hash History `createHashHistory`/`createHashRouter`, RQ-29~32/DC-39/DC-40), 1차 리뷰 결함 수정, 그리고 `<Scripts />` + CSP `nonce` 전파(RQ-33/DC-41, Phase 28)까지 구현·검증(두 코어 25파일 254건 × 2, 변이 36/36 × 두 코어, `pnpm size` 9,210/9,500B, `verify:release` ALL PASS) 완료.
+- 완료: `feat/router-controls-and-advanced` 브랜치에서 이슈 `#162`(`shouldRevalidate`·`useBlocker`, RQ-28/DC-38), `#163`(라우트 `middleware`/`clientMiddleware` + `createContext`/`RouterContextProvider` + AST 분할, SSG `prerender`/`prerenderRoutes`, View Transitions `viewTransition`/`useViewTransitionState`, Hash History `createHashHistory`/`createHashRouter`, RQ-29~32/DC-39/DC-40), 1차 리뷰 수정, `<Scripts />` + CSP `nonce` 전파(RQ-33/DC-41, Phase 28), 2차 리뷰 수정(`modulepreload` `nonce`·커스텀 `globalName` XSS 이스케이프·`blocker.ts` 마운트 이전 키 `POP`·SSG 커스텀 `globalName` 중복 방지·`routeAssets` trailing slash·문서 동기화)까지 구현·검증(두 코어 25파일 254건 × 2, 변이 36/36 × 두 코어, `pnpm size` 9,210/9,500B, `verify:release` ALL PASS) 완료.
 - 다음: PR #165 CI 확인 및 머지.
 - 막힌 것: 없음.
-- 기준 커밋: `7b05d42` (`feat/router-controls-and-advanced`)
+- 기준 커밋: `d2771bb` (`feat/router-controls-and-advanced`)
 
 
 

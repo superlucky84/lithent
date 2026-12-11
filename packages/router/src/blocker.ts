@@ -105,7 +105,12 @@ const getStore = (router: Router): BlockerStore | null => {
       created.keyToIdx.set(next.location.key, created.committedIdx);
     } else if (next.historyAction === 'POP') {
       const known = created.keyToIdx.get(next.location.key);
-      if (known != null) created.committedIdx = known;
+      if (known != null) {
+        created.committedIdx = known;
+      } else {
+        created.committedIdx -= 1;
+        created.keyToIdx.set(next.location.key, created.committedIdx);
+      }
     }
   });
 

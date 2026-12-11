@@ -757,5 +757,90 @@ describe('useBlocker (#162)', () => {
     expect(index).toBe(1);
     expect(router.state.location.pathname).toBe('/b');
     expect(blockerRef.state).toBe('unblocked');
+
+    // W-3: pre-mount unknown history entry (start at /b with /a already behind before useBlocker mounts)
+    const preEntries: Location[] = [
+      createLocation('/a', null, 'pre-a'),
+      createLocation('/b', null, 'pre-b'),
+    ];
+    let preIdx = 1;
+    const preListeners = new Set<(loc: Location) => void>();
+    const preGoCalls: number[] = [];
+    const preHistory: History = {
+      get location() {
+        return preEntries[preIdx];
+      },
+      origin: 'http://localhost',
+      push(location) {
+        preEntries.splice(++preIdx, preEntries.length, location);
+      },
+      replace(location) {
+        preEntries[preIdx] = location;
+      },
+      go(delta) {
+        preGoCalls.push(delta);
+        const next = preIdx + delta;
+        if (next < 0 || next >= preEntries.length || next === preIdx) return;
+        preIdx = next;
+        preListeners.forEach(fn => fn(preEntries[preIdx]));
+      },
+      listen(listener) {
+        preListeners.add(listener);
+        return () => preListeners.delete(listener);
+      },
+    };
+    let preBlock = false;
+    let preBlocker!: Blocker;
+    const preRouter = createRouter({
+      history: preHistory,
+      routes: [
+        {
+          id: 'root',
+          path: '/',
+          Component: mount(() => {
+            preBlocker = useBlocker(() => preBlock);
+            return () => <Outlet />;
+          }),
+          children: [
+            {
+              id: 'a',
+              path: 'a',
+              Component: mount(() => () => <span>A</span>),
+            },
+            {
+              id: 'b',
+              path: 'b',
+              Component: mount(() => () => <span>B</span>),
+            },
+          ],
+        },
+      ],
+    });
+    cleanups.push(() => preRouter.dispose());
+    await preRouter.ready();
+    mountInto(<RouterProvider router={preRouter} isolated />);
+    await flush();
+
+    // Unblocked Back to pre-mount unknown key 'pre-a'
+    preHistory.go(-1);
+    await flush();
+    expect(preRouter.state.location.pathname).toBe('/a');
+    expect(preIdx).toBe(0);
+
+    // Block Forward back to 'pre-b': must restore index back to 0 (/a) with delta -1
+    preBlock = true;
+    preGoCalls.length = 0;
+    preHistory.go(1);
+    await flush();
+    expect(preBlocker.state).toBe('blocked');
+    expect(preBlocker.location?.pathname).toBe('/b');
+    expect(preGoCalls).toEqual([1, -1]);
+    expect(preIdx).toBe(0);
+    expect(preRouter.state.location.pathname).toBe('/a');
+
+    preBlocker.proceed();
+    await flush();
+    expect(preIdx).toBe(1);
+    expect(preRouter.state.location.pathname).toBe('/b');
   });
 });
