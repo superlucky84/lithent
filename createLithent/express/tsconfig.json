@@ -21,10 +21,11 @@
     "jsxFactory": "h",
     "jsxFragmentFactory": "Fragment",
     "baseUrl": "./",
+    "rootDirs": [".", "./.lithent-router/types"],
     "types": ["vite/client"],
     "paths": {
       "@/*": ["src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", ".lithent-router/types"]
 }

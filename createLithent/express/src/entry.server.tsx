@@ -3,7 +3,6 @@ import {
   StaticRouterProvider,
   createStaticHandler,
   routeAssets,
-  serializeHydrationData,
 } from '@lithent/router/server';
 import routes from 'virtual:lithent-router/routes';
 
@@ -16,31 +15,37 @@ export type Assets = {
   manifest?: Parameters<typeof routeAssets>[0];
 };
 
-/** One request: a redirect, or the page with its status. */
+/** One request: a redirect, a `?_data=` response, or the page with its status. */
 export async function render(request: Request, assets: Assets) {
   const context = await handler.query(request);
   if (context instanceof Response) return context;
 
-  // Read the status after rendering: a render error makes it 500.
-  const html = renderToString(<StaticRouterProvider context={context} />);
-  const { modules, styles } = assets.manifest
+  // Read the status and headers after rendering: a render error makes it 500.
+  // `<Scripts />` in src/root.tsx emits hydration data, modulepreload links,
+  // and the client entry script from the props passed here.
+  const html = renderToString(
+    <StaticRouterProvider
+      context={context}
+      entry={assets.entry}
+      manifest={assets.manifest}
+    />
+  );
+  const { styles } = assets.manifest
     ? routeAssets(assets.manifest, context)
-    : { modules: [], styles: [] };
-  const head =
-    styles.map(href => `<link rel="stylesheet" href="${href}">`).join('') +
-    modules.map(href => `<link rel="modulepreload" href="${href}">`).join('');
-  const scripts =
-    `<script>window.__lithentRouterState = ${serializeHydrationData(context)}</script>` +
-    `<script type="module" src="${assets.entry}"></script>`;
+    : { styles: [] };
+  const head = styles
+    .map(href => `<link rel="stylesheet" href="${href}">`)
+    .join('');
 
-  // Replacer functions: a replacement string would expand `$'` and similar
-  // patterns that can appear in the data.
-  const page = html
-    .replace('</head>', () => `${head}</head>`)
-    .replace('</body>', () => `${scripts}</body>`);
+  // Replacer function: a replacement string would expand `$'` and similar
+  // patterns that can appear in rendered markup.
+  const page = head ? html.replace('</head>', () => `${head}</head>`) : html;
+
+  const headers = new Headers(context.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
 
   return new Response(`<!doctype html>${page}`, {
     status: context.statusCode,
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    headers,
   });
 }

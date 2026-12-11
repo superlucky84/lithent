@@ -1,6 +1,10 @@
 import { mount } from 'lithent';
 import { Link, data } from '@lithent/router';
-import type { LoaderFunctionArgs, RouteProps } from '@lithent/router';
+import type {
+  LoaderFunctionArgs,
+  MetaFunction,
+  RouteProps,
+} from '@lithent/router';
 import { favoriteStore, isFavorite, toggleFavorite } from '@/favorites';
 import { getCategory, getRecipe } from '@/data/recipes';
 import type { Category, Recipe } from '@/data/recipes';
@@ -15,10 +19,9 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   return { category, recipe };
 };
 
-export const handle = {
-  title: (data?: Awaited<ReturnType<typeof loader>>) =>
-    data ? data.recipe.name : 'Not found',
-};
+export const meta: MetaFunction<typeof loader> = ({ data }) => [
+  { title: `${data ? data.recipe.name : 'Not found'} · Lithent App` },
+];
 
 const formatAmount = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);

@@ -2,6 +2,14 @@
 
 ## 2026-12-11
 
+### create-lithent templates (no package release)
+
+- `express` and `basic` templates now target `@lithent/router` `^0.3.0` and
+  configure `tsconfig.json` `rootDirs` / `.gitignore` for `+types` route type
+  generation.
+- `express` SSR template now uses `<Meta />`, `<Links />`, `<Scripts />`,
+  route `meta` exports, and `context.headers` forwarding in `entry.server.tsx`.
+
 ### @lithent/router 0.3.0
 
 - **Non-navigation mutations & loads (`useFetcher`, #160)**: Added

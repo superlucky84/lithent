@@ -1,6 +1,6 @@
 import { mount } from 'lithent';
 import { Link } from '@lithent/router';
-import type { RouteProps } from '@lithent/router';
+import type { MetaFunction, RouteProps } from '@lithent/router';
 import { ManualCounter, ReactiveCounter } from '@/components/Counters';
 import { categories, getRecipes } from '@/data/recipes';
 
@@ -15,8 +15,8 @@ export const loader = async () => ({
   })),
 });
 
-/** The page title, read by the layout in src/root.tsx. */
-export const handle = { title: () => 'Recipes' };
+/** Rendered by `<Meta />` in src/root.tsx on both SSR and client transitions. */
+export const meta: MetaFunction = () => [{ title: 'Recipes · Lithent App' }];
 
 const Index = mount<RouteProps<typeof loader>>(() => props => {
   const data = props.loaderData;
