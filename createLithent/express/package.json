@@ -6,10 +6,11 @@
   "scripts": {
     "build": "vite build && vite build --ssr src/entry.server.tsx --outDir dist/server",
     "dev": "node --watch-path=./server.js server.js",
-    "start": "cross-env NODE_ENV=production node server.js"
+    "start": "cross-env NODE_ENV=production node server.js",
+    "type-check": "lithent-router typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@lithent/router": "^0.2.0",
+    "@lithent/router": "^0.3.0",
     "cross-env": "^7.0.3",
     "express": "^4.21.1",
     "lithent": "^1.28.0"

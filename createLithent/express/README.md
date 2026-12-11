@@ -36,8 +36,12 @@ Routing comes from [`@lithent/router`](https://github.com/superlucky84/lithent/t
 modeled on React Router. Each page exports a `loader`: it runs on the server for
 the first request and in the browser on client-side navigation, and the page
 gets its result as the `loaderData` prop. The demo reads local data from
-`src/data/recipes.ts`; replace it with your API or database call. A page can also
-export a `handle.title`, which the layout in `src/root.tsx` uses for `<title>`.
+`src/data/recipes.ts`; replace it with your API or database call. Each page can
+also export `meta` and `links` (rendered by `<Meta />` and `<Links />` in
+`src/root.tsx`), and `<Scripts />` emits hydration data, route `modulepreload`
+links, and the client entry script declaratively from `src/entry.server.tsx`.
+Per-route `+types` definitions are generated automatically under
+`.lithent-router/types` (`npm run type-check` runs `lithent-router typegen && tsc --noEmit`).
 
 Favorites are saved in `localStorage` and read in `mountCallback`, which runs in
 the browser after hydration, so the server and the first client render match.

@@ -1,38 +1,38 @@
 import { mount, mountCallback } from 'lithent';
 import {
+  Links,
+  Meta,
   Outlet,
+  Scripts,
   ScrollRestoration,
   isRouteErrorResponse,
-  useMatches,
   useNavigation,
 } from '@lithent/router';
-import type { RouteErrorBoundaryProps } from '@lithent/router';
+import type { MetaFunction, RouteErrorBoundaryProps } from '@lithent/router';
 import { Header } from '@/components/Header';
 import NotFound from '@/components/NotFound';
 import Oops from '@/components/Oops';
 import { loadFavorites } from '@/favorites';
 import '@/main.css';
 
-/** A route's `handle.title` gives the page title from its loader data. */
-type TitleHandle = { title?: (data: never) => string };
+/** Fallback title for routes without their own `meta`, and for error pages. */
+export const meta: MetaFunction = ({ error }) => [
+  {
+    title:
+      isRouteErrorResponse(error) && error.status === 404
+        ? 'Not found · Lithent App'
+        : error
+          ? 'Error · Lithent App'
+          : 'Lithent App',
+  },
+];
 
 /**
  * The document around every page, its error view included: changing pages
  * only changes what is inside `<main>`.
  */
 export const Layout = mount((_renew, _props, children) => {
-  const matches = useMatches();
   const navigation = useNavigation();
-
-  const title = () => {
-    for (const match of [...matches.value].reverse()) {
-      const handle = match.handle as TitleHandle | undefined;
-      if (handle && handle.title) {
-        return `${handle.title(match.data as never)} · Lithent App`;
-      }
-    }
-    return 'Lithent App';
-  };
 
   // Runs in the browser only, after hydration: the server has no storage.
   mountCallback(() => {
@@ -44,7 +44,8 @@ export const Layout = mount((_renew, _props, children) => {
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>{title()}</title>
+        <Meta />
+        <Links />
       </head>
       <body class="min-h-screen bg-stone-50 text-stone-900">
         {navigation.value.state === 'loading' && (
@@ -60,6 +61,7 @@ export const Layout = mount((_renew, _props, children) => {
           <div>{children}</div>
         </main>
         <ScrollRestoration />
+        <Scripts />
       </body>
     </html>
   );

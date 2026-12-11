@@ -1,7 +1,11 @@
 import { mount } from 'lithent';
 import { computed } from 'lithent/helper';
 import { Link, data } from '@lithent/router';
-import type { LoaderFunctionArgs, RouteProps } from '@lithent/router';
+import type {
+  LoaderFunctionArgs,
+  MetaFunction,
+  RouteProps,
+} from '@lithent/router';
 import { favoriteStore, isFavorite } from '@/favorites';
 import { getCategory, getRecipes } from '@/data/recipes';
 import type { Category, Recipe } from '@/data/recipes';
@@ -15,11 +19,9 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   return { category, recipes: getRecipes(category.id) };
 };
 
-type CategoryData = Awaited<ReturnType<typeof loader>>;
-
-export const handle = {
-  title: (data?: CategoryData) => (data ? data.category.name : 'Not found'),
-};
+export const meta: MetaFunction<typeof loader> = ({ data }) => [
+  { title: `${data ? data.category.name : 'Not found'} · Lithent App` },
+];
 
 type SortKey = 'time' | 'name';
 
