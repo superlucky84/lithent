@@ -1,5 +1,54 @@
 # Release notes
 
+## 2026-12-11
+
+### @lithent/router 0.3.0
+
+- **Non-navigation mutations & loads (`useFetcher`, #160)**: Added
+  `useFetcher<T>({ key? })` (with `<fetcher.Form>`, `fetcher.submit`,
+  `fetcher.load`, and reactive `state` / `data` / `form*` getters) and
+  `useFetchers()` (plus bound versions on `createRouterHooks(router)`).
+  Supports concurrent independent fetchers, `{ key }` state sharing across
+  components, non-GET `staleTime` cache invalidation and active loader
+  revalidation, and 0B tree-shaking when unused.
+- **Route type generation (`+types`, #161)**: `@lithent/router/vite` now
+  automatically generates `.lithent-router/types/<route-dir>/+types/<file>.d.ts`
+  from `routes.ts` / `flatRoutes()` (configurable via `typegen: false | { outDir }`),
+  exposing `Route.LoaderArgs`, `ClientLoaderArgs`, `ActionArgs`,
+  `ClientActionArgs`, `MiddlewareArgs`, `ClientMiddlewareArgs`,
+  `ShouldRevalidateFunctionArgs`, `ComponentProps`, `ErrorBoundaryProps`, and
+  `MetaArgs` with 0B runtime overhead. Added `lithent-router typegen` CLI and
+  programmatic `generateRouteTypes()` / `runTypegen()`.
+- **Navigation controls (`shouldRevalidate` & `useBlocker`, #162)**: Added
+  route-level `shouldRevalidate(args)` to opt out (`false`) or force (`true`,
+  bypassing `staleTime`) loader revalidation while keeping explicit
+  `router.invalidate()` unconditional, and `useBlocker(shouldBlock)` to
+  intercept `<Link>`, `navigate()`, GET `<Form>`, and browser back/forward
+  (`POP`) transitions with `state`, `location`, `proceed()`, and `reset()`.
+- **Route middleware & typed `context` (#163)**: Added `createContext<T>()`,
+  `RouterContextProvider`, server `middleware` (parent → child onion execution
+  in `createStaticHandler().query()`, propagating response headers onto
+  `context.headers` and `?_data=` responses, and AST-stripped from client
+  bundles when `serverLoaders: true`), and browser `clientMiddleware`
+  (running on navigations, `<Form>`, and `useFetcher`).
+- **Static prerendering (SSG), View Transitions & Hash History (#163)**: Added
+  `lithentRouter({ prerender })` and programmatic `prerenderRoutes()` /
+  `collectStaticPaths()` emitting `<path>/index.html` and
+  `<path>/index.data.json`, `viewTransition` support across `<Link>`,
+  `<NavLink>`, `<Form>`, `navigate()`, and `submit()` with
+  `useViewTransitionState(to)`, and `createHashRouter()` /
+  `createHashHistory()`.
+- **Declarative `<Scripts />` & CSP `nonce` propagation**: Added `<Scripts />`
+  for root `Layout` to emit `window.__lithentRouterState`, matched route
+  `<link rel="modulepreload">` tags, and the client entry module script with
+  zero-warning hydration and 0B tree-shaking when unused. Passing `nonce` to
+  `<StaticRouterProvider>` propagates the default CSP nonce to both
+  `<Scripts />` and `<ScrollRestoration />`.
+- **Docs & agent skill sync**: Updated the `lithentDocs` router guides (EN/KO)
+  and `skills/lithent/reference/router.md` to cover all 0.2.0–0.3.0 features.
+  `ROUTER_TYPICAL` bundle size is **9,199 / 9,500B** Brotli (301B headroom);
+  core bundles remain unchanged (0B).
+
 ## 2026-12-07
 
 ### create-lithent templates (no package release)

@@ -1,5 +1,13 @@
 # 릴리스 절차
 
+## @lithent/router 0.3.0 릴리스
+
+2026-12-11 라우터 후속 이슈 4건(`#160`·`#161`·`#162`·`#163`)과 `<Scripts />` + CSP `nonce` 전파(Phase 21~28, PR [#164](https://github.com/superlucky84/lithent/pull/164)·[#165](https://github.com/superlucky84/lithent/pull/165))를 배포한다. 대상은 **`@lithent/router` 0.3.0 단독**이며(`lithent` 코어 및 위성 패키지는 0B 무변경), 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-11)의 2026-12-11 절에 기록한다.
+
+- **`@lithent/router` 0.2.0 → 0.3.0**: `useFetcher`/`useFetchers`(#160), `+types` 라우트 타입 자동 생성 및 `lithent-router typegen` CLI(#161), `shouldRevalidate`·`useBlocker`(#162), 서버/클라이언트 라우트 미들웨어와 타입 안전 `createContext`/`RouterContextProvider`·SSG `prerender`·`viewTransition`/`useViewTransitionState`·`createHashRouter`/`createHashHistory`(#163), 선언적 `<Scripts />`와 `<StaticRouterProvider nonce>` 전파(Phase 28), `lithentDocs` 라우터 가이드(EN/KO) 및 에이전트 스킬 동기화.
+- **크기 예산**: `ROUTER_TYPICAL` brotli **9,199 / 9,500B**(301B 여유), `<Scripts />`·`useFetcher`·`useFetchers` 등 미사용 시 0B tree-shake, `lithent`·`lithent-concurrent` 코어 0B 무변경.
+- **템플릿 분리(DC-17)**: `createLithent/{express,basic}`의 `@lithent/router` 의존성(`^0.2.0` → `^0.3.0`)은 npm 발행 확인 뒤 후속 PR에서 상향한다.
+
 ## lithent 1.28.0 / @lithent/router 0.2.0 릴리스
 
 2026-12-07 사용자 요청으로 라우터 후속 이슈 7건(`#149`·`#150`·`#151`·`#152`·`#153`·`#154`·`#155`)을 함께 배포한다(라우터
