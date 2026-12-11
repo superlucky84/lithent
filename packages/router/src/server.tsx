@@ -315,13 +315,16 @@ export const createStaticHandler = (
         const getReq = isMutation
           ? makeGetRequest(effectiveUrl, request)
           : effectiveRequest;
-        const outcomes = await runLoaders(
-          matches,
-          getReq,
-          (_m, i) => i < bIdx,
-          searchData,
-          requestContext
-        );
+        const parentMatches = matches.slice(0, bIdx);
+        const outcomes = parentMatches.length
+          ? await runLoaders(
+              parentMatches,
+              getReq,
+              () => true,
+              searchData,
+              requestContext
+            )
+          : [];
         const redirect = redirectOf(outcomes);
         if (redirect) {
           return toRedirectResponse(
@@ -333,7 +336,7 @@ export const createStaticHandler = (
           );
         }
         const { loaderData, errors: loaderErrors } = collect(
-          matches,
+          parentMatches,
           outcomes,
           {}
         );
@@ -553,6 +556,9 @@ export const createStaticHandler = (
             next
           );
           if (returned instanceof Response) {
+            if (returned === carrier || returned === nextRes) {
+              return returned;
+            }
             if (isRedirectResponse(returned)) {
               innerContext = undefined;
               carrier = undefined;
@@ -564,11 +570,8 @@ export const createStaticHandler = (
                 isDataRequest
               );
             }
-            if (returned !== carrier && returned !== nextRes) {
-              innerContext = undefined;
-              carrier = undefined;
-              return returned;
-            }
+            innerContext = undefined;
+            carrier = undefined;
             return returned;
           }
           if (!calledNext) return await next();

@@ -41,7 +41,6 @@ type BlockerStore = {
   entries: Set<BlockerEntry>;
   keyToIdx: Map<string, number>;
   committedIdx: number;
-  topIdx: number;
   ignorePopCount: number;
   bypassNextPop: boolean;
   pending: PendingTransition | null;
@@ -83,7 +82,6 @@ const getStore = (router: Router): BlockerStore | null => {
     entries: new Set(),
     keyToIdx,
     committedIdx: initialIdx,
-    topIdx: initialIdx,
     ignorePopCount: 0,
     bypassNextPop: false,
     pending: null,
@@ -98,7 +96,10 @@ const getStore = (router: Router): BlockerStore | null => {
       return;
     }
     if (next.historyAction === 'PUSH') {
-      created.committedIdx = ++created.topIdx;
+      created.committedIdx += 1;
+      created.keyToIdx.forEach((idx, key) => {
+        if (idx >= created.committedIdx) created.keyToIdx.delete(key);
+      });
       created.keyToIdx.set(next.location.key, created.committedIdx);
     } else if (next.historyAction === 'REPLACE') {
       created.keyToIdx.set(next.location.key, created.committedIdx);

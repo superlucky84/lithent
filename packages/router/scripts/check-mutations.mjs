@@ -292,7 +292,7 @@ const mutations = [
     id: 'prerender-skip-dynamic',
     rule: 'collectStaticPaths skips dynamic :param and * splat branches (DC-39, #163)',
     file: 'src/prerender.ts',
-    find: '      if (segs.some(isDynamicSegment)) continue;\n',
+    find: '        if (segs.some(isDynamicSegment)) continue;\n',
     replace: '',
     tests: ['src/tests/prerender.test.ts'],
   },

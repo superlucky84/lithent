@@ -985,6 +985,8 @@ export const createRouter = ({
     return out;
   };
 
+  let vtSeq = 0;
+
   const emit = (next: Partial<RouterState>, final: boolean, vt?: boolean) => {
     state = { ...state, ...next };
     const snapshot = state;
@@ -998,14 +1000,16 @@ export const createRouter = ({
           })
         : null;
     if (doc && typeof doc.startViewTransition === 'function') {
+      const seq = ++vtSeq;
       internals?.v?.(snapshot.location);
       const transition = doc.startViewTransition(async () => {
         notify();
         await core.nextTick();
       });
-      Promise.resolve(transition && transition.finished).finally(() =>
-        internals?.v?.(null)
-      );
+      const done = () => {
+        if (vtSeq === seq) internals?.v?.(null);
+      };
+      Promise.resolve(transition && transition.finished).then(done, done);
       return;
     }
     const deferred = priority === 'deferred' || (final && priority === 'auto');
@@ -1478,11 +1482,15 @@ export const createRouter = ({
       }
       return options.revalidate !== false &&
         (!routeId || state.matches.some(m => m.route.id === routeId))
-        ? startNavigation({ ...state.location }, 'REPLACE', {
-            preventScrollReset: true,
-            forceRevalidate: routeId || true,
-            explicitInvalidate: true,
-          })
+        ? startNavigation(
+            createLocation(state.location, state.location.state),
+            'REPLACE',
+            {
+              preventScrollReset: true,
+              forceRevalidate: routeId || true,
+              explicitInvalidate: true,
+            }
+          )
         : Promise.resolve();
     },
     preloadRoute(to) {

@@ -298,6 +298,79 @@ describe('Server route middleware (#163)', () => {
     const html = renderToString(<StaticRouterProvider context={errCtx} />);
     expect(html).toContain('<div id="err">403:Forbidden</div>');
   });
+
+  it('preserves single basename on redirects through ancestor middleware and does not mask middleware errors with child validateSearch', async () => {
+    const Err = mount<RouteErrorBoundaryProps>(() => p => (
+      <div id="err">
+        {isRouteErrorResponse(p.error)
+          ? `${p.error.status}:${String(p.error.data)}`
+          : (p.error as Error).message}
+      </div>
+    ));
+
+    let childSearchRuns = 0;
+    const routes: RouteObject[] = [
+      {
+        id: 'root',
+        path: '/',
+        ErrorBoundary: Err,
+        middleware: [
+          async ({ request }, next) => {
+            if (new URL(request.url).searchParams.get('deny') === '1') {
+              throw data('Forbidden', 403);
+            }
+            const res = await next();
+            res.headers.set('X-Trace', 'outer');
+            return res;
+          },
+        ],
+        Component: mount(() => () => <Outlet />),
+        children: [
+          {
+            id: 'secret',
+            path: 'secret',
+            middleware: [
+              async (_args, next) => {
+                const res = await next();
+                res.headers.set('X-Inner', '1');
+                return res;
+              },
+            ],
+            validateSearch: raw => {
+              childSearchRuns += 1;
+              if (!raw.q) throw new Error('q required');
+              return { q: String(raw.q) };
+            },
+            loader: () => redirect('/login'),
+            Component: mount(() => () => <span>secret</span>),
+          },
+        ],
+      },
+    ];
+
+    const handler = createStaticHandler(routes, { basename: '/app' });
+
+    // C-3: redirect from child loader passes through two ancestor middlewares without duplicating /app
+    const redir = await handler.query(
+      new Request('http://localhost/app/secret?q=ok')
+    );
+    if (!(redir instanceof Response)) throw new Error('expected redirect');
+    expect(redir.status).toBe(302);
+    expect(redir.headers.get('Location')).toBe('/app/login');
+    expect(redir.headers.get('X-Inner')).toBe('1');
+    expect(redir.headers.get('X-Trace')).toBe('outer');
+
+    // W-3: parent middleware 403 is not masked by child validateSearch throwing
+    childSearchRuns = 0;
+    const denied = await handler.query(
+      new Request('http://localhost/app/secret?deny=1')
+    );
+    if (denied instanceof Response) throw new Error('expected error context');
+    expect(childSearchRuns).toBe(0);
+    expect(denied.statusCode).toBe(403);
+    const html = renderToString(<StaticRouterProvider context={denied} />);
+    expect(html).toContain('<div id="err">403:Forbidden</div>');
+  });
 });
 
 describe('Client route clientMiddleware (#163)', () => {

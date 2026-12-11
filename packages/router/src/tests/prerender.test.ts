@@ -45,6 +45,8 @@ describe('SSG prerendering (#163)', () => {
       route('posts/:id', 'routes/post.tsx', [
         route('comments', 'routes/comments.tsx'),
       ]),
+      route('en?/guide', 'routes/guide.tsx'),
+      route(':lang?/pricing', 'routes/pricing.tsx'),
       route('*', 'routes/not-found.tsx'),
     ];
 
@@ -53,6 +55,9 @@ describe('SSG prerendering (#163)', () => {
       '/about',
       '/docs',
       '/docs/intro',
+      '/en/guide',
+      '/guide',
+      '/pricing',
     ]);
   });
 
@@ -105,7 +110,7 @@ describe('SSG prerendering (#163)', () => {
     const homeHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
     expect(homeHtml.startsWith('<!doctype html><html')).toBe(true);
     expect(homeHtml).toContain('<h1>Home Page</h1>');
-    expect(homeHtml).toContain('window.__LITHENT_ROUTER__=');
+    expect(homeHtml).toContain('window.__lithentRouterState=');
     expect(homeHtml).toContain('"Home Page"');
 
     const postHtml = readFileSync(
@@ -134,6 +139,80 @@ describe('SSG prerendering (#163)', () => {
     expect(existsSync(join(customDir, 'posts/custom/index.data.json'))).toBe(
       false
     );
+  });
+
+  it('guards outDir against path traversal, preserves $-patterns in HTML/JSON, and supports basename', async () => {
+    const baseDir = makeTemp('lithent-prerender-edge-');
+    const outDir = join(baseDir, 'dist');
+
+    const routes: RouteObject[] = [
+      {
+        id: 'root',
+        path: '/',
+        Component: mount(() => () => h('main', {}, h(Outlet, {}))),
+        children: [
+          {
+            id: 'home',
+            index: true,
+            loader: () => ({ price: "$10 & $20 ($& $' $$)" }),
+            Component: mount<{ loaderData: { price: string } }>(
+              () => p => h('p', {}, `Price: ${p.loaderData.price}`)
+            ),
+          },
+          {
+            id: 'about',
+            path: 'about',
+            loader: () => ({ copy: 'Under basename' }),
+            Component: mount<{ loaderData: { copy: string } }>(
+              () => p => h('h2', {}, p.loaderData.copy)
+            ),
+          },
+        ],
+      },
+    ];
+
+    // C-1: reject traversal, backslashes, and query/hash paths
+    for (const badPath of [
+      '/../escaped',
+      '../../pwned',
+      '/foo\\bar',
+      '/about?tab=1',
+      '/about#sec',
+    ]) {
+      await expect(
+        prerenderRoutes({ routes, outDir, paths: [badPath] })
+      ).rejects.toThrow(/Invalid prerender path/);
+    }
+    expect(existsSync(join(baseDir, 'escaped'))).toBe(false);
+
+    // C-2 + C-4: template injection with $-patterns + non-root basename
+    const template =
+      '<!doctype html><html><body><div id="root"></div></body></html>';
+    const res = await prerenderRoutes({
+      routes,
+      outDir,
+      paths: ['/', '/about'],
+      basename: '/docs',
+      template,
+    });
+    expect(res.files).toEqual(['index.html', 'about/index.html']);
+
+    const homeHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+    expect(homeHtml).toContain(
+      '<div id="root"><main><p>Price: $10 &amp; $20 ($&amp; $\' $$)</p></main></div>'
+    );
+    const match = homeHtml.match(
+      /<script>window\.__lithentRouterState=(.*);<\/script>/
+    );
+    expect(match).not.toBeNull();
+    const hydrated = JSON.parse(match![1]);
+    expect(hydrated.loaderData.home).toEqual({
+      price: "$10 & $20 ($& $' $$)",
+    });
+
+    const aboutHtml = readFileSync(join(outDir, 'about/index.html'), 'utf8');
+    expect(aboutHtml).toContain('<h2>Under basename</h2>');
+    expect(aboutHtml).not.toContain('404');
   });
 
   it('integrates with Vite production build for prerender: true and async dynamic path lists', async () => {
@@ -241,7 +320,7 @@ export default [
     expect(autoHome).toContain(
       '<div id="root"><main><h1>Welcome Static</h1></main></div>'
     );
-    expect(autoHome).toContain('window.__LITHENT_ROUTER__=');
+    expect(autoHome).toContain('window.__lithentRouterState=');
 
     const autoAbout = readFileSync(
       join(dir, 'dist-auto/about/index.html'),

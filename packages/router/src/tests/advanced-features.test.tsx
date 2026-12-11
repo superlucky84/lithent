@@ -13,6 +13,7 @@ import {
   createRouterHooks,
   redirect,
   useLocation,
+  useSubmit,
   useViewTransitionState,
 } from '../index';
 import type { RouteObject, RouteProps } from '../index';
@@ -376,5 +377,154 @@ describe('View Transitions & useViewTransitionState (#163)', () => {
     if (ctx instanceof Response) throw new Error('unexpected redirect');
     const html = renderToString(<StaticRouterProvider context={ctx} />);
     expect(html).toContain('<div id="ssr-vt">false</div>');
+  });
+
+  it('handles overlapping View Transitions and rejected finished promises without clobbering active state (W-4)', async () => {
+    const deferreds: {
+      resolve: () => void;
+      reject: (err: unknown) => void;
+    }[] = [];
+    const startViewTransition = vi.fn((cb: () => Promise<void>) => {
+      void cb();
+      return {
+        finished: new Promise<void>((resolve, reject) => {
+          deferreds.push({ resolve, reject });
+        }),
+      };
+    });
+    (
+      document as unknown as {
+        startViewTransition?: typeof startViewTransition;
+      }
+    ).startViewTransition = startViewTransition;
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    cleanups.push(() => process.off('unhandledRejection', onUnhandled));
+
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          Component: mount(() => {
+            const toB = useViewTransitionState('/b');
+            const toC = useViewTransitionState('/c');
+            return () => (
+              <div>
+                <span id="vt-b">{String(toB.value)}</span>
+                <span id="vt-c">{String(toC.value)}</span>
+                <Outlet />
+              </div>
+            );
+          }),
+          children: [
+            {
+              id: 'a',
+              index: true,
+              Component: mount(() => () => <span>A</span>),
+            },
+            {
+              id: 'b',
+              path: 'b',
+              Component: mount(() => () => <span>B</span>),
+            },
+            {
+              id: 'c',
+              path: 'c',
+              Component: mount(() => () => <span>C</span>),
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/'] }
+    );
+    cleanups.push(() => router.dispose());
+    await router.ready();
+
+    const { host } = mountInto(<RouterProvider router={router} />);
+    await flush();
+
+    // Start transition 1 -> /b, then immediately overlap with transition 2 -> /c
+    await router.navigate('/b', { viewTransition: true });
+    await flush();
+    expect(host.querySelector('#vt-b')!.textContent).toBe('true');
+
+    await router.navigate('/c', { viewTransition: true });
+    await flush();
+    expect(host.querySelector('#vt-c')!.textContent).toBe('true');
+
+    // Transition 1 aborts (rejects) while transition 2 is still in progress
+    deferreds[0].reject(new DOMException('Transition skipped', 'AbortError'));
+    await flush();
+    await new Promise(r => setTimeout(r, 0));
+
+    expect(unhandled).toEqual([]);
+    expect(host.querySelector('#vt-c')!.textContent).toBe('true');
+
+    // Only when transition 2 completes does vt-c reset to false
+    deferreds[1].resolve();
+    await flush();
+    expect(host.querySelector('#vt-c')!.textContent).toBe('false');
+  });
+
+  it('strips #/ prefix when submitting a Form DOM element via useSubmit() under createHashRouter (S-1)', async () => {
+    window.history.replaceState(null, '', '/#/app/');
+    let submitRef!: ReturnType<typeof useSubmit>;
+
+    const Home = mount(() => {
+      submitRef = useSubmit();
+      return () => (
+        <Form method="get" action="/search" id="hash-form">
+          <input name="q" value="lithent" />
+        </Form>
+      );
+    });
+
+    const router = createHashRouter(
+      [
+        {
+          id: 'root',
+          path: '/',
+          Component: mount(() => () => <Outlet />),
+          children: [
+            { id: 'home', index: true, Component: Home },
+            {
+              id: 'search',
+              path: 'search',
+              Component: mount(() => {
+                const loc = useLocation();
+                return () => (
+                  <span id="hash-result">
+                    {loc.value.pathname + loc.value.search}
+                  </span>
+                );
+              }),
+            },
+          ],
+        },
+      ],
+      { basename: '/app' }
+    );
+    cleanups.push(() => router.dispose());
+    await router.ready();
+
+    const { host } = mountInto(<RouterProvider router={router} />);
+    await flush();
+
+    const form = host.querySelector('#hash-form') as HTMLFormElement;
+    expect(form.getAttribute('action')).toBe('#/app/search');
+
+    await submitRef(form);
+    await flush();
+
+    expect(router.state.location.pathname).toBe('/app/search');
+    expect(router.state.location.search).toBe('?q=lithent');
+    expect(host.querySelector('#hash-result')!.textContent).toBe(
+      '/search?q=lithent'
+    );
   });
 });

@@ -123,18 +123,16 @@ export const resolveTo = (
   return resolvePath(path, from);
 };
 
-/** Strips router `basename` from an absolute DOM `action`/`formaction` attribute. */
+/** Strips hash prefix (`#/`) and router `basename` from an absolute DOM `action`/`formaction` attribute. */
 export const stripActionBasename = (action: To, basename: string): To => {
-  if (
-    typeof action !== 'string' ||
-    action.charAt(0) !== '/' ||
-    action.charAt(1) === '/'
-  ) {
+  if (typeof action !== 'string') return action;
+  const raw = action.startsWith('#/') ? action.slice(1) : action;
+  if (raw.charAt(0) !== '/' || raw.charAt(1) === '/') {
     return action;
   }
-  const parsed = parsePath(action);
+  const parsed = parsePath(raw);
   const stripped = stripBasename(parsed.pathname || '/', basename);
-  return stripped != null ? { ...parsed, pathname: stripped } : action;
+  return stripped != null ? { ...parsed, pathname: stripped } : raw;
 };
 
 /**

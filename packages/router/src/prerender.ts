@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { h } from 'lithent';
 import type { TagFunction } from 'lithent';
 import { renderToString } from 'lithent/ssr';
+import { explodeOptionalSegments } from './match';
 import type { RouteObject } from './router';
 import type { RouteConfigEntry } from './routes';
 import {
@@ -72,8 +73,31 @@ const isDynamicSegment = (segment: string) =>
   segment.startsWith(':') || segment === '*';
 
 const normalizeStaticPath = (raw: string): string => {
-  const cleaned = '/' + raw.replace(/^\/+|\/+$/g, '');
-  return cleaned === '' ? '/' : cleaned;
+  if (raw.includes('\0') || raw.includes('\\') || /[?#]/.test(raw)) {
+    throw new Error(`Invalid prerender path "${raw}"`);
+  }
+  const segs = raw.split('/').filter(Boolean);
+  for (const seg of segs) {
+    if (seg === '.' || seg === '..') {
+      throw new Error(`Invalid prerender path "${raw}"`);
+    }
+  }
+  return segs.length ? '/' + segs.join('/') : '/';
+};
+
+const resolveOutFile = (outRoot: string, rel: string): string => {
+  const target = resolve(outRoot, rel);
+  const relToRoot = relative(outRoot, target);
+  if (
+    relToRoot === '' ||
+    relToRoot === '..' ||
+    relToRoot.startsWith('../') ||
+    relToRoot.startsWith('..\\') ||
+    isAbsolute(relToRoot)
+  ) {
+    throw new Error(`Prerender output path escapes outDir: "${rel}"`);
+  }
+  return target;
 };
 
 /**
@@ -88,22 +112,29 @@ export const collectStaticPaths = (
 
   const walk = (list: RouteConfigEntry[], prefix: string) => {
     for (const entry of list) {
-      const segs = (entry.path || '').split('/').filter(Boolean);
-      if (segs.some(isDynamicSegment)) continue;
+      const rawPath = entry.path || '';
+      const variants = rawPath.includes('?')
+        ? explodeOptionalSegments(rawPath)
+        : [rawPath];
 
-      const joined = segs.length
-        ? normalizeStaticPath([prefix, ...segs].join('/'))
-        : prefix || '/';
+      for (const variant of variants) {
+        const segs = variant.split('/').filter(Boolean);
+        if (segs.some(isDynamicSegment)) continue;
 
-      if (entry.index) {
-        found.add(joined);
-        continue;
-      }
+        const joined = segs.length
+          ? normalizeStaticPath([prefix, ...segs].join('/'))
+          : prefix || '/';
 
-      if (entry.children && entry.children.length) {
-        walk(entry.children, joined === '/' ? '' : joined);
-      } else if (entry.path !== undefined) {
-        found.add(joined);
+        if (entry.index) {
+          found.add(joined);
+          continue;
+        }
+
+        if (entry.children && entry.children.length) {
+          walk(entry.children, joined === '/' ? '' : joined);
+        } else if (entry.path !== undefined) {
+          found.add(joined);
+        }
       }
     }
   };
@@ -119,20 +150,20 @@ const injectIntoTemplate = (
 ): string => {
   let out = template;
   if (out.includes('<!--app-html-->')) {
-    out = out.replace('<!--app-html-->', bodyHtml);
+    out = out.replace('<!--app-html-->', () => bodyHtml);
   } else if (/<div\s+id=["'](?:root|app)["'][^>]*><\/div>/i.test(out)) {
     out = out.replace(
       /(<div\s+id=["'](?:root|app)["'][^>]*>)(<\/div>)/i,
-      `$1${bodyHtml}$2`
+      (_m, open: string, close: string) => `${open}${bodyHtml}${close}`
     );
   } else if (/<\/body>/i.test(out)) {
-    out = out.replace(/<\/body>/i, `${bodyHtml}</body>`);
+    out = out.replace(/<\/body>/i, () => `${bodyHtml}</body>`);
   } else {
     out += bodyHtml;
   }
 
   if (/<\/body>/i.test(out)) {
-    return out.replace(/<\/body>/i, `${hydrationScript}</body>`);
+    return out.replace(/<\/body>/i, () => `${hydrationScript}</body>`);
   }
   return out + hydrationScript;
 };
@@ -148,7 +179,7 @@ const assembleHtml = (
       ? bodyHtml
       : `<!doctype html>${bodyHtml}`;
     return /<\/body>/i.test(withDoctype)
-      ? withDoctype.replace(/<\/body>/i, `${hydrationScript}</body>`)
+      ? withDoctype.replace(/<\/body>/i, () => `${hydrationScript}</body>`)
       : withDoctype + hydrationScript;
   }
   if (template) {
@@ -194,13 +225,17 @@ export const prerenderRoutes = async ({
     StaticRouterProvider,
     serializeHydrationData,
   };
-  const handler = rt.createStaticHandler(routes, { basename });
+  const base = normalizeStaticPath(basename);
+  const outRoot = resolve(outDir);
+  const handler = rt.createStaticHandler(routes, { basename: base });
   const files: string[] = [];
   const renderedPaths: string[] = [];
   const uniquePaths = [...new Set(paths.map(normalizeStaticPath))];
 
   for (const urlPath of uniquePaths) {
-    const reqUrl = new URL(urlPath, origin).href;
+    const reqPath =
+      base === '/' ? urlPath : urlPath === '/' ? base : `${base}${urlPath}`;
+    const reqUrl = new URL(reqPath, origin).href;
     const result = await handler.query(new Request(reqUrl));
     if (result instanceof Response) continue;
 
@@ -210,7 +245,7 @@ export const prerenderRoutes = async ({
       })
     );
     const serialized = rt.serializeHydrationData(result);
-    const hydrationScript = `<script>window.__LITHENT_ROUTER__=${serialized};</script>`;
+    const hydrationScript = `<script>window.__lithentRouterState=${serialized};</script>`;
 
     const html = render
       ? await render({
@@ -223,14 +258,14 @@ export const prerenderRoutes = async ({
       : assembleHtml(bodyHtml, hydrationScript, template);
 
     const { htmlRel, dataRel } = outputFilesForPath(urlPath);
-    const htmlAbs = join(outDir, htmlRel);
+    const htmlAbs = resolveOutFile(outRoot, htmlRel);
     mkdirSync(dirname(htmlAbs), { recursive: true });
     writeFileSync(htmlAbs, html, 'utf8');
     files.push(htmlRel);
     renderedPaths.push(urlPath);
 
     if (emitData) {
-      const dataAbs = join(outDir, dataRel);
+      const dataAbs = resolveOutFile(outRoot, dataRel);
       mkdirSync(dirname(dataAbs), { recursive: true });
       writeFileSync(
         dataAbs,

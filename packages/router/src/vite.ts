@@ -170,6 +170,10 @@ const revalidate = () => {
       const { pathname, search, hash, state } = router.state.location;
       // The same URL with a hash only scrolls to it.
       if (hash) return reload();
+      if (router.invalidate) {
+        router.invalidate();
+        return;
+      }
       const base = router.basename === '/' ? '' : router.basename;
       router.navigate(
         { pathname: pathname.slice(base.length) || '/', search },

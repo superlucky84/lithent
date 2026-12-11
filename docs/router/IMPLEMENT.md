@@ -24,6 +24,16 @@
 | 15 | #151 서버 전용 `loader`·`clientLoader`·`?_data=` 배치 요청·Vite AST 라우트 분할 | done |
 | 16 | #152 TanStack 후보 (`validateSearch`, `staleTime`/`invalidate`, `preloadRoute`/`<Link preload />`) | done |
 | 17 | Test Hardening·크기 예산(DC-28)·Integration Test·문서 동기화 | done |
+| 18 | #155 `lithent/helper` `<ErrorBoundary resetKeys>` 및 라우터 `resets` 제거 | done |
+| 19 | #154 `lithent/ssr`·`lithent/helper`·`lithent/test` concurrent alias 실측 및 수정 | done |
+| 20 | #149 라우트 `action`·`<Form>`·`useSubmit`·`useActionData`·SSR POST·AST 분할 | done |
+| 21 | #160 `useFetcher`·`useFetchers`·`<fetcher.Form>` (비이동 mutation·load) | done |
+| 22 | #161 라우트 타입 생성 (`+types`) 및 CLI (`lithent-router typegen`) | done |
+| 23 | Test Hardening·Integration Test·문서 동기화 | done |
+| 24 | #162 세밀한 내비게이션 제어 (`shouldRevalidate`·`useBlocker`) | done |
+| 25 | #163 라우트 `middleware`·`clientMiddleware` & `context` + AST 분할 | done |
+| 26 | #163 정적 프리렌더링(SSG), View Transitions, Hash History | done |
+| 27 | Test Hardening·크기 예산(DC-40)·Integration Test·문서 동기화 | done |
 
 ## Phase 0 — 문서 작성: done
 

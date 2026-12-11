@@ -7,6 +7,7 @@ import {
   Outlet,
   RouterProvider,
   createMemoryRouter,
+  createRouter,
   createRouterHooks,
   data,
   useBlocker,
@@ -16,11 +17,14 @@ import {
 import type {
   Blocker,
   BlockerFunctionArgs,
+  History,
+  Location,
   RouteErrorBoundaryProps,
   RouteObject,
   RouteProps,
   ShouldRevalidateFunctionArgs,
 } from '../index';
+import { createLocation } from '../history';
 import { StaticRouterProvider, createStaticHandler } from '../server';
 
 const cleanups: (() => void)[] = [];
@@ -632,5 +636,126 @@ describe('useBlocker (#162)', () => {
     if (context instanceof Response) throw new Error('unexpected redirect');
     const html = renderToString(<StaticRouterProvider context={context} />);
     expect(html).toContain('<div id="ssr-blocker">unblocked</div>');
+  });
+
+  it('tracks browser-like history indices accurately across Back -> Push -> Back (W-2)', async () => {
+    const entries: Location[] = [createLocation('/a', null, 'k-a')];
+    let index = 0;
+    const listeners = new Set<(loc: Location) => void>();
+    const goCalls: number[] = [];
+
+    // Custom History not registered in memoryHistoryIndex (mimics createBrowserHistory)
+    const browserLikeHistory: History = {
+      get location() {
+        return entries[index];
+      },
+      origin: 'http://localhost',
+      push(location) {
+        entries.splice(++index, entries.length, location);
+      },
+      replace(location) {
+        entries[index] = location;
+      },
+      go(delta) {
+        goCalls.push(delta);
+        const next = index + delta;
+        // Real window.history.go() is a silent no-op when out of bounds.
+        if (next < 0 || next >= entries.length) return;
+        if (next === index) return;
+        index = next;
+        listeners.forEach(fn => fn(entries[index]));
+      },
+      listen(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+
+    let shouldBlock = false;
+    let blockerRef!: Blocker;
+
+    const router = createRouter({
+      history: browserLikeHistory,
+      routes: [
+        {
+          id: 'root',
+          path: '/',
+          Component: mount(() => {
+            blockerRef = useBlocker(() => shouldBlock);
+            return () => <Outlet />;
+          }),
+          children: [
+            {
+              id: 'a',
+              path: 'a',
+              Component: mount(() => () => <span>A</span>),
+            },
+            {
+              id: 'b',
+              path: 'b',
+              Component: mount(() => () => <span>B</span>),
+            },
+            {
+              id: 'c',
+              path: 'c',
+              Component: mount(() => () => <span>C</span>),
+            },
+            {
+              id: 'd',
+              path: 'd',
+              Component: mount(() => () => <span>D</span>),
+            },
+          ],
+        },
+      ],
+    });
+    cleanups.push(() => router.dispose());
+    await router.ready();
+
+    mountInto(<RouterProvider router={router} />);
+    await flush();
+
+    // /a(0) -> /b(1) -> /c(2) -> Back(/b, 1) -> Push(/d, 2)
+    await router.navigate('/b');
+    await router.navigate('/c');
+    browserLikeHistory.go(-1);
+    await flush();
+    expect(router.state.location.pathname).toBe('/b');
+
+    await router.navigate('/d');
+    await flush();
+    expect(router.state.location.pathname).toBe('/d');
+    expect(index).toBe(2);
+
+    // Block Back from /d(2) to /b(1): delta must be +1 (not +2!)
+    shouldBlock = true;
+    goCalls.length = 0;
+    browserLikeHistory.go(-1);
+    await flush();
+
+    expect(blockerRef.state).toBe('blocked');
+    expect(blockerRef.location?.pathname).toBe('/b');
+    expect(goCalls).toEqual([-1, 1]);
+    expect(index).toBe(2);
+    expect(router.state.location.pathname).toBe('/d');
+
+    // reset() keeps history cleanly on /d
+    blockerRef.reset();
+    await flush();
+    expect(blockerRef.state).toBe('unblocked');
+    expect(index).toBe(2);
+
+    // Trigger Back again and proceed(): must navigate cleanly to /b(1)
+    goCalls.length = 0;
+    browserLikeHistory.go(-1);
+    await flush();
+    expect(blockerRef.state).toBe('blocked');
+    blockerRef.proceed();
+    await flush();
+
+    expect(goCalls).toEqual([-1, 1, -1]);
+    expect(index).toBe(1);
+    expect(router.state.location.pathname).toBe('/b');
+    expect(blockerRef.state).toBe('unblocked');
   });
 });

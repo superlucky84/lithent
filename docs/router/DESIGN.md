@@ -1,7 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 13~20 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155)** — 확정: DC-1~DC-35 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
+- 상태: **Phase 13~27 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155·#160·#161·#162·#163)** — 확정: DC-1~DC-40 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
   ([IMPLEMENT.md](./IMPLEMENT.md))
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다

@@ -238,9 +238,11 @@ export default mount<Route.ComponentProps>((_renew, props) => () => (
 ```
 
 Generated namespaces provide `Route.LoaderArgs`, `Route.ClientLoaderArgs`,
-`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.ComponentProps`,
-`Route.ErrorBoundaryProps`, and `Route.MetaArgs` with typed `params`, `search`,
-`loaderData`, `actionData`, and parent `matches` — with **0B** runtime overhead.
+`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.MiddlewareArgs`,
+`Route.ClientMiddlewareArgs`, `Route.ShouldRevalidateFunctionArgs`,
+`Route.ComponentProps`, `Route.ErrorBoundaryProps`, and `Route.MetaArgs` with
+typed `params`, `search`, `loaderData`, `actionData`, and parent `matches` —
+with **0B** runtime overhead.
 
 For CI `tsc --noEmit` without starting Vite, run the CLI:
 
@@ -301,7 +303,10 @@ export const loader = ({ context }) => ({ user: context.get(userContext) });
 - Server `middleware` runs parent → child in `createStaticHandler().query()`,
   sharing a fresh `RouterContextProvider` per request and propagating response
   headers onto `context.headers` and `?_data=` responses. With
-  `serverLoaders: true`, server `middleware` is stripped from client bundles.
+  `serverLoaders: true`, server `middleware` is stripped from client bundles
+  (note: on client navigations, server `middleware` runs when a `?_data=`
+  request is made for a matched server `loader`/`action`; use
+  `clientMiddleware` for purely client-side guards).
 - Browser `clientMiddleware` runs parent → child on client navigations, `<Form>`
   submissions, and `useFetcher` calls.
 
@@ -310,8 +315,9 @@ export const loader = ({ context }) => ({ user: context.get(userContext) });
 - **Static prerendering (SSG)**: enable `prerender` in `lithentRouter()`
   (`prerender: true` for all static routes, `prerender: ['/', '/posts/1']`, or
   `prerender: async () => [...]`) to emit `<path>/index.html` (with serialized
-  hydration data) and `<path>/index.data.json` during production builds, or call
-  `prerenderRoutes()` programmatically from `@lithent/router/vite`.
+  `window.__lithentRouterState` hydration data) and `<path>/index.data.json`
+  during production builds, or call `prerenderRoutes()` programmatically from
+  `@lithent/router/vite`.
 - **View Transitions**: pass `viewTransition` on `<Link>`, `<NavLink>`, `<Form>`,
   `navigate()`, or `submit()` to wrap the DOM commit in
   `document.startViewTransition` (gracefully degrading when unsupported), and
