@@ -1,5 +1,10 @@
 import { h, mount, mountCallback, updateCallback } from 'lithent';
-import { appLocation, routerOf, scrollScripts } from './context';
+import {
+  appLocation,
+  routerOf,
+  scriptPayloads,
+  scrollScripts,
+} from './context';
 import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
 import type { Location } from './history';
@@ -41,9 +46,8 @@ export const ScrollRestoration = /*#__PURE__*/ mount<ScrollRestorationProps>(
     // browser hydrates the same element and leaves the text alone.
     // No `nonce` attribute without a nonce (not `nonce="undefined"`).
     const make = scrollScripts.get(router);
-    const attributes: Record<string, unknown> = props.nonce
-      ? { nonce: props.nonce }
-      : {};
+    const nonce = props.nonce ?? scriptPayloads.get(router)?.nonce;
+    const attributes: Record<string, unknown> = nonce ? { nonce } : {};
     if (make) {
       attributes.innerHTML = make(
         storageKey,

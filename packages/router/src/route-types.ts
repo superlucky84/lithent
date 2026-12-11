@@ -1,6 +1,7 @@
 import type { DataWithResponseInit } from './errors';
 import type { Location } from './history';
 import type { UIMatch } from './hooks';
+import type { RouterContextProvider } from './route-context';
 import type { SearchData } from './router';
 import type { Params } from './types';
 
@@ -72,8 +73,18 @@ export type CreateRouteMatch<Id extends string, P extends Params, M> = {
 
 export type CreateLoaderArgs<P extends Params, M> =
   HasSearchValidator<M> extends true
-    ? { params: P; request: Request; search: InferSearchData<M> }
-    : { params: P; request: Request; search?: unknown };
+    ? {
+        params: P;
+        request: Request;
+        search: InferSearchData<M>;
+        context: RouterContextProvider;
+      }
+    : {
+        params: P;
+        request: Request;
+        search?: unknown;
+        context: RouterContextProvider;
+      };
 
 export type CreateClientLoaderArgs<P extends Params, M> = CreateLoaderArgs<
   P,
@@ -85,6 +96,7 @@ export type CreateClientLoaderArgs<P extends Params, M> = CreateLoaderArgs<
 export type CreateActionArgs<P extends Params> = {
   params: P;
   request: Request;
+  context: RouterContextProvider;
 };
 
 export type CreateClientActionArgs<
@@ -92,6 +104,18 @@ export type CreateClientActionArgs<
   M,
 > = CreateActionArgs<P> & {
   serverAction: () => Promise<ModuleServerActionData<M>>;
+};
+
+export type CreateMiddlewareArgs<P extends Params> = {
+  request: Request;
+  params: P;
+  context: RouterContextProvider;
+};
+
+export type CreateClientMiddlewareArgs<P extends Params> = {
+  request: Request;
+  params: P;
+  context: RouterContextProvider;
 };
 
 export type CreateComponentProps<
@@ -123,4 +147,12 @@ export type CreateMetaArgs<
   location: Location;
   matches: Matches;
   error?: unknown;
+};
+
+export type CreateShouldRevalidateArgs<P extends Params = Params> = Omit<
+  import('./router').ShouldRevalidateFunctionArgs,
+  'currentParams' | 'nextParams'
+> & {
+  currentParams: P;
+  nextParams: P;
 };

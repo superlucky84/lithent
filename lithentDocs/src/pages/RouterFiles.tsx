@@ -77,7 +77,7 @@ const copy = {
       'Framework mode takes the routes from src/routes.ts, which runs in Node when the app builds and while the dev server runs. It can list routes with helpers, read them from file names with flatRoutes(), use a convention of your own, or mix all three. The page files are the same route modules as in data mode.',
     plugin: 'The Vite plugin',
     pluginText:
-      'The plugin runs src/routes.ts, serves the routes as the virtual module virtual:lithent-router/routes, puts every route module in its own chunk and writes lithent-router-manifest.json for the server. In development, editing routes.ts or adding and removing a route file reloads the page. Editing a route module keeps the page: @lithent/lithent-vite updates its components, the plugin its loader and handle, and when the loader, the handle or a file the module imports changes, the loaders of the screen run again. The app directory is src (appDirectory changes it), with src/root.tsx as the root route.',
+      'The plugin runs src/routes.ts, serves the routes as the virtual module virtual:lithent-router/routes, puts every route module in its own chunk and writes lithent-router-manifest.json for the server. It also aligns Vite ssr.noExternal and Vitest test.server.deps.inline so lithent-concurrent aliases share one core. In development, editing routes.ts or adding and removing a route file reloads the page. Editing a route module keeps the page: @lithent/lithent-vite updates its components, the plugin hot-replaces its loader, action, clientLoader, clientAction, validateSearch, shouldRevalidate, clientMiddleware, meta, links and handle, and re-runs active loaders when data exports or their imports change. The app directory is src (appDirectory changes it), with src/root.tsx as the root route.',
     types:
       "Reference the virtual module's types once, for example in src/vite-env.d.ts:",
     flat: 'File names: flatRoutes()',
@@ -93,6 +93,22 @@ const copy = {
     ownText:
       "routes.ts is plain code, so a folder convention takes a few lines. In this example folder depth is nesting, as in TanStack Router; React Router's convention instead nests with dots and makes a folder one route. The function runs in the router's tests.",
     ownUse: 'Use it from routes.ts, alone or with the others:',
+    serverLoaders: 'Server-only loaders, actions and middleware',
+    serverLoadersText:
+      'Pass serverLoaders: true to lithentRouter() (opt-in; defaults to false) to strip server loader, action, middleware and their server-only imports from client route chunks at build time.',
+    serverLoadersNotes: [
+      'Client navigations batch matched server loaders into a single ?_data= GET request, and server actions submit via ?_data= POST/PUT/PATCH/DELETE — both answered automatically by createStaticHandler().query(request).',
+      'Export clientLoader({ params, request, serverLoader, search }) (with optional clientLoader.hydrate = true) and clientAction({ params, request, serverAction }) for browser-side caching, optimistic updates or calling the server handler.',
+      'Server middleware runs on document requests and on ?_data= requests when a matched route has a server loader or action; use clientMiddleware for purely client-side guards.',
+    ],
+    typegen: 'Route type generation (+types)',
+    typegenText:
+      'The plugin automatically generates per-route type definitions under .lithent-router/types/<route-dir>/+types/<file>.d.ts on dev start, route add/remove/rename and build (pass typegen: false to disable, or typegen: { outDir } to customize). Add rootDirs to tsconfig.json and .lithent-router to .gitignore, then import Route directly in each route module — with 0B runtime overhead.',
+    typegenNote:
+      'Generated namespaces include Route.LoaderArgs, ClientLoaderArgs, ActionArgs, ClientActionArgs, MiddlewareArgs, ClientMiddlewareArgs, ShouldRevalidateFunctionArgs, ComponentProps, ErrorBoundaryProps and MetaArgs with typed params, search, loaderData, actionData and parent matches. For CI typechecking without starting Vite, run npx lithent-router typegen.',
+    prerender: 'Static prerendering (SSG)',
+    prerenderText:
+      'Pass prerender to lithentRouter() to emit static <path>/index.html (with serialized window.__lithentRouterState hydration data) and <path>/index.data.json files during production builds. Use prerender: true for every static route, an explicit path array, an async function returning paths, or a PrerenderOptions object. You can also call prerenderRoutes() and collectStaticPaths() programmatically from @lithent/router/vite.',
     back: '← Router',
     ssr: 'Server rendering →',
   },
@@ -102,7 +118,7 @@ const copy = {
       'framework mode는 src/routes.ts에서 라우트를 가져옵니다. 이 파일은 앱을 빌드할 때와 개발 서버가 도는 동안 Node에서 실행됩니다. 헬퍼로 적거나, flatRoutes()로 파일 이름에서 읽거나, 직접 만든 규칙을 쓰거나, 셋을 섞을 수 있습니다. 페이지 파일은 data mode와 같은 라우트 모듈입니다.',
     plugin: 'Vite 플러그인',
     pluginText:
-      '플러그인은 src/routes.ts를 실행해 라우트를 가상 모듈 virtual:lithent-router/routes로 내주고, 라우트 모듈마다 chunk를 나누고, 서버가 읽을 lithent-router-manifest.json을 씁니다. 개발 중에는 routes.ts를 고치거나 라우트 파일을 더하고 지우면 페이지를 새로고침합니다. 라우트 모듈을 고치면 페이지는 그대로 두고, @lithent/lithent-vite가 컴포넌트를, 플러그인이 loader와 handle을 바꾸며, loader·handle이나 그 모듈이 가져오는 파일이 바뀌면 지금 화면의 loader를 다시 실행합니다. 앱 디렉토리는 src이고(appDirectory로 바꿈) 루트 라우트는 src/root.tsx입니다.',
+      '플러그인은 src/routes.ts를 실행해 라우트를 가상 모듈 virtual:lithent-router/routes로 내주고, 라우트 모듈마다 chunk를 나누고, 서버가 읽을 lithent-router-manifest.json을 씁니다. 또한 Vite ssr.noExternal과 Vitest test.server.deps.inline을 맞춰 lithent-concurrent alias가 한 코어를 공유하도록 합니다. 개발 중에는 routes.ts를 고치거나 라우트 파일을 더하고 지우면 페이지를 새로고침합니다. 라우트 모듈을 고치면 페이지는 그대로 두고, @lithent/lithent-vite가 컴포넌트를, 플러그인이 loader·action·clientLoader·clientAction·validateSearch·shouldRevalidate·clientMiddleware·meta·links·handle을 핫 리플레이스하며, 데이터 export나 그 모듈이 가져오는 파일이 바뀌면 지금 화면의 loader를 다시 실행합니다. 앱 디렉토리는 src이고(appDirectory로 바꿈) 루트 라우트는 src/root.tsx입니다.',
     types:
       '가상 모듈의 타입은 한 번 참조합니다. 예를 들어 src/vite-env.d.ts에서:',
     flat: '파일 이름: flatRoutes()',
@@ -118,6 +134,22 @@ const copy = {
     ownText:
       'routes.ts는 그냥 코드라서 폴더 규칙도 몇 줄이면 됩니다. 이 예제는 TanStack Router처럼 폴더 깊이가 곧 중첩입니다. React Router 규칙은 점(.)으로 중첩하고 폴더 하나를 라우트 하나로 봅니다. 이 함수는 라우터 테스트에서 실행됩니다.',
     ownUse: 'routes.ts에서 혼자 쓰거나 다른 방법과 섞어 씁니다:',
+    serverLoaders: '서버 전용 loader, action, middleware',
+    serverLoadersText:
+      'lithentRouter({ serverLoaders: true })를 켜면(선택 기능, 기본값 false) 빌드 시 클라이언트 라우트 청크에서 서버 loader, action, middleware와 서버 전용 import를 AST 단계에서 제거합니다.',
+    serverLoadersNotes: [
+      '클라이언트 이동 시 매치된 서버 loader들을 단일 ?_data= GET 요청으로 묶어 호출하고, 서버 action은 ?_data= POST/PUT/PATCH/DELETE로 제출합니다. 둘 다 createStaticHandler().query(request)가 자동으로 응답합니다.',
+      '브라우저 캐싱이나 낙관적 업데이트, 서버 핸들러 호출이 필요하면 clientLoader({ params, request, serverLoader, search })(선택적 clientLoader.hydrate = true)와 clientAction({ params, request, serverAction })을 export합니다.',
+      '서버 middleware는 문서 요청과 서버 loader/action이 있는 라우트의 ?_data= 요청에서 실행됩니다. 순수 클라이언트 가드에는 clientMiddleware를 쓰세요.',
+    ],
+    typegen: '라우트 타입 자동 생성 (+types)',
+    typegenText:
+      '플러그인은 개발 서버 시작, 라우트 파일 추가·삭제·이름 변경, 빌드 시 .lithent-router/types/<route-dir>/+types/<file>.d.ts를 자동으로 생성합니다(typegen: false로 끄거나 typegen: { outDir }로 경로 변경). tsconfig.json에 rootDirs를 설정하고 .gitignore에 .lithent-router를 추가한 뒤 각 라우트 모듈에서 Route를 바로 import하세요 — 런타임 오버헤드는 0B입니다.',
+    typegenNote:
+      '생성된 네임스페이스는 params, search, loaderData, actionData, 부모 matches 타입이 모두 연결된 Route.LoaderArgs, ClientLoaderArgs, ActionArgs, ClientActionArgs, MiddlewareArgs, ClientMiddlewareArgs, ShouldRevalidateFunctionArgs, ComponentProps, ErrorBoundaryProps, MetaArgs를 제공합니다. Vite 없이 CI에서 타입 검사할 때는 npx lithent-router typegen을 실행합니다.',
+    prerender: '정적 프리렌더링 (SSG)',
+    prerenderText:
+      'lithentRouter()에 prerender 옵션을 주면 프로덕션 빌드 때 정적 <path>/index.html(직렬화된 window.__lithentRouterState hydration 데이터 포함)과 <path>/index.data.json을 생성합니다. 모든 정적 라우트에는 prerender: true, 동적 경로까지 포함하려면 경로 배열이나 비동기 함수, 또는 PrerenderOptions 객체를 넘기세요. @lithent/router/vite의 prerenderRoutes()와 collectStaticPaths()를 코드에서 직접 호출할 수도 있습니다.',
     back: '← 라우터',
     ssr: '서버 렌더링 →',
   },
@@ -202,6 +234,83 @@ export default [
   ...(await flatRoutes({ rootDirectory: 'pages' })),
   route('legal', 'legal.mdx'),
 ];`}
+      />
+      <h2>{t.serverLoaders}</h2>
+      <p>{t.serverLoadersText}</p>
+      <ul>
+        {t.serverLoadersNotes.map(note => (
+          <li>{note}</li>
+        ))}
+      </ul>
+      <CodeBlock
+        language="tsx"
+        code={`// vite.config.ts
+export default defineConfig({
+  plugins: [lithentRouter({ serverLoaders: true }), lithentVitePlugin()],
+});
+
+// src/routes/posts.$id.tsx
+import { db } from '~/server/db'; // stripped from client bundle
+
+export async function loader({ params }: LoaderFunctionArgs) {
+  return db.posts.findUnique(params.id!);
+}
+
+export async function clientLoader({ serverLoader }: ClientLoaderFunctionArgs) {
+  const cached = readClientCache();
+  return cached ?? (await serverLoader());
+}
+clientLoader.hydrate = true;`}
+      />
+      <h2>{t.typegen}</h2>
+      <p>{t.typegenText}</p>
+      <CodeBlock
+        language="json"
+        code={`// tsconfig.json
+{
+  "include": ["src/**/*", ".lithent-router/types/**/*"],
+  "compilerOptions": {
+    "rootDirs": [".", "./.lithent-router/types"]
+  }
+}`}
+      />
+      <CodeBlock
+        language="tsx"
+        code={`// src/routes/$category.$slug.tsx
+import { mount } from 'lithent';
+import type { Route } from './+types/$category.$slug';
+
+export async function loader({ params, search }: Route.LoaderArgs) {
+  return { title: \`\${params.category}/\${params.slug}\` };
+}
+
+export function meta({ data, matches }: Route.MetaArgs) {
+  return [{ title: \`\${data.title} · \${matches[0].data.siteName}\` }];
+}
+
+export default mount<Route.ComponentProps>((_renew, props) => () => (
+  <h1>{props.loaderData.title}</h1>
+));`}
+      />
+      <p>{t.typegenNote}</p>
+      <CodeBlock
+        language="bash"
+        code={`npx lithent-router typegen
+# optional flags: --root <dir> --app-dir <dir> --out-dir <dir>`}
+      />
+      <h2>{t.prerender}</h2>
+      <p>{t.prerenderText}</p>
+      <CodeBlock
+        language="typescript"
+        code={`// vite.config.ts
+export default defineConfig({
+  plugins: [
+    lithentRouter({
+      prerender: async () => ['/', '/about', ...(await getPostSlugs())],
+    }),
+    lithentVitePlugin(),
+  ],
+});`}
       />
       <p>
         <GuideLink path="/guide/router" label={t.back} />

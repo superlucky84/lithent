@@ -783,6 +783,9 @@ describe('route module updates in development (DC-25)', () => {
         'action',
         'clientAction',
         'hasServerAction',
+        'middleware',
+        'clientMiddleware',
+        'shouldRevalidate',
         'validateSearch',
         'staleTime',
         'handle',
@@ -958,6 +961,29 @@ describe('route module updates in development (DC-25)', () => {
     await router.navigate('/b');
     expect(bRuns).toBe(3);
     expect(reload).not.toHaveBeenCalled();
+
+    // 5. W-1: HMR revalidation bypasses shouldRevalidate(() => false) and does not invoke blocker guard
+    await router.navigate('/a');
+    const runsBeforeBlocked = aRuns;
+    const guardSpy = vi.fn(() => true);
+    const { routerInternals } = await import('../router');
+    routerInternals.get(router)!.g = guardSpy;
+    hmr.routeModuleUpdated(
+      ['a'],
+      {
+        loader: () => {
+          aRuns += 1;
+          return `a-hmr-${aRuns}`;
+        },
+        shouldRevalidate: () => false,
+        staleTime: 60_000,
+      },
+      true,
+      reload
+    );
+    await flush();
+    expect(aRuns).toBe(runsBeforeBlocked + 1);
+    expect(guardSpy).not.toHaveBeenCalled();
 
     router.dispose();
   });

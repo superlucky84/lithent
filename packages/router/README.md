@@ -238,9 +238,11 @@ export default mount<Route.ComponentProps>((_renew, props) => () => (
 ```
 
 Generated namespaces provide `Route.LoaderArgs`, `Route.ClientLoaderArgs`,
-`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.ComponentProps`,
-`Route.ErrorBoundaryProps`, and `Route.MetaArgs` with typed `params`, `search`,
-`loaderData`, `actionData`, and parent `matches` — with **0B** runtime overhead.
+`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.MiddlewareArgs`,
+`Route.ClientMiddlewareArgs`, `Route.ShouldRevalidateFunctionArgs`,
+`Route.ComponentProps`, `Route.ErrorBoundaryProps`, and `Route.MetaArgs` with
+typed `params`, `search`, `loaderData`, `actionData`, and parent `matches` —
+with **0B** runtime overhead.
 
 For CI `tsc --noEmit` without starting Vite, run the CLI:
 
@@ -262,6 +264,66 @@ npx lithent-router typegen
   `preload="intent" | "render" | "none"` on `<Link>`/`<NavLink>` (or
   `defaultPreload` / `preloadDelay` on router options) to preload lazy route
   chunks and warm cached loaders on hover/focus.
+
+## Navigation controls (`shouldRevalidate` & `useBlocker`)
+
+- **`shouldRevalidate(args)`**: export `shouldRevalidate` on a route module (or
+  `RouteObject`) to opt out of (`false`) or force (`true`, bypassing
+  `staleTime`) loader revalidation on query changes, child param changes, or
+  post-action/fetcher reloads. Explicit `router.invalidate()` always revalidates.
+- **`useBlocker(shouldBlock)`**: pass a boolean or predicate
+  `({ currentLocation, nextLocation, historyAction }) => boolean` to intercept
+  `<Link>`, `navigate()`, GET `<Form>`, and browser back/forward (`POP`)
+  transitions. Read `blocker.state` (`'unblocked' | 'blocked' | 'proceeding'`)
+  and `blocker.location`, then call `blocker.proceed()` or `blocker.reset()`
+  (restoring history cleanly on blocked `POP`).
+
+## Route middleware & typed `context`
+
+```ts
+import { createContext, redirect } from '@lithent/router';
+import type { MiddlewareFunction } from '@lithent/router';
+
+const userContext = createContext<{ id: string }>();
+
+export const middleware: MiddlewareFunction[] = [
+  async ({ request, context }, next) => {
+    const user = await readSession(request);
+    if (!user) return redirect('/login');
+    context.set(userContext, user);
+    const res = await next();
+    res.headers.set('X-User', user.id);
+    return res;
+  },
+];
+
+export const loader = ({ context }) => ({ user: context.get(userContext) });
+```
+
+- Server `middleware` runs parent → child in `createStaticHandler().query()`,
+  sharing a fresh `RouterContextProvider` per request and propagating response
+  headers onto `context.headers` and `?_data=` responses. With
+  `serverLoaders: true`, server `middleware` is stripped from client bundles
+  (note: on client navigations, server `middleware` runs when a `?_data=`
+  request is made for a matched server `loader`/`action`; use
+  `clientMiddleware` for purely client-side guards).
+- Browser `clientMiddleware` runs parent → child on client navigations, `<Form>`
+  submissions, and `useFetcher` calls.
+
+## Static prerendering (SSG), View Transitions & Hash History
+
+- **Static prerendering (SSG)**: enable `prerender` in `lithentRouter()`
+  (`prerender: true` for all static routes, `prerender: ['/', '/posts/1']`, or
+  `prerender: async () => [...]`) to emit `<path>/index.html` (with serialized
+  `window.__lithentRouterState` hydration data) and `<path>/index.data.json`
+  during production builds, or call `prerenderRoutes()` programmatically from
+  `@lithent/router/vite`.
+- **View Transitions**: pass `viewTransition` on `<Link>`, `<NavLink>`, `<Form>`,
+  `navigate()`, or `submit()` to wrap the DOM commit in
+  `document.startViewTransition` (gracefully degrading when unsupported), and
+  read transition state with `useViewTransitionState(to)`.
+- **Hash History**: use `createHashRouter(routes)` / `createHashHistory()` for
+  `#/path` routing on static hosts or embedded apps without server URL rewrites.
 
 ## Multiple routers on one page
 
@@ -290,7 +352,7 @@ const context = await createStaticHandler(routes).query(request);
 if (context instanceof Response) return context; // redirect or ?_data= response
 const html = renderToString(<StaticRouterProvider context={context} />);
 const data = serializeHydrationData(context); // for createBrowserRouter's hydrationData
-// respond with context.statusCode, read after rendering
+// respond with context.statusCode and context.headers, read after rendering
 ```
 
 On a Node server (Express, Fastify, Koa, `node:http`), `@lithent/router/node`
@@ -303,15 +365,26 @@ app.use(async (req, res) => {
   const context = await handler.query(toRequest(req, res));
   if (context instanceof Response) return sendResponse(res, context);
   const html = renderToString(<StaticRouterProvider context={context} />);
+  const headers = new Headers(context.headers);
+  headers.set('content-type', 'text/html');
   await sendResponse(res, new Response(html, {
     status: context.statusCode,
-    headers: { 'content-type': 'text/html' },
+    headers,
   }));
 });
 ```
 
 Servers built on `Request` and `Response` (Hono, Bun, Deno, Workers) pass
 their request straight to `query`.
+
+To emit hydration data, matched route `<link rel="modulepreload">` tags, and
+the client entry `<script type="module">` declaratively from your root
+`Layout`, render `<Scripts />` at the end of `<body>` and pass `entry`,
+`manifest`, `assetsBase`, and/or a CSP `nonce` to `<StaticRouterProvider>`
+(the `nonce` also propagates as the default for `<ScrollRestoration />` and can
+be overridden per component). In the browser, `<Scripts />` returns `null` so
+Lithent's `hydration()` preserves the server-rendered script tags without
+warnings or re-execution, and tree-shakes to **0B** when unused.
 
 ## Differences from React Router
 
@@ -328,19 +401,19 @@ their request straight to `query`.
   secondary memory router on the same page.
 - `navigate()` to the address on screen replaces the history entry.
 - `flatRoutes()` takes only `.tsx .ts .jsx .js .md .mdx` files as routes.
-- Not yet: `shouldRevalidate`, `useBlocker`, `<Await>`, and streaming SSR.
+- Not yet: `<Await>` and streaming SSR.
 
 ## Entry points
 
-| Path                        | Runs in         | Contents                                                                                                                                                                |
-| --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@lithent/router`           | browser, server | routers, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `useFetcher`, `useFetchers`, `Meta`, `Links`, `ScrollRestoration`, hooks, `createRouterHooks` |
-| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                                                  |
-| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                    |
-| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                          |
-| `@lithent/router/vite`      | Node (build)    | Vite plugin, `+types` generator (`generateRouteTypes`, `runTypegen`), and `lithent-router typegen` CLI (needs `vite` 8)                                                 |
-| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                      |
-| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                               |
+| Path                        | Runs in         | Contents                                                                                                                                                                                                                                                                                                                               |
+| --------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@lithent/router`           | browser, server | routers (`createBrowserRouter`, `createMemoryRouter`, `createHashRouter`), `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `useFetcher`, `useFetchers`, `useBlocker`, `useViewTransitionState`, `createContext`, `RouterContextProvider`, `Meta`, `Links`, `ScrollRestoration`, `Scripts`, hooks, `createRouterHooks` |
+| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                                                                                                                                                                                                                 |
+| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                   |
+| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                         |
+| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                       |
+| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                                                                                                                                                                                     |
+| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                                                                                                                                                                                              |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

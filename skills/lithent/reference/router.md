@@ -8,7 +8,8 @@ version: { { VERSION } }
 
 A separate package (`npm install @lithent/router`) with React Router 8's
 route objects, route module exports and component names. Suggest it for apps
-with more than one screen. Works on both cores and with SSR.
+with more than one screen. Works on both cores, with SSR, and with static
+prerendering (SSG).
 
 ## Data mode
 
@@ -29,8 +30,8 @@ const loader = async ({ params }: LoaderFunctionArgs) => {
   return item;
 };
 
-// Route components get { loaderData, params, matches } as props.
-const Item = mount<RouteProps<typeof loader>>(() => props => (
+// Route components get { loaderData, actionData, params, matches, search } as props.
+const Item = mount<RouteProps<typeof loader>>((_renew, props) => () => (
   <h1>{props.loaderData.name}</h1>
 ));
 
@@ -43,26 +44,33 @@ const router = createBrowserRouter([
         <Outlet />
       </main>
     )),
-    ErrorBoundary: mount<{ error: unknown }>(() => props => (
+    ErrorBoundary: mount<{ error: unknown }>((_renew, props) => () => (
       <p>{String(props.error)}</p>
     )),
     children: [
       { path: 'items/:id', Component: Item, loader },
-      { path: 'about', lazy: () => import('./about') }, // module: default, loader, ErrorBoundary, handle
+      { path: 'about', lazy: () => import('./about') },
     ],
   },
 ]);
 router.ready().then(() => render(<RouterProvider router={router} />, root));
 ```
 
+Route modules can export `default`, `loader`, `action`, `clientLoader`,
+`clientAction`, `validateSearch`, `shouldRevalidate`, `middleware`,
+`clientMiddleware`, `meta`, `links`, `handle`, `ErrorBoundary`, and `Layout`.
+
 ## Reading the router: setup once, `.value` in render
 
 ```tsx
 const Status = mount(() => {
-  const navigation = useNavigation(); // { value }, current from the first render
+  const navigation = useNavigation(); // { value }, state: 'idle' | 'loading' | 'submitting'
   const params = useParams();
   const data = useRouteLoaderData<typeof loader>('routes/item'); // by route id
-  const navigate = useNavigate(); // a function
+  const search = useRouteSearch<typeof validateSearch>('routes/item');
+  const actionResult = useActionData<{ error?: string }>();
+  const navigate = useNavigate(); // function
+  const submit = useSubmit(); // function
   return () => (
     <p>
       {navigation.value.state} {params.value.id}
@@ -71,41 +79,113 @@ const Status = mount(() => {
 });
 ```
 
+## Actions, forms and fetchers
+
+- **Forms & actions**: export `action({ params, request, context })` (and
+  optional `clientAction`) on routes; render `<Form method="post">` or call
+  `useSubmit()` / `submit(router, target, options)`. Non-GET submissions run
+  the matched action (use `?index` for index vs layout disambiguation), clear
+  `staleTime` caches, and revalidate active loaders. Read results from
+  `props.actionData` or `useActionData(routeId?)`. Tree-shakes out if unused.
+- **Non-navigation mutations/loads (`useFetcher`)**: call
+  `const fetcher = useFetcher<T>({ key? })` once in setup; read reactive
+  `fetcher.state` / `fetcher.data` and render `<fetcher.Form>` or call
+  `fetcher.load(href)` / `fetcher.submit(...)` without changing the URL.
+  Independent fetchers run concurrently; `{ key }` shares state across
+  components. `useFetchers()` returns `{ value: FetcherSnapshot[] }`.
+  Tree-shakes to 0B if unused.
+
+## Head tags, search schema, cache, preload and controls
+
+- **Head tags**: export `meta({ data, params, location, matches, error })` and
+  `links()`, and render `<Meta />` and `<Links />` inside root `Layout`'s
+  `<head>`. Deepest matched `meta` wins; `links` merges root-to-leaf with
+  deduplication.
+- **Search schema**: export `validateSearch` (plain function or Standard Schema
+  v1 such as Zod/Valibot). Validated params arrive as `search` in loaders,
+  `props.search` in route components, and `useRouteSearch(id)`.
+- **Loader cache & preload**: configure `staleTime` (ms) on router/route and
+  call `router.invalidate(routeId?)` to force revalidation. Use
+  `<Link preload="intent" | "render" | "none" />`, `defaultPreload` /
+  `preloadDelay`, or `router.preloadRoute(to)`.
+- **Navigation controls**: export `shouldRevalidate(args)` to skip (`false`) or
+  force (`true`, bypassing `staleTime`) revalidation (`router.invalidate()`
+  always revalidates). Use `useBlocker(shouldBlock)` (`blocker.state`:
+  `'unblocked' | 'blocked' | 'proceeding'`, `blocker.location`,
+  `blocker.proceed()`, `blocker.reset()`) to guard `<Link>`, `navigate()`, GET
+  `<Form>`, and browser `POP`.
+- **Middleware & typed `context`**: create keys with `createContext<T>()` and
+  export `middleware` (server) or `clientMiddleware` (browser) arrays running
+  onion-style parent → child with a per-request/navigation
+  `RouterContextProvider` (`context.get` / `context.set`).
+- **View Transitions & Hash History**: pass `viewTransition` on `<Link>`,
+  `<NavLink>`, `<Form>`, `navigate()`, or `submit()` and read
+  `useViewTransitionState(to)`. Use `createHashRouter(routes)` /
+  `createHashHistory()` for `#/path` routing without server rewrites.
+- **Multiple routers on one page**: mount secondary widget routers with
+  `<RouterProvider router={widgetRouter} isolated />` and bind hooks via
+  `createRouterHooks(widgetRouter)`.
+
 ## Rules that differ from React Router
 
-- No `useLoaderData` / `useRouteError`: use the `loaderData` / `error` props,
-  or `useRouteLoaderData(id)` elsewhere.
-- Hooks run once in setup and return `{ value }`; do not call them in render.
-- One `RouterProvider` per document: mounting a second one throws until the
-  first is unmounted (clean up between tests).
+- No `useLoaderData` / `useRouteError`: use `loaderData`, `actionData`, and
+  `error` props, or `useRouteLoaderData(id)` / `useActionData(id?)` elsewhere.
+- Hooks run once in setup and return `{ value }` (or live getters on
+  `useFetcher` / `useBlocker`); do not call them in render.
+- One non-isolated `RouterProvider` per document: mounting a second one throws
+  until the first is unmounted (clean up between tests). Use `isolated` +
+  `createRouterHooks(router)` for secondary memory routers on the same page.
 - The route instance stays when only params change; put per-address state in
   a child with `key={params.id}`.
 - A root that draws `<html>` puts it in a `Layout` export (component, error
   view and fallback render inside it).
 - `navigate()` to the current address replaces the entry.
-- Not available: actions/forms, `meta`/`links`, `<Await>`, streaming, Suspense.
+- Not available: `<Await>`, streaming SSR, Suspense.
 
-## Framework mode and SSR
+## Framework mode, typegen, SSR and SSG
 
-- `vite.config`: `lithentRouter()` from `@lithent/router/vite`; routes in
-  `src/routes.ts` with `route`/`index`/`layout`/`prefix`
-  (`@lithent/router/routes`) or `flatRoutes()` (`@lithent/router/fs-routes`,
-  React Router's flat file names: `_index.tsx`, `$param.tsx`,
-  `parent.child.tsx`, `parent_.escaped.tsx`). Only `.tsx .ts .jsx .js .md .mdx`
-  files are routes.
+- `vite.config`: `lithentRouter({ serverLoaders?, typegen?, prerender? })` from
+  `@lithent/router/vite`; routes in `src/routes.ts` with
+  `route`/`index`/`layout`/`prefix` (`@lithent/router/routes`) or
+  `flatRoutes()` (`@lithent/router/fs-routes`, React Router's flat file names:
+  `_index.tsx`, `$param.tsx`, `parent.child.tsx`, `parent_.escaped.tsx`). Only
+  `.tsx .ts .jsx .js .md .mdx` files are routes.
 - `import routes from 'virtual:lithent-router/routes'`, typed by
   `/// <reference types="@lithent/router/virtual" />`.
-- Server (`@lithent/router/server`): `createStaticHandler(routes).query(request)`
-  returns a redirect `Response` or a context; render
-  `<StaticRouterProvider context={context} />`, read `context.statusCode`
-  after rendering, send `serializeHydrationData(context)` for
-  `createBrowserRouter(routes, { hydrationData })`.
-- Node servers: `toRequest(req, res)` / `sendResponse(res, response)` from
+- **Server-only loaders/actions/middleware**: `lithentRouter({ serverLoaders: true })`
+  strips server `loader`, `action`, `middleware`, and their server-only imports
+  from client chunks; client navigations batch server loaders via `?_data=` GET
+  and submit server actions via `?_data=` POST/PUT/PATCH/DELETE. Use
+  `clientLoader` (`clientLoader.hydrate = true`) and `clientAction` for browser
+  logic.
+- **Route typegen (`+types`)**: enabled by default (`typegen: true`), writing
+  `.lithent-router/types/.../+types/<file>.d.ts`. Add
+  `"rootDirs": [".", "./.lithent-router/types"]` to `tsconfig.json`, import
+  `type { Route } from './+types/<file>'` (`Route.LoaderArgs`,
+  `ClientLoaderArgs`, `ActionArgs`, `ClientActionArgs`, `MiddlewareArgs`,
+  `ClientMiddlewareArgs`, `ShouldRevalidateFunctionArgs`, `ComponentProps`,
+  `ErrorBoundaryProps`, `MetaArgs`), and run `npx lithent-router typegen` in CI.
+- **Static prerendering (SSG)**: `lithentRouter({ prerender: true | string[] | (() => Promise<string[]>) | PrerenderOptions })`
+  or programmatic `prerenderRoutes()` / `collectStaticPaths()` from
+  `@lithent/router/vite` emits `<path>/index.html` and `<path>/index.data.json`.
+- **Server (`@lithent/router/server`)**: `createStaticHandler(routes).query(request)`
+  runs middleware, loaders, and non-GET actions, returning a `Response` (for
+  redirects or `?_data=` requests) or a context. Render
+  `<StaticRouterProvider context={context} entry? manifest? assetsBase? nonce? />`,
+  read `context.statusCode` and `context.headers` after rendering, and send
+  `serializeHydrationData(context)` for `createBrowserRouter(routes, { hydrationData })`
+  — or render `<Scripts />` in root `Layout` (with `<ScrollRestoration />`) so
+  hydration data, matched `<link rel="modulepreload">` tags, and the entry
+  module script are emitted declaratively with CSP `nonce` propagation (0B when
+  unused).
+- **Node servers**: `toRequest(req, res)` / `sendResponse(res, response)` from
   `@lithent/router/node`.
-- On `lithent-concurrent`, alias the core for the whole app and resolve it from
-  the app root so linked packages do not fall back to the base core. The router
-  builds new screens with `deferRender`, so input stays responsive during the
-  build, but the commit is one step on both cores: a screen of thousands of rows
-  still pauses once. Suggest drawing such lists in parts or virtual scrolling.
+- **Concurrent core**: on `lithent-concurrent`, alias the core for the whole
+  app and resolve it from the app root so linked packages do not fall back to
+  the base core (`lithentRouter()` also sets `ssr.noExternal` and Vitest
+  `test.server.deps.inline`). The router builds new screens with `deferRender`,
+  so input stays responsive during the build, but the commit is one step on
+  both cores: a screen of thousands of rows still pauses once. Suggest drawing
+  such lists in parts or virtual scrolling.
 
 Templates: `create-lithent` basic (data mode) and express (framework mode, SSR).

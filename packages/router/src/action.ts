@@ -2,6 +2,7 @@ import { ErrorResponse, notFound } from './errors';
 import { createLocation } from './history';
 import { createPath, resolvePath } from './path';
 import { stripActionBasename } from './context';
+import { RouterContextProvider } from './route-context';
 import {
   DATA_PARAM,
   IDLE,
@@ -12,6 +13,7 @@ import {
   redirectUrl,
   revive,
   routerInternals,
+  runClientMiddleware,
   settle,
   unwrapLocalLoader,
 } from './router';
@@ -21,6 +23,7 @@ import type {
   FormEncType,
   FormMethod,
   NavigationSubmission,
+  Outcome,
   Router,
   SubmitOptions,
   SubmitTarget,
@@ -260,6 +263,7 @@ export const submit = async (
       {
         replace: options.replace,
         preventScrollReset: options.preventScrollReset,
+        viewTransition: options.viewTransition,
       }
     );
   }
@@ -410,33 +414,64 @@ export const submit = async (
   };
 
   const { route } = targetMatch;
-  const outcome = await settle(() => {
-    if (route.clientAction) {
-      const serverAction = () =>
-        route.hasServerAction
-          ? fetchServerAction()
-          : route.action
-            ? unwrapLocalLoader(() =>
-                route.action!({
-                  params: targetMatch.params,
-                  request: makeActionRequest(),
-                })
-              )
-            : Promise.resolve(undefined);
-      return route.clientAction({
-        params: targetMatch.params,
-        request: makeActionRequest(),
-        serverAction: serverAction as () => Promise<never>,
+  const actionContext = new RouterContextProvider();
+  let outcome: Outcome = { value: undefined };
+  const mwResult = await runClientMiddleware(
+    matches,
+    makeActionRequest(),
+    actionContext,
+    async () => {
+      outcome = await settle(() => {
+        if (route.clientAction) {
+          const serverAction = () =>
+            route.hasServerAction
+              ? fetchServerAction()
+              : route.action
+                ? unwrapLocalLoader(() =>
+                    route.action!({
+                      params: targetMatch.params,
+                      request: makeActionRequest(),
+                      context: actionContext,
+                    })
+                  )
+                : Promise.resolve(undefined);
+          return route.clientAction({
+            params: targetMatch.params,
+            request: makeActionRequest(),
+            serverAction: serverAction as () => Promise<never>,
+            context: actionContext,
+          });
+        }
+        if (route.hasServerAction) return fetchServerAction();
+        return route.action!({
+          params: targetMatch.params,
+          request: makeActionRequest(),
+          context: actionContext,
+        });
       });
     }
-    if (route.hasServerAction) return fetchServerAction();
-    return route.action!({
-      params: targetMatch.params,
-      request: makeActionRequest(),
-    });
-  });
+  );
 
   if (own.signal.aborted) return;
+
+  if ('error' in mwResult) {
+    clearController(own);
+    emit(
+      {
+        errors: {
+          [errorBoundaryId(matches, mwResult.index)]: mwResult.error,
+        },
+        actionData: null,
+        navigation: IDLE,
+      },
+      true
+    );
+    return;
+  }
+
+  if ('redirect' in mwResult) {
+    outcome = { redirect: mwResult.redirect };
+  }
 
   if ('error' in outcome) {
     clearController(own);
@@ -481,7 +516,12 @@ export const submit = async (
         redirects: 1,
         forceRevalidate: true,
         preventScrollReset: options.preventScrollReset,
+        viewTransition: options.viewTransition,
         submission,
+        revalidation: {
+          ...submission,
+          actionStatus: outcome.redirect.status,
+        },
       }
     );
   }
@@ -492,9 +532,15 @@ export const submit = async (
     'REPLACE',
     {
       preventScrollReset: options.preventScrollReset ?? true,
+      viewTransition: options.viewTransition,
       forceRevalidate: true,
       actionData: { [targetMatch.route.id]: outcome.value },
       submission,
+      revalidation: {
+        ...submission,
+        actionResult: outcome.value,
+        actionStatus: outcome.status ?? 200,
+      },
     }
   );
 };

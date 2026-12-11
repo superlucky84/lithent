@@ -344,9 +344,9 @@ const keepLineCount = (original: string, replacement: string) => {
   return diff > 0 ? replacement + '\n'.repeat(diff) : replacement;
 };
 
-const SERVER_EXPORTS = new Set(['loader', 'action']);
+const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware']);
 
-/** Rewrites a destructuring declarator to omit server-only bindings (`loader`, `action`), preserving siblings. */
+/** Rewrites a destructuring declarator to omit server-only bindings (`loader`, `action`, `middleware`), preserving siblings. */
 const stripServerExportsFromDeclarator = (
   d: AstNode,
   code: string
@@ -423,14 +423,16 @@ export type SplitRouteResult = {
   code: string;
   hasLoader: boolean;
   hasAction: boolean;
+  hasMiddleware: boolean;
   /** Raw source slice(s) of stripped server exports and exclusive helpers, for dev HMR hashing. */
   loaderSource: string;
 };
 
 /**
- * Removes `loader` and `action` exports and top-level declarations/imports
- * reachable only from them (taint + mark-and-sweep reachability). Returns
- * `hasLoader: false, hasAction: false` untouched when neither is exported.
+ * Removes `loader`, `action`, and `middleware` exports and top-level
+ * declarations/imports reachable only from them (taint + mark-and-sweep
+ * reachability). Returns `hasLoader: false, hasAction: false,
+ * hasMiddleware: false` untouched when none are exported.
  */
 export const stripServerLoader = (
   code: string,
@@ -447,10 +449,12 @@ export const stripServerLoader = (
   const loaderSlices: string[] = [];
   let hasLoader = false;
   let hasAction = false;
+  let hasMiddleware = false;
 
   const markServerExport = (name: string) => {
     if (name === 'loader') hasLoader = true;
     else if (name === 'action') hasAction = true;
+    else if (name === 'middleware') hasMiddleware = true;
   };
 
   // Step 1: find and remove `loader` and `action` exports (function, variable, destructured, or specifier).
@@ -557,8 +561,14 @@ export const stripServerLoader = (
     }
   }
 
-  if (!hasLoader && !hasAction) {
-    return { code, hasLoader: false, hasAction: false, loaderSource: '' };
+  if (!hasLoader && !hasAction && !hasMiddleware) {
+    return {
+      code,
+      hasLoader: false,
+      hasAction: false,
+      hasMiddleware: false,
+      loaderSource: '',
+    };
   }
 
   // Step 2: collect all prunable top-level declaration/import units.
@@ -789,7 +799,10 @@ export const stripServerLoader = (
   }
 
   const loaderSource = loaderSlices.join('\n');
-  const devHash = hasLoader && options.hash ? options.hash(loaderSource) : '';
+  const devHash =
+    (hasLoader || hasMiddleware) && options.hash
+      ? options.hash(loaderSource)
+      : '';
   const trailerLines: string[] = [];
   if (hasLoader) trailerLines.push('export const hasServerLoader = true;');
   if (hasAction) trailerLines.push('export const hasServerAction = true;');
@@ -798,12 +811,13 @@ export const stripServerLoader = (
       `export const __lithentServerLoaderHash = ${JSON.stringify(devHash)};`
     );
   }
-  const trailer = `\n${trailerLines.join('\n')}\n`;
+  const trailer = trailerLines.length ? `\n${trailerLines.join('\n')}\n` : '';
 
   return {
     code: out + trailer,
     hasLoader,
     hasAction,
+    hasMiddleware,
     loaderSource,
   };
 };

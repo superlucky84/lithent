@@ -27,8 +27,8 @@ const CONCURRENT_PHASE = 'T2 (fiber work loop)';
 const CONCURRENT_BUDGET = 9000; // Phase 0 4800, T1 5400, T1.5 6200; T2 (D15)
 /** lithent/element RC-3 (docs/element/REQUIREMENTS.md §4). */
 const ELEMENT_BUDGET = 1000;
-/** @lithent/router DC-15 (6,000B in 0.1.0) → DC-28 (8,500B after #150–#153: 8,368B measured). */
-const ROUTER_BUDGET = 8500;
+/** @lithent/router DC-15 (6,000B) → DC-28 (8,500B) → DC-40 (9,500B after #162–#163: 9,158B measured). */
+const ROUTER_BUDGET = 9500;
 const ROUTER_TYPICAL = [
   'createBrowserRouter',
   'RouterProvider',

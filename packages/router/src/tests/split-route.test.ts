@@ -273,4 +273,35 @@ export default function Page() { return clientUtil(); }
     expect(res2.code).toContain('export const hasServerLoader = true;');
     expect(res2.code).toContain('export const hasServerAction = true;');
   });
+
+  it('strips server middleware exports and their exclusive imports while keeping clientMiddleware (#163)', () => {
+    const src = `import { readFileSync } from 'node:fs';
+import { verifyJwt, clientHelper } from './auth';
+const checkAuth = req => verifyJwt(req, readFileSync('/etc/key'));
+export const middleware = [
+  async ({ request }, next) => {
+    checkAuth(request);
+    return next();
+  },
+];
+export const clientMiddleware = [
+  async (_args, next) => {
+    clientHelper();
+    await next();
+  },
+];
+export default function Page() { return 'UI'; }
+`;
+    const res = stripServerLoader(src, parseAst);
+    expect(res.hasLoader).toBe(false);
+    expect(res.hasAction).toBe(false);
+    expect(res.hasMiddleware).toBe(true);
+    expect(res.code).not.toContain('node:fs');
+    expect(res.code).not.toContain('verifyJwt');
+    expect(res.code).not.toContain('checkAuth');
+    expect(res.code).not.toContain('export const middleware');
+    expect(res.code).toContain("import { clientHelper } from './auth';");
+    expect(res.code).toContain('export const clientMiddleware');
+    expect(res.code).toContain('export default function Page');
+  });
 });

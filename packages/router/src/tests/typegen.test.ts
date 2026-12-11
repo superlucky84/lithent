@@ -215,6 +215,34 @@ export async function clientAction({
   return { clientDone: slug + params.category };
 }
 
+export const middleware = [
+  async ({ params, context }: Route.MiddlewareArgs, next: () => Promise<Response>) => {
+    const _slug: string = params.slug;
+    void _slug;
+    void context;
+    return next();
+  },
+];
+
+export const clientMiddleware = [
+  async ({ params, context }: Route.ClientMiddlewareArgs, next: () => Promise<void>) => {
+    const _cat: string = params.category;
+    void _cat;
+    void context;
+    await next();
+  },
+];
+
+export function shouldRevalidate({
+  currentParams,
+  nextParams,
+  defaultShouldRevalidate,
+}: Route.ShouldRevalidateFunctionArgs): boolean {
+  const _prev: string = currentParams.slug;
+  const _next: string = nextParams.slug;
+  return _prev !== _next || defaultShouldRevalidate;
+}
+
 export const ErrorBoundary = mount<Route.ErrorBoundaryProps>(() => props => {
   const slug: string = props.params.slug;
   const hydrated: string | undefined = props.loaderData?.hydrated;

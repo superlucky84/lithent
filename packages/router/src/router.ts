@@ -15,6 +15,7 @@ import {
 } from './history';
 import type { Action, History, Location } from './history';
 import type { LinksFunction, MetaFunction } from './head';
+import { RouterContextProvider } from './route-context';
 import type { Params, Path, RouteMatch, To } from './types';
 
 export type StandardSchemaResult<T> =
@@ -62,6 +63,7 @@ export type LoaderFunctionArgs<S = unknown> = {
   params: Params;
   request: Request;
   search?: SearchData<S>;
+  context: RouterContextProvider;
 };
 export type LoaderFunction<S = unknown> = (
   args: LoaderFunctionArgs<S>
@@ -72,6 +74,7 @@ export type ClientLoaderFunctionArgs<L = unknown, S = unknown> = {
   request: Request;
   serverLoader: () => Promise<LoaderData<L>>;
   search?: SearchData<S>;
+  context: RouterContextProvider;
 };
 
 export type ClientLoaderFunction<L = unknown, S = unknown> = ((
@@ -101,6 +104,7 @@ export type FormEncType =
 export type ActionFunctionArgs = {
   params: Params;
   request: Request;
+  context: RouterContextProvider;
 };
 export type ActionFunction = (args: ActionFunctionArgs) => unknown;
 
@@ -116,11 +120,34 @@ export type ClientActionFunctionArgs<A = unknown> = {
   params: Params;
   request: Request;
   serverAction: () => Promise<ActionData<A>>;
+  context: RouterContextProvider;
 };
 
 export type ClientActionFunction<A = unknown> = (
   args: ClientActionFunctionArgs<A>
 ) => unknown;
+
+export type MiddlewareFunctionArgs = {
+  request: Request;
+  params: Params;
+  context: RouterContextProvider;
+};
+
+export type MiddlewareFunction = (
+  args: MiddlewareFunctionArgs,
+  next: () => Promise<Response>
+) => Response | void | Promise<Response | void>;
+
+export type ClientMiddlewareFunctionArgs = {
+  request: Request;
+  params: Params;
+  context: RouterContextProvider;
+};
+
+export type ClientMiddlewareFunction = (
+  args: ClientMiddlewareFunctionArgs,
+  next: () => Promise<void>
+) => Response | void | Promise<Response | void>;
 
 export type SubmitTarget =
   | HTMLFormElement
@@ -137,8 +164,34 @@ export type SubmitOptions = {
   encType?: FormEncType;
   replace?: boolean;
   preventScrollReset?: boolean;
+  /** Wrap DOM commit in `document.startViewTransition` when supported (DC-39, #163). */
+  viewTransition?: boolean;
   /** Specific submitter button/input (used by `<Form>` from `SubmitEvent.submitter`). */
   submitter?: HTMLElement | null;
+};
+
+export type ShouldRevalidateFunctionArgs = {
+  currentUrl: URL;
+  nextUrl: URL;
+  currentParams: Params;
+  nextParams: Params;
+  formMethod?: Uppercase<FormMethod>;
+  formAction?: string;
+  formEncType?: FormEncType;
+  formData?: FormData;
+  actionResult?: unknown;
+  actionStatus?: number;
+  defaultShouldRevalidate: boolean;
+};
+
+export type ShouldRevalidateFunction = (
+  args: ShouldRevalidateFunctionArgs
+) => boolean;
+
+/** Internal action/fetcher metadata forwarded to `shouldRevalidate` (DC-38, #162). */
+export type RevalidationInfo = Partial<NavigationSubmission> & {
+  actionResult?: unknown;
+  actionStatus?: number;
 };
 
 /**
@@ -158,6 +211,9 @@ export type RouteModule = {
   clientAction?: ClientActionFunction<never>;
   /** Set by `@lithent/router/vite` when `serverLoaders: true` strips `action` from the client bundle. */
   hasServerAction?: boolean;
+  middleware?: MiddlewareFunction[];
+  clientMiddleware?: ClientMiddlewareFunction[];
+  shouldRevalidate?: ShouldRevalidateFunction;
   validateSearch?: SearchValidator<unknown>;
   staleTime?: number;
   ErrorBoundary?: RouteComponent;
@@ -187,6 +243,12 @@ export type RouteObject = {
   clientAction?: ClientActionFunction<never>;
   /** Marks a route whose `action` runs only on the server and is called via `?_data=` POST (DC-35, #149). */
   hasServerAction?: boolean;
+  /** Server-side request middleware chain executed parent -> child (DC-39, #163). */
+  middleware?: MiddlewareFunction[];
+  /** Browser-side navigation/submission middleware chain executed parent -> child (DC-39, #163). */
+  clientMiddleware?: ClientMiddlewareFunction[];
+  /** Opts an already-loaded route out of or into loader revalidation (DC-38, #162). */
+  shouldRevalidate?: ShouldRevalidateFunction;
   /** Validates and parses URL search params for this route (DC-32, #152). */
   validateSearch?: SearchValidator<unknown>;
   /** Milliseconds to reuse cached loader data for this route (overrides router `staleTime`, DC-32). */
@@ -257,6 +319,8 @@ export type NavigateOptions = {
   replace?: boolean;
   state?: unknown;
   preventScrollReset?: boolean;
+  /** Wrap DOM commit in `document.startViewTransition` when supported (DC-39, #163). */
+  viewTransition?: boolean;
 };
 
 export type Priority = 'auto' | 'sync' | 'deferred';
@@ -472,7 +536,8 @@ export const runLoaders = (
   matches: DataRouteMatch[],
   request: Request,
   rerun: (match: DataRouteMatch, index: number) => boolean,
-  searchData?: Record<string, unknown>
+  searchData?: Record<string, unknown>,
+  context: RouterContextProvider = new RouterContextProvider()
 ) => {
   const raw = parseRawSearch(new URL(request.url).search);
   return Promise.all(
@@ -486,11 +551,92 @@ export const runLoaders = (
         }
         const { loader } = m.route;
         return loader && rerun(m, i)
-          ? loader({ params: m.params, request, search: search as never })
+          ? loader({
+              params: m.params,
+              request,
+              search: search as never,
+              context,
+            })
           : KEEP;
       })
     )
   );
+};
+
+export type ClientMiddlewareResult =
+  | { ok: true }
+  | { redirect: Response }
+  | { error: unknown; index: number };
+
+/**
+ * Executes matched routes' `clientMiddleware` chains parent -> child as an
+ * onion pipeline around `runTarget` (DC-39, #163). Fast-paths straight to
+ * `runTarget` when no matched route defines `clientMiddleware`.
+ */
+export const runClientMiddleware = async (
+  matches: DataRouteMatch[],
+  request: Request,
+  context: RouterContextProvider,
+  runTarget: () => Promise<void>
+): Promise<ClientMiddlewareResult> => {
+  const queue: {
+    fn: ClientMiddlewareFunction;
+    match: DataRouteMatch;
+    index: number;
+  }[] = [];
+  matches.forEach((m, index) => {
+    if (m.route.clientMiddleware) {
+      for (const fn of m.route.clientMiddleware) {
+        queue.push({ fn, match: m, index });
+      }
+    }
+  });
+  if (!queue.length) {
+    await runTarget();
+    return { ok: true };
+  }
+
+  let ranTarget = false;
+  let shortCircuit:
+    | { redirect: Response }
+    | { error: unknown; index: number }
+    | null = null;
+
+  const dispatch = async (pos: number): Promise<void> => {
+    if (shortCircuit) return;
+    if (pos === queue.length) {
+      if (!ranTarget) {
+        ranTarget = true;
+        await runTarget();
+      }
+      return;
+    }
+    const item = queue[pos];
+    let calledNext = false;
+    const next = async () => {
+      if (calledNext) return;
+      calledNext = true;
+      await dispatch(pos + 1);
+    };
+    const outcome = await settle(() =>
+      item.fn({ request, params: item.match.params, context }, next)
+    );
+    if (shortCircuit) return;
+    if ('redirect' in outcome) {
+      shortCircuit = { redirect: outcome.redirect };
+      return;
+    }
+    if ('error' in outcome) {
+      shortCircuit = { error: outcome.error, index: item.index };
+      return;
+    }
+    if (!calledNext) {
+      await next();
+    }
+  };
+
+  await dispatch(0);
+  return shortCircuit || { ok: true };
 };
 
 /** Loader data and errors from the outcomes; data of routes not run again is kept. */
@@ -596,6 +742,17 @@ export const readDataPayload = async (
   return payload;
 };
 
+export type StartNavigationOptions = NavigateOptions & {
+  redirects?: number;
+  hydrating?: boolean;
+  forceRevalidate?: boolean | string;
+  explicitInvalidate?: boolean;
+  bypassBlocker?: boolean;
+  actionData?: Record<string, unknown> | null;
+  submission?: NavigationSubmission;
+  revalidation?: RevalidationInfo;
+};
+
 export type RouterInternals = {
   /** history */
   h: History;
@@ -615,14 +772,16 @@ export type RouterInternals = {
   s: (
     location: Location,
     action: Action,
-    options?: NavigateOptions & {
-      redirects?: number;
-      hydrating?: boolean;
-      forceRevalidate?: boolean | string;
-      actionData?: Record<string, unknown> | null;
-      submission?: NavigationSubmission;
-    }
+    options?: StartNavigationOptions
   ) => Promise<void>;
+  /** Optional navigation blocker guard registered lazily by `useBlocker` (DC-38). */
+  g?: (
+    location: Location,
+    action: Action,
+    proceed: () => Promise<void>
+  ) => boolean;
+  /** Optional view-transition state hook registered lazily by `useViewTransitionState` (DC-39). */
+  v?: (location: Location | null) => void;
 };
 
 export const routerInternals = new WeakMap<Router, RouterInternals>();
@@ -826,10 +985,33 @@ export const createRouter = ({
     return out;
   };
 
-  const emit = (next: Partial<RouterState>, final: boolean) => {
+  let vtSeq = 0;
+
+  const emit = (next: Partial<RouterState>, final: boolean, vt?: boolean) => {
     state = { ...state, ...next };
     const snapshot = state;
     const notify = () => subscribers.forEach(listener => listener(snapshot));
+    const doc =
+      final && vt && typeof document !== 'undefined'
+        ? (document as Document & {
+            startViewTransition?: (cb: () => Promise<void>) => {
+              finished?: Promise<unknown>;
+            };
+          })
+        : null;
+    if (doc && typeof doc.startViewTransition === 'function') {
+      const seq = ++vtSeq;
+      internals?.v?.(snapshot.location);
+      const transition = doc.startViewTransition(async () => {
+        notify();
+        await core.nextTick();
+      });
+      const done = () => {
+        if (vtSeq === seq) internals?.v?.(null);
+      };
+      Promise.resolve(transition && transition.finished).then(done, done);
+      return;
+    }
     const deferred = priority === 'deferred' || (final && priority === 'auto');
     defer && deferred ? defer(notify) : notify();
   };
@@ -840,7 +1022,8 @@ export const createRouter = ({
     search: unknown,
     fetchServer: (id: string) => Promise<unknown>,
     hydrating: boolean,
-    previousData: Record<string, unknown>
+    previousData: Record<string, unknown>,
+    context: RouterContextProvider
   ): Promise<Outcome> | Outcome => {
     const { route } = m;
     if (route.clientLoader) {
@@ -855,6 +1038,7 @@ export const createRouter = ({
                     params: m.params,
                     request,
                     search: search as never,
+                    context,
                   })
                 )
               : Promise.resolve(undefined);
@@ -864,13 +1048,19 @@ export const createRouter = ({
           request,
           search: search as never,
           serverLoader: serverLoader as () => Promise<never>,
+          context,
         })
       );
     }
     if (route.hasServerLoader) return settle(() => fetchServer(route.id));
     if (route.loader) {
       return settle(() =>
-        route.loader!({ params: m.params, request, search: search as never })
+        route.loader!({
+          params: m.params,
+          request,
+          search: search as never,
+          context,
+        })
       );
     }
     return { value: KEEP };
@@ -894,17 +1084,26 @@ export const createRouter = ({
     return (controller = new AbortController());
   };
 
+  let internals: RouterInternals | undefined;
+
   const startNavigation = async (
     location: Location,
     action: Action,
-    options: NavigateOptions & {
-      redirects?: number;
-      hydrating?: boolean;
-      forceRevalidate?: boolean | string;
-      actionData?: Record<string, unknown> | null;
-      submission?: NavigationSubmission;
-    } = {}
+    options: StartNavigationOptions = {}
   ): Promise<void> => {
+    if (
+      !options.bypassBlocker &&
+      !options.hydrating &&
+      !options.forceRevalidate &&
+      !options.redirects &&
+      internals?.g &&
+      internals.g(location, action, () =>
+        startNavigation(location, action, { ...options, bypassBlocker: true })
+      )
+    ) {
+      return;
+    }
+
     const own = beginOp();
     const matches = match(location);
 
@@ -922,7 +1121,8 @@ export const createRouter = ({
           actionData: options.actionData ?? null,
           ...next,
         },
-        true
+        true,
+        !!options.viewTransition
       );
     };
 
@@ -965,8 +1165,9 @@ export const createRouter = ({
     const searchChanged = previous.location.search !== location.search;
 
     // Load lazy route modules in parallel first when any matched route is
-    // lazy, so `clientLoader`, `hasServerLoader`, `validateSearch` and
-    // `staleTime` are visible before batching data requests.
+    // lazy, so `clientLoader`, `hasServerLoader`, `validateSearch`,
+    // `shouldRevalidate`, `clientMiddleware` and `staleTime` are visible
+    // before batching data requests.
     let lazyOutcomes: Outcome[] | null = null;
     if (matches.some(m => m.route.lazy)) {
       lazyOutcomes = await Promise.all(
@@ -987,49 +1188,94 @@ export const createRouter = ({
     const { searchData, errors: searchErrors } = validated;
 
     const ranFresh: boolean[] = [];
+    const navContext = new RouterContextProvider();
+    let revalBase: Omit<
+      ShouldRevalidateFunctionArgs,
+      'defaultShouldRevalidate'
+    > | null = null;
+    const getRevalBase = () =>
+      revalBase ||
+      (revalBase = {
+        currentUrl: new URL(history.origin + createPath(previous.location)),
+        nextUrl: new URL(history.origin + createPath(location)),
+        currentParams: Object.assign(
+          {},
+          ...previous.matches.map(pm => pm.params)
+        ),
+        nextParams: Object.assign({}, ...matches.map(nm => nm.params)),
+        ...(options.revalidation || options.submission),
+      });
 
     // A loader runs again when its route has no data — a new route, the
     // first load, or a loader that failed before (React Router's
     // isNewLoader) — when its pathname changed, the search changed, or the
     // URL is the same. A route with data was in the previous matches at the
     // same depth, so `previous.matches[i]` is that route.
-    const outcomes = await Promise.all(
-      matches.map((m, i) => {
-        if (lazyOutcomes && 'error' in lazyOutcomes[i]) return lazyOutcomes[i];
-        if (searchErrors.has(i)) {
-          return { error: searchErrors.get(i) } as Outcome;
-        }
-        const { route } = m;
-        const shouldRun = hydrating
-          ? !!route.clientLoader?.hydrate
-          : forceRevalidate
-            ? forceRoute(route.id)
-            : !(route.id in previous.loaderData) ||
-              previous.matches[i].pathname !== m.pathname ||
-              searchChanged ||
-              sameUrl;
-        if (!shouldRun) return { value: KEEP } as Outcome;
+    let outcomes: Outcome[] = [];
+    const mwResult = await runClientMiddleware(
+      matches,
+      request,
+      navContext,
+      async () => {
+        outcomes = await Promise.all(
+          matches.map((m, i) => {
+            if (lazyOutcomes && 'error' in lazyOutcomes[i])
+              return lazyOutcomes[i];
+            if (searchErrors.has(i)) {
+              return { error: searchErrors.get(i) } as Outcome;
+            }
+            const { route } = m;
+            const hasPrev = route.id in previous.loaderData;
+            const defaultShould = hydrating
+              ? !!route.clientLoader?.hydrate
+              : forceRevalidate
+                ? forceRoute(route.id)
+                : !hasPrev ||
+                  previous.matches[i]?.pathname !== m.pathname ||
+                  searchChanged ||
+                  sameUrl;
+            let shouldRun = defaultShould;
+            if (
+              route.shouldRevalidate &&
+              hasPrev &&
+              !hydrating &&
+              !options.explicitInvalidate
+            ) {
+              try {
+                shouldRun = route.shouldRevalidate({
+                  ...getRevalBase(),
+                  defaultShouldRevalidate: defaultShould,
+                });
+              } catch (error) {
+                return { error } as Outcome;
+              }
+            }
+            if (!shouldRun) return { value: KEEP } as Outcome;
 
-        if (!sameUrl && !forceRevalidate && !hydrating) {
-          const hit = getCached(route, m.pathname, location.search);
-          if (hit) return { value: hit.value } as Outcome;
-        }
+            if (!sameUrl && !forceRevalidate && !hydrating && defaultShould) {
+              const hit = getCached(route, m.pathname, location.search);
+              if (hit) return { value: hit.value } as Outcome;
+            }
 
-        ranFresh[i] = true;
-        return executeMatchLoader(
-          m,
-          request,
-          searchData[route.id],
-          fetchServer,
-          hydrating,
-          previous.loaderData
+            ranFresh[i] = true;
+            return executeMatchLoader(
+              m,
+              request,
+              searchData[route.id],
+              fetchServer,
+              hydrating,
+              previous.loaderData,
+              navContext
+            );
+          })
         );
-      })
+      }
     );
 
     if (own.signal.aborted) return;
 
-    const redirect = redirectOf(outcomes);
+    const redirect =
+      'redirect' in mwResult ? mwResult.redirect : redirectOf(outcomes);
     if (redirect) {
       const redirects = (options.redirects || 0) + 1;
       const url = redirectUrl(redirect, basename, history.origin, location);
@@ -1055,8 +1301,20 @@ export const createRouter = ({
       return startNavigation(
         createLocation(url.pathname + url.search + url.hash),
         action === 'PUSH' ? 'PUSH' : 'REPLACE',
-        { redirects }
+        { redirects, viewTransition: options.viewTransition }
       );
+    }
+
+    if ('error' in mwResult) {
+      return commit({
+        matches,
+        loaderData: previous.loaderData,
+        searchData,
+        errors: {
+          [matches[boundaryIndex(matches, mwResult.index)].route.id]:
+            mwResult.error,
+        },
+      });
     }
 
     outcomes.forEach((outcome, i) => {
@@ -1095,7 +1353,12 @@ export const createRouter = ({
   const needsLoad =
     !hydrationData &&
     !!initialMatches &&
-    initialMatches.some(m => hasAnyLoader(m.route) || m.route.lazy);
+    initialMatches.some(
+      m =>
+        hasAnyLoader(m.route) ||
+        !!m.route.clientMiddleware?.length ||
+        m.route.lazy
+    );
 
   const initialErrors =
     hydrationData && hydrationData.errors
@@ -1122,7 +1385,7 @@ export const createRouter = ({
   };
 
   const ready = needsLoad
-    ? startNavigation(initialLocation, 'POP')
+    ? startNavigation(initialLocation, 'POP', { bypassBlocker: true })
     : needsHydrateClient
       ? startNavigation(initialLocation, 'POP', { hydrating: true })
       : (async () => {
@@ -1219,10 +1482,15 @@ export const createRouter = ({
       }
       return options.revalidate !== false &&
         (!routeId || state.matches.some(m => m.route.id === routeId))
-        ? startNavigation({ ...state.location }, 'REPLACE', {
-            preventScrollReset: true,
-            forceRevalidate: routeId || true,
-          })
+        ? startNavigation(
+            createLocation(state.location, state.location.state),
+            'REPLACE',
+            {
+              preventScrollReset: true,
+              forceRevalidate: routeId || true,
+              explicitInvalidate: true,
+            }
+          )
         : Promise.resolve();
     },
     preloadRoute(to) {
@@ -1252,6 +1520,7 @@ export const createRouter = ({
         const validated = validateMatches(toWarm, targetLocation.search);
         if (validated.done) await validated.done;
         if (stale()) return;
+        const preloadContext = new RouterContextProvider();
         await Promise.all(
           toWarm.map(async (m, i) => {
             if (validated.errors.has(i)) return;
@@ -1261,7 +1530,8 @@ export const createRouter = ({
               validated.searchData[m.route.id],
               fetchServer,
               false,
-              state.loaderData
+              state.loaderData,
+              preloadContext
             );
             if (!stale() && 'value' in outcome && outcome.value !== KEEP) {
               setCached(
@@ -1290,7 +1560,7 @@ export const createRouter = ({
     },
   };
   if (hydrationData) serverRendered.add(router);
-  routerInternals.set(router, {
+  internals = {
     h: history,
     f: fetchOption,
     m: match,
@@ -1301,7 +1571,8 @@ export const createRouter = ({
     },
     e: emit,
     s: startNavigation,
-  });
+  };
+  routerInternals.set(router, internals);
   return router;
 };
 

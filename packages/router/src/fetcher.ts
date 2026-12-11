@@ -26,6 +26,7 @@ import type { RouteContext } from './context';
 import { ErrorResponse, notFound } from './errors';
 import { createLocation } from './history';
 import { createPath, resolvePath } from './path';
+import { RouterContextProvider } from './route-context';
 import {
   DATA_PARAM,
   appPathname,
@@ -36,6 +37,7 @@ import {
   redirectUrl,
   revive,
   routerInternals,
+  runClientMiddleware,
   runSearchValidator,
   settle,
   unwrapLocalLoader,
@@ -46,6 +48,7 @@ import type {
   FormEncType,
   FormMethod,
   NavigationSubmission,
+  Outcome,
   Router,
   SubmitOptions,
   SubmitTarget,
@@ -229,7 +232,8 @@ const handleFetcherRedirect = async (
   rec: FetcherRecord,
   own: AbortController,
   redirect: Response,
-  targetLocation: ReturnType<typeof createLocation>
+  targetLocation: ReturnType<typeof createLocation>,
+  submission?: NavigationSubmission
 ): Promise<void> => {
   const internal = routerInternals.get(router)!;
   const { h: history, s: startNavigation } = internal;
@@ -262,6 +266,14 @@ const handleFetcherRedirect = async (
     {
       redirects: 1,
       forceRevalidate: true,
+      ...(submission
+        ? {
+            revalidation: {
+              ...submission,
+              actionStatus: redirect.status,
+            },
+          }
+        : null),
     }
   );
 
@@ -397,36 +409,60 @@ const runFetcherLoad = async (
     return payload.loaderData ? payload.loaderData[route.id] : undefined;
   };
 
-  const outcome = await settle(() => {
-    if (route.clientLoader) {
-      const serverLoader = () =>
-        route.hasServerLoader
-          ? fetchServerLoader()
-          : route.loader
-            ? unwrapLocalLoader(() =>
-                route.loader!({
-                  params: targetMatch.params,
-                  request,
-                  search: search as never,
-                })
-              )
-            : Promise.resolve(undefined);
-      return route.clientLoader({
-        params: targetMatch.params,
-        request,
-        search: search as never,
-        serverLoader: serverLoader as () => Promise<never>,
+  const fetchContext = new RouterContextProvider();
+  let outcome: Outcome = { value: undefined };
+  const mwResult = await runClientMiddleware(
+    matches,
+    request,
+    fetchContext,
+    async () => {
+      outcome = await settle(() => {
+        if (route.clientLoader) {
+          const serverLoader = () =>
+            route.hasServerLoader
+              ? fetchServerLoader()
+              : route.loader
+                ? unwrapLocalLoader(() =>
+                    route.loader!({
+                      params: targetMatch.params,
+                      request,
+                      search: search as never,
+                      context: fetchContext,
+                    })
+                  )
+                : Promise.resolve(undefined);
+          return route.clientLoader({
+            params: targetMatch.params,
+            request,
+            search: search as never,
+            serverLoader: serverLoader as () => Promise<never>,
+            context: fetchContext,
+          });
+        }
+        if (route.hasServerLoader) return fetchServerLoader();
+        return route.loader!({
+          params: targetMatch.params,
+          request,
+          search: search as never,
+          context: fetchContext,
+        });
       });
     }
-    if (route.hasServerLoader) return fetchServerLoader();
-    return route.loader!({
-      params: targetMatch.params,
-      request,
-      search: search as never,
-    });
-  });
+  );
 
   if (own.signal.aborted || store.disposed) return;
+
+  if ('error' in mwResult) {
+    emitError(
+      mwResult.error,
+      errorBoundaryIdFor(router, matches, mwResult.index)
+    );
+    return;
+  }
+
+  if ('redirect' in mwResult) {
+    outcome = { redirect: mwResult.redirect };
+  }
 
   if ('error' in outcome) {
     emitError(outcome.error, errorBoundaryIdFor(router, matches, targetIndex));
@@ -609,33 +645,57 @@ const runFetcherSubmit = async (
   };
 
   const { route } = targetMatch;
-  const outcome = await settle(() => {
-    if (route.clientAction) {
-      const serverAction = () =>
-        route.hasServerAction
-          ? fetchServerAction()
-          : route.action
-            ? unwrapLocalLoader(() =>
-                route.action!({
-                  params: targetMatch.params,
-                  request: makeActionRequest(),
-                })
-              )
-            : Promise.resolve(undefined);
-      return route.clientAction({
-        params: targetMatch.params,
-        request: makeActionRequest(),
-        serverAction: serverAction as () => Promise<never>,
+  const fetchContext = new RouterContextProvider();
+  let outcome: Outcome = { value: undefined };
+  const mwResult = await runClientMiddleware(
+    matches,
+    makeActionRequest(),
+    fetchContext,
+    async () => {
+      outcome = await settle(() => {
+        if (route.clientAction) {
+          const serverAction = () =>
+            route.hasServerAction
+              ? fetchServerAction()
+              : route.action
+                ? unwrapLocalLoader(() =>
+                    route.action!({
+                      params: targetMatch.params,
+                      request: makeActionRequest(),
+                      context: fetchContext,
+                    })
+                  )
+                : Promise.resolve(undefined);
+          return route.clientAction({
+            params: targetMatch.params,
+            request: makeActionRequest(),
+            serverAction: serverAction as () => Promise<never>,
+            context: fetchContext,
+          });
+        }
+        if (route.hasServerAction) return fetchServerAction();
+        return route.action!({
+          params: targetMatch.params,
+          request: makeActionRequest(),
+          context: fetchContext,
+        });
       });
     }
-    if (route.hasServerAction) return fetchServerAction();
-    return route.action!({
-      params: targetMatch.params,
-      request: makeActionRequest(),
-    });
-  });
+  );
 
   if (own.signal.aborted || store.disposed) return;
+
+  if ('error' in mwResult) {
+    emitError(
+      mwResult.error,
+      errorBoundaryIdFor(router, matches, mwResult.index)
+    );
+    return;
+  }
+
+  if ('redirect' in mwResult) {
+    outcome = { redirect: mwResult.redirect };
+  }
 
   if ('error' in outcome) {
     emitError(
@@ -655,7 +715,8 @@ const runFetcherSubmit = async (
       rec,
       own,
       outcome.redirect,
-      targetLocation
+      targetLocation,
+      submission
     );
   }
 
@@ -682,6 +743,11 @@ const runFetcherSubmit = async (
       preventScrollReset: true,
       forceRevalidate: true,
       actionData: router.state.actionData,
+      revalidation: {
+        ...submission,
+        actionResult: outcome.value,
+        actionStatus: outcome.status ?? 200,
+      },
     }
   );
 

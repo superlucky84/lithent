@@ -1,9 +1,18 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { normalizePath, runnerImport } from 'vite';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { createServer, normalizePath, runnerImport } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite';
+import type { RouteObject } from './router';
 import type { RouteConfig, RouteConfigEntry } from './routes';
+import { collectStaticPaths, prerenderRoutes } from './prerender';
+import type {
+  PrerenderConfig,
+  PrerenderOptions,
+  PrerenderRenderArgs,
+  PrerenderResult,
+  PrerenderRoutesOptions,
+} from './prerender';
 import { stripServerLoader } from './split-route';
 import {
   DEFAULT_TYPEGEN_DIR,
@@ -18,30 +27,43 @@ import type {
   TypegenOptions,
 } from './typegen';
 
-export { DEFAULT_TYPEGEN_DIR, generateRouteTypes, runTypegen, runTypegenCli };
+export {
+  DEFAULT_TYPEGEN_DIR,
+  generateRouteTypes,
+  runTypegen,
+  runTypegenCli,
+  collectStaticPaths,
+  prerenderRoutes,
+};
 export type {
   GenerateRouteTypesOptions,
   GenerateRouteTypesResult,
   RunTypegenOptions,
   TypegenOptions,
+  PrerenderConfig,
+  PrerenderOptions,
+  PrerenderRenderArgs,
+  PrerenderResult,
+  PrerenderRoutesOptions,
 };
 
-// `@lithent/router/vite` (docs/router DESIGN §10.2, §18.3, §18.9): runs
-// `routes.ts` in Node, serves the routes as a virtual module that server and
-// browser share, writes a manifest of each route's chunk and CSS for the
+// `@lithent/router/vite` (docs/router DESIGN §10.2, §18.3, §18.9, §18.11):
+// runs `routes.ts` in Node, serves the routes as a virtual module that server
+// and browser share, writes a manifest of each route's chunk and CSS for the
 // server, reloads the page when the routes change, optionally splits
-// server-only `loader`/`action` exports out of client route modules
-// (`serverLoaders: true`, DC-31, DC-35), and generates per-route `+types`
-// definitions (`typegen`, DC-37). In development, an edit of a route module
-// keeps the screen (DC-25).
+// server-only `loader`/`action`/`middleware` exports out of client route
+// modules (`serverLoaders: true`, DC-31, DC-35, DC-39), generates per-route
+// `+types` definitions (`typegen`, DC-37), and optionally prerenders static
+// HTML/data files during production builds (`prerender`, DC-39). In
+// development, an edit of a route module keeps the screen (DC-25).
 
 export type LithentRouterOptions = {
   /** Where `root.tsx`, `routes.ts` and the route files live (DC-12). */
   appDirectory?: string;
   /**
-   * Opt-in (DC-31, #151): strip `loader`/`action` and their server-only
-   * imports from client route modules so they run only on the server and
-   * client navigations fetch `?_data=`. Defaults to `false` (0.1.0 contract).
+   * Opt-in (DC-31, #151): strip `loader`/`action`/`middleware` and their
+   * server-only imports from client route modules so they run only on the
+   * server and client navigations fetch `?_data=`. Defaults to `false`.
    */
   serverLoaders?: boolean;
   /**
@@ -50,6 +72,12 @@ export type LithentRouterOptions = {
    * pass `false` to disable or `{ outDir }` to customize the output directory.
    */
   typegen?: boolean | TypegenOptions;
+  /**
+   * Opt-in static prerendering (SSG) during production client builds
+   * (DC-39, #163). Pass `true` to auto-prerender static routes, an array or
+   * async function returning paths, or a `PrerenderOptions` object.
+   */
+  prerender?: PrerenderConfig | PrerenderOptions;
 };
 
 /** Route id → the client chunk of its module, the chunks it imports and its CSS. */
@@ -75,6 +103,9 @@ const ROUTE_EXPORTS = [
   'action',
   'clientAction',
   'hasServerAction',
+  'middleware',
+  'clientMiddleware',
+  'shouldRevalidate',
   'validateSearch',
   'staleTime',
   'handle',
@@ -100,13 +131,13 @@ if (import.meta.hot) {
 
 /**
  * Applies a route module's update to the registered routers (DC-25). A new
- * `loader`, `clientLoader`, `action`, `clientAction`, `validateSearch`,
- * `staleTime`, `handle`, `meta` or `links` goes into the route; when any
- * loader-affecting export changed, or a file the module imports did (the
- * loader may use it), the screen showing the route runs its loaders again:
- * the same URL, replacing the entry (React Router's same-URL navigation),
- * scroll kept. Without a registered router (a router made another way), the
- * page reloads.
+ * `loader`, `clientLoader`, `action`, `clientAction`, `shouldRevalidate`,
+ * `validateSearch`, `staleTime`, `handle`, `meta` or `links` goes into the
+ * route; when any loader-affecting export changed, or a file the module
+ * imports did (the loader may use it), the screen showing the route runs its
+ * loaders again: the same URL, replacing the entry (React Router's same-URL
+ * navigation), scroll kept. Without a registered router (a router made another
+ * way), the page reloads.
  */
 const HMR_CODE = `const routers = new Set();
 export const register = router => {
@@ -139,6 +170,10 @@ const revalidate = () => {
       const { pathname, search, hash, state } = router.state.location;
       // The same URL with a hash only scrolls to it.
       if (hash) return reload();
+      if (router.invalidate) {
+        router.invalidate();
+        return;
+      }
       const base = router.basename === '/' ? '' : router.basename;
       router.navigate(
         { pathname: pathname.slice(base.length) || '/', search },
@@ -183,6 +218,7 @@ export const routeModuleUpdated = (ids, mod, ownSource, reload) => {
             !same(route.hasServerLoader, mod.hasServerLoader) ||
             !same(route.__lithentServerLoaderHash, mod.__lithentServerLoaderHash)
           : !!(route.loader || mod.loader || route.clientLoader || mod.clientLoader || route.hasServerLoader || mod.hasServerLoader)) ||
+        !same(route.clientMiddleware, mod.clientMiddleware) ||
         !same(route.validateSearch, mod.validateSearch) ||
         !same(route.staleTime, mod.staleTime) ||
         !same(route.handle, mod.handle) ||
@@ -195,6 +231,9 @@ export const routeModuleUpdated = (ids, mod, ownSource, reload) => {
       route.action = mod.action;
       route.clientAction = mod.clientAction;
       route.hasServerAction = mod.hasServerAction;
+      route.middleware = mod.middleware;
+      route.clientMiddleware = mod.clientMiddleware;
+      route.shouldRevalidate = mod.shouldRevalidate;
       route.validateSearch = mod.validateSearch;
       route.staleTime = mod.staleTime;
       route.handle = mod.handle;
@@ -248,6 +287,7 @@ const lithentRouter = ({
   appDirectory = 'src',
   serverLoaders = false,
   typegen = true,
+  prerender,
 }: LithentRouterOptions = {}): Plugin => {
   let config: ResolvedConfig;
   let appDir = '';
@@ -438,7 +478,9 @@ const lithentRouter = ({
             }
           : {}
       );
-      if (!result.hasLoader && !result.hasAction) return null;
+      if (!result.hasLoader && !result.hasAction && !result.hasMiddleware) {
+        return null;
+      }
       return { code: result.code, map: null };
     },
     handleHotUpdate({ file, server }) {
@@ -554,6 +596,85 @@ const lithentRouter = ({
         fileName: MANIFEST_FILE,
         source: JSON.stringify(manifest, null, 2),
       });
+    },
+    async closeBundle() {
+      if (!prerender || config.build.ssr || config.command !== 'build') return;
+      const opts: PrerenderOptions =
+        typeof prerender === 'object' && !Array.isArray(prerender)
+          ? prerender
+          : { paths: prerender };
+      const rawPaths =
+        opts.paths === true
+          ? collectStaticPaths(entries)
+          : typeof opts.paths === 'function'
+            ? await opts.paths()
+            : Array.isArray(opts.paths)
+              ? opts.paths
+              : [];
+      if (!rawPaths.length) return;
+
+      const outDir = resolve(config.root, config.build.outDir);
+      const indexHtmlPath = join(outDir, 'index.html');
+      const template = existsSync(indexHtmlPath)
+        ? readFileSync(indexHtmlPath, 'utf8')
+        : undefined;
+
+      const virtualRoutesPlugin: Plugin = {
+        name: 'lithent-router:prerender-routes',
+        resolveId(id) {
+          if (id === ROUTES_MODULE) return RESOLVED;
+          return undefined;
+        },
+        load(id) {
+          if (id === RESOLVED) return code;
+          return undefined;
+        },
+      };
+      const extraTransform: Record<string, unknown> = {};
+      if ('oxc' in config && (config as Record<string, unknown>).oxc) {
+        extraTransform.oxc = (config as Record<string, unknown>).oxc;
+      }
+      if ('esbuild' in config && (config as Record<string, unknown>).esbuild) {
+        extraTransform.esbuild = (config as Record<string, unknown>).esbuild;
+      }
+      const server = await createServer({
+        root: config.root,
+        configFile: false,
+        logLevel: 'error',
+        appType: 'custom',
+        server: { middlewareMode: true, ws: false },
+        resolve: { alias: config.resolve.alias },
+        ssr: { noExternal: ['@lithent/router', 'lithent'] },
+        plugins: [virtualRoutesPlugin],
+        ...extraTransform,
+      });
+      try {
+        const [mod, serverMod, lithentMod, ssrMod] = await Promise.all([
+          server.ssrLoadModule(ROUTES_MODULE),
+          server.ssrLoadModule('@lithent/router/server'),
+          server.ssrLoadModule('lithent'),
+          server.ssrLoadModule('lithent/ssr'),
+        ]);
+        await prerenderRoutes({
+          routes: (mod as { default: RouteObject[] }).default,
+          outDir,
+          paths: rawPaths,
+          origin: opts.origin,
+          basename: opts.basename,
+          emitData: opts.emitData,
+          template,
+          render: opts.render,
+          runtime: {
+            h: lithentMod.h,
+            renderToString: ssrMod.renderToString,
+            createStaticHandler: serverMod.createStaticHandler,
+            StaticRouterProvider: serverMod.StaticRouterProvider,
+            serializeHydrationData: serverMod.serializeHydrationData,
+          },
+        });
+      } finally {
+        await server.close();
+      }
     },
   };
 };

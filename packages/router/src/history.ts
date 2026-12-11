@@ -72,6 +72,9 @@ export const createBrowserHistory = (win: Window = window): History => {
   };
 };
 
+/** Lazy index lookup for `createMemoryHistory` used by `useBlocker` (0B when unused). */
+export let memoryHistoryIndex: WeakMap<History, () => number> | undefined;
+
 /** A history kept in memory: tests, and environments without a window. */
 export const createMemoryHistory = ({
   initialEntries = ['/'],
@@ -86,7 +89,7 @@ export const createMemoryHistory = ({
   );
   const listeners = new Set<(location: Location) => void>();
 
-  return {
+  const history: History = {
     get location() {
       return entries[index];
     },
@@ -106,6 +109,70 @@ export const createMemoryHistory = ({
     listen(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+  };
+  (memoryHistoryIndex ||= new WeakMap()).set(history, () => index);
+  return history;
+};
+
+/**
+ * Hash-based browser history (`#/path?q=1`) for static hosting, Electron, or
+ * embedded apps without server URL rewrites (DC-39, #163).
+ */
+export const createHashHistory = (win: Window = window): History => {
+  const origin =
+    win.location.origin && win.location.origin !== 'null'
+      ? win.location.origin
+      : 'http://localhost';
+
+  const read = (): Location => {
+    const raw = win.location.hash.slice(1) || '/';
+    const normalized = raw.charAt(0) === '/' ? raw : '/' + raw;
+    const { pathname, search, hash } = parsePath(normalized);
+    const entry = win.history.state as BrowserEntryState;
+    return createLocation(
+      { pathname, search, hash },
+      entry ? entry.usr : null,
+      entry && entry.key ? entry.key : 'default'
+    );
+  };
+
+  const stamp = (loc: Location) => `${loc.key}\0${createPath(loc)}`;
+  let last = stamp(read());
+
+  const write = (method: 'pushState' | 'replaceState', location: Location) => {
+    last = stamp(location);
+    const nextHref =
+      win.location.pathname + win.location.search + '#' + createPath(location);
+    win.history[method](
+      { usr: location.state, key: location.key },
+      '',
+      nextHref
+    );
+  };
+
+  return {
+    get location() {
+      return read();
+    },
+    origin,
+    push: location => write('pushState', location),
+    replace: location => write('replaceState', location),
+    go: delta => win.history.go(delta),
+    listen(listener) {
+      const onChange = () => {
+        const next = read();
+        const sig = stamp(next);
+        if (sig === last) return;
+        last = sig;
+        listener(next);
+      };
+      win.addEventListener('popstate', onChange);
+      win.addEventListener('hashchange', onChange);
+      return () => {
+        win.removeEventListener('popstate', onChange);
+        win.removeEventListener('hashchange', onChange);
+      };
     },
   };
 };

@@ -24,6 +24,17 @@
 | 15 | #151 서버 전용 `loader`·`clientLoader`·`?_data=` 배치 요청·Vite AST 라우트 분할 | done |
 | 16 | #152 TanStack 후보 (`validateSearch`, `staleTime`/`invalidate`, `preloadRoute`/`<Link preload />`) | done |
 | 17 | Test Hardening·크기 예산(DC-28)·Integration Test·문서 동기화 | done |
+| 18 | #155 `lithent/helper` `<ErrorBoundary resetKeys>` 및 라우터 `resets` 제거 | done |
+| 19 | #154 `lithent/ssr`·`lithent/helper`·`lithent/test` concurrent alias 실측 및 수정 | done |
+| 20 | #149 라우트 `action`·`<Form>`·`useSubmit`·`useActionData`·SSR POST·AST 분할 | done |
+| 21 | #160 `useFetcher`·`useFetchers`·`<fetcher.Form>` (비이동 mutation·load) | done |
+| 22 | #161 라우트 타입 생성 (`+types`) 및 CLI (`lithent-router typegen`) | done |
+| 23 | Test Hardening·Integration Test·문서 동기화 | done |
+| 24 | #162 세밀한 내비게이션 제어 (`shouldRevalidate`·`useBlocker`) | done |
+| 25 | #163 라우트 `middleware`·`clientMiddleware` & `context` + AST 분할 | done |
+| 26 | #163 정적 프리렌더링(SSG), View Transitions, Hash History | done |
+| 27 | Test Hardening·크기 예산(DC-40)·Integration Test·문서 동기화 | done |
+| 28 | `<Scripts />` 및 CSP `nonce` 전파 (RQ-33, DC-41) | done |
 
 ## Phase 0 — 문서 작성: done
 
@@ -986,12 +997,150 @@ Files:
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
+## Phase 24 — #162 세밀한 내비게이션 제어 (`shouldRevalidate`·`useBlocker`): done
+
+Refs: RQ-28, DC-38, M-16
+
+- 진입 조건: Phase 23 완료 (`main` `6222b66` 병합), DC-38 확정.
+- 작업:
+  - [x] **`shouldRevalidate`**: `ShouldRevalidateFunctionArgs`·`ShouldRevalidateFunction` 타입 정의, `RouteObject`·`RouteModule`에 `shouldRevalidate` 추가, `action.ts`·`fetcher.ts`가 재검증 메타데이터(`actionResult`, `actionStatus`, `formMethod`, `formAction`, `formEncType`, `formData`)를 `startNavigation`으로 전달, `startNavigation`에서 `!hydrating && !explicitInvalidate && route.id in previous.loaderData`인 라우트에 `shouldRevalidate` 적용(`false` → `KEEP`, `true` 강제 opt-in 시 `staleTime` 캐시 우회, throw 시 `ErrorBoundary`), `router.invalidate()`는 `explicitInvalidate: true`로 항상 재실행. `vite.ts` HMR `ROUTE_EXPORTS`/`HMR_CODE`에 `'shouldRevalidate'` 반영, `route-types.ts`·`typegen.ts`에 `Route.ShouldRevalidateFunctionArgs` 추가.
+  - [x] **`useBlocker`**: `router.ts` `routerInternals`에 최소 1필드 가드 훅 `g` 추가, `history.ts` `createMemoryHistory`에 지연 `memoryHistoryIndex` WeakMap 추가(미사용 0B). 신규 `packages/router/src/blocker.ts`(지연 `WeakMap` + 최초 1회 `router.dispose` 래핑, 미사용 앱 0B)에 `useBlocker(shouldBlock)`·`blockerFor(router, shouldBlock)`(RQ-17 라이브 getter `{ state, location, proceed(), reset() }`, `navigate`/`<Link>`/`<Form>` 및 브라우저 `POP` 차단·`history.go(delta)` 복원·`ignoreNextPop` 재귀 방지·`proceed()`/`reset()`·다중 blocker·언마운트/`dispose()` 정리·SSR no-op) 구현. `hooks.ts` `createRouterHooks(router)` 및 `index.ts` export.
+- 기본 테스트:
+  - [x] `packages/router/src/tests/navigation-controls.test.tsx`(두 코어 6/6 × 2 + SSR, `typecheck` 통과): `shouldRevalidate` 일반 이동/쿼리/action/fetcher opt-out & opt-in·`staleTime` 우회·`router.invalidate()` 강제 재실행·throw 오류 경계, `useBlocker` boolean/함수·`<Link>`/`navigate`/`<Form>`/`POP` 뒤로·앞으로 차단·`reset()` 히스토리 복원·`proceed()`·다중 blocker·언마운트/`dispose()` 정리·`createRouterHooks`·`basename`·SSR.
+- 종료 조건: `typecheck` 및 `navigation-controls.test.tsx`(두 코어) 통과.
+
+Files:
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/blocker.ts` (added)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/history.ts` (modified)
+- `packages/router/src/hooks.ts` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/route-types.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/typegen.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/navigation-controls.test.tsx` (added)
+- `docs/router/IMPLEMENT.md` (modified)
+
+## Phase 25 — #163 라우트 `middleware`·`clientMiddleware` & `context` + AST 분할: done
+
+Refs: RQ-29, DC-39, M-17
+
+- 진입 조건: Phase 24 완료, DC-39 확정.
+- 작업:
+  - [x] **Typed Context (`src/route-context.ts`)**: `createContext<T>(defaultValue?)`·`RouterContext<T>`·`RouterContextProvider`(`get`/`set`, 기본값 없는 미설정 키 조회 시 throw) 구현 및 `index.ts` export.
+  - [x] **타입 & `+types`**: `MiddlewareFunction`·`ClientMiddlewareFunction`, `RouteObject`/`RouteModule`의 `middleware`·`clientMiddleware`, `LoaderFunctionArgs`·`ClientLoaderFunctionArgs`·`ActionFunctionArgs`·`ClientActionFunctionArgs`에 `context: RouterContextProvider` 추가, `route-types.ts`·`typegen.ts`에 `Route.MiddlewareArgs`·`Route.ClientMiddlewareArgs` 및 `context` 반영.
+  - [x] **서버 `middleware` (`src/server.tsx`)**: `StaticHandlerContext.headers: Headers` 추가, `createStaticHandler().query(request)`에서 요청별 `RouterContextProvider`를 생성해 lazy 로드 후 매치된 라우트의 `middleware` 배열을 부모→자식 양파 파이프라인으로 실행(`action`·`loader`에 `context` 전달, `next()` 반환 `Response` 헤더/`Set-Cookie` 전파, `redirect()`/`Response`/throw 단락 및 오류 경계 배정, `?_data=` GET/POST 포함).
+  - [x] **브라우저 `clientMiddleware` (`src/router.ts`, `src/action.ts`, `src/fetcher.ts`)**: 이동·`<Form>`/`submit`·`fetcher` 시 매치된 라우트의 `clientMiddleware`를 부모→자식 순으로 실행해 `context`를 `loader`·`clientLoader`·`action`·`clientAction`에 전달(`next()` 미호출 정상 반환 시 자동 진행, redirect/throw 시 단락·오류 경계, 초기 로드 `needsLoad` 반영).
+  - [x] **AST 분할 & HMR (`src/split-route.ts`, `src/vite.ts`)**: `serverLoaders: true`에서 `middleware` export 및 전용 서버 import·헬퍼 AST 제거(`hasMiddleware`), `ROUTE_EXPORTS`·`HMR_CODE`에 `'middleware'`·`'clientMiddleware'` 추가.
+- 기본 테스트:
+  - [x] `packages/router/src/tests/middleware.test.tsx`(두 코어 4/4 × 2 + SSR) & `split-route.test.ts`(두 코어 9/9 × 2): `createContext`/`RouterContextProvider`, 서버 `middleware` 부모→자식 양파 순서·`context` 공유·`Set-Cookie`/헤더 전파·`?_data=`·SSR POST·redirect/Response/오류 경계 단락, 브라우저 `clientMiddleware` 초기 redirect·이동·`<Form>` action·`fetcher.load`·오류 경계, AST `middleware` 제거 및 `clientMiddleware` 보존.
+- 종료 조건: `typecheck`, `middleware.test.tsx`·`split-route.test.ts`(두 코어) 통과.
+
+Files:
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/route-context.ts` (added)
+- `packages/router/src/route-types.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/split-route.ts` (modified)
+- `packages/router/src/typegen.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/middleware.test.tsx` (added)
+- `packages/router/src/tests/split-route.test.ts` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+
+## Phase 26 — #163 정적 프리렌더링(SSG), View Transitions, Hash History: done
+
+Refs: RQ-30, RQ-31, RQ-32, DC-39, M-18
+
+- 진입 조건: Phase 25 완료, DC-39 확정.
+- 작업:
+  - [x] **Hash History (`src/history.ts`, `src/hash-router.ts`, `src/index.ts`)**: `createHashHistory(win?)`(`#/path` 읽기/쓰기, `file://` null origin 안전 처리, `popstate`·`hashchange` 중복 제거)와 `createHashRouter(routes, options)`(`createHref` `#` 접두사) 구현 및 export(미사용 앱 0B 확인).
+  - [x] **View Transitions (`src/view-transition.ts`, `src/router.ts`, `src/components.tsx`, `src/form.ts`, `src/action.ts`, `src/hooks.ts`, `src/index.ts`)**: `NavigateOptions`·`LinkProps`·`NavLinkProps`·`FormProps`·`SubmitOptions`에 `viewTransition?: boolean` 추가, `document.startViewTransition` 지원 환경에서 최종 커밋을 `startViewTransition` 콜백 안에서 수행 + `nextTick()` 대기(미지원 환경 무오류 저하), `useViewTransitionState(to)` 및 `createRouterHooks(router).useViewTransitionState`(RQ-17 `{ readonly value: boolean }`, 미사용 0B 확인) 구현.
+  - [x] **정적 프리렌더링 SSG (`src/prerender.ts`, `src/vite.ts`)**: `collectStaticPaths`·`prerenderRoutes`·`PrerenderConfig`·`PrerenderOptions`·`PrerenderRenderArgs`·`PrerenderResult`·`PrerenderRuntime` 구현 및 `@lithent/router/vite` 재export. `LithentRouterOptions.prerender`로 Vite 운영 빌드(`closeBundle`)에서 단일 Vite SSR 모듈 그래프(`@lithent/router/server`, `lithent`, `lithent/ssr`, `virtual:lithent-router/routes`)를 통해 정적/동적 경로를 렌더해 `<outDir>/<path>/index.html` 및 `<outDir>/<path>/index.data.json` 생성(브라우저 번들 0B 확인).
+- 기본 테스트:
+  - [x] `packages/router/src/tests/advanced-features.test.tsx`(두 코어 4/4 × 2 + SSR): `createHashHistory`·`createHashRouter`(`#/` href·`navigate`·`hashchange`/`popstate` 중복 제거·`basename`·`file://` null origin), `viewTransition`(`<Link>`/`<NavLink>`/`<Form>`/`navigate`/`submit`, 모킹된 `document.startViewTransition` 및 미지원 환경 저하, `useViewTransitionState`, `createRouterHooks`, SSR).
+  - [x] `packages/router/src/tests/prerender.test.ts`(두 코어 3/3 × 2, Node): `collectStaticPaths`, `prerenderRoutes`(루트 `Layout` 풀 문서 + 커스텀 `render` + `emitData: false`), Vite 운영 빌드 `prerender: true` 자동 정적 경로·비동기 함수 동적 경로 + `index.html` 템플릿 주입 + `index.data.json`.
+- 종료 조건: `typecheck`, `advanced-features.test.tsx`·`prerender.test.ts`(두 코어) 통과, `createHashRouter`·`useViewTransitionState`·`prerender` 미사용 앱 0B 확인.
+
+Files:
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/form.ts` (modified)
+- `packages/router/src/hash-router.ts` (added)
+- `packages/router/src/history.ts` (modified)
+- `packages/router/src/hooks.ts` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/prerender.ts` (added)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/view-transition.ts` (added)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/advanced-features.test.tsx` (added)
+- `packages/router/src/tests/prerender.test.ts` (added)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+
+## Phase 27 — Test Hardening·크기 예산(DC-40)·Integration Test·문서 동기화: done
+
+Refs: RQ-28, RQ-29, RQ-30, RQ-31, RQ-32, DC-38, DC-39, DC-40, M-16, M-17, M-18
+
+- 진입 조건: Phase 24~26 완료.
+- 작업:
+  - [x] **Test Hardening**: `packages/router/scripts/check-mutations.mjs`에 `#162`·`#163` 핵심 규칙 변이 9건 추가(`should-revalidate-skip`, `blocker-pop-restore`, `blocker-unmount-cleanup`, `middleware-strip`, `client-middleware-chain`, `server-middleware-headers`, `hash-router-prefix`, `view-transition-call`, `prerender-skip-dynamic`), 기존 이동된 패턴 정합화 포함 두 코어 전체 **34/34 DETECTED** 통과.
+  - [x] **크기 측정·압축 및 DC-40 `ROUTER_BUDGET` 확정**: `RouterContextProvider`에 `declare` 필드를 적용해 es2020 `defineProperty` 헬퍼(−258B)를 제거한 뒤 `pnpm size`에서 `ROUTER_TYPICAL` **9,158 / 9,500B** Brotli(`raw 24,458 / gzip 9,987`, 여유 342B) 실측, `scripts/size-report.js` `ROUTER_BUDGET`을 `9500`으로 확정(DC-40). `esbuild` 번들 검증으로 `useBlocker`·`createContext`·`useViewTransitionState`·`createHashHistory`·`createHashRouter`·`memoryHistoryIndex`·`prerender` 미사용 앱 **0B** 확인, 코어(`src/`·`lithentConcurrent/src/`) **0B 무변경**(base 4,859B, concurrent 6,997B) 확인.
+  - [x] **Integration Test**: `prettier`, `eslint`, `pnpm build:router`, `typecheck`, `pnpm size`, `pnpm test:router`(두 코어 24파일 246건 × 2), `check-mutations.mjs`(두 코어 34/34 DETECTED), `pnpm verify:release`(9개 패키지 pack, ESM/CJS 6개 진입점 패리티, Node16/NodeNext `skipLibCheck: false`, README 컴파일 검증 ALL PASS) 통과.
+  - [x] **문서 동기화**: `packages/router/README.md`, `docs/router/{REQUIREMENTS,DESIGN,IMPLEMENT,MANUAL_TEST_CHECKLIST}.md` 최신화 및 Handoff 갱신 완료.
+- 종료 조건: 모든 자동 테스트·변이·크기·릴리스 소비자 검증 통과, 문서 4종 정렬.
+
+Files:
+- `packages/router/src/route-context.ts` (modified)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+- `scripts/size-report.js` (modified)
+- `packages/router/README.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+
+## Phase 28 — `<Scripts />` 및 CSP `nonce` 전파: done
+
+Refs: RQ-33, DC-41, M-19
+
+- 진입 조건: Phase 27 완료, DC-41 확정.
+- 작업:
+  - [x] **opt-in `<Scripts />` (`src/scripts.ts`, `src/context.ts`, `src/index.ts`)**: `scriptPayloads` (`/*#__PURE__*/ WeakMap`)와 `<Scripts nonce? entry? globalName? crossOrigin? />` 구현 및 export. 서버 렌더 시 `window.__lithentRouterState` 직렬화(커스텀 `globalName` 안전 이스케이프), 매치된 라우트의 `<link rel="modulepreload">`, 엔트리 `<script type="module">` 출력; 브라우저에서는 `null` 반환으로 Lithent `hydration()` 무경고 보존.
+  - [x] **`StaticRouterProvider` 확장 & `<ScrollRestoration />` 연동 (`src/server.tsx`, `src/scroll.ts`)**: `StaticRouterProviderProps`에 선택적 `entry`, `manifest`, `assetsBase`, `nonce` 추가(지연 `hydration: () => serializeHydrationData(context)` 직렬화), 기본 `nonce`를 `<Scripts />`와 `<ScrollRestoration />`로 전파(개별 prop 우선).
+  - [x] **SSG 연동 (`src/prerender.ts`)**: 루트 `Layout`이 `<Scripts />`를 렌더해 hydration 스크립트가 이미 포함된 경우 `prerenderRoutes()`가 중복 `<script>` 주입을 건너뛰도록 처리.
+  - [x] **테스트·변이·문서 (`scripts.test.tsx`, `prerender.test.ts`, `check-mutations.mjs`, `README.md`, `docs/router/*`)**: 두 코어 25파일 254건 × 2 통과, 변이 2건 추가(`scripts-hydration-output`, `scripts-csp-nonce`, 총 36/36 × 두 코어), `pnpm size` **9,210 / 9,500B** Brotli(여유 290B, `<Scripts />` 미사용 앱 0B, 코어 0B 무변경), `verify:release` ALL PASS.
+- 종료 조건: 두 코어 테스트·변이·크기·`verify:release`·`docatlas check` 통과.
+
+Files:
+- `packages/router/src/context.ts` (modified)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/prerender.ts` (modified)
+- `packages/router/src/scripts.ts` (added)
+- `packages/router/src/scroll.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/prerender.test.ts` (modified)
+- `packages/router/src/tests/scripts.test.tsx` (added)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+- `packages/router/README.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+
 ## Handoff
 
-- 완료: `feat/router-fetcher-and-typegen` 브랜치에서 이슈 `#160`(`useFetcher`·`useFetchers`·`<fetcher.Form>`, RQ-26/DC-36) 및 `#161`(`+types` 라우트 타입 생성·Vite 통합·`lithent-router typegen` CLI, RQ-27/DC-37) 문서화·구현·테스트·변이 검사(25/25 × 두 코어)·`verify:release`·`doc-driven-reviewer-v1` 1차 리뷰 반영(Phase 21~23) 완료.
-- 다음: 원격 푸시 및 PR 생성 여부 확인(후속 남은 이슈: `#162` `shouldRevalidate`/`useBlocker`, `#163` middleware/SSG/view transitions/hash history).
+- 완료: `feat/router-controls-and-advanced` 브랜치에서 이슈 `#162`(`shouldRevalidate`·`useBlocker`, RQ-28/DC-38), `#163`(라우트 `middleware`/`clientMiddleware` + `createContext`/`RouterContextProvider` + AST 분할, SSG `prerender`/`prerenderRoutes`, View Transitions `viewTransition`/`useViewTransitionState`, Hash History `createHashHistory`/`createHashRouter`, RQ-29~32/DC-39/DC-40), 1차 리뷰 수정, `<Scripts />` + CSP `nonce` 전파(RQ-33/DC-41, Phase 28), 2차 리뷰 수정(`modulepreload` `nonce`·커스텀 `globalName` XSS 이스케이프·`blocker.ts` 마운트 이전 키 `POP`·SSG 커스텀 `globalName` 중복 방지·`routeAssets` trailing slash·문서 동기화)까지 구현·검증(두 코어 25파일 254건 × 2, 변이 36/36 × 두 코어, `pnpm size` 9,210/9,500B, `verify:release` ALL PASS) 완료.
+- 다음: PR #165 CI 확인 및 머지.
 - 막힌 것: 없음.
-- 기준 커밋: `268e439` (`feat/router-fetcher-and-typegen`)
+- 기준 커밋: `d2771bb` (`feat/router-controls-and-advanced`)
+
 
 
 
