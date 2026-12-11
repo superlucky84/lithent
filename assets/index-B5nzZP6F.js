@@ -9039,39 +9039,39 @@ export default defineConfig({
   ],
 });`}),z(`p`,{children:z(sc,{path:`/guide/router`,label:t.back})}),z(`p`,{children:z(sc,{path:`/guide/router-ssr`,label:t.ssr})})]})},_c=()=>z(gc,{language:`en`}),vc=()=>z(gc,{language:`ko`}),yc=`import { mount, mountCallback } from 'lithent';
 import {
+  Links,
+  Meta,
   Outlet,
+  Scripts,
   ScrollRestoration,
   isRouteErrorResponse,
-  useMatches,
   useNavigation,
 } from '@lithent/router';
-import type { RouteErrorBoundaryProps } from '@lithent/router';
+import type { MetaFunction, RouteErrorBoundaryProps } from '@lithent/router';
 import { Header } from '@/components/Header';
 import NotFound from '@/components/NotFound';
 import Oops from '@/components/Oops';
 import { loadFavorites } from '@/favorites';
 import '@/main.css';
 
-/** A route's \`handle.title\` gives the page title from its loader data. */
-type TitleHandle = { title?: (data: never) => string };
+/** Fallback title for routes without their own \`meta\`, and for error pages. */
+export const meta: MetaFunction = ({ error }) => [
+  {
+    title:
+      isRouteErrorResponse(error) && error.status === 404
+        ? 'Not found · Lithent App'
+        : error
+          ? 'Error · Lithent App'
+          : 'Lithent App',
+  },
+];
 
 /**
  * The document around every page, its error view included: changing pages
  * only changes what is inside \`<main>\`.
  */
 export const Layout = mount((_renew, _props, children) => {
-  const matches = useMatches();
   const navigation = useNavigation();
-
-  const title = () => {
-    for (const match of [...matches.value].reverse()) {
-      const handle = match.handle as TitleHandle | undefined;
-      if (handle && handle.title) {
-        return \`\${handle.title(match.data as never)} · Lithent App\`;
-      }
-    }
-    return 'Lithent App';
-  };
 
   // Runs in the browser only, after hydration: the server has no storage.
   mountCallback(() => {
@@ -9083,7 +9083,8 @@ export const Layout = mount((_renew, _props, children) => {
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>{title()}</title>
+        <Meta />
+        <Links />
       </head>
       <body class="min-h-screen bg-stone-50 text-stone-900">
         {navigation.value.state === 'loading' && (
@@ -9099,6 +9100,7 @@ export const Layout = mount((_renew, _props, children) => {
           <div>{children}</div>
         </main>
         <ScrollRestoration />
+        <Scripts />
       </body>
     </html>
   );
@@ -9120,7 +9122,6 @@ import {
   StaticRouterProvider,
   createStaticHandler,
   routeAssets,
-  serializeHydrationData,
 } from '@lithent/router/server';
 import routes from 'virtual:lithent-router/routes';
 
@@ -9133,32 +9134,38 @@ export type Assets = {
   manifest?: Parameters<typeof routeAssets>[0];
 };
 
-/** One request: a redirect, or the page with its status. */
+/** One request: a redirect, a \`?_data=\` response, or the page with its status. */
 export async function render(request: Request, assets: Assets) {
   const context = await handler.query(request);
   if (context instanceof Response) return context;
 
-  // Read the status after rendering: a render error makes it 500.
-  const html = renderToString(<StaticRouterProvider context={context} />);
-  const { modules, styles } = assets.manifest
+  // Read the status and headers after rendering: a render error makes it 500.
+  // \`<Scripts />\` in src/root.tsx emits hydration data, modulepreload links,
+  // and the client entry script from the props passed here.
+  const html = renderToString(
+    <StaticRouterProvider
+      context={context}
+      entry={assets.entry}
+      manifest={assets.manifest}
+    />
+  );
+  const { styles } = assets.manifest
     ? routeAssets(assets.manifest, context)
-    : { modules: [], styles: [] };
-  const head =
-    styles.map(href => \`<link rel="stylesheet" href="\${href}">\`).join('') +
-    modules.map(href => \`<link rel="modulepreload" href="\${href}">\`).join('');
-  const scripts =
-    \`<script>window.__lithentRouterState = \${serializeHydrationData(context)}<\/script>\` +
-    \`<script type="module" src="\${assets.entry}"><\/script>\`;
+    : { styles: [] };
+  const head = styles
+    .map(href => \`<link rel="stylesheet" href="\${href}">\`)
+    .join('');
 
-  // Replacer functions: a replacement string would expand \`$'\` and similar
-  // patterns that can appear in the data.
-  const page = html
-    .replace('</head>', () => \`\${head}</head>\`)
-    .replace('</body>', () => \`\${scripts}</body>\`);
+  // Replacer function: a replacement string would expand \`$'\` and similar
+  // patterns that can appear in rendered markup.
+  const page = head ? html.replace('</head>', () => \`\${head}</head>\`) : html;
+
+  const headers = new Headers(context.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
 
   return new Response(\`<!doctype html>\${page}\`, {
     status: context.statusCode,
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    headers,
   });
 }
 `,xc=`import { hydration } from 'lithent/ssr';
@@ -9249,7 +9256,7 @@ const port = Number(process.env.PORT) || 3000;
 app.listen(port, () => {
   console.log(\`Server is running at http://localhost:\${port}\`);
 });
-`,Cc={en:{title:`Server Rendering with the Router`,intro:`The server runs the loaders (and actions or middleware) for a request, renders the page to HTML and sends the data with it; the browser hydrates that HTML without running the loaders again. The code on this page is the express template's. The server side of the router speaks the web's Request and Response, so the same entry works behind any server.`,root:`The document: root Layout`,rootText:`When the root route draws <html>, put the document in its Layout export. The component and the ErrorBoundary are drawn inside it, so a 404 or an error replaces what is inside <main> while the hydrated document stays. Place <Meta /> and <Links /> inside <head>, and <ScrollRestoration /> (and optionally <Scripts />) at the end of <body>. handle.title or meta exports set the page title; useNavigation() shows a loading bar while the next page loads.`,server:`Rendering a request`,serverText:`createStaticHandler(routes).query(request) matches the address, runs server middleware and executes loaders (or actions on POST/PUT/PATCH/DELETE, followed by loaders with actionData preserved for hydration). It returns a Response for a redirect or a ?_data= JSON request, or a context for StaticRouterProvider. Read context.statusCode and context.headers after rendering: an error thrown while rendering makes statusCode 500, and headers set by middleware (such as Set-Cookie or Cache-Control) live on context.headers. serializeHydrationData escapes the data for an inline <script>; in production it hides Error messages. routeAssets lists the modules and stylesheets the matched routes need, from the plugin's manifest.`,perRequest:`Each request gets its own context (and RouterContextProvider for middleware) through props, never a global, so concurrent requests cannot see each other's data.`,client:`Hydrating`,clientText:`createBrowserRouter takes the server's data as hydrationData: the first render runs no loader and matches the server's HTML. The first navigation runs loaders in the browser (or via ?_data= when serverLoaders: true is enabled).`,scripts:`Declarative <Scripts /> and CSP nonce`,scriptsText:`Instead of manually splicing serializeHydrationData(), <link rel="modulepreload"> tags and the client entry script into your HTML string, render <Scripts /> at the end of <body> in your root Layout and pass entry, manifest, assetsBase and/or a per-request CSP nonce to <StaticRouterProvider>.`,scriptsNotes:[`On the server, <Scripts /> emits window.__lithentRouterState, matched route <link rel="modulepreload"> tags (from manifest) and the <script type="module" src={entry}> tag — all carrying the CSP nonce.`,`The nonce passed to <StaticRouterProvider> propagates as the default for both <Scripts /> and <ScrollRestoration /> (and can still be overridden per component).`,`In the browser, <Scripts /> returns null so Lithent hydration() preserves the server-rendered tags without warnings or re-execution, and tree-shakes to 0B when unused.`],actionsMiddleware:`Server middleware headers, POST actions and SSG`,actionsMiddlewareText:`Forward context.headers onto your HTML Response so headers set by route middleware (such as Set-Cookie or custom headers) reach the browser. Non-GET <Form> submissions work even before JavaScript loads: handler.query(request) runs the matched action and either returns a redirect Response or renders the page with actionData. For fully static HTML + data.json output at build time, enable prerender in lithentRouter().`,node:`Node servers: @lithent/router/node`,nodeText:`toRequest(req, res) turns a Node request into a Request (every header, the body, and a signal that aborts if the client leaves), and sendResponse(res, response) sends a Response back (status, each Set-Cookie, a streamed body). They work with Express, Fastify (request.raw, reply.raw), Koa (ctx.req, ctx.res) and node:http. Servers built on Request and Response (Hono, Bun, Deno, Cloudflare Workers) pass their request to render directly. In development the Vite middleware goes first; every other address is a page.`,back:`← Router`,files:`← Routes from files`},ko:{title:`라우터와 서버 렌더링`,intro:`서버가 요청의 loader(및 action·middleware)를 실행하고 페이지를 HTML로 그려 데이터와 함께 보내면, 브라우저는 loader를 다시 실행하지 않고 그 HTML을 hydration합니다. 이 페이지의 코드는 express 템플릿의 것입니다. 라우터의 서버 쪽은 웹 표준 Request와 Response만 쓰므로, 같은 entry를 어느 서버 뒤에서도 씁니다.`,root:`문서: 루트 Layout`,rootText:`루트 라우트가 <html>을 그리면 문서를 Layout export에 둡니다. 컴포넌트와 ErrorBoundary가 그 안에 그려지므로, 404나 오류는 <main> 안만 바꾸고 hydration한 문서는 그대로입니다. <head> 안에 <Meta />와 <Links />를, <body> 끝에 <ScrollRestoration />(과 선택적 <Scripts />)을 둡니다. handle.title이나 meta export로 페이지 제목을 정하고, useNavigation()으로 다음 페이지를 받는 동안 로딩 막대를 보여 줍니다.`,server:`요청 그리기`,serverText:`createStaticHandler(routes).query(request)가 주소를 매치하고 서버 middleware와 loader(POST/PUT/PATCH/DELETE 요청이면 action 실행 뒤 loader 실행, actionData는 hydration용으로 보존)를 실행합니다. redirect나 ?_data= JSON 요청이면 Response를, 아니면 StaticRouterProvider에 줄 context를 돌려줍니다. context.statusCode와 context.headers는 그린 뒤에 읽으세요 — 그리다가 난 오류는 statusCode를 500으로 바꾸고, middleware가 추가한 헤더(Set-Cookie, Cache-Control 등)는 context.headers에 모입니다. serializeHydrationData는 인라인 <script>에 넣을 수 있게 데이터를 이스케이프하고, 운영에서는 Error 메시지를 숨깁니다. routeAssets는 플러그인 manifest에서 매치된 라우트에 필요한 모듈과 스타일시트를 줍니다.`,perRequest:`요청마다 context(및 middleware용 RouterContextProvider)가 전역이 아니라 props로 전달되므로, 동시에 들어온 요청이 서로의 데이터를 볼 수 없습니다.`,client:`Hydration`,clientText:`createBrowserRouter가 서버 데이터를 hydrationData로 받으면 첫 render에서 loader를 실행하지 않고 서버 HTML과 같게 그립니다. 첫 이동부터 브라우저에서 loader를 실행합니다(serverLoaders: true를 켜면 ?_data=로 서버 호출).`,scripts:`선언적 <Scripts />와 CSP nonce`,scriptsText:`serializeHydrationData(), <link rel="modulepreload">, 클라이언트 엔트리 스크립트를 HTML 문자열에 직접 이어 붙이는 대신, 루트 Layout의 <body> 끝에 <Scripts />를 두고 <StaticRouterProvider>에 entry, manifest, assetsBase, 요청별 CSP nonce를 넘길 수 있습니다.`,scriptsNotes:[`서버에서 <Scripts />는 window.__lithentRouterState, manifest 기반 매치 라우트 <link rel="modulepreload">, <script type="module" src={entry}>를 모두 CSP nonce와 함께 출력합니다.`,`<StaticRouterProvider>에 전달한 nonce는 <Scripts />와 <ScrollRestoration /> 양쪽의 기본값으로 전파되며, 각 컴포넌트 prop으로 개별 덮어쓰기도 가능합니다.`,`브라우저에서 <Scripts />는 null을 반환하므로 Lithent hydration()이 경고나 재실행 없이 서버가 그린 스크립트 태그를 유지합니다. 사용하지 않으면 0B로 tree-shake됩니다.`],actionsMiddleware:`서버 middleware 헤더, SSR POST action, SSG`,actionsMiddlewareText:`라우트 middleware가 설정한 헤더(Set-Cookie 등)가 브라우저에 전달되도록 HTML Response에 context.headers를 복사해 넘기세요. 비-GET <Form> 제출은 JavaScript가 로드되기 전에도 동작합니다 — handler.query(request)가 매치된 action을 실행해 redirect Response를 돌려주거나 actionData가 담긴 HTML을 그립니다. 빌드 시점에 정적 HTML과 data.json을 미리 만들려면 lithentRouter()의 prerender 옵션을 쓰세요.`,node:`Node 서버: @lithent/router/node`,nodeText:`toRequest(req, res)는 Node 요청을 Request로 바꾸고(모든 header, body, 클라이언트가 떠나면 중단되는 signal), sendResponse(res, response)는 Response를 돌려보냅니다(status, Set-Cookie 하나씩, 스트림 body). Express, Fastify(request.raw, reply.raw), Koa(ctx.req, ctx.res), node:http에서 씁니다. Request와 Response를 쓰는 서버(Hono, Bun, Deno, Cloudflare Workers)는 받은 request를 바로 render에 넘깁니다. 개발 중에는 Vite 미들웨어를 먼저 걸고 나머지 주소는 모두 페이지로 처리합니다.`,back:`← 라우터`,files:`← 파일로 라우트 정하기`}},wc=({language:e})=>{let t=Cc[e];return B(`div`,{class:cc,children:[z(`h1`,{children:t.title}),z(`p`,{children:t.intro}),z(`h2`,{children:t.root}),z(`p`,{children:t.rootText}),z(H,{language:`tsx`,code:yc}),z(`h2`,{children:t.server}),z(`p`,{children:t.serverText}),z(`p`,{children:t.perRequest}),z(H,{language:`tsx`,code:bc}),z(`h2`,{children:t.client}),z(`p`,{children:t.clientText}),z(H,{language:`tsx`,code:xc}),z(`h2`,{children:t.scripts}),z(`p`,{children:t.scriptsText}),z(`ul`,{children:t.scriptsNotes.map(e=>z(`li`,{children:e}))}),z(H,{language:`tsx`,code:`// root.tsx Layout
+`,Cc={en:{title:`Server Rendering with the Router`,intro:`The server runs the loaders (and actions or middleware) for a request, renders the page to HTML and sends the data with it; the browser hydrates that HTML without running the loaders again. The code on this page is the express template's. The server side of the router speaks the web's Request and Response, so the same entry works behind any server.`,root:`The document: root Layout`,rootText:`When the root route draws <html>, put the document in its Layout export. The component and the ErrorBoundary are drawn inside it, so a 404 or an error replaces what is inside <main> while the hydrated document stays. <Meta /> and <Links /> inside <head> render each route's meta and links exports (falling back to the root meta for 404s and errors), <ScrollRestoration /> and <Scripts /> sit at the end of <body>, and useNavigation() shows a loading bar while the next page loads.`,server:`Rendering a request`,serverText:`createStaticHandler(routes).query(request) matches the address, runs server middleware and executes loaders (or actions on POST/PUT/PATCH/DELETE, followed by loaders with actionData preserved for hydration). It returns a Response for a redirect or a ?_data= JSON request, or a context for StaticRouterProvider. Passing entry and manifest to StaticRouterProvider lets <Scripts /> emit the hydration script, matched modulepreload links and client entry automatically; routeAssets supplies the CSS stylesheets to link in <head>. Read context.statusCode and context.headers after rendering: an error thrown while rendering makes statusCode 500, and headers set by middleware (such as Set-Cookie or Cache-Control) live on context.headers.`,perRequest:`Each request gets its own context (and RouterContextProvider for middleware) through props, never a global, so concurrent requests cannot see each other's data.`,client:`Hydrating`,clientText:`createBrowserRouter takes the server's data as hydrationData: the first render runs no loader and matches the server's HTML. The first navigation runs loaders in the browser (or via ?_data= when serverLoaders: true is enabled).`,scripts:`Declarative <Scripts /> and CSP nonce`,scriptsText:`Instead of manually splicing serializeHydrationData(), <link rel="modulepreload"> tags and the client entry script into your HTML string, render <Scripts /> at the end of <body> in your root Layout and pass entry, manifest, assetsBase and/or a per-request CSP nonce to <StaticRouterProvider>.`,scriptsNotes:[`On the server, <Scripts /> emits window.__lithentRouterState, matched route <link rel="modulepreload"> tags (from manifest) and the <script type="module" src={entry}> tag — all carrying the CSP nonce.`,`The nonce passed to <StaticRouterProvider> propagates as the default for both <Scripts /> and <ScrollRestoration /> (and can still be overridden per component).`,`In the browser, <Scripts /> returns null so Lithent hydration() preserves the server-rendered tags without warnings or re-execution, and tree-shakes to 0B when unused.`],actionsMiddleware:`Server middleware headers, POST actions and SSG`,actionsMiddlewareText:`Forward context.headers onto your HTML Response so headers set by route middleware (such as Set-Cookie or custom headers) reach the browser. Non-GET <Form> submissions work even before JavaScript loads: handler.query(request) runs the matched action and either returns a redirect Response or renders the page with actionData. For fully static HTML + data.json output at build time, enable prerender in lithentRouter().`,node:`Node servers: @lithent/router/node`,nodeText:`toRequest(req, res) turns a Node request into a Request (every header, the body, and a signal that aborts if the client leaves), and sendResponse(res, response) sends a Response back (status, each Set-Cookie, a streamed body). They work with Express, Fastify (request.raw, reply.raw), Koa (ctx.req, ctx.res) and node:http. Servers built on Request and Response (Hono, Bun, Deno, Cloudflare Workers) pass their request to render directly. In development the Vite middleware goes first; every other address is a page.`,back:`← Router`,files:`← Routes from files`},ko:{title:`라우터와 서버 렌더링`,intro:`서버가 요청의 loader(및 action·middleware)를 실행하고 페이지를 HTML로 그려 데이터와 함께 보내면, 브라우저는 loader를 다시 실행하지 않고 그 HTML을 hydration합니다. 이 페이지의 코드는 express 템플릿의 것입니다. 라우터의 서버 쪽은 웹 표준 Request와 Response만 쓰므로, 같은 entry를 어느 서버 뒤에서도 씁니다.`,root:`문서: 루트 Layout`,rootText:`루트 라우트가 <html>을 그리면 문서를 Layout export에 둡니다. 컴포넌트와 ErrorBoundary가 그 안에 그려지므로, 404나 오류는 <main> 안만 바꾸고 hydration한 문서는 그대로입니다. <head> 안의 <Meta />와 <Links />가 각 라우트의 meta·links export를 그리고(404나 오류는 루트 meta로 폴백), <body> 끝에는 <ScrollRestoration />과 <Scripts />를 둡니다. useNavigation()으로 다음 페이지를 받는 동안 로딩 막대를 보여 줍니다.`,server:`요청 그리기`,serverText:`createStaticHandler(routes).query(request)가 주소를 매치하고 서버 middleware와 loader(POST/PUT/PATCH/DELETE 요청이면 action 실행 뒤 loader 실행, actionData는 hydration용으로 보존)를 실행합니다. redirect나 ?_data= JSON 요청이면 Response를, 아니면 StaticRouterProvider에 줄 context를 돌려줍니다. StaticRouterProvider에 entry와 manifest를 넘기면 <Scripts />가 hydration 스크립트·매치된 modulepreload·클라이언트 엔트리를 자동으로 출력하고, routeAssets는 <head>에 넣을 CSS 스타일시트 목록을 줍니다. context.statusCode와 context.headers는 그린 뒤에 읽으세요 — 그리다가 난 오류는 statusCode를 500으로 바꾸고, middleware가 추가한 헤더(Set-Cookie, Cache-Control 등)는 context.headers에 모입니다.`,perRequest:`요청마다 context(및 middleware용 RouterContextProvider)가 전역이 아니라 props로 전달되므로, 동시에 들어온 요청이 서로의 데이터를 볼 수 없습니다.`,client:`Hydration`,clientText:`createBrowserRouter가 서버 데이터를 hydrationData로 받으면 첫 render에서 loader를 실행하지 않고 서버 HTML과 같게 그립니다. 첫 이동부터 브라우저에서 loader를 실행합니다(serverLoaders: true를 켜면 ?_data=로 서버 호출).`,scripts:`선언적 <Scripts />와 CSP nonce`,scriptsText:`serializeHydrationData(), <link rel="modulepreload">, 클라이언트 엔트리 스크립트를 HTML 문자열에 직접 이어 붙이는 대신, 루트 Layout의 <body> 끝에 <Scripts />를 두고 <StaticRouterProvider>에 entry, manifest, assetsBase, 요청별 CSP nonce를 넘길 수 있습니다.`,scriptsNotes:[`서버에서 <Scripts />는 window.__lithentRouterState, manifest 기반 매치 라우트 <link rel="modulepreload">, <script type="module" src={entry}>를 모두 CSP nonce와 함께 출력합니다.`,`<StaticRouterProvider>에 전달한 nonce는 <Scripts />와 <ScrollRestoration /> 양쪽의 기본값으로 전파되며, 각 컴포넌트 prop으로 개별 덮어쓰기도 가능합니다.`,`브라우저에서 <Scripts />는 null을 반환하므로 Lithent hydration()이 경고나 재실행 없이 서버가 그린 스크립트 태그를 유지합니다. 사용하지 않으면 0B로 tree-shake됩니다.`],actionsMiddleware:`서버 middleware 헤더, SSR POST action, SSG`,actionsMiddlewareText:`라우트 middleware가 설정한 헤더(Set-Cookie 등)가 브라우저에 전달되도록 HTML Response에 context.headers를 복사해 넘기세요. 비-GET <Form> 제출은 JavaScript가 로드되기 전에도 동작합니다 — handler.query(request)가 매치된 action을 실행해 redirect Response를 돌려주거나 actionData가 담긴 HTML을 그립니다. 빌드 시점에 정적 HTML과 data.json을 미리 만들려면 lithentRouter()의 prerender 옵션을 쓰세요.`,node:`Node 서버: @lithent/router/node`,nodeText:`toRequest(req, res)는 Node 요청을 Request로 바꾸고(모든 header, body, 클라이언트가 떠나면 중단되는 signal), sendResponse(res, response)는 Response를 돌려보냅니다(status, Set-Cookie 하나씩, 스트림 body). Express, Fastify(request.raw, reply.raw), Koa(ctx.req, ctx.res), node:http에서 씁니다. Request와 Response를 쓰는 서버(Hono, Bun, Deno, Cloudflare Workers)는 받은 request를 바로 render에 넘깁니다. 개발 중에는 Vite 미들웨어를 먼저 걸고 나머지 주소는 모두 페이지로 처리합니다.`,back:`← 라우터`,files:`← 파일로 라우트 정하기`}},wc=({language:e})=>{let t=Cc[e];return B(`div`,{class:cc,children:[z(`h1`,{children:t.title}),z(`p`,{children:t.intro}),z(`h2`,{children:t.root}),z(`p`,{children:t.rootText}),z(H,{language:`tsx`,code:yc}),z(`h2`,{children:t.server}),z(`p`,{children:t.serverText}),z(`p`,{children:t.perRequest}),z(H,{language:`tsx`,code:bc}),z(`h2`,{children:t.client}),z(`p`,{children:t.clientText}),z(H,{language:`tsx`,code:xc}),z(`h2`,{children:t.scripts}),z(`p`,{children:t.scriptsText}),z(`ul`,{children:t.scriptsNotes.map(e=>z(`li`,{children:e}))}),z(H,{language:`tsx`,code:`// root.tsx Layout
 export const Layout = mount((_renew, _props, children) => () => (
   <html lang="en">
     <head>
@@ -17861,4 +17868,4 @@ const HtmlBlock = mount((_renew) => {
 });`}),B(`p`,{class:`text-sm md:text-base text-gray-700 dark:text-gray-300 leading-relaxed mb-6 mt-6`,children:[z(`code`,{children:`<div innerHTML={html} />`}),` 노드는 일반적인 자식 JSX 트리와 다르게, 문자열 전체를 그대로 브라우저에 위임합니다. Lithent는 내부 HTML 구조를 따로 diff하지 않습니다.`]}),z(`hr`,{class:`border-t border-gray-200 dark:border-gray-700 my-10`}),z(`h2`,{class:`text-2xl md:text-3xl font-medium text-gray-900 dark:text-white mb-4`,children:`Markdown 프리뷰 예제`}),B(`p`,{class:`text-sm md:text-base text-gray-700 dark:text-gray-300 leading-relaxed mb-6`,children:[`대표적인 패턴은 Markdown을 HTML로 변환한 뒤`,` `,z(`code`,{class:`px-2 py-1 bg-gray-200 dark:bg-gray-700 rounded text-sm`,children:`innerHTML`}),`로 렌더링하는 것입니다.`,` `,z(`a`,{href:`/examples/7`,onClick:e=>{e.preventDefault(),R(`/examples/7`)},class:`text-[#42b883] hover:underline`,children:`예제 7 - Markdown Editor`}),` `,`는 바로 이 패턴을 사용합니다.`]}),z(H,{language:`tsx`,code:`<div class="preview">
   <div innerHTML={compiledMarkdown} />
 </div>`}),z(`hr`,{class:`border-t border-gray-200 dark:border-gray-700 my-10`}),z(`h2`,{class:`text-2xl md:text-3xl font-medium text-gray-900 dark:text-white mb-4`,children:`보안 주의사항`}),z(`div`,{class:`border-l-4 border-red-500 bg-red-50 dark:bg-red-900/20 p-4 mb-6 rounded-r`,children:B(`p`,{class:`text-sm md:text-base text-red-800 dark:text-red-200 leading-relaxed`,children:[z(`span`,{class:`font-semibold`,children:`⚠️ 중요:`}),` Lithent는`,` `,z(`strong`,{children:`innerHTML 문자열을 자동으로 sanitize 하지 않습니다.`}),` `,`사용자 입력처럼 신뢰할 수 없는 데이터라면,`,` `,z(`code`,{class:`px-2 py-1 bg-gray-200 dark:bg-gray-700 rounded text-sm`,children:`innerHTML`}),`에 넘기기 전에 반드시 직접 XSS 필터링을 수행해야 합니다.`]})}),B(`ul`,{class:`list-disc list-inside space-y-2 mb-6 ml-4 text-sm md:text-base text-gray-700 dark:text-gray-300`,children:[z(`li`,{children:`직접 제어하지 않는 HTML에는 innerHTML을 사용하지 않습니다.`}),z(`li`,{children:`Markdown/HTML 파서를 사용할 때는 위험한 태그를 제거하거나 escape합니다.`}),z(`li`,{children:`인터랙션이 필요한 복잡한 UI는 가급적 JSX 트리로 구성합니다.`})]}),z(`hr`,{class:`border-t border-gray-200 dark:border-gray-700 my-10`}),z(`h2`,{class:`text-2xl md:text-3xl font-medium text-gray-900 dark:text-white mb-4`,children:`언제 innerHTML을 쓰면 좋을까?`}),B(`ul`,{class:`list-disc list-inside space-y-2 mb-6 ml-4 text-sm md:text-base text-gray-700 dark:text-gray-300`,children:[z(`li`,{children:`문서/블로그처럼 외부에서 생성된 HTML 조각을 표시할 때`}),z(`li`,{children:`CMS에서 넘어오는 작은 위젯/콘텐츠 블록을 렌더링할 때`}),z(`li`,{children:`프로토타이핑 단계에서 이미 준비된 HTML 스니펫을 빠르게 붙이고 싶을 때`})]}),z(`hr`,{class:`border-t border-gray-200 dark:border-gray-700 my-10`}),z(`h2`,{class:`text-2xl md:text-3xl font-medium text-gray-900 dark:text-white mb-4`,children:`다음단계`}),z(`div`,{class:`grid gap-6 mt-6`,children:B(`a`,{href:`/guide/next-tick`,onClick:e=>{e.preventDefault(),R(`/guide/next-tick`)},class:`block p-6 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-[#42b883] dark:hover:border-[#42b883] transition-colors cursor-pointer`,children:[z(`h3`,{class:`text-lg md:text-xl font-medium text-[#42b883] mb-2`,children:`타이밍 제어: nextTick →`}),z(`p`,{class:`text-sm md:text-base text-gray-700 dark:text-gray-300`,children:`DOM 업데이트가 완료된 직후 한 틱 뒤에 코드를 실행하는 nextTick 유틸리티를 사용해, 측정·포커스·스크롤 제어 패턴을 살펴봅니다.`})]})})]}),ep=e=>e.replace(/\/+$/,``)||`/`,tp={"/":Fn,"/ko":Rn,"/guide/introduction":wr,"/ko/guide/introduction":Uf,"/guide/quick-start":Tr,"/ko/guide/quick-start":Wf,"/guide/agent-guide":Er,"/ko/guide/agent-guide":Gf,"/guide/mounter":Dr,"/ko/guide/mounter":Kf,"/guide/updater":Or,"/ko/guide/updater":qf,"/guide/props":kr,"/ko/guide/props":Jf,"/guide/children":Ar,"/ko/guide/children":Yf,"/guide/renewer":jr,"/ko/guide/renewer":Xf,"/guide/render":Mr,"/ko/guide/render":Zf,"/guide/portal":Nr,"/ko/guide/portal":Qf,"/guide/inner-html":sl,"/ko/guide/inner-html":$f,"/guide/next-tick":gi,"/ko/guide/next-tick":_i,"/guide/concurrent-rendering":Us,"/ko/guide/concurrent-rendering":Ws,"/guide/router":uc,"/ko/guide/router":dc,"/guide/router-files":_c,"/ko/guide/router-files":vc,"/guide/router-ssr":Tc,"/ko/guide/router-ssr":Ec,"/guide/element":tc,"/ko/guide/element":Dc,"/guide/ssr":jc,"/ko/guide/ssr":Mc,"/guide/testing":Ic,"/ko/guide/testing":Lc,"/guide/lifecycle":zr,"/ko/guide/lifecycle":Rc,"/examples/22":Wc,"/ko/examples/22":Gc,"/guide/concurrent-helpers":qc,"/ko/guide/concurrent-helpers":Jc,"/guide/mount-hooks":Hr,"/ko/guide/mount-hooks":Ur,"/guide/update-hooks":Wr,"/ko/guide/update-hooks":Gr,"/guide/mount-ready-hooks":Kr,"/ko/guide/mount-ready-hooks":qr,"/guide/use-renew-hooks":Jr,"/ko/guide/use-renew-hooks":Yr,"/guide/state":Xr,"/ko/guide/state":Zr,"/guide/lstate":Qr,"/ko/guide/lstate":$r,"/guide/computed":ei,"/ko/guide/computed":ti,"/guide/effect":ni,"/ko/guide/effect":ri,"/guide/store":ii,"/ko/guide/store":ai,"/guide/lstore":oi,"/ko/guide/lstore":si,"/guide/state-ref":ci,"/ko/guide/state-ref":li,"/guide/context":ui,"/ko/guide/context":di,"/guide/lcontext":fi,"/ko/guide/lcontext":pi,"/guide/cache-update":mi,"/ko/guide/cache-update":hi,"/guide/vite-plugin":Yc,"/ko/guide/vite-plugin":Xc,"/guide/jsx-manual":Zc,"/ko/guide/jsx-manual":Qc,"/guide/ftags":$c,"/ko/guide/ftags":el,"/guide/htm-tags":tl,"/ko/guide/htm-tags":nl,"/guide/template-strings":rl,"/ko/guide/template-strings":il,"/guide/stateless":al,"/ko/guide/stateless":ol,"/guide/fragment":cl,"/ko/guide/fragment":ll,"/examples/1":dl,"/ko/examples/1":pl,"/examples/2":vl,"/ko/examples/2":Cl,"/examples/3":Al,"/ko/examples/3":Ll,"/examples/4":Vl,"/ko/examples/4":Gl,"/examples/5":Yl,"/ko/examples/5":$l,"/examples/6":ru,"/ko/examples/6":su,"/examples/7":fu,"/ko/examples/7":_u,"/examples/8":xu,"/ko/examples/8":Tu,"/examples/9":Au,"/ko/examples/9":Fu,"/examples/10":Bu,"/ko/examples/10":Gu,"/examples/11":td,"/ko/examples/11":dd,"/examples/12":gd,"/ko/examples/12":xd,"/examples/13":Dd,"/ko/examples/13":Nd,"/examples/14":Vd,"/ko/examples/14":Yd,"/examples/15":ef,"/ko/examples/15":of,"/examples/16":df,"/ko/examples/16":gf,"/examples/17":vf,"/ko/examples/17":bf,"/examples/18":Cf,"/ko/examples/18":Ef,"/examples/19":kf,"/ko/examples/19":Mf,"/examples/20":Ff,"/ko/examples/20":Rf,"/examples/21":Bf,"/ko/examples/21":Hf},np=e=>{let t=ep(e);return tp[t]||t.startsWith(`/ko`)&&tp[ep(t.replace(/^\/ko/,``)||`/`)]||wr};N(z(F(e=>{let t=Sn.watch(e);return()=>{let e=np(t.route);return B(`div`,{class:`min-h-screen bg-white dark:bg-[#1b1b1f] transition-colors`,children:[z(kn,{}),z(`div`,{class:`mx-auto max-w-[1440px]`,children:B(`div`,{class:`flex`,children:[z(Mn,{}),z(`main`,{class:`flex-1 w-full min-w-0 px-6 md:px-12 py-8 max-w-full`,children:z(`div`,{class:`max-w-full md:max-w-[43rem] page-shell`,children:z(e,{})})})]})})]})}}),{}),document.body);
-//# sourceMappingURL=index-CpCEr6l0.js.map
+//# sourceMappingURL=index-B5nzZP6F.js.map
