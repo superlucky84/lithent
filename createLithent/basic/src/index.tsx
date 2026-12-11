@@ -1,5 +1,9 @@
 import { render } from 'lithent';
-import { App } from '@/App';
+import { RouterProvider } from '@lithent/router';
+import { router } from '@/router';
 import '@/input.css';
 
-render(<App />, document.getElementById('app')!);
+// Draw once the first page's module has loaded.
+router.ready().then(() => {
+  render(<RouterProvider router={router} />, document.getElementById('app')!);
+});

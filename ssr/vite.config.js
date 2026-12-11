@@ -37,6 +37,25 @@ export default defineConfig(({ mode }) => ({
           lintCommand: 'eslint "./src/**/*.{ts,tsx}"',
         },
       }),
+    {
+      name: 'split-ssr-option-parser',
+      outputOptions(output) {
+        if (output.format !== 'es') return;
+        // A client bundling only hydration can discard this entire module.
+        return {
+          ...output,
+          chunkFileNames: '[name].mjs',
+          codeSplitting: {
+            groups: [
+              {
+                name: 'option-html',
+                test: /node_modules[\\/](?:parse5|entities)[\\/]/,
+              },
+            ],
+          },
+        };
+      },
+    },
     dts({
       outDir: ['dist'],
       afterBuild: () =>

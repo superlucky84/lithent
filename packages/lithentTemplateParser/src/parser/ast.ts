@@ -68,6 +68,7 @@ export interface TextNode extends BaseNode {
  * Interpolation node - represents {expression}
  */
 export interface InterpolationNode extends BaseNode {
+  expressionStart?: Position;
   type: NodeType.INTERPOLATION;
   expression: string;
 }
@@ -84,6 +85,7 @@ export interface CommentNode extends BaseNode {
  * Attribute node - represents element attributes
  */
 export interface AttributeNode extends BaseNode {
+  expressionStart?: Position;
   type: NodeType.ATTRIBUTE;
   name: string;
   value: AttributeValue | null;
@@ -110,6 +112,7 @@ export interface BaseDirectiveNode extends BaseNode {
  * l-if directive
  */
 export interface DirectiveIfNode extends BaseDirectiveNode {
+  expressionStart?: Position;
   type: NodeType.DIRECTIVE_IF;
   condition: string;
 }
@@ -118,6 +121,7 @@ export interface DirectiveIfNode extends BaseDirectiveNode {
  * l-else-if directive
  */
 export interface DirectiveElseIfNode extends BaseDirectiveNode {
+  expressionStart?: Position;
   type: NodeType.DIRECTIVE_ELSE_IF;
   condition: string;
 }
@@ -133,6 +137,7 @@ export interface DirectiveElseNode extends BaseDirectiveNode {
  * l-for directive
  */
 export interface DirectiveForNode extends BaseDirectiveNode {
+  expressionStart?: Position;
   type: NodeType.DIRECTIVE_FOR;
   item: string; // loop variable name (e.g., "item")
   index?: string; // optional index variable name (e.g., "index")

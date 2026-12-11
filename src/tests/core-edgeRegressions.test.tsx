@@ -595,3 +595,32 @@ describe('children drawn again by their component', () => {
     expect(el.innerHTML).toBe('<div><i>1</i><b>2</b><u>3</u></div>');
   });
 });
+
+describe('SVG namespace inheritance', () => {
+  it('creates updated descendants in the namespace of their actual parent', async () => {
+    const svg = 'http://www.w3.org/2000/svg';
+    const host = document.createElement('div');
+    let show = false;
+    let update = () => {};
+    const App = mount(renew => {
+      update = renew;
+      return () => (
+        <svg>
+          <foreignObject>
+            {show && <button>HTML</button>}
+            <svg>{show && <circle />}</svg>
+          </foreignObject>
+          {show && <linearGradient />}
+        </svg>
+      );
+    });
+    render(<App />, host);
+    show = true;
+    update();
+    await flush();
+    expect(host.querySelector('button')).toBeInstanceOf(HTMLButtonElement);
+    for (const name of ['svg', 'foreignObject', 'circle', 'linearGradient']) {
+      expect(host.querySelector(name)?.namespaceURI, name).toBe(svg);
+    }
+  });
+});

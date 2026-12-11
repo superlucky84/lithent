@@ -1,5 +1,268 @@
 # 릴리스 절차
 
+## @lithent/router 0.3.0 릴리스
+
+2026-12-11 라우터 후속 이슈 4건(`#160`·`#161`·`#162`·`#163`)과 `<Scripts />` + CSP `nonce` 전파(Phase 21~28, PR [#164](https://github.com/superlucky84/lithent/pull/164)·[#165](https://github.com/superlucky84/lithent/pull/165))를 배포한다. 대상은 **`@lithent/router` 0.3.0 단독**이며(`lithent` 코어 및 위성 패키지는 0B 무변경), 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-11)의 2026-12-11 절에 기록한다.
+
+**발행 기록 (2026-12-11)**: PR [#166](https://github.com/superlucky84/lithent/pull/166)을 merge commit `d6c51c7`로 병합하고 push Validate run [48788915806](https://github.com/superlucky84/lithent/actions/runs/48788915806) 통과 뒤, `main`에서 수동 실행한 Validate run [48802538043](https://github.com/superlucky84/lithent/actions/runs/48802538043)이 첫 시도에 Quality·Chromium·Firefox·WebKit·CI·Publish·Record tags 전부를 통과했다. `@lithent/router@0.3.0` OIDC·provenance 발행, 태그 생성, [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.3.0) 게시 완료.
+
+- **`@lithent/router` 0.2.0 → 0.3.0**: `useFetcher`/`useFetchers`(#160), `+types` 라우트 타입 자동 생성 및 `lithent-router typegen` CLI(#161), `shouldRevalidate`·`useBlocker`(#162), 서버/클라이언트 라우트 미들웨어와 타입 안전 `createContext`/`RouterContextProvider`·SSG `prerender`·`viewTransition`/`useViewTransitionState`·`createHashRouter`/`createHashHistory`(#163), 선언적 `<Scripts />`와 `<StaticRouterProvider nonce>` 전파(Phase 28), `lithentDocs` 라우터 가이드(EN/KO) 및 에이전트 스킬 동기화.
+- **크기 예산**: `ROUTER_TYPICAL` brotli **9,199 / 9,500B**(301B 여유), `<Scripts />`·`useFetcher`·`useFetchers` 등 미사용 시 0B tree-shake, `lithent`·`lithent-concurrent` 코어 0B 무변경.
+- **템플릿 상향(DC-17)**: 발행 확인 뒤 `createLithent/{express,basic}` 의존성을 `@lithent/router ^0.3.0`으로 상향하고, `express` 템플릿을 `<Meta />`·`<Links />`·`<Scripts />`·`context.headers`·`+types` 설정으로 갱신했다.
+
+## lithent 1.28.0 / @lithent/router 0.2.0 릴리스
+
+2026-12-07 사용자 요청으로 라우터 후속 이슈 7건(`#149`·`#150`·`#151`·`#152`·`#153`·`#154`·`#155`)을 함께 배포한다(라우터
+[REQUIREMENTS](./docs/router/REQUIREMENTS.md)·[DESIGN](./docs/router/DESIGN.md) DC-28~DC-35·[IMPLEMENT](./docs/router/IMPLEMENT.md)
+Phase 13~20). 대상은 **`lithent` 1.28.0**과 **`@lithent/router` 0.2.0** 두 패키지이며, 변경 내용은
+[CHANGELOG](./CHANGELOG.md#2026-12-07)의 2026-12-07 절에 기록한다.
+
+**발행 기록 (2026-12-07)**: PR [#158](https://github.com/superlucky84/lithent/pull/158)을 17:06 UTC에 merge commit
+`0fba2c9`로 병합했다(이슈 `#149`·`#154`·`#155` 자동 닫힘). 병합 push Validate run
+[47874774351](https://github.com/superlucky84/lithent/actions/runs/47874774351)과 Deploy docs run
+[47874774344](https://github.com/superlucky84/lithent/actions/runs/47874774344) 통과 뒤, `main`에서 수동 실행한 Validate run
+[47878248775](https://github.com/superlucky84/lithent/actions/runs/47878248775)(17:23 UTC)이 첫 시도에 Quality·Chromium·Firefox·
+WebKit·CI·Publish·Record tags 전부를 통과했다.
+
+- 발행 job이 `lithent` 1.28.0 → `@lithent/router` 0.2.0 순서로 OIDC·provenance 발행했고, 기록 job이 태그
+  `lithent@1.28.0`·`@lithent/router@0.2.0`을 `0fba2c9`에 생성하고 문서 배포 run
+  [47881906182](https://github.com/superlucky84/lithent/actions/runs/47881906182)(성공)를 실행했다.
+- 발행 뒤 확인 (2026-12-07, npm에 올라간 패키지로):
+  - `lithent@1.28.0`: `latest` 1.28.0, `dist.integrity` `sha512-BChF+a34…KDYihp0A==`, SLSA v1 provenance 확인.
+  - `@lithent/router@0.2.0`: `latest` 0.2.0, `peerDependencies.lithent: "^1.28.0"`, `dist.integrity` `sha512-sUUeLrqb…VasfwhbO…`, SLSA v1 provenance 확인.
+  - 빈 디렉터리에 `npm install lithent@1.28.0 @lithent/router@0.2.0` 설치 후 `npm audit signatures` 통과(서명 2건·attestation 2건 검증) 및 `lithent/helper` `ErrorBoundary`·`@lithent/router` (`Form`, `useSubmit`, `useActionData`, `Meta`, `Links`, `createRouterHooks`) ESM 로드 확인.
+- 후속 PR에서 `createLithent/{express,basic}` 템플릿 의존성을 `@lithent/router ^0.2.0`·`lithent ^1.28.0`으로 상향한다(DC-17).
+
+- **공동 릴리스 이유**: `@lithent/router` 0.2.0이 `lithent/helper` `<ErrorBoundary resetKeys>`(#155)에 의존하므로
+  `packages/router/package.json`의 `peerDependencies.lithent`를 `^1.28.0`으로 올리고 `lithent` 1.28.0과 함께 발행한다.
+  `lithent` 코어(`src/`, `lithentConcurrent/src/`)는 0B 무변경이며 `lithent/helper`에 `resetKeys`를 추가하는 minor(1.27.1 → 1.28.0)다.
+  이전 릴리스에서 Unreleased에 남아 있던 `SKILL.md` 버전 치환 수정도 `lithent` 1.28.0에 함께 나간다.
+- **`@lithent/router` 0.1.0 → 0.2.0**: 라우트 `action`·`clientAction`·`<Form>`·`useSubmit`·`useActionData`·`submit`·SSR POST·`?_data=` POST·`serverLoaders` `action` AST 분할(#149), 서버 전용 `loader`·`clientLoader`·`?_data=` 배치 요청(#151), `meta`/`links`·`<Meta />`/`<Links />`(#150), `validateSearch`·`staleTime`/`router.invalidate`·`preloadRoute`/`<Link preload>`(#152), `createRouterHooks`·`<RouterProvider isolated />`(#153), `@lithent/router/vite` `lithent/*` concurrent alias 전파(#154), `<ErrorBoundary resetKeys={[state.location]}>` 정리(#155). 대표 앱 묶음(`ROUTER_TYPICAL`) brotli **8,463 / 8,500B**(DC-28 예산 내 37B 여유, `<Form>`·`useSubmit`·`useActionData`·`submit`·`<Meta />`·`<Links />`·`createRouterHooks` 미사용 시 0B).
+- **템플릿 분리(DC-17)**: `createLithent/{express,basic}`의 의존성은 발행 전까지 `@lithent/router ^0.1.0`·`lithent ^1.27.1`을 유지했고, 발행 확인 뒤 후속 PR에서 `^0.2.0`·`^1.28.0`으로 상향했다.
+
+## @lithent/router 0.1.0 릴리스
+
+2026-12-03 사용자 요청으로 새 패키지 `@lithent/router`를 처음 발행한다(라우터 [REQUIREMENTS](./docs/router/REQUIREMENTS.md)·
+[DESIGN](./docs/router/DESIGN.md)·[IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12). 대상은 **`@lithent/router` 0.1.0 하나**이고,
+변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-03)의 2026-12-03 절에 기록한다.
+
+**발행 기록 (2026-12-03)**: PR [#146](https://github.com/superlucky84/lithent/pull/146)을 13:18 UTC에 merge commit
+`5cc05b1`로 병합했다(트리는 검증한 `6c4a1e3`과 같다). 병합 push run [47114261954](https://github.com/superlucky84/lithent/actions/runs/47114261954)은
+검증만 했고(통과), 문서 배포 run [47114262097](https://github.com/superlucky84/lithent/actions/runs/47114262097)도 통과했다.
+사용자가 Trusted Publisher를 설정한 뒤 Validate run [47115088549](https://github.com/superlucky84/lithent/actions/runs/47115088549)을
+main에서 수동 실행했다(13:22 UTC, 첫 시도).
+
+- Quality·Chromium·Firefox·WebKit E2E·CI 게이트가 모두 통과했다(이번에는 WebKit의 `parent-retention`도 첫 시도에 통과, #145).
+  발행 job(13:38–13:42)이 `@lithent/router` 0.1.0을 OIDC·provenance로 올렸다(등록소 시각 13:41:45 UTC). 기록 job이 태그
+  `@lithent/router@0.1.0`을 `5cc05b1`에 만들었다. 문서 배포 요청은 `lithent`가 발행될 때만 하므로 이번에는 없다.
+- npm: `latest`가 0.1.0이고 버전은 `0.0.0-stage`·`0.0.0`(deprecated "Placeholder. Install 0.1.0 or later.")·`0.1.0`이다.
+- GitHub Release: 사용자가 `@lithent/router@0.1.0`과 함께 아래 절의 네 패키지(`lithent@1.27.1`, `lithent-concurrent@0.3.1`,
+  `@lithent/hmr-parser@0.3.0`, `@lithent/lithent-vite@0.5.0`)의 릴리스도 만들었다. "Latest"는 `lithent@1.27.1`이다.
+
+발행 뒤 확인 (2026-12-03, npm에 올라간 패키지로, 라우터 브랜치에서):
+
+- `npm pack @lithent/router@0.1.0`으로 받은 tarball(159,788B, 파일 83개)의 sha512·sha1이 등록소의 `dist.integrity`
+  (`sha512-4FiwUOTa…44iGow==`)·`dist.shasum`과 같다. 풀어 보면 병합 전 `verify:release`가 검사한 묶음(`6c4a1e3`에서 pack)과
+  83개 파일 내용이 모두 같다.
+- 빈 디렉터리에 `@lithent/router@0.1.0`과 `lithent@1.27.1`을 npm으로 설치했다: `npm audit signatures`가 두 패키지의 등록소 서명과
+  attestation을 확인했고, 진입점을 ESM·CommonJS로 불러온다(루트 export 26개, `node`의 `toRequest`·`sendResponse`). 선택 peer `vite`는
+  설치하지 않으면 UNMET OPTIONAL로만 남는다.
+- 템플릿으로 한 확인(라우터 브랜치 `b0b08af`의 express 템플릿을 사용자처럼 복사해 npm에서 설치, 라우터
+  [manual-checks](./docs/router/manual-checks/README.md) `PUBLISHED=1`): `@lithent/router` 0.1.0·`lithent` 1.27.1·`lithent-concurrent` 0.3.1·
+  `@lithent/lithent-vite` 0.5.0·`@lithent/hmr-parser` 0.3.0이 모두 registry에서 설치됐고(router integrity가 위와 같다), Vite 8.4.1로
+  빌드·실행된다. M-5(라우트 청크, 개발 서버의 라우트 모듈 HMR) 15/15, M-1 13/13·M-2·M-3·M-9 29/29를 두 코어에서 통과했다.
+  M-8 자체(`npx create-lithent`로 main의 템플릿)는 ③ 템플릿 PR 병합 뒤에 한다.
+
+- 첫 버전이라 0.1.0이다. 자리 표시 `0.0.0`(deprecated)이 npm에 있고 정책 baseline이 `0.0.0`이라 릴리스 계획이 0.1.0을 고른다
+  (아래 "새 패키지의 첫 발행", DESIGN DC-27).
+- peer `lithent ^1.27.1` — 이동마다 루트 Layout을 다시 그리므로 1.27.1의 입력값 수정(DC-24)이 필요하다. 선택 peer `vite ^8`
+  (`@lithent/router/vite`만 쓴다). 대표 앱 묶음 brotli 5,981 / 6,000B(DC-15, `pnpm size`가 검사).
+- 들어간 것: `packages/router`, 설계 기록 `docs/router`·`experiments/`, 워크스페이스 연결(빌드·`test:dual`의 두 코어 라우터 테스트·
+  CI의 9번째 pack 소비자·`ci-build-artifacts`·크기 예산), 정책 baseline `0.0.0`과 `scripts/npm-placeholder.mjs`, 계획 소비자 검사의
+  수정 둘(후보 자신의 선택 peer 설치, 타입만 있는 진입점 건너뛰기), 에이전트 스킬의 Routing 절과 `reference/router.md`,
+  `SKILL.md`의 버전 치환 수정(1.25.3부터 `{ { VERSION } }`이 그대로 나갔다 — 둘 다 다음 `lithent` 발행에 함께 나간다), 템플릿 셋의
+  `@lithent/lithent-vite ^0.5.0`(`^0.4.1`이면 워크스페이스 0.5.0에 링크되지 않는다).
+- 빠진 것(③ 템플릿 PR, 이 발행 뒤): basic·express 템플릿의 라우터 이전, 문서 사이트의 가이드 3개(템플릿 코드를 `?raw`로 보여
+  준다), 템플릿 E2E·`check-scaffold`·Playwright 설정. `create-lithent`는 main의 템플릿을 내려받으므로, 템플릿이 발행 전의
+  `@lithent/router`에 기대면 새 프로젝트의 설치가 실패한다(DESIGN DC-17). 그래서 라우터 README의 가이드 링크는 ③이 병합돼 문서가
+  배포될 때까지 열리지 않는다.
+- 라우터 브랜치(`claude/laughing-cray-axwyfr`)에서 만들었고, 위에서 뺀 것을 제외한 파일을 main `c2b77da`(4개 패키지 발행 커밋)에서
+  만든 `feat/router`로 그대로 옮겼다.
+
+**로컬 준비 검증 (2026-12-03, 후보 커밋 `e5b3dfa`, 깨끗한 작업 트리, `pnpm clean:dist`부터 CI Quality 순서)**:
+
+- 순서와 결과: `pnpm install --frozen-lockfile` → `pnpm clean:dist` → `pnpm build` → `pnpm test:dual` → `pnpm test:fuzz` →
+  `pnpm test:toolchain` → release 스크립트 테스트 54개 → 신뢰성 mutation 대조(36개 모두 검출) → `pnpm verify:concurrent` →
+  `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `verify-plan-consumers` → `pnpm size` →
+  `pnpm test:e2e`(Chromium) → `ci-build-artifacts create --require-clean`. **모두 통과.**
+- `test:dual`: base 628, concurrent 413 + helper 8, 위성(두 코어) helper 79, devHelper 12, ftags 10, ssr 52, element 86(+3 skip)/89·89,
+  test 24(+1 skip)/25·25, **라우터 164(base)·164(concurrent)**. `test:fuzz` 4. `test:toolchain`: hmr-parser 41, MDX 6, lithent-vite 7,
+  template-parser 194, template-vite 7.
+- `verify:release`: **ALL PASS** — 9개 pack. 설치한 라우터가 진입점 6개를 ESM·CommonJS로 불러오고(같은 export), 설치된 `lithent`로
+  서버 렌더와 `node:http`, Node16·NodeNext 타입 검사(`skipLibCheck: false`), README의 data mode 예시와 가상 라우트 타입이 컴파일된다.
+  발행 없음.
+- `release:plan`: 후보 **1개 `@lithent/router` 0.1.0** (`version-increased-and-unpublished`), 나머지 8개 already-published.
+  `verify-plan-consumers`: `@lithent/router@0.1.0` PASS (선택 archive + registry 의존성 — `lithent` 1.27.1과 선택 peer `vite`를 npm에서).
+- `pnpm size`: base 4,859 / 4,900B, Concurrent 6,997 / 9,000B, element 968 / 1,000B, **라우터 5,981 / 6,000B**.
+- `test:e2e`(Chromium): 113 통과(main과 같은 수 — 템플릿 E2E는 ③에 들어간다). 로그의 "Transform failed"는 hmr-storm 시나리오가 일부러 만든 문법 오류다.
+- `ci-build-artifacts create --require-clean`: 741개 파일을 `e5b3dfa`(dirty=false)에 묶음(`packages/router/dist` 포함).
+- 환경 차이: Node 22.23.5라 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, mutation 대조는
+  `--experimental-test-isolation=none`으로만 바꾼 임시 사본으로 돌렸다. Node 24.22.1과 Firefox·WebKit은 PR CI에서 확인한다.
+- 라우터 브랜치에서 템플릿까지 넣고 한 확인: 수동 점검 M-1~M-7·M-9(라우터 [MANUAL](./docs/router/MANUAL_TEST_CHECKLIST.md)),
+  템플릿 E2E와 `check:scaffold`(두 코어). M-8(발행된 패키지로)은 ③ 뒤에 한다.
+
+**발행 순서 (사용자)**:
+
+1. PR 검사가 통과하면, 병합 **직전에** npmjs.com의 `@lithent/router` → Settings → Trusted publishing에서 GitHub owner
+   **superlucky84**, repository **lithent**, workflow **ci.yml**, environment **npm**으로 설정하고 직접 publish를 허용한다
+   (아래 "새 패키지의 첫 발행" 4).
+2. merge commit으로 병합하고 **2일 안에** main을 대상으로 Validate를 수동 실행한다. run의 head SHA가 병합 커밋인지 확인한다.
+3. npm의 0.1.0·provenance·registry integrity, 태그 `@lithent/router@0.1.0`을 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며
+   완료 기록이 아니다.
+
+## lithent 1.27.1 / lithent-concurrent 0.3.1 / @lithent/hmr-parser 0.3.0 / @lithent/lithent-vite 0.5.0 릴리스
+
+2026-12-03 사용자 요청으로 라우터 작업에서 나온 패키지 수정을 라우터보다 먼저 배포한다(라우터 [DESIGN](./docs/router/DESIGN.md)
+DC-27, [IMPLEMENT](./docs/router/IMPLEMENT.md) Phase 12의 PR 나누기 A). 대상은 **4개**이고, 변경 내용은
+[CHANGELOG](./CHANGELOG.md#2026-12-03)의 2026-12-03 두 항목에 기록한다.
+
+**발행 기록 (2026-12-03)**: main `c2b77da`(PR #144 병합)에서 Validate run
+[47070225544](https://github.com/superlucky84/lithent/actions/runs/47070225544)으로 발행했다. 실패한 job을 한 번 재실행했다.
+
+- 1차 시도(08:50 UTC): Quality·Chromium·Firefox는 통과, WebKit E2E에서 `e2e/parent-retention.spec.ts`의 concurrent 경우 하나가
+  실패했다(`requestGC` 두 번 뒤 살아 있는 이전 `span`·fragment가 기대 1개, 실제 3개). CI 게이트가 실패해 발행 job은 건너뛰었다
+  (아무것도 올라가지 않음). 같은 테스트가 1.26.1 발행 run [45940178728](https://github.com/superlucky84/lithent/actions/runs/45940178728)
+  (2026-11-27)에서도 WebKit에서 같은 식으로(4개) 실패해 재실행했다. 이 릴리스와 무관한 GC 시점 문제로 보이며, 이슈
+  [#145](https://github.com/superlucky84/lithent/issues/145)로 등록했다.
+- 2차 시도(실패 job 재실행, 09:03): WebKit 통과 → CI → 발행 job이 네 패키지를 OIDC·provenance로 순서대로 올렸다(등록소 시각
+  `lithent` 1.27.1 09:12:24, `lithent-concurrent` 0.3.1 09:16:43, `@lithent/hmr-parser` 0.3.0 09:21:05, `@lithent/lithent-vite` 0.5.0
+  09:26:28 UTC, 발행 job 18분). 기록 job이 태그 4개(`lithent@1.27.1`, `lithent-concurrent@0.3.1`, `@lithent/hmr-parser@0.3.0`,
+  `@lithent/lithent-vite@0.5.0`)를 `c2b77da`에 만들고 문서 배포([47076155737](https://github.com/superlucky84/lithent/actions/runs/47076155737),
+  성공)를 요청했다.
+- npm `latest`가 네 패키지 모두 새 버전이다. 병합 push로 돈 run [47059991963](https://github.com/superlucky84/lithent/actions/runs/47059991963)은
+  검증만 했다(통과).
+
+발행 뒤 확인 (2026-12-03, npm에 올라간 패키지로, 라우터 브랜치에서):
+
+- `npm pack`으로 받은 네 tarball의 sha512·sha1이 등록소의 `dist.integrity`·`dist.shasum`과 같다: `lithent` 1.27.1(958,758B, 파일 604개,
+  `sha512-x6bUGkPa…84Jv/w==`), `lithent-concurrent` 0.3.1(244,281B, 92개), `@lithent/hmr-parser` 0.3.0(1,421,872B, 54개),
+  `@lithent/lithent-vite` 0.5.0(17,912B, 21개). lithent-vite의 의존성은 `@lithent/hmr-parser` `0.3.0`(정확한 버전)이다.
+- 빈 디렉터리에 1.27.1·0.3.1을 설치하고 jsdom에서 부모를 다시 그렸다(두 코어, ESM·CJS 각각): `value` 없는 입력란은 입력한 값,
+  checkbox는 `"on"`, `value={0}`은 `"0"`을 지키고, 제어 입력은 사용자가 바꾼 값을 버리고 `value`로 돌아간다. 같은 스크립트를
+  1.27.0·0.3.0으로 돌리면 앞의 셋이 모두 `""`가 된다(음성 대조).
+- 설치된 `@lithent/lithent-vite` 0.5.0으로 Vite 8.4.1 개발 서버의 변환을 확인했다: 앱 파일은 HMR 코드를 받고, `node_modules` 안 파일과
+  프로젝트 루트 밖 파일은 받지 않는다. `api.lithentHmr`로 `loader`를 맡는 플러그인을 두면 그 라우트 파일에서 `loader`가 export
+  검사에서 빠지고(`["loader"].includes(name)`) 플러그인 코드가 붙는다. 0.4.2(+hmr-parser 0.2.6)는 `node_modules`·루트 밖 파일도
+  변환하고 플러그인 API를 쓰지 않는다(음성 대조).
+- 설치된 `dist/lithent.umd.js`·`dist/lithentConcurrent.umd.js`의 brotli는 4,859B·6,997B로 `pnpm size`와 같다. 설치된
+  `lithent-agent-addon.md`와 `dist/skills/lithent/constraints/*.md`·`examples/*.md`는 `1.27.1`이다.
+- 관찰(이 릴리스와 무관, 기존 문제): 설치된 `dist/skills/lithent/SKILL.md`의 머리말이 `version: { { VERSION } }` 그대로다.
+  2026-10-26 `95d6faf`에서 원본의 `{{VERSION}}`이 `{ { VERSION } }`로 정리된 뒤 `scripts/build-skills.js`의 치환
+  (`/{{VERSION}}/`)에 걸리지 않는다. 1.27.0과 1.26.2 패키지도 같다(1.25.3부터). `@lithent/router` 0.1.0 PR에서 고쳤다 — 두 형태를
+  모두 바꾸고 남은 자리 표시자가 있으면 빌드가 실패한다. 다음 `lithent` 발행부터 나간다.
+
+- `lithent` 1.27.0 → 1.27.1, `lithent-concurrent` 0.3.0 → 0.3.1: 다시 그릴 때 `value` prop이 없는 `<input>`을 비우던 문제를 두
+  코어에서 고친다(라우터 DC-24). 공개 API가 같아 패치다. base brotli 4,845 → 4,859B(+14B, guard 4,900B), concurrent 6,974 → 6,997B(+23B).
+- `@lithent/hmr-parser` 0.2.6 → 0.3.0, `@lithent/lithent-vite` 0.4.2 → 0.5.0: HMR 변환이 `node_modules`와 프로젝트 밖 파일을
+  건드리지 않고(`include`로 더할 수 있음, 라우터 DC-23), 다른 플러그인이 `api.lithentHmr`로 모듈의 export를 맡을 수 있다
+  (hmr-parser `ignoredExports`, 라우터 DC-25). 새 옵션과 기본값 변경이라 0.x minor다. lithent-vite는 `workspace:*`라 0.3.0에 고정된다.
+- 라우터 브랜치(`claude/laughing-cray-axwyfr`)의 위 수정 코드·테스트·README 파일 13개를 main `6e16815`(1.27.0 발행 커밋)에서 만든
+  `fix/input-value-and-route-module-hmr`로 그대로 옮겼다. 주석의 라우터 문서 참조도 그대로 두어, 나중에 라우터 브랜치에 main을
+  합칠 때 같은 내용이 되게 했다.
+- `@lithent/router`와 생성 템플릿은 이 릴리스에 없다. 다음 PR이 라우터(`lithent` peer `^1.27.1`)를, 그다음 PR이 템플릿을 옮긴다.
+- 공식 벤치마크는 돌리지 않았다. 바뀐 경로는 `<input>` 갱신 한 곳의 조건 하나다.
+
+**로컬 준비 검증 (2026-12-03, 후보 커밋 `4259c8a`, 깨끗한 작업 트리, `pnpm clean:dist`부터 CI Quality 순서)**:
+
+- 순서와 결과: `pnpm install --frozen-lockfile` → `pnpm clean:dist` → `pnpm build` → `pnpm test:dual` → `pnpm test:fuzz` →
+  `pnpm test:toolchain` → release 스크립트 테스트 50개 → 신뢰성 mutation 대조(36개 모두 검출) → `pnpm verify:concurrent` →
+  `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `verify-plan-consumers` → `pnpm size` →
+  `pnpm test:e2e`(Chromium) → `ci-build-artifacts create --require-clean`. **모두 통과.**
+- `test:dual`: base 628, concurrent 413 + helper 8, 위성 — base에서 helper 79, devHelper 12, ftags 10, ssr 52, element 86(+3 skip)/89,
+  test 24(+1 skip)/25; concurrent에서 helper 79, devHelper 12, ftags 10, ssr 52, element 89, test 25. `test:fuzz` 4.
+  `test:toolchain`: hmr-parser 41, MDX 6, lithent-vite 7, template-parser 194, template-vite 7.
+- `verify:release`: **ALL PASS** — 8개 pack, 격리 설치 소비자가 공개 경로 12개를 ESM·CommonJS로 불러오고 엄격 타입 검사 통과. 발행 없음.
+- `release:plan`: 후보 **4개** — `lithent` 1.27.1, `lithent-concurrent` 0.3.1, `@lithent/hmr-parser` 0.3.0, `@lithent/lithent-vite` 0.5.0
+  (모두 `version-increased-and-unpublished`, 이 순서로 발행), 나머지 4개 already-published.
+  `verify-plan-consumers`: 4개 모두 PASS (선택 archive + registry 의존성).
+- `pnpm size`: base 4,859 / 4,900B, Concurrent 6,997 / 9,000B, element 968 / 1,000B.
+- `test:e2e`(Chromium): 113 통과. 로그의 "Transform failed"는 hmr-storm 시나리오가 일부러 만든 문법 오류다.
+- `ci-build-artifacts create --require-clean`: 677개 파일을 `4259c8a`(dirty=false)에 묶음.
+- 환경 차이: Node 22.23.5라 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, mutation 대조는
+  `--experimental-test-isolation=none`으로만 바꾼 임시 사본으로 돌렸다. Node 24.22.1과 Firefox·WebKit은 PR CI에서 확인한다.
+- 라우터 브랜치에서 같은 코드로 한 확인: 두 코어의 input 회귀 테스트(고치기 전 7개 중 5개 실패), 개발 서버에서 라우트 모듈 수정이
+  새로고침 없이 반영됨(라우터 MANUAL M-5), 저장소 안 템플릿 개발 서버의 hydration(DC-23).
+
+PR 검사가 통과하면 merge commit으로 main에 병합하고, 아래 **CI 발행 절차**에 따라 main을 대상으로 Validate를 수동 실행한다.
+네 패키지 모두 직전 버전을 이 절차(Trusted Publisher)로 발행했다. npm의 네 버전·registry integrity·동일 발행 SHA의 태그와 문서 배포를
+확인해야 발행 완료로 기록한다. 위 발행 기록과 발행 뒤 확인이 그 기록이다.
+
+## lithent 1.26.2 릴리스
+
+2026-11-29 사용자 요청으로 base 코어의 컴포넌트 오류 뒤 회복([docs/render-error-recovery](./docs/render-error-recovery/REQUIREMENTS.md))을
+배포한다. 대상은 **`lithent` 1.26.1 → 1.26.2 하나**다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-11-29)의 "lithent 1.26.2"에 기록한다.
+
+**발행 기록 (2026-11-29)**: main `58db772`(PR #142 병합)에서 Validate run
+[46255781562](https://github.com/superlucky84/lithent/actions/runs/46255781562)으로 발행했다. 첫 시도에서 모든 job이 통과했다.
+
+- Quality → Browser(chromium·firefox·webkit) E2E → CI 게이트 → 발행 job이 `lithent` 1.26.2를 OIDC로 올렸다(등록소 시각 11:20:49 UTC).
+  기록 job이 `lithent@1.26.2` 태그를 `58db772`에 만들고 문서 배포
+  ([46256835028](https://github.com/superlucky84/lithent/actions/runs/46256835028), 성공)를 요청했다.
+- npm `latest`가 1.26.2다. `lithent-concurrent`의 `latest`는 0.2.8 그대로다.
+- 그 전의 수동 Validate run [46253810074](https://github.com/superlucky84/lithent/actions/runs/46253810074)(10:44)는 PR #142 병합(10:58)
+  전이라 main `ead8b2e`에서 돌았다. 그 커밋의 `lithent` 1.26.1은 이미 발행돼 있어 올릴 버전이 없었다. 병합 push로 돈 run
+  [46254894783](https://github.com/superlucky84/lithent/actions/runs/46254894783)은 push라서 검증만 하고 발행·태그 job을 건너뛴다.
+  그래서 병합 뒤 다시 수동 실행했다(위 run). 아래 **CI 발행 절차**에 이 확인을 적었다.
+
+발행 뒤 확인 (2026-11-29, npm에 올라간 패키지로):
+
+- `npm pack lithent@1.26.2`로 받은 tarball(455,558B)의 sha512·sha1이 등록소의 `dist.integrity`(`sha512-tZW7oxWo…qDgAg==`)·
+  `dist.shasum`(`517c29d0…f677`)과 같다. 파일 584개.
+- 빈 디렉터리에 `npm install lithent@1.26.2`를 설치하고 V1~V4 재현 스크립트(`experiments/render-error-recovery/variants.mjs`,
+  jsdom을 찾는 경로만 바꾼 사본)를 `dist/lithent.mjs`와 `dist/lithent.cjs`로 돌렸다: 네 경우 모두 오류가 한 번 보고되고
+  원인을 없앤 뒤 갱신(`n=1`), 내부 `reading 'type'` 오류 없음, V4에서 화면에 남은 컴포넌트의 정리 미실행. 같은 스크립트를
+  `lithent@1.26.1`로 돌리면 V2가 멈추고(`reading 'type'` 두 번, `n=0`) V4의 정리가 실행된다(음성 대조).
+- 설치된 `dist/lithent.umd.js`를 Chromium(Playwright)에 올려 V2를 돌렸다: 1.26.2는 회복, 1.26.1은 위와 같이 멈춘다.
+  그 파일의 brotli(quality 11)는 4,880B로 `pnpm size`와 같다.
+- 설치된 `package.json` 설명이 "~4.9KB core", `dist/skills/lithent/SKILL.md`·`constraints/*.md`·`lithent-agent-addon.md`가
+  `1.26.2`다. (정정 2026-12-03: `SKILL.md`의 머리말은 `version: { { VERSION } }` 그대로였다. 위 1.27.1 "발행 뒤 확인"의 관찰.)
+- 문서 사이트(`https://superlucky84.github.io/lithent/`)가 "~4.9KB core"를 보여 준다.
+
+- 공개 API와 정상 경로 동작이 같아 패치 버전이다. 부모 갱신 중 자식이 throw하면 앱이 영영 멈추던 문제와, 실패한 갱신이 화면에 남은
+  컴포넌트를 정리하던 문제를 고친다. base brotli 4,774 → 4,880B, 크기 guard 4,800 → 4,900B, 문구 "~4.9KB"(DESIGN DC-4).
+- `lithent-concurrent`는 0.2.8을 유지한다. 이미 오류 뒤 회복하고, 바뀐 공유 코드는 `src/types`의 선택 필드 하나다.
+- 라우터 작업과 같은 브랜치(`claude/laughing-cray-axwyfr`)에서 진행했지만 코어 수정과 그 문서·측정 기록만 `fix/render-error-recovery`로
+  옮겼다(DESIGN DC-3). 처음엔 main `72222f3`에서 만들었는데, main이 `ead8b2e`(PR #139·#140)로 나아가 있고 그 커밋에서 1.26.1이
+  2026-11-27에 발행돼 있어(태그 `lithent@1.26.1`) 그 위로 rebase하고 1.26.2로 했다. #139·#140은 코어 수정 파일을 건드리지 않는다.
+  CHANGELOG의 1.26.1 항목은 "Unreleased" 아래 남아 있어서 npm 발행일 `2026-11-27`로 옮겼다.
+- 성능(Mac 공식 러너, 기준 `a52e545` — 코어는 main `ead8b2e`와 같다): 가중 전체 +0.07% [−0.98, +1.08], replace1k +0.17%, 가중 script +1.5%
+  ([docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md](./docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md)).
+
+**로컬 준비 검증 (2026-11-29, 후보 커밋 `98abec0`, 깨끗한 작업 트리, `pnpm clean:dist`부터 CI Quality 순서)**:
+
+- 순서와 결과: `pnpm install --frozen-lockfile` → `pnpm clean:dist` → `pnpm build` → `pnpm test:dual` → `pnpm test:fuzz` →
+  `pnpm test:toolchain` → release 스크립트 테스트 50개 → 신뢰성 mutation 대조(36개 모두 검출) → `pnpm verify:concurrent` →
+  `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `verify-plan-consumers` → `pnpm size` →
+  `pnpm test:e2e`(Chromium) → `ci-build-artifacts create --require-clean`. **모두 통과.**
+- `test:dual`: base 520, concurrent 398 + helper 8, 위성(두 코어) helper 51, devHelper 12, ftags 10, ssr 31, element 86(+3 skip)/89,
+  test 24(+1 skip)/25. `test:fuzz` 4. `test:toolchain`: hmr-parser 38, MDX 6, lithent-vite 5, template-parser 126, template-vite 5.
+- `verify:release`: **ALL PASS** — 8개 pack, 격리 설치 소비자가 공개 경로 12개를 불러오고 엄격 타입 검사 통과. 발행 없음.
+- `release:plan`: 후보 **1개 `lithent` 1.26.2** (`version-increased-and-unpublished`), 나머지 7개 already-published.
+  `verify-plan-consumers`: `lithent@1.26.2` PASS.
+- `pnpm size`: base 4,880 / 4,900B, Concurrent 6,690 / 9,000B, element 968 / 1,000B.
+- `test:e2e`(Chromium): 113 통과. 로그의 "Transform failed"는 hmr-storm 시나리오가 일부러 만든 문법 오류다.
+- `ci-build-artifacts create --require-clean`: 657개 파일을 `98abec0`(dirty=false)에 묶음.
+- 처음 실행(rebase 전 `c9f2397`, 1.26.1)에서 `release:plan`이 `lithent` 1.26.1을 already-published로 보여 main이 앞서 있음을 알았다.
+  위의 rebase와 1.26.2가 그 결과다.
+- 환경 차이: Node 22.23.5라 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, mutation 대조는
+  `--experimental-test-isolation=none`과 저장소 절대 경로만 바꾼 임시 사본으로 돌렸다. Node 24.22.1과 Firefox·WebKit은 PR CI에서 확인한다.
+- 수동 확인([render-error-recovery MANUAL](./docs/render-error-recovery/MANUAL_TEST_CHECKLIST.md)): M-1을 Chromium에서 빌드된 두 코어로
+  확인했다(같은 결과, V2 회복, 내부 `reading 'type'` 오류 없음). Firefox·WebKit의 M-1과 M-2(템플릿 앱)는 하지 않은 채
+  사용자가 발행을 정했다. 발행 run의 Firefox·WebKit E2E는 통과했지만 V1~V4 시나리오는 E2E에 없다.
+
+PR 검사가 통과하면 merge commit으로 main에 병합하고, 아래 **CI 발행 절차**에 따라 main을 대상으로 Validate를 수동 실행한다.
+npm의 1.26.2·registry integrity·동일 발행 SHA의 태그와 문서 배포를 확인해야 발행 완료로 기록한다. 위 발행 기록과 발행 뒤 확인이 그 기록이다.
+
 ## lithent 1.26.0 릴리스
 
 2026-11-20 사용자 요청으로 컴포넌트 테스트 유틸 `lithent/test`([docs/test-utils](./docs/test-utils/REQUIREMENTS.md))를 배포한다.
@@ -260,6 +523,7 @@ PR 생성까지이며, 병합·npm 발행·태그 생성은 수행하지 않는�
 사용자 U-17(2026-11-08)에 따라 버전업된 패키지는 **main을 대상으로 Validate를 수동 실행할 때만** 발행한다.
 그 run의 Quality·세 브라우저·CI가 모두 성공해야 발행한다(U-10의 검증 조건 유지). main 병합(push)은 같은 검증만 하고 발행·태그 job을 건너뛴다.
 발행하려면 Actions → **Validate** → **Run workflow** → Branch **main**을 실행한다.
+릴리스 PR이 **병합된 뒤에** 실행하고, run의 head SHA가 그 병합 커밋인지 확인한다. 병합 전에 실행하면 이전 main에서 돌아 올릴 버전이 없다(1.26.2 때).
 후보 계산·실제 tarball/소비자 검증·OIDC 발행 job·성공 태그·root 문서 dispatch를 구현했다.
 아래 외부 초기 설정은 아직 적용하지 않았고 이 작업에서 실제 npm 발행도 수행하지 않았다.
 정본은 [설계](./docs/reliability/DESIGN.md), 진행/근거는 [IMPLEMENT](./docs/reliability/IMPLEMENT.md)다.
@@ -293,6 +557,7 @@ npm Trusted Publishing 운영 준비(미완료):
 - Node >=22.14.0, npm CLI >=11.5.1, GitHub-hosted runner를 사용한다. 현재 고정 Node 24.22.1의 npm 11.9.0은 버전 요건을 만족한다.
 - 새 publisher에는 직접 `npm publish` action을 허용한다. repository 메타데이터와 provenance의 공개 저장소 주소도 대조한다.
 - 신규 Trusted Publisher는 생성 후 2일 이내 첫 발행이 필요하다. 현재 후보 7개부터 설정하며 baseline으로 제외된 `create-lithent`는 실제 버전업/발행 직전에 설정한다. 만료된 연결은 npm에서 다시 등록한다.
+- 새 패키지(npm에 아직 없음)는 아래 "새 패키지의 첫 발행"을 따른다. `@lithent/router`는 `0.0.0`을 발행하고 baseline을 내렸다(2026-12-03). 이어서 Trusted Publisher를 설정하고 0.1.0을 CI로 발행했다(2026-12-03, 맨 위 "@lithent/router 0.1.0 릴리스", 라우터 DESIGN DC-27).
 - `id-token: write`는 실제 발행 job, 태그/문서에 필요한 쓰기 권한은 별도 후속 job으로 제한한다. 장기 npm 토큰은 추가하지 않는다.
 - 발행·기록 job은 의존성 설치 script를 실행하지 않는다. GitHub 쓰기 토큰은 태그/dispatch step에서만 전달한다.
 - read-only CI와 위 설정을 확인한 뒤 저장소 Actions variable **NPM_PUBLISH_ENABLED=true**로 최초 활성화한다. 변수가 없거나 false이면 발행/태그 job은 생략하고 검증은 그대로 수행한다. 비활성화하려면 이 값을 false로 바꾼다.
@@ -317,6 +582,30 @@ npm Trusted Publishing 운영 준비(미완료):
 GitHub required check `CI`의 ruleset 설정과 실제 PR/main 실행도 별도 미완료다.
 자동화가 활성화되기 전 수동 발행은 아래 과거 절차의 **실제 발행할 버전/SHA**로 바꿔 수행한다.
 이 작업에서는 push·npm 발행·태그·GitHub Release 생성·저장소 설정 변경을 수행하지 않았다.
+
+### 새 패키지의 첫 발행
+
+npm은 이미 있는 패키지에만 Trusted Publisher를 설정할 수 있다. 그래서 새 패키지는 내용 없는 `0.0.0`을 관리자가 한 번 손으로
+발행하고, 실제 첫 버전은 다른 패키지처럼 CI가 검증·provenance와 함께 발행한다(라우터 DESIGN DC-27).
+
+1. 패키지를 `.github/release-policy.json`에 baseline = 현재 버전으로 넣는다(`bootstrap-baseline`, 자동 발행 없음).
+2. 관리자가 자리 표시 버전을 발행한다. 스크립트는 npm에 이미 있는 패키지나 정책 밖 패키지를 거절한다.
+
+   ```sh
+   node scripts/npm-placeholder.mjs <package> <빈 디렉터리>
+   cd <빈 디렉터리>
+   npm publish --access public
+   npm deprecate <package>@0.0.0 "Placeholder. Install <첫 버전> or later."
+   ```
+
+3. `npm view <package> versions`로 `0.0.0`이 보인 뒤 baseline을 `0.0.0`으로 내린다. 그 전에 내리면 릴리스 계획이
+   "Published baseline is missing"으로 멈춰 모든 PR·main CI가 실패한다.
+4. 첫 버전을 담은 PR을 병합하기 직전에 npmjs.com의 패키지 Settings → Trusted publishing에서 위 값(superlucky84 / lithent /
+   `ci.yml` / environment `npm`)으로 설정하고 **직접 publish를 허용**한다. 2026-09-03 뒤에 만든 설정은 기본이 staged publish다.
+   CLI는 `npm trust github`(npm 11.15.0 이상, 계정 2FA 필요)로도 된다.
+5. 설정 뒤 **2일 안에** main에서 Validate를 실행한다. 지나면 설정이 만료되므로 지우고 다시 만든다.
+
+`npm publish`가 새 패키지를 만들 때 npm에 `0.0.0-stage`(설명 "Temporary package placeholder for staged publishing")가 함께 생길 수 있다(라우터에서 확인). prerelease라 릴리스 계획은 보지 않는다.
 
 ## 1.25.5 릴리스 준비 이력
 

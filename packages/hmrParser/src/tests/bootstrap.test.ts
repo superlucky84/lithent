@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { transformWithEsbuild } from 'vite';
 import { transformWithoutMarker } from '../noMarkerParse';
 
-const compile = async (source: string) => {
+const compile = async (source: string, ignoredExports?: string[]) => {
   const transformed = transformWithoutMarker({
     code: source,
     boundaryImportSpecifier: 'lithent/devHelper',
     tagFunctionImportSpecifier: 'lithent',
+    ignoredExports,
   });
   return (
     await transformWithEsbuild(
@@ -18,7 +19,7 @@ const compile = async (source: string) => {
   ).code;
 };
 
-const runtime = () => {
+const runtime = (ignoredExports?: string[]) => {
   const data: Record<string, any> = {};
   const boundaries = new Map<string, any>();
   const hot = {
@@ -65,7 +66,7 @@ const runtime = () => {
       'module',
       'exports',
       '__meta',
-      await compile(source)
+      await compile(source, ignoredExports)
     )((name: string) => libraries[name], module, exports, {
       url,
       hot: hmr ? hot : undefined,
@@ -204,6 +205,58 @@ describe('HMR component proxies and invalidation budget', () => {
     expect(
       r.boundaries.get('/Component.tsx#Badge').update
     ).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves ignored exports out of the export check (DC-25)', async () => {
+    // A route module: `loader` and `handle` get a new value on every run.
+    const route = (label: string, extra = '') =>
+      badge(label) +
+      `\nexport const loader = async () => ({ label: '${label}' });` +
+      `\nexport const handle = { title: () => '${label}' };${extra}`;
+    const r = runtime(['loader', 'handle']);
+    await r.load(route('first'));
+    let accept = r.hot.accept.mock.lastCall![0];
+    r.hot.dispose.mock.lastCall![0](r.hot.data);
+    accept(await r.load(route('next')));
+    expect(r.hot.invalidate).not.toHaveBeenCalled();
+    expect(
+      r.boundaries.get('/Component.tsx#Badge').update
+    ).toHaveBeenCalledTimes(1);
+
+    // The other exports are still checked.
+    accept = r.hot.accept.mock.lastCall![0];
+    r.hot.dispose.mock.lastCall![0](r.hot.data);
+    accept(await r.load(route('again', '\nexport const value = 1;')));
+    expect(r.hot.invalidate).toHaveBeenCalledTimes(1);
+    r.hot.prune.mock.lastCall![0]();
+  });
+
+  it('accepts a route module that gains or loses an ignored export', async () => {
+    const r = runtime(['loader']);
+    await r.load(badge('first'));
+    let accept = r.hot.accept.mock.lastCall![0];
+    r.hot.dispose.mock.lastCall![0](r.hot.data);
+    accept(
+      await r.load(badge('next') + '\nexport const loader = async () => 1;')
+    );
+    accept = r.hot.accept.mock.lastCall![0];
+    r.hot.dispose.mock.lastCall![0](r.hot.data);
+    accept(await r.load(badge('last')));
+    expect(r.hot.invalidate).not.toHaveBeenCalled();
+  });
+
+  it('without ignored exports a new loader value reloads as before', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = runtime();
+    await r.load(badge('first') + '\nexport const loader = async () => 1;');
+    const accept = r.hot.accept.mock.lastCall![0];
+    r.hot.dispose.mock.lastCall![0](r.hot.data);
+    accept(
+      await r.load(badge('next') + '\nexport const loader = async () => 1;')
+    );
+    expect(r.hot.invalidate).toHaveBeenCalledTimes(1);
+    r.hot.prune.mock.lastCall![0]();
+    warn.mockRestore();
   });
 
   it('keeps propagating intentional export changes beyond the failure retry limit', async () => {

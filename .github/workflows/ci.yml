@@ -55,7 +55,7 @@ jobs:
         run: node scripts/check-reliability-mutations.mjs 2>&1 | tee artifacts/logs/hardening.log
       - name: Concurrent artifact verification
         run: pnpm verify:concurrent 2>&1 | tee artifacts/logs/concurrent.log
-      - name: Eight packed package consumers
+      - name: Nine packed package consumers
         run: pnpm verify:release --output-dir artifacts/release 2>&1 | tee artifacts/logs/release.log
       - name: Read-only selective npm release preview
         run: pnpm release:plan 2>&1 | tee artifacts/logs/release-plan.log
@@ -102,6 +102,14 @@ jobs:
             artifacts/hardening/run-*/logs/*.log
             artifacts/hardening/run-*/reports/*.json
           if-no-files-found: warn
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: render-fuzz-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/render-fuzz/
+          if-no-files-found: ignore
           retention-days: 7
 
   browser:

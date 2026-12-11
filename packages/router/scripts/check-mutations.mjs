@@ -1,0 +1,381 @@
+// Negative controls for the router's tests (docs/router IMPLEMENT Phase 8):
+// each mutation breaks one rule in src/, the named test files must then
+// fail, and src/ is put back. Run from a clean src/ (it refuses otherwise).
+//
+//   node scripts/check-mutations.mjs            every mutation, base core
+//   LITHENT_CORE=concurrent node scripts/...     the same on the concurrent core
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const vitest = resolve(root, '../../node_modules/.bin/vitest');
+
+const mutations = [
+  {
+    id: 'ranking',
+    rule: 'routes are ranked by score, not declaration order (RR ranking)',
+    file: 'src/match.ts',
+    find: 'a.score !== b.score\n      ? b.score - a.score\n      :',
+    replace: 'false\n      ? 0\n      :',
+    tests: ['src/tests/match.test.ts'],
+  },
+  {
+    id: 'abort',
+    rule: 'a newer navigation drops the older one (abort)',
+    file: 'src/router.ts',
+    find: 'if (own.signal.aborted) return;\n',
+    count: 3,
+    replace: '',
+    tests: ['src/tests/router.test.ts', 'src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'hydration-no-loader',
+    rule: 'with hydration data the first location runs no loader (DC-4)',
+    file: 'src/router.ts',
+    find: '    !hydrationData &&\n    !!initialMatches',
+    replace: '    !!initialMatches',
+    tests: ['src/tests/router.test.ts', 'src/tests/server.test.tsx'],
+  },
+  {
+    id: 'per-request-data',
+    rule: 'every server render draws its own request (DC-10)',
+    file: 'src/server.tsx',
+    find: '    const router = staticRouter(props.context, {\n      entry: props.entry,\n      manifest: props.manifest,\n      assetsBase: props.assetsBase,\n      nonce: props.nonce,\n    });',
+    replace:
+      '    const router = ((globalThis as Record<string, Router>).__shared ||=\n      staticRouter(props.context, {\n        entry: props.entry,\n        manifest: props.manifest,\n        assetsBase: props.assetsBase,\n        nonce: props.nonce,\n      }));',
+    tests: ['src/tests/server.test.tsx'],
+  },
+  {
+    id: 'flat-routes-escape',
+    rule: "flatRoutes: a trailing `_` leaves the parent's layout",
+    file: 'src/flat-routes.ts',
+    find: "    if (segment.endsWith('_') && raw.endsWith('_'))\n      segment = segment.slice(0, -1);\n",
+    replace: '',
+    tests: ['src/tests/fs-routes.test.ts'],
+  },
+  {
+    id: 'hash-only',
+    rule: 'only a new hash skips the loaders; dropping it runs them (isHashChangeOnly)',
+    file: 'src/router.ts',
+    find: 'if (sameUrl && location.hash && !forceRevalidate) {',
+    replace: 'if (sameUrl && location.hash !== previous.location.hash) {',
+    tests: ['src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'missing-data',
+    rule: 'a route without data loads again (isNewLoader)',
+    file: 'src/router.ts',
+    find: '                : !hasPrev ||',
+    replace:
+      '                : (!previous.initialized || !previous.matches[i] || previous.matches[i].route.id !== m.route.id) ||',
+    tests: ['src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'same-url-replace',
+    rule: 'the URL on screen is replaced, not pushed again',
+    file: 'src/router.ts',
+    find: '? createPath(path) === createPath(state.location)',
+    replace: '? false',
+    tests: ['src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'redirect-basename',
+    rule: 'a redirect to an app path stays under the basename',
+    file: 'src/router.ts',
+    find: "const inApp = target.charAt(0) === '/' && target.charAt(1) !== '/';",
+    replace: 'const inApp = false;',
+    tests: ['src/tests/router.test.ts', 'src/tests/server.test.tsx'],
+  },
+  {
+    id: 'read-catch-up',
+    rule: 'a read function catches up on what changed before it mounted (RQ-17)',
+    file: 'src/hooks.ts',
+    find: '    update();\n    return router.subscribe(update);',
+    replace: '    return router.subscribe(update);',
+    tests: ['src/tests/components.test.tsx', 'src/tests/edge.test.tsx'],
+  },
+  {
+    id: 'one-provider',
+    rule: 'one non-isolated RouterProvider per document (DC-20)',
+    file: 'src/components.tsx',
+    find: 'throw alreadyMounted();',
+    count: 2,
+    replace: 'void alreadyMounted();',
+    tests: ['src/tests/components.test.tsx'],
+  },
+  {
+    id: 'isolated-provider',
+    rule: 'isolated RouterProvider skips document-level registration (DC-29)',
+    file: 'src/components.tsx',
+    find: 'if (!isolated && getMountedRouter()) throw alreadyMounted();',
+    replace: 'if (getMountedRouter()) throw alreadyMounted();',
+    tests: ['src/tests/bound-hooks.test.tsx'],
+  },
+  {
+    id: 'root-layout',
+    rule: "the root Layout stays around its component and error view (React Router's root Layout)",
+    file: 'src/components.tsx',
+    find: '  return route.Layout && !index ? h(asTag(route.Layout), {}, element) : element;',
+    replace: '  return element;',
+    tests: ['src/tests/layout.test.tsx'],
+  },
+  {
+    id: 'error-reset',
+    rule: 'a navigation clears render errors (DC-11, #155)',
+    file: 'src/components.tsx',
+    find: '          resetKeys: [state.location],\n',
+    replace: '',
+    tests: ['src/tests/components.test.tsx'],
+  },
+  {
+    id: 'deepest-meta',
+    rule: 'deepest matched route with meta wins (DC-30)',
+    file: 'src/head.ts',
+    find: '    for (let i = end; i >= 0; i--) {',
+    replace: '    for (let i = 0; i <= end; i++) {',
+    tests: ['src/tests/head.test.tsx'],
+  },
+  {
+    id: 'strip-server-loader',
+    rule: 'serverLoaders: true strips loader, action and middleware exports from client route modules (DC-31, DC-35, DC-39)',
+    file: 'src/split-route.ts',
+    find: '  if (!hasLoader && !hasAction && !hasMiddleware) {',
+    replace: '  if (true || (!hasLoader && !hasAction && !hasMiddleware)) {',
+    tests: [
+      'src/tests/server-loaders.test.tsx',
+      'src/tests/split-route.test.ts',
+      'src/tests/actions.test.tsx',
+    ],
+  },
+  {
+    id: 'action-cache-clear',
+    rule: 'successful action invalidates staleTime loader cache before revalidating (DC-35, #149)',
+    file: 'src/action.ts',
+    find: '  router.invalidate(undefined, { revalidate: false });\n',
+    replace: '',
+    tests: ['src/tests/actions.test.tsx'],
+  },
+  {
+    id: 'action-index-target',
+    rule: '?index disambiguates index route action from parent layout action (DC-35, #149)',
+    file: 'src/action.ts',
+    find: "  if (new URLSearchParams(search).getAll('index').includes('')) {\n    return last && last.route.index && hasAction(last.route) ? last : undefined;\n  }\n",
+    replace: '',
+    tests: ['src/tests/actions.test.tsx'],
+  },
+  {
+    id: 'concurrent-subpath-alias',
+    rule: 'Vite plugin inlines lithent/* subpaths in SSR so lithent-concurrent alias reaches them (#154)',
+    file: 'src/vite.ts',
+    find: "        ssr: { noExternal: ['@lithent/router', 'lithent'] },\n        test:",
+    replace: "        ssr: { noExternal: ['@lithent/router'] },\n        test:",
+    tests: ['src/tests/vite.test.ts'],
+  },
+  {
+    id: 'loader-cache',
+    rule: 'fresh staleTime cache entry skips re-running loader (DC-32)',
+    file: 'src/router.ts',
+    find: '              const hit = getCached(route, m.pathname, location.search);\n              if (hit) return { value: hit.value } as Outcome;',
+    replace: '',
+    tests: ['src/tests/tanstack-features.test.tsx'],
+  },
+  {
+    id: 'validate-search-gate',
+    rule: 'validateSearch errors route to ErrorBoundary without running loader (DC-32)',
+    file: 'src/router.ts',
+    find: '            if (searchErrors.has(i)) {\n              return { error: searchErrors.get(i) } as Outcome;\n            }',
+    replace: '',
+    tests: ['src/tests/tanstack-features.test.tsx'],
+  },
+  {
+    id: 'fetcher-cache-clear',
+    rule: 'successful non-GET fetcher invalidates staleTime cache before revalidating (DC-36, #160)',
+    file: 'src/fetcher.ts',
+    find: '  router.invalidate(undefined, { revalidate: false });\n',
+    replace: '',
+    tests: ['src/tests/fetcher.test.tsx'],
+  },
+  {
+    id: 'fetcher-unmount-abort',
+    rule: 'unmounting the last subscriber of a fetcher aborts its in-flight request (DC-36, #160)',
+    file: 'src/fetcher.ts',
+    find: '          if (rec.controller) {\n            rec.controller.abort();\n            rec.controller = null;\n          }\n',
+    replace: '',
+    tests: ['src/tests/fetcher.test.tsx'],
+  },
+  {
+    id: 'typegen-prune-stale',
+    rule: 'route typegen prunes stale .d.ts files when routes are removed (DC-37, #161)',
+    file: 'src/typegen.ts',
+    find: '  pruneStaleDts(outDir, keep, removed);\n',
+    replace: '',
+    tests: ['src/tests/typegen.test.ts'],
+  },
+  {
+    id: 'typegen-optional-param',
+    rule: 'optional :param? segments remain optional in generated +types Params (DC-37, #161)',
+    file: 'src/typegen.ts',
+    find: '      if (optional) {\n        if (!out.get(name)) out.set(name, false);\n      } else {',
+    replace:
+      '      if (optional) {\n        out.set(name, true);\n      } else {',
+    tests: ['src/tests/typegen.test.ts'],
+  },
+  {
+    id: 'should-revalidate-skip',
+    rule: 'shouldRevalidate overrides default loader revalidation when already loaded (DC-38, #162)',
+    file: 'src/router.ts',
+    find: '                shouldRun = route.shouldRevalidate({\n                  ...getRevalBase(),\n                  defaultShouldRevalidate: defaultShould,\n                });',
+    replace: '                shouldRun = defaultShould;',
+    tests: ['src/tests/navigation-controls.test.tsx'],
+  },
+  {
+    id: 'blocker-pop-restore',
+    rule: 'useBlocker restores history index on blocked POP so reset() keeps clean history (DC-38, #162)',
+    file: 'src/blocker.ts',
+    find: '      if (delta !== 0) {\n        created.ignorePopCount += 1;\n        internal.h.go(delta);\n      }',
+    replace: '',
+    tests: ['src/tests/navigation-controls.test.tsx'],
+  },
+  {
+    id: 'blocker-unmount-cleanup',
+    rule: 'unmounting a useBlocker component unregisters its guard (DC-38, #162)',
+    file: 'src/blocker.ts',
+    find: '      store.entries.delete(entry);\n',
+    replace: '',
+    tests: ['src/tests/navigation-controls.test.tsx'],
+  },
+  {
+    id: 'middleware-strip',
+    rule: 'serverLoaders: true strips server middleware export from client route modules (DC-39, #163)',
+    file: 'src/split-route.ts',
+    find: "const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware']);",
+    replace: "const SERVER_EXPORTS = new Set(['loader', 'action']);",
+    tests: ['src/tests/split-route.test.ts'],
+  },
+  {
+    id: 'client-middleware-chain',
+    rule: 'clientMiddleware runs parent -> child before loaders and shares RouterContextProvider (DC-39, #163)',
+    file: 'src/router.ts',
+    find: '  if (!queue.length) {\n    await runTarget();\n    return { ok: true };\n  }',
+    replace:
+      '  if (true || !queue.length) {\n    await runTarget();\n    return { ok: true };\n  }',
+    tests: ['src/tests/middleware.test.tsx'],
+  },
+  {
+    id: 'server-middleware-headers',
+    rule: 'server middleware mutated Response headers propagate to StaticHandlerContext.headers (DC-39, #163)',
+    file: 'src/server.tsx',
+    find: '        mergeHeaders(finalRes.headers, synced);\n        innerContext.headers = synced;',
+    replace: '',
+    tests: ['src/tests/middleware.test.tsx'],
+  },
+  {
+    id: 'hash-router-prefix',
+    rule: 'createHashRouter prefixes hrefs with # for Link and Form (DC-39, #163)',
+    file: 'src/hash-router.ts',
+    find: "    '#' + hrefFrom(router.basename, router.state.location, to);",
+    replace: '    hrefFrom(router.basename, router.state.location, to);',
+    tests: ['src/tests/advanced-features.test.tsx'],
+  },
+  {
+    id: 'view-transition-call',
+    rule: 'viewTransition wraps final commit in document.startViewTransition when supported (DC-39, #163)',
+    file: 'src/router.ts',
+    find: "    if (doc && typeof doc.startViewTransition === 'function') {",
+    replace:
+      "    if (false && doc && typeof doc.startViewTransition === 'function') {",
+    tests: ['src/tests/advanced-features.test.tsx'],
+  },
+  {
+    id: 'prerender-skip-dynamic',
+    rule: 'collectStaticPaths skips dynamic :param and * splat branches (DC-39, #163)',
+    file: 'src/prerender.ts',
+    find: '        if (segs.some(isDynamicSegment)) continue;\n',
+    replace: '',
+    tests: ['src/tests/prerender.test.ts'],
+  },
+  {
+    id: 'scripts-hydration-output',
+    rule: '<Scripts /> renders SSR hydration data, modulepreload links, and entry script (RQ-33, DC-41)',
+    file: 'src/scripts.ts',
+    find: '  if (!payload) return () => null;',
+    replace: '  if (true || !payload) return () => null;',
+    tests: ['src/tests/scripts.test.tsx'],
+  },
+  {
+    id: 'scripts-csp-nonce',
+    rule: '<Scripts /> propagates CSP nonce from props or StaticRouterProvider to script tags (RQ-33, DC-41)',
+    file: 'src/scripts.ts',
+    find: '  const nonce = props.nonce ?? payload.nonce;',
+    replace: '  const nonce = undefined;',
+    tests: ['src/tests/scripts.test.tsx'],
+  },
+];
+
+const dirty = execFileSync('git', ['status', '--porcelain', '--', 'src'], {
+  cwd: root,
+  encoding: 'utf8',
+});
+if (dirty.trim()) {
+  console.error(
+    'src/ has uncommitted changes; this script edits src/ and puts it back.'
+  );
+  process.exit(2);
+}
+
+const run = tests =>
+  spawnSync(vitest, ['run', ...tests], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 180_000,
+  });
+
+const all = [...new Set(mutations.flatMap(m => m.tests))];
+if (run(all).status !== 0) {
+  console.error('The tests fail without any mutation; fix them first.');
+  process.exit(2);
+}
+console.log(
+  `baseline: ${all.length} test files pass (${process.env.LITHENT_CORE || 'base'} core)`
+);
+
+let restore = null;
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.on(signal, () => {
+    if (restore) restore();
+    process.exit(130);
+  });
+
+let missed = 0;
+for (const mutation of mutations) {
+  const path = join(root, mutation.file);
+  const original = readFileSync(path, 'utf8');
+  const count = original.split(mutation.find).length - 1;
+  if (count !== (mutation.count || 1)) {
+    console.log(
+      `BROKEN ${mutation.id}: the code to mutate appears ${count} times`
+    );
+    missed++;
+    continue;
+  }
+  restore = () => writeFileSync(path, original);
+  try {
+    writeFileSync(path, original.split(mutation.find).join(mutation.replace));
+    const detected = run(mutation.tests).status !== 0;
+    console.log(
+      `${detected ? 'DETECTED' : 'MISSED  '} ${mutation.id}: ${mutation.rule}`
+    );
+    if (!detected) missed++;
+  } finally {
+    restore();
+    restore = null;
+  }
+}
+console.log(
+  missed
+    ? `${missed} of ${mutations.length} mutations not detected`
+    : `all ${mutations.length} mutations detected`
+);
+process.exit(missed ? 1 : 0);

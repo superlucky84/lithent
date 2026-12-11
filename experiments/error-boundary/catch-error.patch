@@ -1,0 +1,700 @@
+diff --git a/src/diff.ts b/src/diff.ts
+index b660e1c..0ec0e54 100644
+--- a/src/diff.ts
++++ b/src/diff.ts
+@@ -1,8 +1,15 @@
+-import { WDom, TagFunctionResolver, RenderType, WDomType } from '@/types';
++import {
++  WDom,
++  TagFunctionResolver,
++  RenderType,
++  WDomType,
++  CompKey,
++} from '@/types';
+ import { checkCustemComponentFunction, getKey } from '@/utils/predicator';
+ import { getParent, makeParentGetter } from '@/utils';
+ import { typeDeleteUnused } from '@/render';
+-import { cloneWDom, copyResolver } from '@/wDom';
++import { cloneWDom, copyResolver, drawnMark, recover } from '@/wDom';
++import { componentMap } from '@/utils/universalRef';
+ import {
+   checkSameWDomWithOriginal,
+   checkExistyKey,
+@@ -32,7 +39,28 @@ export const commitDiff = () => {
+ };
+ 
+ export const abandonDiff = () => {
+-  ops.length = retired.length = 0;
++  ops.length = retired.length = failed.length = 0;
++};
++/**
++ * Components that failed while being made for a first build, each left as an
++ * empty node: a catchError component they are drawn under may only be made
++ * after them (they are its children). One that nobody takes is thrown by
++ * render(), at the end of a redraw, or by renderToString.
++ */
++export const failed: [WDom, unknown][] = [];
++
++export const takeFailed = (wrapper: WDom) => {
++  let taken: [unknown] | undefined;
++  for (let i = failed.length; i--; ) {
++    let node: WDom | undefined = failed[i][0];
++    while (node && node !== wrapper) node = getParent(node);
++    if (node) taken = [failed.splice(i, 1)[0][1]];
++  }
++  return taken;
++};
++
++export const throwFailed = () => {
++  if (failed.length) throw failed.splice(0)[0][1];
+ };
+ 
+ /**
+@@ -80,7 +108,7 @@ const remakeNewWDom = (
+ ) => {
+   // A component description is run against its instance, or resolved into a
+   // new one; a plain node is taken as it is.
+-  const remakeWDom: WDom = checkCustemComponentFunction(newWDom)
++  let remakeWDom: WDom = checkCustemComponentFunction(newWDom)
+     ? isSameType && originalWDom
+       ? runUpdate(originalWDom, newWDom)
+       : // Resolved before (children a component draws again somewhere else):
+@@ -99,10 +127,28 @@ const remakeNewWDom = (
+   const isNoting = needRerender === 'N';
+ 
+   if (!isNoting) {
+-    remakeWDom.children =
+-      isSameType && originalWDom
+-        ? remakeChildrenForUpdate(remakeWDom, originalWDom)
+-        : remakeChildrenForAdd(remakeWDom);
++    const opsMark = ops.length;
++    const retiredMark = retired.length;
++    const mark = drawnMark();
++    try {
++      remakeWDom.children = remakeChildren(
++        remakeWDom,
++        isSameType,
++        originalWDom
++      );
++    } catch (error) {
++      // Thrown below: a catchError component drops what this part of the
++      // diff did and is drawn again; anything else passes it on.
++      ops.length = opsMark;
++      retired.length = retiredMark;
++      recover(componentMap.get(remakeWDom.compKey as CompKey), error, mark);
++      remakeWDom = remakeWDom.reRender!();
++      remakeWDom.children = remakeChildren(
++        remakeWDom,
++        isSameType,
++        originalWDom
++      );
++    }
+   }
+ 
+   // NOTE: short-key metadata (nr = needRerender) keeps bundle size down
+@@ -197,6 +243,15 @@ const runUpdate = (vDom: WDom, infoVdom: TagFunctionResolver) => {
+   return (vDom.reRender && vDom.reRender()) as WDom;
+ };
+ 
++const remakeChildren = (
++  wDom: WDom,
++  isSameType: boolean,
++  originalWDom?: WDom
++) =>
++  isSameType && originalWDom
++    ? remakeChildrenForUpdate(wDom, originalWDom)
++    : remakeChildrenForAdd(wDom);
++
+ /**
+  * Recursive handling for the creation of a new virtual DOM. Kept apart from
+  * the update below: one function for both made creating 1,000 rows 6% slower.
+diff --git a/src/index.ts b/src/index.ts
+index cb3cfc2..ab120d1 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -17,6 +17,8 @@ export { mountReadyCallback } from '@/hook/mountReadyCallback';
+ export { updateCallback } from '@/hook/updateCallback';
+ export { ref, nextTick } from '@/hook/ref';
+ export { useRenew } from '@/hook/useRenew';
++export { catchError } from '@/hook/catchError';
++export { throwFailed } from '@/diff';
+ 
+ export type {
+   WDom,
+diff --git a/src/render.ts b/src/render.ts
+index a937eee..7fc2b90 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -12,6 +12,7 @@ import {
+ import { componentMap, xmlnsRef } from '@/utils/universalRef';
+ import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
+ import { execMountedQueue, addMountedQueue } from '@/hook/mountCallback';
++import { throwFailed } from '@/diff';
+ import { runWDomCallbacksFromWDom } from '@/hook/mountReadyCallback';
+ import { runUpdatedQueueFromWDom } from '@/hook/internal/useUpdate';
+ import {
+@@ -51,6 +52,7 @@ export const render = (
+   afterElement?: HTMLElement | null,
+   isHydration?: boolean
+ ) => {
++  throwFailed();
+   wDom.isRoot = true;
+   wrapElement = wrapElement || document.body;
+   wDom.we = wrapElement;
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 7f47d5a..dc2b5ab 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -126,6 +126,8 @@ export type ComponentInfo = {
+   wdCB: (() => void | (() => void))[];
+   /** Output drawn by the running diff, until it commits (docs/render-error-recovery). */
+   nv?: WDom;
++  /** catchError handler: takes errors thrown while drawing this component or below. */
++  eb?: (error: unknown) => void;
+ };
+ 
+ export type Param<Updater, Member, Props> = {
+diff --git a/src/wDom.ts b/src/wDom.ts
+index aaa0586..f1a0e05 100644
+--- a/src/wDom.ts
++++ b/src/wDom.ts
+@@ -14,7 +14,14 @@ import {
+   ComponentInfo,
+ } from '@/types';
+ 
+-import { makeNewWDomTree, commitDiff, abandonDiff } from '@/diff';
++import {
++  makeNewWDomTree,
++  commitDiff,
++  abandonDiff,
++  failed,
++  takeFailed,
++  throwFailed,
++} from '@/diff';
+ import { getParent } from '@/utils';
+ import { wDomUpdate } from '@/render';
+ import {
+@@ -99,6 +106,31 @@ export const lmount =
+  */
+ let drawn: ComponentInfo[] | null = null;
+ 
++export const drawnMark = () => drawn && drawn.length;
++
++/**
++ * A catchError component takes an error thrown while it was drawn: what was
++ * drawn since `mark` never reaches the screen, then the handler runs. The
++ * caller draws again. Without a handler the error goes on up.
++ */
++export const recover = (
++  comp: ComponentInfo | undefined,
++  error: unknown,
++  mark: number | null
++) => {
++  if (!comp || !comp.eb) throw error;
++  dropDrawn(mark as number);
++  comp.eb(error);
++};
++
++/** What was drawn since `mark` never reaches the screen: a redraw queued for it is skipped. */
++const dropDrawn = (mark: number) =>
++  drawn &&
++  drawn.splice(mark).forEach(comp => {
++    (comp.nv as WDom).il = true;
++    comp.nv = undefined;
++  });
++
+ /**
+  * Maintain compChild references for upward updates (render props, slots, etc.).
+  * JSX always returns a fresh children array, so when a subtree re-renders
+@@ -157,6 +189,7 @@ export const replaceWDom = (
+   try {
+     const newWDom = makeWDomResolver(tag, props, children);
+     newWDomTree = makeNewWDomTree(newWDom, originalWDom);
++    throwFailed();
+     drawn.forEach(comp => (comp.vd.value = comp.nv as WDom));
+     drawn.length = 0;
+     commitDiff();
+@@ -176,14 +209,22 @@ export const replaceWDom = (
+       newWDomTree.we = we;
+       newWDomTree.ae = ae;
+     }
++  } catch (error) {
++    // Nothing on the way down took it: the nearest catchError component above
++    // the redrawn one does, and is drawn again.
++    let node = getParent(originalWDom);
++    let comp: ComponentInfo | undefined;
++    while (node && !((comp = componentMap.get(node.compKey!)) && comp.eb)) {
++      node = getParent(node);
++    }
++    recover(comp, error, 0);
++    comp!.up();
++    return;
+   } finally {
+     // After a commit the lists are empty. After a throw, what this diff drew
+     // never reaches the screen: a redraw queued for it is skipped.
+     needDiffRef.value = false;
+-    drawn!.forEach(comp => {
+-      (comp.nv as WDom).il = true;
+-      comp.nv = undefined;
+-    });
++    dropDrawn(0);
+     drawn = null;
+     abandonDiff();
+   }
+@@ -218,7 +259,12 @@ const makeNode = (
+       // Drawn right away, without a diff. Later updates sync the instance's
+       // props and children in place, so it gets copies; the node keeps the
+       // untouched description to be drawn again elsewhere (cloneWDom).
+-      const node = copyResolver(componetMakeResolver).resolve();
++      let node: WDom;
++      try {
++        node = copyResolver(componetMakeResolver).resolve();
++      } catch (error) {
++        failed.push([(node = createWDom(null)), error]);
++      }
+       node.rs = componetMakeResolver;
+       return node;
+     }
+@@ -385,7 +431,8 @@ const makeCustomNode = (
+   // on a dedicated node. This prevents parent/child sharing when a component
+   // returns another component and keeps updates stable even when output
+   // becomes empty. Runs on every render of every component.
+-  const draw = (): WDom => {
++  const draw = (retry?: boolean): WDom => {
++    const mark = drawnMark();
+     const next = makeChildrenItem(componentMaker(props));
+     const wrapper = createCompWDom(
+       next,
+@@ -397,6 +444,14 @@ const makeCustomNode = (
+     );
+     next.getParent = () => wrapper;
+ 
++    // A component made before this one and drawn under it failed.
++    const taken =
++      !retry && comp && comp.eb && failed.length && takeFailed(wrapper);
++    if (taken) {
++      recover(comp, taken[0], mark);
++      return draw(true);
++    }
++
+     if (comp) {
+       // In a diff, the component points at its new output once it commits.
+       if (drawn) {
+diff --git a/ssr/src/renderToString.ts b/ssr/src/renderToString.ts
+index 010cba7..944a4e8 100644
+--- a/ssr/src/renderToString.ts
++++ b/ssr/src/renderToString.ts
+@@ -1,4 +1,5 @@
+ import type { WDom, Props } from 'lithent';
++import { throwFailed } from 'lithent';
+ import {
+   isAllowSelfClose,
+   checkExisty,
+@@ -35,6 +36,7 @@ const invalidAttrName = /[\s"'<>/=]/;
+  * Main function of renderToString"
+  */
+ export function renderToString(wDom: WDom) {
++  throwFailed();
+   return wDomToString(wDom);
+ }
+ 
+diff --git a/src/hook/catchError.ts b/src/hook/catchError.ts
+new file mode 100644
+index 0000000..34ab7ff
+--- /dev/null
++++ b/src/hook/catchError.ts
+@@ -0,0 +1,12 @@
++import { getCurrentComponent } from '@/utils/universalRef';
++
++/**
++ * Take errors thrown while this component or anything under it is drawn:
++ * setup, render and updates. The failed work is dropped, `handler` runs, and
++ * the component is drawn again at once, so a handler that sets state can
++ * show something else. An error thrown again goes to the next one up.
++ */
++export const catchError = (handler: (error: unknown) => void) => {
++  const comp = getCurrentComponent();
++  comp && (comp.eb = handler);
++};
+diff --git a/src/tests/core-errorBoundary.test.tsx b/src/tests/core-errorBoundary.test.tsx
+new file mode 100644
+index 0000000..97cd3aa
+--- /dev/null
++++ b/src/tests/core-errorBoundary.test.tsx
+@@ -0,0 +1,342 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { h, mount, mountCallback, nextTick, render, catchError } from '@/index';
++
++// Prototype for docs/router DC-11: a component can take render errors thrown
++// below it and draw something else in their place.
++
++let thrown: unknown[];
++const realQueueMicrotask = globalThis.queueMicrotask;
++beforeEach(() => {
++  thrown = [];
++  vi.stubGlobal('queueMicrotask', (task: () => void) =>
++    realQueueMicrotask(() => {
++      try {
++        task();
++      } catch (error) {
++        thrown.push(error);
++      }
++    })
++  );
++});
++afterEach(() => {
++  vi.unstubAllGlobals();
++});
++
++const settle = async () => {
++  for (let i = 0; i < 4; i++) {
++    await nextTick();
++    await new Promise(resolve => setTimeout(resolve, 0));
++  }
++};
++const message = (error: unknown) => (error as Error).message;
++
++/** A boundary that shows the error's message until reset() is called. */
++const makeBoundary = () => {
++  const control = { reset: () => {}, caught: [] as string[] };
++  const Boundary = mount((renew, _props, children) => {
++    let error: unknown = null;
++    catchError(e => {
++      control.caught.push(message(e));
++      error = e;
++    });
++    control.reset = () => {
++      error = null;
++      renew();
++    };
++    return () =>
++      error ? <em>caught {message(error)}</em> : <section>{children}</section>;
++  });
++  return { Boundary, control };
++};
++
++describe('catchError', () => {
++  it('first render: a child that throws in render is replaced', () => {
++    const { Boundary, control } = makeBoundary();
++    const Bad = mount(() => () => {
++      throw new Error('render');
++    });
++    const host = document.createElement('div');
++    render(
++      <div>
++        <i>before</i>
++        <Boundary>
++          <Bad />
++        </Boundary>
++        <i>after</i>
++      </div>,
++      host
++    );
++    expect(host.innerHTML).toBe(
++      '<div><i>before</i><em>caught render</em><i>after</i></div>'
++    );
++    expect(control.caught).toEqual(['render']);
++  });
++
++  it('first render: a child that throws in setup is replaced', () => {
++    const { Boundary } = makeBoundary();
++    const Bad = mount(() => {
++      throw new Error('setup');
++    });
++    const host = document.createElement('div');
++    render(
++      <Boundary>
++        <p>
++          <Bad />
++        </p>
++      </Boundary>,
++      host
++    );
++    expect(host.innerHTML).toBe('<em>caught setup</em>');
++  });
++
++  it('update from above: the parent update applies, the child is replaced, reset brings it back', async () => {
++    const { Boundary, control } = makeBoundary();
++    let bad = false;
++    const cleanups: string[] = [];
++    const Child = mount(() => {
++      mountCallback(() => () => cleanups.push('Child'));
++      return () => {
++        if (bad) throw new Error('child');
++        return <b>child-ok</b>;
++      };
++    });
++    let inc = () => {};
++    const App = mount(renew => {
++      let n = 0;
++      inc = () => {
++        n++;
++        renew();
++      };
++      return () => (
++        <div>
++          <i>n={n}</i>
++          <Boundary>
++            <Child />
++          </Boundary>
++        </div>
++      );
++    });
++    const host = document.createElement('div');
++    render(<App />, host);
++
++    bad = true;
++    inc();
++    await settle();
++    expect(host.innerHTML).toBe('<div><i>n=1</i><em>caught child</em></div>');
++    expect(thrown).toEqual([]);
++    // The child left the screen: its cleanup ran, once.
++    expect(cleanups).toEqual(['Child']);
++
++    bad = false;
++    control.reset();
++    await settle();
++    expect(host.innerHTML).toBe(
++      '<div><i>n=1</i><section><b>child-ok</b></section></div>'
++    );
++
++    inc();
++    await settle();
++    expect(host.innerHTML).toBe(
++      '<div><i>n=2</i><section><b>child-ok</b></section></div>'
++    );
++    expect(cleanups).toEqual(['Child']);
++  });
++
++  it('a child that renews itself and throws is replaced by the boundary above', async () => {
++    const { Boundary } = makeBoundary();
++    let setBad = (_: boolean) => {};
++    const Child = mount(renew => {
++      let bad = false;
++      setBad = value => {
++        bad = value;
++        renew();
++      };
++      return () => {
++        if (bad) throw new Error('self');
++        return <b>ok</b>;
++      };
++    });
++    const host = document.createElement('div');
++    render(
++      <div>
++        <Boundary>
++          <p>
++            <Child />
++          </p>
++        </Boundary>
++      </div>,
++      host
++    );
++    setBad(true);
++    await settle();
++    expect(host.innerHTML).toBe('<div><em>caught self</em></div>');
++    expect(thrown).toEqual([]);
++  });
++
++  it('a new child that throws in setup during an update is replaced; the components that stay keep their effects', async () => {
++    const { Boundary } = makeBoundary();
++    const cleanups: string[] = [];
++    const Stay = mount(() => {
++      mountCallback(() => () => cleanups.push('Stay'));
++      return () => <u>stay</u>;
++    });
++    const Late = mount(() => {
++      throw new Error('late');
++    });
++    let show = (_: boolean) => {};
++    const App = mount(renew => {
++      let late = false;
++      show = value => {
++        late = value;
++        renew();
++      };
++      return () => (
++        <div>
++          <Stay />
++          <Boundary>{late ? <Late /> : <s>none</s>}</Boundary>
++        </div>
++      );
++    });
++    const host = document.createElement('div');
++    render(<App />, host);
++    show(true);
++    await settle();
++    expect(host.innerHTML).toBe('<div><u>stay</u><em>caught late</em></div>');
++    expect(cleanups).toEqual([]);
++    expect(thrown).toEqual([]);
++  });
++
++  it('nested: an error from the inner fallback goes to the outer boundary', async () => {
++    const outer = makeBoundary();
++    const Inner = mount((_r, _p, children) => {
++      let failed = false;
++      catchError(() => {
++        failed = true;
++      });
++      return () => {
++        if (failed) throw new Error('fallback');
++        return <p>{children}</p>;
++      };
++    });
++    let bad = false;
++    const Child = mount(() => () => {
++      if (bad) throw new Error('child');
++      return <b>ok</b>;
++    });
++    let inc = () => {};
++    const App = mount(renew => {
++      inc = () => renew();
++      return () => (
++        <outer.Boundary>
++          <Inner>
++            <Child />
++          </Inner>
++        </outer.Boundary>
++      );
++    });
++    const host = document.createElement('div');
++    render(<App />, host);
++    bad = true;
++    inc();
++    await settle();
++    expect(host.innerHTML).toBe('<em>caught fallback</em>');
++    expect(outer.control.caught).toEqual(['fallback']);
++  });
++
++  it("a boundary's own render error goes to the boundary above it", async () => {
++    const outer = makeBoundary();
++    let bad = false;
++    let renewInner = () => {};
++    const Inner = mount(renew => {
++      renewInner = renew;
++      catchError(() => {});
++      return () => {
++        if (bad) throw new Error('own');
++        return <p>inner</p>;
++      };
++    });
++    const host = document.createElement('div');
++    render(
++      <outer.Boundary>
++        <Inner />
++      </outer.Boundary>,
++      host
++    );
++    expect(host.innerHTML).toBe('<section><p>inner</p></section>');
++    bad = true;
++    renewInner();
++    await settle();
++    expect(host.innerHTML).toBe('<em>caught own</em>');
++    expect(outer.control.caught).toEqual(['own']);
++  });
++
++  it('keyed rows: a row that throws is dropped with the rest of the failed work', async () => {
++    const { Boundary, control } = makeBoundary();
++    let badId = 0;
++    const Row = mount((_r, props: { id: number }) => () => {
++      if (props.id === badId) throw new Error(`row ${props.id}`);
++      return <li>{props.id}</li>;
++    });
++    let setIds = (_: number[]) => {};
++    const App = mount(renew => {
++      let ids = [1, 2, 3];
++      setIds = next => {
++        ids = next;
++        renew();
++      };
++      return () => (
++        <Boundary>
++          <ul>
++            {ids.map(id => (
++              <Row key={id} id={id} />
++            ))}
++          </ul>
++        </Boundary>
++      );
++    });
++    const host = document.createElement('div');
++    render(<App />, host);
++
++    badId = 4;
++    setIds([3, 4, 1]); // removes 2, adds 4 (throws), moves the rest
++    await settle();
++    expect(host.innerHTML).toBe('<em>caught row 4</em>');
++
++    badId = 0;
++    control.reset();
++    await settle();
++    expect(host.innerHTML).toBe(
++      '<section><ul><li>3</li><li>4</li><li>1</li></ul></section>'
++    );
++    expect(thrown).toEqual([]);
++  });
++
++  it('without a boundary the error is reported as before', async () => {
++    let bad = false;
++    let inc = () => {};
++    const Child = mount(() => () => {
++      if (bad) throw new Error('plain');
++      return <b>ok</b>;
++    });
++    const App = mount(renew => {
++      let n = 0;
++      inc = () => {
++        n++;
++        renew();
++      };
++      return () => (
++        <div>
++          <i>{n}</i>
++          <Child />
++        </div>
++      );
++    });
++    const host = document.createElement('div');
++    render(<App />, host);
++    bad = true;
++    inc();
++    await settle();
++    expect(thrown.map(message)).toEqual(['plain']);
++    expect(host.innerHTML).toBe('<div><i>0</i><b>ok</b></div>');
++  });
++});
+diff --git a/ssr/src/tests/eb-proto.test.tsx b/ssr/src/tests/eb-proto.test.tsx
+new file mode 100644
+index 0000000..325b856
+--- /dev/null
++++ b/ssr/src/tests/eb-proto.test.tsx
+@@ -0,0 +1,28 @@
++import { describe, expect, it } from 'vitest';
++import { h, mount, catchError } from 'lithent';
++import { renderToString } from '@/index';
++
++describe('catchError in renderToString (prototype)', () => {
++  const Boundary = mount((_r, _p, children) => {
++    let error: unknown = null;
++    catchError(e => (error = e));
++    return () => (error ? <em>fallback</em> : <section>{children}</section>);
++  });
++  const Bad = mount(() => () => {
++    throw new Error('ssr');
++  });
++  it('renders the fallback', () => {
++    expect(
++      renderToString(
++        <div>
++          <Boundary>
++            <Bad />
++          </Boundary>
++        </div>
++      )
++    ).toBe('<div><em>fallback</em></div>');
++  });
++  it('throws when no boundary takes it', () => {
++    expect(() => renderToString(<div><Bad /></div>)).toThrow('ssr');
++  });
++});

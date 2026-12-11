@@ -1,7 +1,7 @@
 ---
 name: lithent
 title: Lithent Agent Skills
-version: { { VERSION } }
+version: '{{VERSION}}'
 description: AI agent skills for working with the Lithent library.
 additional_materials:
   - constraints/
@@ -17,7 +17,7 @@ This file provides AI agent skills for working with the Lithent library.
 
 ## Overview
 
-Lithent is a lightweight (~4.8KB Brotli, minified UMD) JSX-based virtual DOM library with closure-based state management. It offers two component modes:
+Lithent is a lightweight (~4.9KB Brotli, minified UMD) JSX-based virtual DOM library with closure-based state management. It offers two component modes:
 
 - **Manual Mode** (`mount`): Explicit control with `renew()` function
 - **Light API Mode** (`lmount`): Auto-reactive with `lstate`/`lstore`
@@ -423,6 +423,28 @@ defineElement('pay-button', PayButton, { props: { amount: Number } });
 
 See `reference/element.md` for prop conversion, events, styles and lifecycle.
 
+## Routing (optional)
+
+`@lithent/router` is a separate package with React Router 8's route objects,
+route modules and component names. Read functions (`useParams`,
+`useNavigation`, …) are called once in setup and read with `.value`; route
+components get `loaderData` as a prop (there is no `useLoaderData`).
+
+```tsx
+const router = createBrowserRouter([
+  {
+    path: '/',
+    Component: Root,
+    ErrorBoundary,
+    children: [{ path: 'items/:id', Component: Item, loader }],
+  },
+]);
+render(<RouterProvider router={router} />, root);
+```
+
+See `reference/router.md` for data mode, framework mode, SSR and the rules
+that differ from React Router.
+
 ## Testing (optional)
 
 `lithent/test` renders into the test document and waits for lithent's
@@ -501,5 +523,5 @@ import { lTag } from 'lithent/tag';
 ## Additional materials (optional)
 
 - `constraints/` (rules, mistakes, troubleshooting)
-- `reference/` (props types, children types, lstore inference, events, concurrent, element, test)
+- `reference/` (props types, children types, lstore inference, events, concurrent, element, test, router)
 - `examples/` (quick examples)

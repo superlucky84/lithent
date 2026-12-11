@@ -20,9 +20,10 @@
     "jsx": "react-jsx",
     "jsxImportSource": "lithent",
     "baseUrl": "./",
+    "rootDirs": [".", "./.lithent-router/types"],
     "paths": {
       "@/*": ["src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", ".lithent-router/types"]
 }

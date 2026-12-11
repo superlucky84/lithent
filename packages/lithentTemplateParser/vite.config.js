@@ -38,15 +38,11 @@ export default defineConfig({
     sourcemap: true,
     lib: {
       entry: resolve(import.meta.dirname, 'src/index.ts'),
-      name: 'LithentTemplateParser',
-      formats: ['es', 'umd'],
-      fileName: format => (format === 'umd' ? 'index.umd.cjs' : 'index.mjs'),
+      formats: ['es', 'cjs'],
+      fileName: format => (format === 'cjs' ? 'index.umd.cjs' : 'index.mjs'),
     },
     rolldownOptions: {
-      external: [],
-      output: {
-        globals: {},
-      },
+      external: ['@babel/parser', 'magic-string'],
     },
   },
   test: {
