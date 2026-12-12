@@ -129,6 +129,100 @@ describe('resource routes and document headers (#169)', () => {
     expect(res.headers.getSetCookie()).toEqual(['a=1', 'b=2', 'c=3']);
   });
 
+  it('overrides only matching header names by default, keeping requests isolated', async () => {
+    const handler = createStaticHandler([
+      {
+        path: '/',
+        loader: () =>
+          data('root', {
+            headers: { Vary: 'Origin', 'Cache-Control': 'public' },
+          }),
+        children: [
+          {
+            path: ':id',
+            loader: ({ params }) =>
+              data('leaf', {
+                headers: {
+                  'Cache-Control': 'private',
+                  ETag: params.id!,
+                  'Content-Length': '5',
+                },
+              }),
+          },
+        ],
+      },
+    ]);
+    const responses = await Promise.all(
+      ['a', 'b'].map(id => handler.query(req('/' + id)))
+    );
+    expect(responses.map(r => r.headers.get('etag'))).toEqual(['a', 'b']);
+    expect(responses[0].headers.get('vary')).toBe('Origin');
+    expect(responses[0].headers.get('cache-control')).toBe('private');
+    expect(responses[0].headers.has('content-length')).toBe(false);
+  });
+
+  it('uses the same failing match as the boundary, even if the child fails later', async () => {
+    const hidden = vi.fn(() => ({}));
+    const handler = createStaticHandler([
+      {
+        path: '/',
+        Component: () => null,
+        headers: ({ errorHeaders }) => ({
+          'X-Error': errorHeaders.get('X-Error')!,
+        }),
+        loader: () => {
+          throw data('parent', {
+            status: 403,
+            headers: { 'X-Error': 'parent' },
+          });
+        },
+        children: [
+          {
+            path: 'child',
+            Component: () => null,
+            headers: hidden,
+            loader: async () => {
+              await Promise.resolve();
+              throw data('leaf', {
+                status: 404,
+                headers: { 'X-Error': 'child' },
+              });
+            },
+          },
+        ],
+      },
+    ]);
+    const res = await handler.query(req('/child'));
+    if (res instanceof Response) throw new Error('Expected boundary');
+    expect(res.statusCode).toBe(403);
+    expect(res.headers.get('X-Error')).toBe('parent');
+    expect(hidden).not.toHaveBeenCalled();
+  });
+
+  it('provides thrown action headers to the rendering error boundary', async () => {
+    const handler = createStaticHandler([
+      {
+        path: '/',
+        headers: ({ errorHeaders }) => errorHeaders,
+        children: [
+          {
+            path: 'child',
+            action: () => {
+              throw new Response('later', {
+                status: 429,
+                headers: { 'Retry-After': '20' },
+              });
+            },
+          },
+        ],
+      },
+    ]);
+    const res = await handler.query(req('/child', 'POST'));
+    if (res instanceof Response) throw new Error('Expected boundary');
+    expect(res.statusCode).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('20');
+  });
+
   it('lets the browser handle reloadDocument links and forms', () => {
     const click = vi.fn(),
       submit = vi.fn();

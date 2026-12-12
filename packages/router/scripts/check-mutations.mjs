@@ -141,8 +141,9 @@ const mutations = [
     id: 'strip-server-loader',
     rule: 'serverLoaders: true strips loader, action and middleware exports from client route modules (DC-31, DC-35, DC-39)',
     file: 'src/split-route.ts',
-    find: '  if (!hasLoader && !hasAction && !hasMiddleware) {',
-    replace: '  if (true || (!hasLoader && !hasAction && !hasMiddleware)) {',
+    find: '  if (!hasLoader && !hasAction && !hasMiddleware && !hasHeaders) {',
+    replace:
+      '  if (true || (!hasLoader && !hasAction && !hasMiddleware && !hasHeaders)) {',
     tests: [
       'src/tests/server-loaders.test.tsx',
       'src/tests/split-route.test.ts',
@@ -250,8 +251,8 @@ const mutations = [
     id: 'middleware-strip',
     rule: 'serverLoaders: true strips server middleware export from client route modules (DC-39, #163)',
     file: 'src/split-route.ts',
-    find: "const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware']);",
-    replace: "const SERVER_EXPORTS = new Set(['loader', 'action']);",
+    find: "const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware', 'headers']);",
+    replace: "const SERVER_EXPORTS = new Set(['loader', 'action', 'headers']);",
     tests: ['src/tests/split-route.test.ts'],
   },
   {
@@ -311,6 +312,39 @@ const mutations = [
     find: '  const nonce = props.nonce ?? payload.nonce;',
     replace: '  const nonce = undefined;',
     tests: ['src/tests/scripts.test.tsx'],
+  },
+  {
+    id: 'resource-stream',
+    rule: 'resource responses reach the caller without body conversion (DC-42)',
+    file: 'src/server.tsx',
+    find: '            resource &&',
+    replace: '            false &&',
+    tests: ['src/tests/resources.test.tsx'],
+  },
+  {
+    id: 'document-headers',
+    rule: 'document headers are composed before middleware (DC-42)',
+    file: 'src/server.tsx',
+    find: 'headers: documentHeaders(matches, fields, errors),',
+    replace: 'headers: new Headers(),',
+    tests: ['src/tests/resources.test.tsx'],
+  },
+  {
+    id: 'strip-route-headers',
+    rule: 'headers-only exports cannot reach the client (DC-42)',
+    file: 'src/split-route.ts',
+    find: "const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware', 'headers']);",
+    replace:
+      "const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware']);",
+    tests: ['src/tests/split-route.test.ts'],
+  },
+  {
+    id: 'href-encoding',
+    rule: 'href encodes each dynamic segment (DC-43)',
+    file: 'src/href.ts',
+    find: 'parts.push(encodeURIComponent(part));',
+    replace: 'parts.push(part);',
+    tests: ['src/tests/href.test.ts'],
   },
 ];
 

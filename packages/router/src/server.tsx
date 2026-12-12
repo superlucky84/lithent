@@ -203,7 +203,12 @@ const headersOf = (value: unknown) =>
 // Set-Cookie is a list of independent fields, never a comma-joined value.
 const overlay = (parent: Headers, child: Headers) => {
   child.forEach((value, name) => {
-    if (name !== 'set-cookie') parent.set(name, value);
+    if (
+      name !== 'set-cookie' &&
+      name !== 'content-length' &&
+      name !== 'content-encoding'
+    )
+      parent.set(name, value);
   });
   for (const cookie of getSetCookies(child))
     parent.append('Set-Cookie', cookie);
@@ -213,20 +218,21 @@ type RouteHeaders = {
   loaderHeaders?: Headers;
   actionHeaders?: Headers;
   errorHeaders?: Headers;
+  errorIndex?: number;
 };
 
 const documentHeaders = (
   matches: DataRouteMatch[],
-  fields: Map<string, RouteHeaders>,
+  fields: RouteHeaders[],
   errors: StaticHandlerContext['errors']
 ) => {
   let parentHeaders = new Headers();
-  for (const { route } of matches) {
+  for (const [index, { route }] of matches.entries()) {
     const {
       loaderHeaders = new Headers(),
       actionHeaders = new Headers(),
       errorHeaders = new Headers(),
-    } = fields.get(route.id) || {};
+    } = fields[index];
     if (route.headers) {
       const cookies = [
         parentHeaders,
@@ -358,17 +364,14 @@ export const createStaticHandler = (
 
       const requestContext = new RouterContextProvider();
 
-      const fields = new Map<string, RouteHeaders>();
-      const headersFor = (id: string) => {
-        let entry = fields.get(id);
-        if (!entry) fields.set(id, (entry = {}));
-        return entry;
-      };
+      const fields: RouteHeaders[] = matches.map(() => ({}));
       const captureError = (index: number, error: unknown) => {
-        const headers = headersOf(error);
-        if (headers) {
-          const id = matches[boundaryIndex(matches, index)].route.id;
-          headersFor(id).errorHeaders = headers;
+        // Parallel failures may resolve in any order. Match collect()'s
+        // first error in route order for each boundary.
+        const boundary = fields[boundaryIndex(matches, index)];
+        if (boundary.errorIndex == null || index < boundary.errorIndex) {
+          boundary.errorIndex = index;
+          boundary.errorHeaders = headersOf(error);
         }
       };
 
@@ -390,7 +393,7 @@ export const createStaticHandler = (
             return { value };
           }
           const headers = headersOf(value);
-          if (headers) headersFor(matches[index].route.id)[kind] = headers;
+          if (headers) fields[index][kind] = headers;
           return settle(() => value);
         } catch (error) {
           captureError(index, error);
@@ -404,7 +407,7 @@ export const createStaticHandler = (
         active: DataRouteMatch[],
         req: Request,
         searchData: Record<string, unknown>,
-        document = false
+        allowResource = false
       ) => {
         const raw = parseRawSearch(new URL(req.url).search);
         const last = active.length - 1;
@@ -428,13 +431,13 @@ export const createStaticHandler = (
                 context: requestContext,
               });
             },
-            document && i === last
+            allowResource && i === last
           );
 
         // Resource modules need no parent page data. A component-less leaf
         // returning ordinary data still participates in normal SSR.
         if (
-          document &&
+          allowResource &&
           !active[last].route.Component &&
           active[last].route.loader
         ) {
@@ -536,8 +539,9 @@ export const createStaticHandler = (
             );
           }
 
+          const actionIndex = matches.indexOf(targetMatch);
           const actionOutcome = await runHandler(
-            matches.indexOf(targetMatch),
+            actionIndex,
             'actionHeaders',
             () =>
               targetMatch.route.action!({
@@ -558,13 +562,10 @@ export const createStaticHandler = (
             );
           }
           if ('error' in actionOutcome) {
-            return renderBoundaryError(
-              actionOutcome.error,
-              matches.indexOf(targetMatch)
-            );
+            return renderBoundaryError(actionOutcome.error, actionIndex);
           }
 
-          if (actionOutcome.value instanceof Response)
+          if (!isDataRequest && actionOutcome.value instanceof Response)
             return actionOutcome.value;
           actionData = { [targetMatch.route.id]: actionOutcome.value };
           actionStatus = actionOutcome.status;
@@ -577,7 +578,7 @@ export const createStaticHandler = (
                 errors: null,
               },
               actionStatus || 200,
-              fields.get(targetMatch.route.id)?.actionHeaders
+              fields[actionIndex].actionHeaders
             );
           }
 

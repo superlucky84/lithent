@@ -1389,10 +1389,10 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 ### 18.13 리소스와 문서 헤더 (#169, RQ-34, DC-42)
 
 - [x] DC-42 (M-20) 일반 요청에서 leaf loader나 대상 action이 반환한 비리다이렉트 Response는 본문을 읽기 전에 반환한다. UI 없는 leaf는 먼저 실행해 다운로드에 부모 페이지 loader가 끼어들지 않게 한다. 일반 값과 data()는 기존 문서 경로를 유지한다. UI가 있는 leaf에서 Response를 페이지 데이터로 쓰려면 data()를 사용한다. throw는 오류 경계, redirect는 basename 처리, ?_data=는 기존 JSON 프로토콜을 유지한다.
-- [x] headers({ loaderHeaders, actionHeaders, parentHeaders, errorHeaders })는 HeadersInit을 반환한다. 요청별로 최상위부터 렌더할 경계까지 계산한다. 미지정 시 하위 필드가 상위의 같은 이름을 덮고 같은 라우트는 loader → action → 오류 순으로 적용한다. Set-Cookie는 개별 보존한다. 명시적 함수는 부모 헤더 상속을 선택한다. middleware가 마지막으로 수정한다.
+- [x] headers({ loaderHeaders, actionHeaders, parentHeaders, errorHeaders })는 HeadersInit을 반환한다. 요청별로 최상위부터 렌더할 경계까지 계산한다. 미지정 시 하위 필드가 상위의 같은 이름을 덮고 같은 라우트는 loader → action → 오류 순으로 적용한다. Set-Cookie는 개별 보존한다. 명시적 함수는 부모 헤더 상속을 선택한다. middleware가 마지막으로 수정한다. 한 경계로 여러 오류가 모이면 기존 collect와 같이 경로 순서상 첫 오류의 헤더를 사용한다. 응답 본문을 HTML로 바꿀 때 원문 길이와 인코딩은 자동 상속하지 않는다.
 - [x] serverLoaders 사용 시 headers 및 전용 의존성도 AST에서 제거한다. reloadDocument는 실제 href/action과 사용자 이벤트를 유지하고 SPA 개입과 미리 읽기를 생략한다. 코어 및 서버 전송 어댑터는 변경하지 않는다.
 
 ### 18.14 경로 레지스트리와 href (#170, RQ-35, DC-43)
 
 - [x] DC-43 (M-21) Vite와 CLI의 공통 typegen 순회에서 전체 패턴을 모아 출력 루트 +register.d.ts로 모듈을 보강한다. 경로 없는 레이아웃과 index는 부모 경로를 공유하며 공유 파일의 서로 다른 패턴은 각각 기록한다. 런타임 레지스트리를 만들지 않는다.
-- [x] href는 독립 함수다. 등록된 경로와 기존 Params 규칙을 사용하고 미등록 환경에서는 문자열과 매개변수 사전을 받는다. :name은 한 세그먼트, *는 슬래시로 나눈 각 세그먼트를 인코딩하고 누락된 필수 값은 오류로 알린다. 없는 :name?은 생략하며 정적 선택 세그먼트는 포함한다. basename은 기존 라우터가 적용한다.
+- [x] href는 독립 함수다. 등록된 경로와 기존 Params 규칙을 사용하고 미등록 환경에서는 문자열과 매개변수 사전을 받는다. :name은 한 세그먼트, *는 슬래시로 나눈 각 세그먼트를 인코딩하고 누락된 필수 값은 오류로 알린다. 없는 :name?은 생략하며 정적 선택 세그먼트는 포함한다. 브라우저가 경로를 바꾸는 매개변수의 . 및 .. 세그먼트는 거부한다. basename은 기존 라우터가 적용한다.

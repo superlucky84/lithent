@@ -61,6 +61,27 @@ import { parseAst } from 'vite';
 import { stripServerLoader } from '../split-route';
 
 describe('AST route module splitting edge cases (DC-31, #151)', () => {
+  it('removes headers-only imports and component-less resource handlers (#169)', async () => {
+    const headersChunk = await buildSplitClient(
+      `
+      import { secret } from '../policy';
+      export function headers() { return {ETag:secret}; }
+      export default function Page(){return 'PAGE_OK'}
+    `,
+      { 'src/policy.ts': "export const secret = 'SERVER_POLICY';" }
+    );
+    expect(headersChunk).not.toContain('SERVER_POLICY');
+    expect(headersChunk).toContain('PAGE_OK');
+    const resourceChunk = await buildSplitClient(`
+      export const loader = () => new Response('SERVER_GET');
+      export const action = () => new Response('SERVER_POST');
+    `);
+    expect(resourceChunk).not.toContain('SERVER_GET');
+    expect(resourceChunk).not.toContain('SERVER_POST');
+    expect(resourceChunk).toContain('hasServerLoader');
+    expect(resourceChunk).toContain('hasServerAction');
+  });
+
   it('strips export async function loader() and its transitive server-only helpers', async () => {
     const chunk = await buildSplitClient(
       `import { readFileSync } from 'node:fs';

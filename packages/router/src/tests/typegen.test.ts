@@ -531,8 +531,8 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
 
       const addedRoute = writeFile(
         dir,
-        'src/routes/posts.$postId.tsx',
-        'export default () => null;\n'
+        'src/routes/posts.$postId.ts',
+        'export const loader = () => new Response("hello");\n'
       );
       server.watcher.emit('add', addedRoute);
       const addedDts = join(
@@ -541,6 +541,8 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
         'src/routes/+types/posts.$postId.d.ts'
       );
       await waitFor(() => existsSync(addedDts));
+      const registry = join(dir, DEFAULT_TYPEGEN_DIR, '+register.d.ts');
+      expect(readFileSync(registry, 'utf8')).toContain('"/posts/:postId"');
       expect(readFileSync(addedDts, 'utf8')).toContain(
         'type Params = { "postId": string };'
       );
@@ -549,6 +551,7 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
       server.watcher.emit('unlink', addedRoute);
       await waitFor(() => !existsSync(addedDts));
       expect(existsSync(addedDts)).toBe(false);
+      expect(readFileSync(registry, 'utf8')).not.toContain('"/posts/:postId"');
     } finally {
       await server.close();
     }
@@ -647,5 +650,20 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
     expect(existsSync(nodeModulesDts)).toBe(true);
     expect(existsSync(staleGeneratedDts)).toBe(false);
     expect(res.removed).toContain(staleGeneratedDts);
+    const custom = writeFile(
+      dir,
+      'src/+register.d.ts',
+      'export type User = true;'
+    );
+    expect(() =>
+      generateRouteTypes({
+        root: dir,
+        appDir: join(dir, 'src'),
+        rootFile,
+        entries: [],
+        outDir: 'src',
+      })
+    ).toThrow('Refusing to overwrite');
+    expect(readFileSync(custom, 'utf8')).toBe('export type User = true;');
   });
 });

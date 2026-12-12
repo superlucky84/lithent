@@ -12,6 +12,18 @@ describe('href (#170)', () => {
     expect(href('/docs/edit?/:id', { id: '5' })).toBe('/docs/edit/5');
   });
 
+  it('rejects traversal and inherited values', () => {
+    expect(() => href('/users/:id', { id: '..' })).toThrow(
+      'Invalid path segment'
+    );
+    expect(() => href('/files/*', { '*': 'a/../b' })).toThrow(
+      'Invalid path segment'
+    );
+    expect(() => href('/:constructor', {})).toThrow(
+      'Missing required parameter'
+    );
+  });
+
   it('keeps splat boundaries and reports missing values', () => {
     const url = href('/files/*', { '*': 'a b/c?#' });
     expect(url).toBe('/files/a%20b/c%3F%23');
