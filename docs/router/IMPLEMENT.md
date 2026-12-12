@@ -1221,14 +1221,19 @@ Files:
 - `packages/router/src/tests/split-route.test.ts` (modified)
 - `packages/router/src/tests/typegen.test.ts` (modified)
 
-## Phase 33 — Test Hardening: in progress
+## Phase 33 — Test Hardening: done
 
 Refs: RQ-36, DC-44, DC-45, M-22, M-23
 
 - 진입 기준은 Phase 32 집중 테스트 통과다. 새 테스트에 대응하는 변이를 추가한다.
-- [ ] 깨끗한 사본에서 원본 테스트 통과 후 양쪽 코어의 변이 검출을 확인한다.
+- [x] 깨끗한 사본에서 원본 테스트 통과 후 양쪽 코어의 변이 검출을 확인한다.
+- 두 코어의 격리된 사본에서 각각 기준 테스트 23파일 통과 후 신규 8건을 포함해 48개 변이를 모두 검출했다.
 
-## Phase 34 — Integration Test: planned
+Files:
+- `docs/router/IMPLEMENT.md` (modified)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+
+## Phase 34 — Integration Test: in progress
 
 Refs: RQ-34, RQ-35, RQ-36, DC-44, DC-45, M-22, M-23
 
@@ -1237,4 +1242,4 @@ Refs: RQ-34, RQ-35, RQ-36, DC-44, DC-45, M-22, M-23
 
 ## Handoff
 
-- `feat/router-resource-routes-typed-href` 기준 `068f3e1`. Phase 32 완료. 다음은 Phase 33 변이 검사다.
+- `feat/router-resource-routes-typed-href` 기준 `050eea9`. Phase 33 완료. 다음은 Phase 34 통합 검증과 문서 동기화다.
