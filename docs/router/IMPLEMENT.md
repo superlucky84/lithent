@@ -1181,13 +1181,23 @@ Files:
 - `packages/router/src/tests/split-route.test.ts` (modified)
 - `packages/router/src/tests/typegen.test.ts` (modified)
 
-## Phase 31 — Integration Test: in progress
+## Phase 31 — Integration Test: done
 
 Refs: RQ-34, RQ-35, DC-42, DC-43, M-20, M-21
 
 - 진입 기준은 Phase 30 회귀 확인. 패키지 빌드와 타입 검사를 기준선으로 삼는다.
-- [ ] 양쪽 코어 테스트, SSR·Vite 클라이언트 분할, CLI, pnpm size, 배포 검증 결과를 기록하고 README와 수동 확인표를 동기화한다.
+- [x] 양쪽 코어 테스트, SSR·Vite 클라이언트 분할, CLI, pnpm size, 배포 검증 결과를 기록하고 README와 수동 확인표를 동기화한다.
+- 2026-12-12 Node 24.22.1 / pnpm 12.15.0. `pnpm build:sequence`, `pnpm build:router`, `pnpm --filter @lithent/router typecheck`, `pnpm test:router` 통과. 기본·concurrent 각 27파일 265건 통과. 격리 환경의 localhost·하위 프로세스 제한은 해당 권한이 있는 환경에서 재검증했다.
+- M-20·21 통과. Chromium에서 두 코어의 실제 다운로드·폼 요청을 확인했다. `pnpm verify:release` 9개 패키지 ALL PASS. 설치된 라우터의 ESM/CJS 함수 호출·SSR과 Node16/NodeNext 선언을 검증했다. 배포하지 않았다.
+- `pnpm size` 통과. 동일 조건에서 일반 앱은 Brotli 9,199B → 9,209B / 9,500B(+10B, 여유 291B). Link의 reloadDocument 분기는 포함되며 서버 전용 헤더 처리와 미사용 href 보간 코드는 제거된다. 두 코어 소스 변경 없음.
+
+Files:
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `packages/router/README.md` (modified)
+- `scripts/verify-release.mjs` (modified)
 
 ## Handoff
 
-- `feat/router-resource-routes-typed-href` 기준 `deed445`. Phase 30 완료. 다음은 Phase 31 검증 결과와 사용 예제 기록.
+- 브랜치 `feat/router-resource-routes-typed-href`, 시작 `0a4fc4e`, 최종 검증 대상 `a2ffa23`. #169·#170의 Phase 29~31 구현 및 검증 완료. 정본은 이 계획과 같은 디렉터리의 REQUIREMENTS·DESIGN·MANUAL_TEST_CHECKLIST다.
+- 다음은 PR 검토 단계다. UI가 있는 leaf의 반환 Response도 문서 요청에서 직접 전달하므로 기존 페이지 데이터가 필요하면 data()를 사용한다. 게시·버전 변경 없음. 막힌 사항 없음.
