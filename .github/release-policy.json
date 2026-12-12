@@ -19,6 +19,8 @@
         "ftags/",
         "element/",
         "test/",
+        "agent/",
+        "live/",
         "package.json",
         "vite.config.js",
         "scripts/emit-declaration-formats.mjs"

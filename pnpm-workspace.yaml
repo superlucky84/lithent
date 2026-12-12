@@ -9,6 +9,8 @@ packages:
   - 'ftags'
   - 'element'
   - 'test'
+  - 'agent'
+  - 'live'
   - 'examples'
   - 'jsx-runtime'
   - 'lithentDocs'

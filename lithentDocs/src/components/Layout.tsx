@@ -54,6 +54,10 @@ import { RouterFilesKo } from '@/pages/RouterFiles_ko';
 import { RouterSsr } from '@/pages/RouterSsr';
 import { RouterSsrKo } from '@/pages/RouterSsr_ko';
 import { ElementKo } from '@/pages/Element_ko';
+import { AgentNative } from '@/pages/AgentNative';
+import { AgentNativeKo } from '@/pages/AgentNative_ko';
+import { Live } from '@/pages/Live';
+import { LiveKo } from '@/pages/Live_ko';
 import { Ssr } from '@/pages/Ssr';
 import { SsrKo } from '@/pages/Ssr_ko';
 import { Testing } from '@/pages/Testing';
@@ -180,6 +184,10 @@ const routes: Record<string, PageComponent> = {
   '/ko/guide/router-ssr': RouterSsrKo,
   '/guide/element': Element,
   '/ko/guide/element': ElementKo,
+  '/guide/agent-native': AgentNative,
+  '/ko/guide/agent-native': AgentNativeKo,
+  '/guide/live': Live,
+  '/ko/guide/live': LiveKo,
   '/guide/ssr': Ssr,
   '/ko/guide/ssr': SsrKo,
   '/guide/testing': Testing,

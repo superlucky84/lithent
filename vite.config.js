@@ -102,6 +102,10 @@ export default defineConfig({
       '**/element/**',
       // lithent/test likewise (`pnpm --filter lithent-test test`).
       'test/**',
+      // lithent/agent likewise (`pnpm --filter lithent-agent test`).
+      'agent/**',
+      // lithent/live likewise (`pnpm --filter lithent-live test`).
+      'live/**',
       // @lithent/router likewise (`pnpm --filter @lithent/router test`).
       '**/packages/router/**',
       // Browser contracts use Playwright's runner, not Vitest.

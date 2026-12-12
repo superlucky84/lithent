@@ -423,6 +423,53 @@ defineElement('pay-button', PayButton, { props: { amount: Number } });
 
 See `reference/element.md` for prop conversion, events, styles and lifecycle.
 
+## AI agents (optional)
+
+`lithent/agent` lets an AI agent call the same actions a person triggers and
+read component state as JSON, through a bridge with JSON Schema tools.
+
+```tsx
+import { agentAction, agentState, AgentScope, createAgentBridge } from 'lithent/agent';
+
+const Counter = mount(renew => {
+  let count = 0;
+  const add = agentAction({
+    name: 'add_count',
+    description: 'Add to the counter',
+    params: { by: { type: Number, required: true } },
+    run: ({ by }) => { count += by; renew(); return count; },
+  });
+  agentState('counter', () => ({ count }));
+  return () => <button onClick={() => add({ by: 1 })}>{count}</button>;
+});
+
+const bridge = createAgentBridge();
+render(<AgentScope bridge={bridge}><Counter /></AgentScope>, root);
+await bridge.callTool('add_count', { by: 5 }); // { ok: true, value: 5 }
+```
+
+Declare in the mounter. Agents go through `callTool` (checked, optionally
+confirmed); the returned function runs directly for UI handlers. See
+`reference/agent.md` for scopes, names, confirmation and WebMCP.
+
+## Generative UI widgets (optional)
+
+`lithent/live` runs widget code a model wrote (no build, no JSX) in a sandboxed
+iframe and exposes its actions and state through the same bridge.
+
+```ts
+import { mountLive } from 'lithent/live';
+import { sandboxRuntimeCode } from 'lithent/live/runtime';
+
+const handle = await mountLive({ code, container, runtimeCode: sandboxRuntimeCode });
+await handle.bridge.callTool('set_filter', { status: 'done' });
+```
+
+Generated code is a function body that returns a component, uses `fTags` or
+`lTag` (no JSX, no imports) and the injected `lmount`, `lstate`,
+`agentAction`, `agentState`. See `reference/live.md` for the full convention,
+`<lithent-live>`, errors with hints and the sandbox rules.
+
 ## Routing (optional)
 
 `@lithent/router` is a separate package with React Router 8's route objects,
@@ -510,6 +557,20 @@ import { renderToString, hydration } from 'lithent/ssr';
 // Custom Elements
 import { defineElement, emit } from 'lithent/element';
 
+// AI agents
+import {
+  agentAction,
+  agentState,
+  AgentScope,
+  createAgentBridge,
+  useAgentBridge,
+  connectWebMCP,
+} from 'lithent/agent';
+
+// Generative UI widgets
+import { mountLive, defineLiveElement } from 'lithent/live';
+import { sandboxRuntimeCode } from 'lithent/live/runtime';
+
 // Tests (with @testing-library/dom for queries and events)
 import { render, act, cleanup } from 'lithent/test';
 
@@ -523,5 +584,5 @@ import { lTag } from 'lithent/tag';
 ## Additional materials (optional)
 
 - `constraints/` (rules, mistakes, troubleshooting)
-- `reference/` (props types, children types, lstore inference, events, concurrent, element, test, router)
+- `reference/` (props types, children types, lstore inference, events, concurrent, element, agent, live, test, router)
 - `examples/` (quick examples)

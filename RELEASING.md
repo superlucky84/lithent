@@ -1,5 +1,22 @@
 # 릴리스 절차
 
+## lithent 1.29.0 릴리스
+
+2026-12-12 사용자 요청으로 Agent-Native 컴포넌트(`lithent/agent`)와 Generative UI 샌드박스 런타임(`lithent/live`, `lithent/live/runtime`)([docs/agent-ui](./docs/agent-ui/REQUIREMENTS.md))을 함께 배포한다(`DC-10` 2026-12-12 개정: 일괄 minor 출하). 대상은 **`lithent` 1.28.0 → 1.29.0 단독**이며, 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-12)의 2026-12-12 절에 기록한다.
+
+- **새 공개 하위 경로 3개** (`exports["./agent"]`, `exports["./live"]`, `exports["./live/runtime"]`)를 추가하므로 minor를 올린다.
+- **코어 무변경 (`RQ-9`)**: `src/`와 `lithentConcurrent/src/` diff는 0줄이다. `lithent-concurrent`(0.3.1)와 나머지 공개 패키지는 그대로 유지한다.
+- **번들 크기 예산 (`RQ-10`, `DC-9`·`DC-16`·`DC-17`)**: `lithent` base 4,859 / 4,900B, `lithent/agent` 2,387 / 2,500B, `lithent/live` 호스트 5,207 / 5,500B, `lithent/live/runtime` 샌드박스 8,549 / 11,000B (UMD brotli).
+- **함께 배포되는 자산**: `agent/dist`·`agent/README.md`, `live/dist`(호스트 ESM/CJS/UMD, Direct 청크, `sandboxRuntime.umd.js`, `runtime.{mjs,cjs}`)·`live/README.md`, 번들 스킬(`dist/skills/lithent/reference/{agent,live}.md`, `SKILL.md`), `lithent-agent-addon.md`, 문서 사이트 `/guide/agent-native`·`/guide/live`(EN/KO 및 양방향 플레이그라운드).
+- **템플릿**: `create-lithent` 템플릿의 `lithent ^1.28.0` 범위는 그대로 둔다(새 설치는 1.29.0을 받으며 템플릿 자체는 `lithent/agent`·`lithent/live`를 쓰지 않는다).
+
+**로컬 준비 검증 (2026-12-12, 깨끗한 작업 트리 기준)**:
+
+- `origin/main`(`19acb7f`, `lithent 1.28.0`) 병합(`eaacc5d`) 후 전체 검증: `pnpm install --frozen-lockfile`, `pnpm clean:dist && pnpm build`, `pnpm size`, `test:core`·`test:concurrent`(단독 31/31 포함)·`test:satellites`·`test:satellites:concurrent`(agent 110×2, live 136×2)·`test:router`·`test:toolchain`, CI 스크립트 테스트 54/54, `verify:concurrent` ALL PASS, `verify:release`(9개 패키지, 15개 공개 경로) ALL PASS, `e2e/agent-ui.spec.ts` 32/32 PASS(Chromium).
+- 1.29.0 버전 반영 커밋에서 `pnpm build` → `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `node scripts/verify-plan-consumers.mjs` → `pnpm size` → `node scripts/ci-build-artifacts.mjs create --require-clean` 통과 확인(Node 22 환경 메모: `pnpm_config_runtime_on_fail=ignore`, `npm_config_force=true`; Node 24와 Firefox·WebKit은 PR CI에서 확인).
+
+PR 검사가 통과하면 merge commit으로 `main`에 병합하고, 아래 **CI 발행 절차**에 따라 `main`을 대상으로 Validate를 수동 실행한다. npm의 1.29.0·registry integrity·동일 발행 SHA의 태그(`lithent@1.29.0`)와 문서 배포를 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+
 ## @lithent/router 0.3.0 릴리스
 
 2026-12-11 라우터 후속 이슈 4건(`#160`·`#161`·`#162`·`#163`)과 `<Scripts />` + CSP `nonce` 전파(Phase 21~28, PR [#164](https://github.com/superlucky84/lithent/pull/164)·[#165](https://github.com/superlucky84/lithent/pull/165))를 배포한다. 대상은 **`@lithent/router` 0.3.0 단독**이며(`lithent` 코어 및 위성 패키지는 0B 무변경), 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-11)의 2026-12-11 절에 기록한다.

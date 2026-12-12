@@ -230,6 +230,12 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@24.19.2)(happy-dom@9.20.3)(jsdom@25.0.1(supports-color@8.1.1))(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
 
+  agent:
+    dependencies:
+      lithent:
+        specifier: workspace:*
+        version: link:..
+
   createLithent:
     dependencies:
       arg:
@@ -522,6 +528,12 @@ importers:
       tailwindcss:
         specifier: ^3.3.2
         version: 3.3.2(ts-node@10.9.2(@types/node@24.19.2)(typescript@5.7.2))
+
+  live:
+    dependencies:
+      lithent:
+        specifier: workspace:*
+        version: link:..
 
   packages/hmrParser:
     dependencies:

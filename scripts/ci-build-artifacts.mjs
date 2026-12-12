@@ -25,6 +25,8 @@ const directories = [
   'ftags/dist',
   'element/dist',
   'test/dist',
+  'agent/dist',
+  'live/dist',
   'element/playground/dist',
   'packages/hmrParser/dist',
   'packages/lithentMdx/dist',

@@ -106,6 +106,19 @@ const menuData: MenuSection[] = [
     ],
   },
   {
+    text: { en: 'AI Agents', ko: 'AI 에이전트' },
+    items: [
+      {
+        text: { en: 'Agent-Native Components', ko: 'Agent-Native 컴포넌트' },
+        link: '/guide/agent-native',
+      },
+      {
+        text: { en: 'Generative UI', ko: '생성형 UI' },
+        link: '/guide/live',
+      },
+    ],
+  },
+  {
     text: { en: 'Routing', ko: '라우팅' },
     items: [
       { text: { en: 'Router', ko: '라우터' }, link: '/guide/router' },
