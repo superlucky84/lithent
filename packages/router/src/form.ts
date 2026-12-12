@@ -13,10 +13,11 @@ import {
 import type { FormEncType, FormMethod } from './router';
 import type { To } from './types';
 
-export type FormProps = {
-  /** Submit through the browser instead of the router. */
-  reloadDocument?: boolean;
-  method?: FormMethod;
+type SubmissionMode =
+  | { reloadDocument?: false; method?: FormMethod }
+  | { reloadDocument?: boolean; method?: 'get' | 'GET' | 'post' | 'POST' };
+
+export type FormProps = SubmissionMode & {
   action?: To;
   encType?: FormEncType;
   replace?: boolean;
@@ -68,6 +69,9 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
     } = props;
 
     const target = resolveActionTarget(router, context, action, method);
+    if (reloadDocument && !/^(get|post)$/i.test(method)) {
+      throw new Error('Form reloadDocument only supports GET and POST');
+    }
     const htmlMethod = method.toLowerCase() === 'get' ? 'get' : 'post';
 
     const handleSubmit = (event: SubmitEvent) => {

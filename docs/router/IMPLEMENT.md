@@ -1197,7 +1197,44 @@ Files:
 - `packages/router/README.md` (modified)
 - `scripts/verify-release.mjs` (modified)
 
+## Phase 32 — #169·170 리뷰 회귀와 수정: done
+
+Refs: RQ-34, RQ-35, RQ-36, DC-44, DC-45, M-22, M-23
+
+- 진입 기준은 068f3e1의 C-1~6·W-1~3 재현이다. 기존 265건과 새 실패 테스트를 기준선으로 삼는다.
+- [x] 서버 분할, 응답 판정과 헤더 상태를 분리하고 경로 왕복과 폼 계약을 수정한다. 집중 테스트와 타입 검사 통과 시 종료한다.
+- 수정 전 신규 10건 실패·기존 79건 통과, 수정 후 basename 추가 포함 7파일 90건 통과. build:router·typecheck 통과. 경로 조합 5,184건에서 href와 matchRoutes의 값이 일치했다.
+
+Files:
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `packages/router/src/form.ts` (modified)
+- `packages/router/src/href.ts` (modified)
+- `packages/router/src/match.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/split-route.ts` (modified)
+- `packages/router/src/tests/href.test.ts` (modified)
+- `packages/router/src/tests/resources.test.tsx` (modified)
+- `packages/router/src/tests/split-route.test.ts` (modified)
+- `packages/router/src/tests/typegen.test.ts` (modified)
+
+## Phase 33 — Test Hardening: in progress
+
+Refs: RQ-36, DC-44, DC-45, M-22, M-23
+
+- 진입 기준은 Phase 32 집중 테스트 통과다. 새 테스트에 대응하는 변이를 추가한다.
+- [ ] 깨끗한 사본에서 원본 테스트 통과 후 양쪽 코어의 변이 검출을 확인한다.
+
+## Phase 34 — Integration Test: planned
+
+Refs: RQ-34, RQ-35, RQ-36, DC-44, DC-45, M-22, M-23
+
+- 진입 기준은 회귀 테스트와 변이 정의 완료다. 패키지 빌드를 기준선으로 삼는다.
+- [ ] 양쪽 코어, 브라우저, 크기와 설치 검증을 마치고 문서·체크리스트에 결과를 기록한다.
+
 ## Handoff
 
-- 브랜치 `feat/router-resource-routes-typed-href`, 시작 `0a4fc4e`, 최종 검증 대상 `a2ffa23`. #169·#170의 Phase 29~31 구현 및 검증 완료. 정본은 이 계획과 같은 디렉터리의 REQUIREMENTS·DESIGN·MANUAL_TEST_CHECKLIST다.
-- 다음은 PR 검토 단계다. UI가 있는 leaf의 반환 Response도 문서 요청에서 직접 전달하므로 기존 페이지 데이터가 필요하면 data()를 사용한다. 게시·버전 변경 없음. 막힌 사항 없음.
+- `feat/router-resource-routes-typed-href` 기준 `068f3e1`. Phase 32 완료. 다음은 Phase 33 변이 검사다.

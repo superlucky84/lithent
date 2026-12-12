@@ -27,6 +27,8 @@
 | M-19 | `<Scripts />` & CSP `nonce` | 루트 `Layout`에서 `<Scripts />`가 SSR 시 hydration 스크립트(`window.__lithentRouterState`), 매치된 라우트의 `<link rel="modulepreload">`, 엔트리 `<script type="module">`을 출력하고 `nonce`를 `<Scripts />`와 `<ScrollRestoration />`에 전파한다. 브라우저 `hydration()`이 경고·재실행 없이 서버 스크립트를 보존하며, SSG `prerenderRoutes()`에서 `<Scripts />`와 중복 주입되지 않는다 | 병합 전 | 자동 확인 통과(2026-12-11, 두 코어): `scripts.test.tsx`(3/3 × 두 코어, SSR hydration 상태·XSS 이스케이프·매치된 라우트 `modulepreload`·엔트리 `<script type="module">`·`StaticRouterProvider` `nonce` → `<Scripts />`/`<ScrollRestoration />` 전파·개별 prop override(`nonce`/`entry`/`globalName`/`crossOrigin`)·`document.documentElement` 무경고 hydration 및 클라이언트 이동·SPA 무출력)·`prerender.test.ts` SSG `<Scripts />` 중복 주입 방지 |
 | M-20 | #169 리소스와 헤더 | reloadDocument 링크로 파일을 내려받고 폼으로 POST한다. 본문·상태·헤더와 middleware 쿠키를 확인한다. 중첩 SSR 성공·오류 헤더와 redirect, ?_data=를 비교하고 serverLoaders 클라이언트 산출물에 전용 코드가 없으면 통과 | 병합 전 | 통과(2026-12-12). 양쪽 코어에서 headless Chromium과 로컬 Node 서버로 /report/a%20b CSV 파일명·바이트, POST 201 본문, 쿠키, 403 오류 헤더, 리다이렉트, ?_data= JSON 확인. resources·split-route·server-loaders에서 중첩 헤더·분할 확인 |
 | M-21 | #170 href | Vite와 CLI로 타입을 생성한다. 중첩·선택·splat 호출이 올바른 URL을 만들고 경로 오타와 필수 값 누락이 tsc에서 실패하며 경로 삭제 후 선언이 갱신되면 통과 | 병합 전 | 통과(2026-12-12). 양쪽 코어의 href·typegen 테스트에서 strict tsc --noEmit 정상/오류 사례, Vite flatRoutes .ts 추가·삭제, CLI, 경로 보간·인코딩 확인. 설치한 ESM/CJS 패키지에서도 URL과 응답 확인 |
+| M-22 | 서버 리뷰 회귀 | serverLoaders의 export * 차단과 명시적 재수출, 부모 오류 우선, POST 재검증, 쿠키와 캐시 분리, fetch 스트림, 404·lazy 헤더를 확인한다 | 병합 전 | 대기 |
+| M-23 | 경로·폼 리뷰 회귀 | %2F 리터럴과 슬래시, splat의 빈 세그먼트 왕복 및 reloadDocument GET·POST 전용 계약과 SPA 메서드 호환을 확인한다 | 병합 전 | 대기 |
 
 ## Phase 11 실행 기록 (2026-12-03)
 

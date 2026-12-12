@@ -462,6 +462,11 @@ export const stripServerLoader = (
 
   // Step 1: find and remove `loader` and `action` exports (function, variable, destructured, or specifier).
   for (const stmt of body) {
+    if (stmt.type === 'ExportAllDeclaration') {
+      throw new Error(
+        '@lithent/router: serverLoaders cannot safely split "export *" in a route module. Use named re-exports instead.'
+      );
+    }
     if (stmt.type !== 'ExportNamedDeclaration') continue;
     const decl = stmt.declaration as AstNode | null;
 

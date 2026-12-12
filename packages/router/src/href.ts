@@ -33,12 +33,13 @@ export function href(pattern: string, params: Params = {}): string {
     }
     const path = match ? [value] : value.split('/');
     for (const part of path) {
-      if (!part) continue;
       if (part === '.' || part === '..') {
         throw new Error(`Invalid path segment "${part}" for "${key}"`);
       }
       parts.push(encodeURIComponent(part));
     }
   }
-  return (pattern.startsWith('/') ? '/' : '') + parts.join('/');
+  const result = (pattern.startsWith('/') ? '/' : '') + parts.join('/');
+  // An initial slash inside a root splat must stay on the current origin.
+  return result.replace(/^\/\//, '/%2F');
 }

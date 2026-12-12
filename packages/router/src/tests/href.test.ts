@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { href, matchPath } from '../index';
+import { createMemoryRouter, href, matchPath, matchRoutes } from '../index';
 
 describe('href (#170)', () => {
   it('works without a registry and encodes dynamic values as single segments', () => {
@@ -22,6 +22,39 @@ describe('href (#170)', () => {
     expect(() => href('/:constructor', {})).toThrow(
       'Missing required parameter'
     );
+  });
+
+  it('round trips literal escapes independently of encoded slashes', () => {
+    for (const id of ['a%2Fb', 'a/b', '%252F', '%25', 'a%2fb', '글 ?#%']) {
+      const path = '/posts/:id';
+      expect(matchRoutes([{ path }], href(path, { id }))![0].params.id).toBe(
+        id
+      );
+    }
+  });
+
+  it('preserves empty splat segments without creating protocol-relative URLs', () => {
+    for (const path of ['/files/*', '/*']) {
+      for (const value of ['a//b/', '/', '/files/a', 'a%2Fb//c']) {
+        const url = href(path, { '*': value });
+        expect(url.startsWith('//')).toBe(false);
+        expect(matchRoutes([{ path }], url)![0].params['*']).toBe(value);
+      }
+    }
+  });
+
+  it('retains splat boundaries when adding a basename', () => {
+    const router = createMemoryRouter([{ path: '/files/*' }], {
+      basename: '/app',
+      initialEntries: ['/app/files/a'],
+    });
+    try {
+      expect(router.createHref(href('/files/*', { '*': 'a//b/' }))).toBe(
+        '/app/files/a//b/'
+      );
+    } finally {
+      router.dispose();
+    }
   });
 
   it('keeps splat boundaries and reports missing values', () => {

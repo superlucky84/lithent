@@ -1,6 +1,6 @@
 import * as core from 'lithent';
 import { matchRoutes } from './match';
-import { createPath, joinPaths, resolvePath, stripBasename } from './path';
+import { createPath, resolvePath, stripBasename } from './path';
 import {
   DataWithResponseInit,
   ErrorResponse,
@@ -496,7 +496,7 @@ export const withBasename = (basename: string, path: Path): Path => ({
       ? path.pathname
       : path.pathname === '/'
         ? basename
-        : joinPaths([basename, path.pathname]),
+        : basename + path.pathname,
 });
 
 /** The href of `to` from `location`: relative paths from it, the basename added. */

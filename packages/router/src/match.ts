@@ -236,7 +236,9 @@ export const matchPath = (
           .replace(/(.)\/+$/, '$1');
       }
       memo[paramName] =
-        isOptional && !value ? undefined : (value || '').replace(/%2F/g, '/');
+        isOptional && !value
+          ? undefined
+          : (value || '').replace(/%2F/g, '/').replace(/%25(?=25|2F)/g, '%');
       return memo;
     },
     {}
@@ -251,10 +253,17 @@ export const matchPath = (
  */
 const decodePath = (value: string): string => {
   try {
-    return value
-      .split('/')
-      .map(segment => decodeURIComponent(segment).replace(/\//g, '%2F'))
-      .join('/');
+    return (
+      value
+        .split('/')
+        // Protect a literal %2F (and its escape prefix) before marking slashes.
+        .map(segment =>
+          decodeURIComponent(segment)
+            .replace(/%(?=25|2F)/g, '%25')
+            .replace(/\//g, '%2F')
+        )
+        .join('/')
+    );
   } catch {
     return value;
   }

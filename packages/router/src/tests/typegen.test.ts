@@ -367,6 +367,11 @@ export default mount<Route.ComponentProps>(() => props =>
       'src/links.ts',
       `import { href } from '@lithent/router';
 import type { Route } from './routes/+types/_index';
+import type { FormProps } from '@lithent/router';
+const native: FormProps = {reloadDocument:true,method:'POST'};
+const spa: FormProps = {method:'delete'};
+// @ts-expect-error a native form cannot send DELETE
+const invalidNative: FormProps = {reloadDocument:true,method:'delete'};
 export const headers = (args: Route.HeadersArgs): Headers => args.parentHeaders;
 href('/');
 href('/legal');

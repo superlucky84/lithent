@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, mount } from 'lithent';
 import { render, cleanup } from 'lithent/test';
+import { renderToString } from 'lithent/ssr';
 import {
   Form,
   Link,
@@ -9,7 +10,7 @@ import {
   data,
   redirect,
 } from '../index';
-import { createStaticHandler } from '../server';
+import { createStaticHandler, StaticRouterProvider } from '../server';
 
 const req = (path: string, method = 'GET') =>
   new Request('http://localhost' + path, { method });
@@ -63,6 +64,179 @@ describe('resource routes and document headers (#169)', () => {
     const moved = await handler.query(req('/app/download/2'));
     expect(moved.headers.get('location')).toBe('/app/login');
     expect(parent).not.toHaveBeenCalled();
+  });
+
+  it('prioritizes a parent failure over a page Response and releases the unused body', async () => {
+    const cancel = vi.fn();
+    const handler = createStaticHandler([
+      {
+        id: 'top',
+        path: '/',
+        loader: () => {
+          throw data('busy', 503);
+        },
+        children: [
+          {
+            id: 'page',
+            path: 'page',
+            Component: () => null,
+            loader: () => new Response(new ReadableStream({ cancel })),
+          },
+        ],
+      },
+    ]);
+    const result = await handler.query(req('/page'));
+    if (result instanceof Response) throw new Error('Expected a boundary');
+    expect(result.statusCode).toBe(503);
+    expect(result.loaderData).not.toHaveProperty('page');
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('keeps action status and cookies when a revalidation loader returns JSON', async () => {
+    const handler = createStaticHandler([
+      {
+        id: 'page',
+        path: '/',
+        Component: () => null,
+        action: () =>
+          data('done', { status: 202, headers: { 'Set-Cookie': 'saved=yes' } }),
+        loader: ({ request }) => Response.json({ method: request.method }),
+      },
+    ]);
+    const result = await handler.query(req('/', 'POST'));
+    if (result instanceof Response) throw new Error('Expected a document');
+    expect(result.statusCode).toBe(202);
+    expect(result.actionData).toEqual({ page: 'done' });
+    expect(result.loaderData).toEqual({ page: { method: 'GET' } });
+    expect(result.headers.getSetCookie()).toEqual(['saved=yes']);
+    expect(result.headers.has('content-type')).toBe(false);
+  });
+
+  it('preserves individual action cookies below the rendering error boundary', async () => {
+    const handler = createStaticHandler([
+      {
+        path: '/',
+        headers: () => ({ 'X-Boundary': 'ok' }),
+        children: [
+          {
+            path: 'save',
+            action: () =>
+              data('done', {
+                headers: [
+                  ['Set-Cookie', 'a=1'],
+                  ['Set-Cookie', 'b=2'],
+                  ['ETag', 'stale'],
+                ],
+              }),
+            loader: () => {
+              throw data('oops', 503);
+            },
+          },
+        ],
+      },
+    ]);
+    const result = await handler.query(req('/save', 'POST'));
+    expect(result.headers.getSetCookie()).toEqual(['a=1', 'b=2']);
+    expect(result.headers.get('X-Boundary')).toBe('ok');
+    expect(result.headers.has('etag')).toBe(false);
+  });
+
+  it('discards success metadata after next fails but keeps committed cookies', async () => {
+    const handler = createStaticHandler([
+      {
+        path: '/',
+        middleware: [
+          async (_, next) => {
+            await next();
+            throw data('busy', {
+              status: 503,
+              headers: { 'Retry-After': '10' },
+            });
+          },
+        ],
+        loader: () =>
+          data('ok', { headers: { 'Cache-Control': 'public', ETag: 'stale' } }),
+        action: () =>
+          data('done', {
+            headers: { 'Set-Cookie': 'done=yes', 'X-Action': 'stale' },
+          }),
+      },
+    ]);
+    const result = await handler.query(req('/', 'POST'));
+    if (result instanceof Response) throw new Error('Expected a boundary');
+    expect(result.statusCode).toBe(503);
+    expect(result.headers.get('retry-after')).toBe('10');
+    expect(result.headers.getSetCookie()).toEqual(['done=yes']);
+    for (const name of ['cache-control', 'etag', 'x-action'])
+      expect(result.headers.has(name)).toBe(false);
+  });
+
+  it('lets middleware edit fetched response headers without reading the stream', async () => {
+    const upstream = await fetch('data:text/plain,report');
+    const handler = createStaticHandler([
+      {
+        path: '/',
+        loader: () => upstream,
+        middleware: [
+          async (_, next) => {
+            const res = await next();
+            res.headers.set('X-Trace', 'ok');
+            return res;
+          },
+        ],
+      },
+    ]);
+    const result = await handler.query(req('/'));
+    if (!(result instanceof Response)) throw new Error('Expected resource');
+    expect(result.headers.get('X-Trace')).toBe('ok');
+    expect(upstream.bodyUsed).toBe(false);
+    expect(await result.text()).toBe('report');
+  });
+
+  it('applies root headers on cold 404s and failed lazy descendants', async () => {
+    const loader = vi.fn();
+    const handler = createStaticHandler([
+      {
+        path: '/',
+        lazy: async () => ({ loader, headers: () => ({ 'X-App': 'root' }) }),
+        children: [
+          {
+            path: 'bad',
+            lazy: async () => {
+              throw new Error('failed');
+            },
+          },
+        ],
+      },
+    ]);
+    for (const [path, status] of [
+      ['/missing', 404],
+      ['/bad', 500],
+    ] as const) {
+      const result = await handler.query(req(path));
+      if (result instanceof Response) throw new Error('Expected boundary');
+      expect(result.statusCode).toBe(status);
+      expect(result.headers.get('x-app')).toBe('root');
+    }
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it('does not silently submit a native DELETE form as POST', async () => {
+    const Page = mount(() => () => (
+      // @ts-expect-error native HTML forms cannot send DELETE
+      <Form reloadDocument method="delete" />
+    ));
+    const ErrorBoundary = mount<{ error: Error }>(() => ({ error }) => (
+      <p>{error.message}</p>
+    ));
+    const context = await createStaticHandler([
+      { path: '/', Component: Page, ErrorBoundary },
+    ]).query(req('/'));
+    if (context instanceof Response) throw new Error('Expected document');
+    const page = renderToString(<StaticRouterProvider context={context} />);
+    expect(page).toContain('reloadDocument');
+    expect(page).not.toContain('<form');
+    expect(context.statusCode).toBe(500);
   });
 
   it('passes explicit page Responses through but retains the data protocol', async () => {
