@@ -229,16 +229,27 @@ export function lithentTemplateVite(
       const transformedCode = result.transformed ? result.code : raw;
       // Oxc handles the script loaders. Preserve the existing opt-in JSON/CSS
       // loaders through esbuild, which is an explicit plugin dependency.
+      const inputMap = result.map ?? undefined;
       const resultCode =
         loader === 'json' || loader === 'css'
-          ? await transformWithEsbuild(transformedCode, originalPath, {
-              loader,
-              sourcemap: config?.command === 'build',
-            })
-          : await transformWithOxc(transformedCode, originalPath, {
-              lang: loader,
-              sourcemap: config?.command === 'build',
-            });
+          ? await transformWithEsbuild(
+              transformedCode,
+              originalPath,
+              {
+                loader,
+                sourcemap: config?.command === 'build',
+              },
+              inputMap
+            )
+          : await transformWithOxc(
+              transformedCode,
+              originalPath,
+              {
+                lang: loader,
+                sourcemap: config?.command === 'build',
+              },
+              inputMap
+            );
 
       return {
         code: resultCode.code,

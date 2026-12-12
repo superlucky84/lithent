@@ -1,105 +1,68 @@
 // server.js
-import path, { resolve } from 'path';
+import { readFileSync } from 'node:fs';
 import express from 'express';
-import sortFiles from './sortFiles.js';
-import createMakePage from './serverHelper/createMakePage.js';
-import { getEntries, excludeRoutePath } from './serverHelper/helper.js';
-
-const __dirname = path.dirname(new URL(import.meta.url).pathname);
+import { sendResponse, toRequest } from '@lithent/router/node';
 
 const isDev = process.env.NODE_ENV !== 'production';
-let vite;
-if (isDev) {
-  const { createServer: createViteServer } = await import('vite');
+const app = express();
+// Behind a proxy, `req.protocol` and `req.get('host')` follow its headers.
+app.set('trust proxy', true);
 
-  vite = await createViteServer({
-    root: process.cwd(),
-    server: { middlewareMode: true, hmr: true },
-    // Express renders the HTML and the 404 page; Vite only serves modules.
+let vite;
+let assets;
+let render;
+
+if (isDev) {
+  const { createServer } = await import('vite');
+  vite = await createServer({
+    server: { middlewareMode: true },
+    // Express answers every page, the 404 page included.
     appType: 'custom',
   });
+  // Vite first: modules, styles and HMR. Every other address is a page.
+  app.use(vite.middlewares);
+} else {
+  const client = new URL('./dist/client/', import.meta.url);
+  const read = file => JSON.parse(readFileSync(new URL(file, client), 'utf8'));
+  const entry = read('.vite/manifest.json')['src/entry.client.tsx'].file;
+  assets = {
+    entry: `/${entry}`,
+    manifest: read('lithent-router-manifest.json'),
+  };
+  ({ render } = await import('./dist/server/entry.server.js'));
+  app.use(express.static('dist/client', { index: false }));
 }
 
-async function createServer() {
-  const entries = getEntries();
-  const app = express();
-  app.set('trust proxy', true);
-
-  if (!isDev) {
-    app.use('/dist', express.static(path.resolve(__dirname, 'dist')));
-  }
-
-  app.use('/assets', express.static(path.resolve(__dirname, 'assets')));
-
-  const sortedRouteList = sortFiles(Object.keys(entries));
-
-  sortedRouteList.forEach(key => {
-    const pathSplit = key.split('.');
-    const newPathSplit = pathSplit.slice(0, pathSplit.length - 1);
-
-    const expressPath = newPathSplit
-      .map(item => (item === 'index' ? '' : item))
-      .filter(item => item)
-      .join('/');
-
-    app.get(`/${expressPath.replace(/_/g, ':')}`, async (req, res, next) => {
-      if (excludeRoutePath(req.params)) {
-        next();
-        return;
-      }
-
-      const protocol = req.protocol;
-      const host = req.get('host');
-      const origin = `${protocol}://${host}`;
-
-      const props = { id: key, params: req.params, query: req.query, origin };
-      let finalHtml = '';
-      let status = 200;
-
-      try {
-        const pageIns = createMakePage({ key, req, props, isDev, vite });
-        finalHtml = await pageIns.run();
-        status = pageIns.status;
-      } catch (e) {
-        isDev && vite.ssrFixStacktrace(e);
-        console.error(e.stack);
-
-        const pageIns = createMakePage({
-          key: 'oops',
-          req,
-          props,
-          isDev,
-          vite,
-        });
-        finalHtml = await pageIns.runOops();
-        status = pageIns.status;
-      }
-
-      res.status(status).set({ 'Content-Type': 'text/html' }).end(finalHtml);
+// One handler for every page: the router matches the address, runs the
+// loaders and answers with the page, a redirect or the 404 / error page.
+app.use(async (req, res, next) => {
+  try {
+    const request = toRequest(req, res, {
+      origin: `${req.protocol}://${req.get('host')}`,
     });
-  });
 
-  if (isDev) {
-    app.use(vite.middlewares);
+    if (!isDev) return await sendResponse(res, await render(request, assets));
+
+    const { render: renderDev } = await vite.ssrLoadModule(
+      '/src/entry.server.tsx'
+    );
+    let response = await renderDev(request, { entry: '/src/entry.client.tsx' });
+    if (response.headers.get('Content-Type')?.startsWith('text/html')) {
+      // Adds Vite's client for HMR in development.
+      const html = await vite.transformIndexHtml(
+        req.originalUrl,
+        await response.text()
+      );
+      response = new Response(html, response);
+    }
+    await sendResponse(res, response);
+  } catch (error) {
+    vite?.ssrFixStacktrace(error);
+    next(error);
   }
+});
 
-  // 404 Handler: addresses that match no page (and, in dev, no Vite file).
-  app.use(async (req, res) => {
-    const pageIns = createMakePage({
-      key: 'notfound',
-      req,
-      props: {},
-      isDev,
-      vite,
-    });
-    const finalHtml = await pageIns.run404();
-
-    res.status(404).set({ 'Content-Type': 'text/html' }).end(finalHtml);
-  });
-
-  app.listen(3000, () => {
-    console.log('Server is running at http://localhost:3000');
-  });
-}
-
-createServer();
+const port = Number(process.env.PORT) || 3000;
+app.listen(port, () => {
+  console.log(`Server is running at http://localhost:${port}`);
+});

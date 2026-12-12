@@ -124,6 +124,8 @@ export type ComponentInfo = {
   mts: (() => void)[];
   umts: (() => void)[];
   wdCB: (() => void | (() => void))[];
+  /** Output drawn by the running diff, until it commits (docs/render-error-recovery). */
+  nv?: WDom;
 };
 
 export type Param<Updater, Member, Props> = {

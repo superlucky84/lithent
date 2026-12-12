@@ -1,4 +1,5 @@
 import { tokenize } from './parser/lexer';
+import type { Position } from './parser/tokens';
 import { parse } from './parser/parser';
 import { transform, TransformOptions } from './transform';
 import { generate, GenerateOptions } from './codegen';
@@ -8,11 +9,12 @@ import { generate, GenerateOptions } from './codegen';
  */
 export function compile(
   template: string,
-  options?: CompileOptions
+  options?: CompileOptions,
+  origin?: Position
 ): CompileResult {
   try {
     // 1. Tokenize
-    const tokens = tokenize(template);
+    const tokens = tokenize(template, origin);
 
     // 2. Parse
     const ast = parse(tokens, true);
@@ -21,7 +23,11 @@ export function compile(
     const transformedAst = transform(ast, options?.transform);
 
     // 4. Generate
-    const code = generate(transformedAst, options?.generate);
+    const code = generate(
+      transformedAst,
+      options?.generate,
+      options?.transform
+    );
 
     return {
       code,

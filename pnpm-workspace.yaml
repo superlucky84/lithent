@@ -24,6 +24,7 @@ packages:
   - 'packages/lithentMdx'
   - 'packages/lithentTemplateVite'
   - 'packages/lithentTemplateParser'
+  - 'packages/router'
 
 autoInstallPeers: true
 linkWorkspacePackages: true

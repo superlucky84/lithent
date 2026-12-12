@@ -85,14 +85,18 @@ if (!config.includes(target)) {
 
 const swap = concurrent
   ? `      // anchored여야 한다. 접두사 매칭은 lithent/jsx-runtime 같은 서브패스까지 끌어간다.
-      // 그리고 파일 경로가 아니라 패키지 이름으로 건다 — 이 템플릿은 lithent를
-      // external로 두므로, 파일 경로를 넣으면 브라우저가 받을 수 없는 것이 나온다.
+      // 패키지 이름으로 걸고 앱 루트에서 찾는다: 워크스페이스에서 링크한 패키지
+      // (lithent/helper, @lithent/router)는 실제 경로가 앱 밖이라 그 자리에서
+      // 찾으면 lithent-concurrent가 없어 기본 코어로 돌아가 두 코어가 섞인다.
       {
         find: /^lithent$/,
         replacement: 'lithent-concurrent',
-        // Resolve the bare replacement as a package, not a filesystem path.
-        customResolver(source, importer, options) {
-          return this.resolve(source, importer, { ...options, skipSelf: true });
+        customResolver(source, _importer, options) {
+          return this.resolve(
+            source,
+            resolve(import.meta.dirname, 'package.json'),
+            { ...options, skipSelf: true }
+          );
         },
       },
 `
@@ -114,9 +118,18 @@ ok(concurrent ? "lithent -> 'lithent-concurrent' (anchored)" : 'alias 없음');
 // --- 4. 빌드 ----------------------------------------------------------------
 
 step('빌드');
-const build = spawnSync('npx', ['vite', 'build'], {
+// 템플릿의 `build` 스크립트 그대로(브라우저 빌드 + 서버 빌드). `npx`를 거치지
+// 않고 템플릿의 node_modules/.bin을 PATH 앞에 둔다.
+const buildScript = JSON.parse(readFileSync(join(work, 'package.json'), 'utf8'))
+  .scripts.build;
+const build = spawnSync(buildScript, {
   cwd: work,
   encoding: 'utf8',
+  shell: true,
+  env: {
+    ...process.env,
+    PATH: `${join(work, 'node_modules/.bin')}:${process.env.PATH}`,
+  },
 });
 
 if (build.status !== 0) {
@@ -125,7 +138,7 @@ if (build.status !== 0) {
   console.log(build.stderr?.slice(-2000));
   process.exit(1);
 }
-ok('vite build 통과');
+ok(`${buildScript} 통과`);
 
 // --- 5. 산출물이 실제로 어느 코어를 가리키는가 --------------------------------
 
@@ -136,12 +149,13 @@ step('산출물의 코어 확인');
 //   1. 번들된 JS에 `MessageChannel`이 있는가. 저우선순위 레인의 스케줄링 수단이며
 //      기본 코어에는 없다(0회 vs 2회). 전역 이름이라 minify를 견딘다 — 코어가
 //      실제로 출하 번들에 들어갔다는 증거다.
-//   2. 생성된 `.d.ts`가 `lithent-concurrent`를 가리키는가. 빌드가 그 이름으로
-//      해소했다는 증거이며 사람이 읽기 쉽다.
+//   2. 서버 빌드(dist/server, minify 없음)에 어느 코어가 들어갔는가. 워크스페이스
+//      패키지는 번들되고 모듈마다 `// ../경로` 주석이 남는다. 코어는 하나여야 한다
+//      — 라우터·helper와 앱이 다른 코어를 쓰면 렌더가 깨진다.
 //
 // 이 템플릿은 코어를 청크에 번들하므로 JS의 import 문에는 이름이 남지 않는다.
 // "DevTools Network에서 확인하세요"라고 사람에게 미루던 항목을 여기로 옮겼다.
-const found = { marker: false, specifier: false };
+const found = { marker: false, base: false, concurrentCore: false };
 
 const scan = dir => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -158,8 +172,11 @@ const scan = dir => {
       found.marker = true;
     }
 
-    if (text.includes('lithent-concurrent')) {
-      found.specifier = true;
+    if (full.includes('/dist/server/') && entry.name.endsWith('.js')) {
+      if (/^\/\/ [./]*\/dist\/lithent\.mjs$/m.test(text)) found.base = true;
+      if (/^\/\/ .*lithentConcurrent\.mjs$/m.test(text)) {
+        found.concurrentCore = true;
+      }
     }
   }
 };
@@ -180,14 +197,16 @@ if (found.marker === concurrent) {
   );
 }
 
-if (found.specifier === concurrent) {
+if (found.concurrentCore === concurrent && found.base === !concurrent) {
   ok(
     concurrent
-      ? '생성된 선언이 lithent-concurrent 를 가리킨다'
-      : '생성된 선언이 lithent-concurrent 를 가리키지 않는다'
+      ? '서버 빌드의 코어는 lithent-concurrent 하나다'
+      : '서버 빌드의 코어는 lithent 하나다'
   );
 } else {
-  bad('선언 파일의 코어 참조가 기대와 다르다');
+  bad(
+    `서버 빌드의 코어가 기대와 다르다 (lithent ${found.base}, lithent-concurrent ${found.concurrentCore})`
+  );
 }
 
 // --- 6. SSR 응답 확인 --------------------------------------------------------
@@ -249,6 +268,38 @@ if (stylesheet) {
   }
 } else {
   bad('SSR 스타일시트 링크가 없다');
+}
+
+// 라우터가 정하는 상태 코드와, 요청 값이 인라인 스크립트를 깨지 않는지.
+const statusOf = async path => (await fetch(new URL(path, url))).status;
+const statuses = {
+  '/pasta': await statusOf('/pasta'),
+  '/pasta/spaghetti-carbonara': await statusOf('/pasta/spaghetti-carbonara'),
+  '/nope': await statusOf('/nope'),
+  '/pasta/nope': await statusOf('/pasta/nope'),
+  '/a/b/c': await statusOf('/a/b/c'),
+};
+const expected = {
+  '/pasta': 200,
+  '/pasta/spaghetti-carbonara': 200,
+  '/nope': 404,
+  '/pasta/nope': 404,
+  '/a/b/c': 404,
+};
+if (JSON.stringify(statuses) === JSON.stringify(expected)) {
+  ok('상태 코드: 페이지 200, 없는 카테고리·레시피·주소 404');
+} else {
+  bad(`상태 코드가 다르다: ${JSON.stringify(statuses)}`);
+}
+const hostile = await (
+  await fetch(
+    new URL('/pasta?q=%3C/script%3E%3Cscript%3Ealert(1)%3C/script%3E', url)
+  )
+).text();
+if (!hostile.includes('</script><script>alert(1)')) {
+  ok('요청 값이 인라인 스크립트를 닫지 않는다');
+} else {
+  bad('요청 값이 HTML에 그대로 들어갔다');
 }
 
 if (process.argv.includes('--check')) {

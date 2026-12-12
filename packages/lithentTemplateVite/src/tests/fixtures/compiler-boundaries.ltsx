@@ -1,0 +1,27 @@
+export function View(h: typeof import('lithent').h, cached: string | null) {
+  return <main>
+    <p>1 < 2 and 3 < 4</p>
+    {cached ?? <b l-if={true}>new</b>}
+    <i l-for={h in [9, 10]}>{h // hour
+    }</i>
+  </main>;
+}
+export function Compatibility(h: typeof import('lithent').h, total: number | null) {
+  let count = 0;
+  for (const _match of /[<p/>]/.exec('h') ?? []) count++;
+  const hours = [total! / 2, ...[6]];
+  const rows = hours.map((h: number) => <li>{h}</li>);
+  return <main>{count}<ul>{rows}{[...<li l-for={hour in [8]}>{hour}</li>]}</ul></main>;
+}
+
+export function Scoped(h: typeof import('lithent').h, enabled: boolean) {
+  let count = 0;
+  class Card {}
+  /[<p/>]/.test('h') && count++;
+  const cells = [7].map(enabled ? (h: number) => <b>{h}</b> : (h: number) => <i>{h}</i>);
+  try { throw 3; } catch (h) {
+    return <p>{count}{cells}{h}</p>;
+  }
+}
+
+export const afterMarkup = 'done';

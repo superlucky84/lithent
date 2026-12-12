@@ -33,6 +33,7 @@ const directories = [
   'packages/lithentVite/dist',
   'packages/lithentTemplateParser/dist',
   'packages/lithentTemplateVite/dist',
+  'packages/router/dist',
   'createLithent/dist',
   'examples/dist',
   'lithentDocs/dist',

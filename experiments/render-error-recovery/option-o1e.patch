@@ -1,0 +1,177 @@
+diff --git a/src/diff.ts b/src/diff.ts
+index 7b92e38..ee1b8b4 100644
+--- a/src/diff.ts
++++ b/src/diff.ts
+@@ -13,6 +13,28 @@ import {
+ import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
+ import { keys, isEnumerableProp } from '@/utils';
+ 
++/**
++ * Changes to the previous tree and to the screen wait until the whole diff
++ * has succeeded (docs/render-error-recovery O1): a component that throws
++ * leaves both as they were, so the next redraw starts from a sound tree.
++ * `ops` (unmounts and removed keyed rows, rare) keeps the walk order; the
++ * retired originals are marked after them.
++ */
++export const ops: (() => void)[] = [];
++const retired: WDom[] = [];
++
++export const commitDiff = () => {
++  ops.forEach(op => op());
++  retired.forEach(wDom => {
++    wDom.il = true;
++    if (wDom.ctor) wDom.children = undefined;
++  });
++};
++
++export const abandonDiff = () => {
++  ops.length = retired.length = 0;
++};
++
+ /**
+  * The starting point of the diffing process between the original virtual DOM and the new virtual DOM for re-rendering.
+  */
+@@ -93,7 +115,7 @@ const remakeNewWDom = (
+ 
+   if (needRerender === 'D' || needRerender === 'R' || needRerender === 'S') {
+     if (originalWDom) {
+-      runUnmountQueueFromWDom(originalWDom);
++      ops.push(() => runUnmountQueueFromWDom(originalWDom));
+     }
+     remakeWDom.oc = originalWDom && originalWDom.children;
+   }
+@@ -106,10 +128,7 @@ const remakeNewWDom = (
+   // of its previous output: otherwise every row a list redraws keeps its old
+   // subtree reachable, for the GC to copy, until the whole redraw is done.
+   if (!isNoting && originalWDom) {
+-    originalWDom.il = true;
+-    if (originalWDom.ctor) {
+-      originalWDom.children = undefined;
+-    }
++    retired.push(originalWDom);
+   }
+   return remakeWDom;
+ };
+@@ -285,10 +304,8 @@ const diffLoopChildren = (newWDom: WDom, originalWDom: WDom) => {
+   // Originals left unmatched, including ones whose key was already taken
+   // (no key, or a duplicate) and so never made it into keyMap.
+   if (matched < origChildren.length) {
+-    typeDeleteUnused(
+-      origChildren.filter((_item, index) => !used[index]),
+-      originalWDom
+-    );
++    const unused = origChildren.filter((_item, index) => !used[index]);
++    ops.push(() => typeDeleteUnused(unused, originalWDom));
+   }
+ 
+   return remaked;
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 083e925..7f47d5a 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -124,6 +124,8 @@ export type ComponentInfo = {
+   mts: (() => void)[];
+   umts: (() => void)[];
+   wdCB: (() => void | (() => void))[];
++  /** Output drawn by the running diff, until it commits (docs/render-error-recovery). */
++  nv?: WDom;
+ };
+ 
+ export type Param<Updater, Member, Props> = {
+diff --git a/src/utils/redraw.ts b/src/utils/redraw.ts
+index 9e326dc..bfcc655 100644
+--- a/src/utils/redraw.ts
++++ b/src/utils/redraw.ts
+@@ -6,13 +6,16 @@ let redrawQueueTimeout: boolean = false;
+ 
+ /**
+  * Bound once per component, not on every render: the node to redraw is the
+- * component's current one when renew() is called.
++ * component's current one when renew() is called — during a diff, the output
++ * that diff drew for it (`nv`, docs/render-error-recovery O1). A component an
++ * update made and then threw on was never on screen: nothing to redraw.
+  */
+ export const bindRedraw = (compKey: Props, exec: (wDom: WDom) => void) => {
+   const comp = componentMap.get(compKey);
+   if (comp) {
+     comp.up = () => {
+-      const wDom = comp.vd.value as WDom;
++      const wDom = comp.nv || comp.vd.value;
++      if (!wDom) return;
+       redrawQueue.set(compKey, () => exec(wDom));
+ 
+       if (!redrawQueueTimeout) {
+diff --git a/src/wDom.ts b/src/wDom.ts
+index 10daef0..5c918f4 100644
+--- a/src/wDom.ts
++++ b/src/wDom.ts
+@@ -11,9 +11,10 @@ import {
+   LComponent,
+   MountProps,
+   CompKey,
++  ComponentInfo,
+ } from '@/types';
+ 
+-import { makeNewWDomTree } from '@/diff';
++import { makeNewWDomTree, commitDiff, abandonDiff } from '@/diff';
+ import { getParent } from '@/utils';
+ import { wDomUpdate } from '@/render';
+ import {
+@@ -105,6 +106,12 @@ export const lmount =
+  * usually shallow composed pieces like dropdowns or drag-and-drop shells—so the
+  * directed walk keeps DX high without introducing observable overhead.
+  */
++/**
++ * Components drawn during the running diff. Each keeps its new output in `nv`
++ * until the diff commits; a renew() raised meanwhile redraws from it.
++ */
++let drawn: ComponentInfo[] | null = null;
++
+ const swapIn = (list: WDom[], prev: WDom, next: WDom) => {
+   const index = list.indexOf(prev);
+ 
+@@ -144,11 +151,15 @@ export const replaceWDom = (
+     return;
+   }
+   needDiffRef.value = true;
++  drawn = [];
+ 
+   let newWDomTree: WDom;
+   try {
+     const newWDom = makeWDomResolver(tag, props, children);
+     newWDomTree = makeNewWDomTree(newWDom, originalWDom);
++    drawn.forEach(comp => (comp.vd.value = comp.nv as WDom));
++    drawn.length = 0;
++    commitDiff();
+     // NOTE: we/ae are short for wrapElement/afterElement
+     const { isRoot, getParent, we, ae } = originalWDom;
+ 
+@@ -166,7 +177,15 @@ export const replaceWDom = (
+       newWDomTree.ae = ae;
+     }
+   } finally {
++    // After a commit the lists are empty. After a throw, what this diff drew
++    // never reaches the screen: a redraw queued for it is skipped.
+     needDiffRef.value = false;
++    drawn!.forEach(comp => {
++      (comp.nv as WDom).il = true;
++      comp.nv = undefined;
++    });
++    drawn = null;
++    abandonDiff();
+   }
+ 
+   wDomUpdate(newWDomTree);
+@@ -379,7 +398,11 @@ const makeCustomNode = (
+     next.getParent = () => wrapper;
+ 
+     if (comp) {
+-      comp.vd.value = wrapper;
++      // In a diff, the component points at its new output once it commits.
++      if (drawn) {
++        comp.nv = wrapper;
++        drawn.push(comp);
++      } else comp.vd.value = wrapper;
+     }
+     return wrapper;
+   };

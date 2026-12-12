@@ -5,6 +5,13 @@ export interface BaseTransformOptions {
   code: string;
   boundaryImportSpecifier: string;
   tagFunctionImportSpecifier: string;
+  /**
+   * Exports another tool takes over in development, left out when a hot
+   * update checks whether the module's exports changed (a router's route
+   * module exports, such as `loader`). Without them, a new value of such an
+   * export reloads the page like any other changed non-component export.
+   */
+  ignoredExports?: string[];
 }
 
 export interface MarkerTransformOptions extends BaseTransformOptions {

@@ -55,7 +55,7 @@ jobs:
         run: node scripts/check-reliability-mutations.mjs 2>&1 | tee artifacts/logs/hardening.log
       - name: Concurrent artifact verification
         run: pnpm verify:concurrent 2>&1 | tee artifacts/logs/concurrent.log
-      - name: Eight packed package consumers
+      - name: Nine packed package consumers
         run: pnpm verify:release --output-dir artifacts/release 2>&1 | tee artifacts/logs/release.log
       - name: Read-only selective npm release preview
         run: pnpm release:plan 2>&1 | tee artifacts/logs/release-plan.log

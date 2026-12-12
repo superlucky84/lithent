@@ -20,13 +20,13 @@ It trims away unnecessary magic and complex APIs so your UI code stays simple, e
 
 ## Why Lithent?
 
-**Lightweight DOM manipulation without the framework weight.** The ~4.8KB Brotli core (minified UMD) drives complete UIs. Need state management? Opt into helpers like expansion packs instead of adopting a full stack.
+**Lightweight DOM manipulation without the framework weight.** The ~4.9KB Brotli core (minified UMD) drives complete UIs. Need state management? Opt into helpers like expansion packs instead of adopting a full stack.
 
 Bring in only what you need — let the stack scale with your project.
 
 **Design philosophy:**
 
-- **Small Bundle** — ~4.8KB Brotli core (minified UMD) with optional extensions
+- **Small Bundle** — ~4.9KB Brotli core (minified UMD) with optional extensions
 - **Closure-based State** — No magic, just JavaScript
 - **Manual or Reactive** — Choose your update strategy
 - **Progressive Enhancement** — From static HTML to full SPA
@@ -35,7 +35,7 @@ Bring in only what you need — let the stack scale with your project.
 
 |                                        | Lithent                                   | Preact                           | React                                |
 | -------------------------------------- | ----------------------------------------- | -------------------------------- | ------------------------------------ |
-| Core size (Brotli)                     | ~4.8KB                                    | ~4.5KB                           | ~94KB (`react` + `react-dom/client`) |
+| Core size (Brotli)                     | ~4.9KB                                    | ~4.5KB                           | ~94KB (`react` + `react-dom/client`) |
 | Component state                        | Closure variables                         | Hooks (or Signals)               | Hooks                                |
 | Rules of hooks                         | None                                      | When using hooks                 | Yes                                  |
 | Updates                                | Manual `renew()` or reactive helpers      | Automatic                        | Automatic                            |
@@ -68,7 +68,7 @@ In the official [js-framework-benchmark](https://krausest.github.io/js-framework
 npx create-lithent@latest
 ```
 
-Pick a project name and template (SSR/SPA) and you’re ready to go.
+Pick a project name and template (SSR / SPA / Widget) and you’re ready to go.
 
 ### Install via npm
 
@@ -148,6 +148,7 @@ Upgrading from before 1.25.2? See the [props guide](https://superlucky84.github.
 - **effect** — Side effects
 - **store / lstore** — Global state
 - **context / lcontext** — Cross-component data sharing
+- **ErrorBoundary** — Render error recovery with automatic `resetKeys`
 
 ### Custom Elements (optional)
 
@@ -182,6 +183,12 @@ await widget.bridge.callTool('set_filter', { status: 'done' });
 
 > **[🤖 Agent-Native Components guide](https://superlucky84.github.io/lithent/#/guide/agent-native)** · **[✨ Generative UI guide](https://superlucky84.github.io/lithent/#/guide/live)**
 
+### Routing (optional)
+
+- **@lithent/router** — Nested routes, data loaders, actions and forms, `useFetcher`, route middleware, head management (`<Meta />`, `<Links />`), `<Scripts />` with CSP `nonce`, route typegen (`+types`), SSR, and static prerendering (SSG), modeled on React Router 8. Works on both cores.
+
+> **[🧭 Router guide](https://superlucky84.github.io/lithent/#/guide/router)**
+
 ### Template options
 
 - **JSX** — Via Vite plugin
@@ -198,20 +205,28 @@ Event props such as `onClick` register native listeners; see the
 
 ## Ecosystem
 
-| Package                                                                             | Description                                                                                                                      |
-| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| [lithent](https://www.npmjs.com/package/lithent)                                    | Core library (~4.8KB Brotli, minified UMD)                                                                                       |
-| [lithent/helper](https://www.npmjs.com/package/lithent)                             | Reactive state helpers                                                                                                           |
-| [lithent/ssr](./ssr/README.md)                                                      | Server‑side rendering                                                                                                            |
-| [lithent/ftags](https://www.npmjs.com/package/lithent)                              | Function‑style tag API                                                                                                           |
-| [lithent/tag](https://www.npmjs.com/package/lithent)                                | HTM template support                                                                                                             |
-| [lithent/element](./element/README.md)                                              | Register components as Custom Elements, embeddable in any page ([guide](https://superlucky84.github.io/lithent/#/guide/element)) |
-| [lithent/test](./test/README.md)                                                    | Render, wait for and clean up components in tests ([guide](https://superlucky84.github.io/lithent/#/guide/testing))              |
-| [lithent/agent](./agent/README.md)                                                  | People and AI agents share component actions and state ([guide](https://superlucky84.github.io/lithent/#/guide/agent-native))    |
-| [lithent/live](./live/README.md)                                                    | Run LLM-generated widgets in a sandbox, driven by agents ([guide](https://superlucky84.github.io/lithent/#/guide/live))          |
-| [lithent-concurrent](./lithentConcurrent/README.md)                                 | Separate core with priority scheduling and interruptible low-priority builds                                                     |
-| [lithent-concurrent/helper](./lithentConcurrent/README.md#lithent-concurrenthelper) | Deferred state and component-local pending queries                                                                               |
-| [create-lithent](https://www.npmjs.com/package/create-lithent)                      | Project scaffolding tool                                                                                                         |
+| Package                                                                             | Description                                                                                                                                       |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [lithent](https://www.npmjs.com/package/lithent)                                    | Core library (~4.9KB Brotli, minified UMD)                                                                                                        |
+| [lithent/helper](https://www.npmjs.com/package/lithent)                             | Reactive state helpers and `ErrorBoundary`                                                                                                        |
+| [lithent/ssr](./ssr/README.md)                                                      | Server‑side rendering                                                                                                                             |
+| [lithent/ftags](https://www.npmjs.com/package/lithent)                              | Function‑style tag API                                                                                                                            |
+| [lithent/tag](https://www.npmjs.com/package/lithent)                                | HTM template support                                                                                                                              |
+| [lithent/element](./element/README.md)                                              | Register components as Custom Elements, embeddable in any page ([guide](https://superlucky84.github.io/lithent/#/guide/element))                  |
+| [lithent/test](./test/README.md)                                                    | Render, wait for and clean up components in tests ([guide](https://superlucky84.github.io/lithent/#/guide/testing))                               |
+| [lithent/agent](./agent/README.md)                                                  | People and AI agents share component actions and state ([guide](https://superlucky84.github.io/lithent/#/guide/agent-native))                     |
+| [lithent/live](./live/README.md)                                                    | Run LLM-generated widgets in a sandbox, driven by agents ([guide](https://superlucky84.github.io/lithent/#/guide/live))                           |
+| [lithent-concurrent](./lithentConcurrent/README.md)                                 | Separate core with priority scheduling and interruptible low-priority builds                                                                      |
+| [lithent-concurrent/helper](./lithentConcurrent/README.md#lithent-concurrenthelper) | Deferred state and component-local pending queries                                                                                                |
+| [@lithent/router](./packages/router/README.md)                                      | Nested routes, loaders, actions/forms, fetchers, middleware, `+types`, SSR & SSG ([guide](https://superlucky84.github.io/lithent/#/guide/router)) |
+| [@lithent/lithent-vite](./packages/lithentVite/README.md)                           | Vite plugin with JSX/TSX and MDX component HMR                                                                                                    |
+| [@lithent/lithent-mdx](./packages/lithentMdx/README.md)                             | MDX plugin for Vite                                                                                                                               |
+| [@lithent/lithent-template-vite](./packages/lithentTemplateVite/README.md)          | `.ltsx` template syntax Vite plugin                                                                                                               |
+| [create-lithent](https://www.npmjs.com/package/create-lithent)                      | Project scaffolding tool (SPA, SSR, and Custom Element widget templates)                                                                          |
+
+Low-level toolchain parsers published for custom integrations:
+[@lithent/hmr-parser](./packages/hmrParser/README.md) and
+[@lithent/lithent-template-parser](./packages/lithentTemplateParser/README.md).
 
 For expensive component trees, `lithent-concurrent` adds interruptible,
 priority-scheduled rendering as a separate core you select with a bundler

@@ -11,9 +11,10 @@ import {
   LComponent,
   MountProps,
   CompKey,
+  ComponentInfo,
 } from '@/types';
 
-import { makeNewWDomTree } from '@/diff';
+import { makeNewWDomTree, commitDiff, abandonDiff, errParent } from '@/diff';
 import { getParent } from '@/utils';
 import { wDomUpdate } from '@/render';
 import {
@@ -22,11 +23,10 @@ import {
   needDiffRef,
   componentMap,
   lmountComponentSet,
+  renderErrorHook,
 } from '@/utils/universalRef';
 import { bindRedraw, componentUpdate } from '@/utils/redraw';
 import { createWDom, createCompWDom } from '@/utils/createWDom';
-import { runUpdateCallback } from '@/hook/updateCallback';
-import { checkCustemComponentFunction } from '@/utils/predicator';
 
 // ============================================================================
 // Public API - Highest Level (User-facing API)
@@ -60,7 +60,7 @@ export const h = (
 
   // An element is the common case: known from its tag, without looking at
   // the node.
-  if (typeof tag === 'string' || !checkCustemComponentFunction(node)) {
+  if (typeof tag === 'string' || !('resolve' in node)) {
     nodeParentPointer.value = node;
   }
 
@@ -93,6 +93,12 @@ export const lmount =
   };
 
 /**
+ * Components drawn during the running diff. Each keeps its new output in `nv`
+ * until the diff commits; a renew() raised meanwhile redraws from it.
+ */
+let drawn: ComponentInfo[] | null = null;
+
+/**
  * Maintain compChild references for upward updates (render props, slots, etc.).
  * JSX always returns a fresh children array, so when a subtree re-renders
  * bottom-up we must manually swap the old child instance out of each ancestor's
@@ -113,24 +119,6 @@ const swapIn = (list: WDom[], prev: WDom, next: WDom) => {
   }
 };
 
-const syncAncestorComponentChildren = (
-  parent: WDom | undefined,
-  prevChild: WDom,
-  nextChild: WDom
-) => {
-  const visited = new Set<WDom>();
-
-  while (parent && !visited.has(parent)) {
-    visited.add(parent);
-
-    if (parent.compChild) {
-      swapIn(parent.compChild, prevChild, nextChild);
-    }
-
-    parent = getParent(parent);
-  }
-};
-
 /**
  * It re-renders starting from a specific component.
  */
@@ -144,32 +132,61 @@ export const replaceWDom = (
     return;
   }
   needDiffRef.value = true;
+  drawn = [];
 
   let newWDomTree: WDom;
+  let failure: [unknown] | undefined;
   try {
     const newWDom = makeWDomResolver(tag, props, children);
-    newWDomTree = makeNewWDomTree(newWDom, originalWDom);
+    newWDomTree = makeNewWDomTree(
+      newWDom,
+      originalWDom,
+      originalWDom.getParent
+    );
+    renderErrorHook && renderErrorHook();
+    drawn.forEach(comp => (comp.vd.value = comp.nv as WDom));
+    drawn.length = 0;
+    commitDiff();
     // NOTE: we/ae are short for wrapElement/afterElement
-    const { isRoot, getParent, we, ae } = originalWDom;
+    const { isRoot, getParent: getOrigParent, we, ae } = originalWDom;
 
-    newWDomTree.getParent = getParent;
+    if (!isRoot && getOrigParent) {
+      let parent: WDom | undefined = getOrigParent();
+      swapIn((parent && parent.children) || [], originalWDom, newWDomTree);
 
-    if (!isRoot && getParent) {
-      const parent = getParent();
-      const brothers = (parent && parent.children) || [];
-      swapIn(brothers, originalWDom, newWDomTree);
-
-      syncAncestorComponentChildren(parent, originalWDom, newWDomTree);
+      const visited = new Set<WDom>();
+      while (parent && !visited.has(parent)) {
+        visited.add(parent);
+        if (parent.compChild) {
+          swapIn(parent.compChild, originalWDom, newWDomTree);
+        }
+        parent = getParent(parent);
+      }
     } else {
       newWDomTree.isRoot = true;
       newWDomTree.we = we;
       newWDomTree.ae = ae;
     }
+  } catch (error) {
+    if (!renderErrorHook) throw error;
+    failure = [error];
   } finally {
+    // After a commit the lists are empty. After a throw, what this diff drew
+    // never reaches the screen: a redraw queued for it is skipped.
     needDiffRef.value = false;
+    drawn!.forEach(comp => {
+      (comp.nv as WDom).il = true;
+      comp.nv = undefined;
+    });
+    drawn = null;
+    abandonDiff();
   }
 
-  wDomUpdate(newWDomTree);
+  // Handed over once this diff is put away, so a redraw it asks for starts
+  // from the tree on screen.
+  failure
+    ? renderErrorHook!(failure[0], originalWDom, errParent)
+    : wDomUpdate(newWDomTree!);
 };
 
 // ============================================================================
@@ -189,8 +206,12 @@ const makeNode = (
     if (tag === Fragment) {
       return createWDom('f', children);
     }
-    if (checkCustemComponentFunction(tag)) {
-      const componetMakeResolver = makeWDomResolver(tag, props, children);
+    if (typeof tag === 'function') {
+      const componetMakeResolver = makeWDomResolver(
+        tag as TagFunction,
+        props,
+        children
+      );
 
       if (needDiffRef.value) {
         return componetMakeResolver;
@@ -199,7 +220,13 @@ const makeNode = (
       // Drawn right away, without a diff. Later updates sync the instance's
       // props and children in place, so it gets copies; the node keeps the
       // untouched description to be drawn again elsewhere (cloneWDom).
-      const node = copyResolver(componetMakeResolver).resolve();
+      let node: WDom;
+      try {
+        node = copyResolver(componetMakeResolver).resolve();
+      } catch (error) {
+        if (!renderErrorHook) throw error;
+        node = renderErrorHook(error) as WDom;
+      }
       node.rs = componetMakeResolver;
       return node;
     }
@@ -304,6 +331,74 @@ function resolveComponent(this: TagFunctionResolver, compKey?: CompKey) {
 }
 
 /**
+ * Create the actual virtual DOM node from the component, and the re-render
+ * method for its future redraws. Kept separate from `resolveComponent` so the
+ * retained `reRender` / `bindRedraw` closures do not capture setup-only locals.
+ */
+const makeCustomNode = (
+  componentMaker: (props: Props) => MiddleStateWDom,
+  compKey: Props,
+  tag: TagFunction,
+  props: Props,
+  children: WDom[]
+) => {
+  const comp = componentMap.get(compKey);
+
+  // Component output sits in a stable Fragment so component metadata lives
+  // on a dedicated node. This prevents parent/child sharing when a component
+  // returns another component and keeps updates stable even when output
+  // becomes empty. Runs on every render of every component.
+  const draw = (): WDom => {
+    const next = makeChildrenItem(componentMaker(props));
+    const wrapper = createCompWDom(
+      next,
+      props,
+      children,
+      tag,
+      compKey,
+      reRender
+    );
+    next.getParent = () => wrapper;
+
+    if (comp) {
+      // In a diff, the component points at its new output once it commits.
+      if (drawn) {
+        comp.nv = wrapper;
+        drawn.push(comp);
+      } else comp.vd.value = wrapper;
+    }
+    return wrapper;
+  };
+
+  const reRender = (): WDom => {
+    const prevKey = compKeyRef.value;
+    try {
+      compKeyRef.value = compKey;
+      if (comp) {
+        comp.upS.value = 0;
+        comp.upR.forEach(callback => callback());
+      }
+
+      return draw();
+    } finally {
+      compKeyRef.value = prevKey;
+    }
+  };
+
+  const customNode = draw();
+
+  bindRedraw(compKey, wDom =>
+    replaceWDom(
+      tag,
+      (wDom.compProps as Props) || props,
+      (wDom.compChild as WDom[]) || children,
+      wDom
+    )
+  );
+  return customNode;
+};
+
+/**
  * A fresh copy of a node that is already drawn somewhere: a hoisted constant,
  * children a component renders again in another place, the same node twice.
  * A node holds the state of the place it is drawn in (el, children, parent,
@@ -348,63 +443,3 @@ const makeWDomResolver = (
   children,
   resolve: resolveComponent,
 });
-
-/**
- * Create the actual virtual DOM node from the component, and the re-render
- * method for its future redraws.
- */
-const makeCustomNode = (
-  componentMaker: (props: Props) => MiddleStateWDom,
-  compKey: Props,
-  tag: TagFunction,
-  props: Props,
-  children: WDom[]
-) => {
-  const comp = componentMap.get(compKey);
-
-  // Component output sits in a stable Fragment so component metadata lives
-  // on a dedicated node. This prevents parent/child sharing when a component
-  // returns another component and keeps updates stable even when output
-  // becomes empty. Runs on every render of every component.
-  const draw = (): WDom => {
-    const next = makeChildrenItem(componentMaker(props));
-    const wrapper = createCompWDom(
-      next,
-      props,
-      children,
-      tag,
-      compKey,
-      reRender
-    );
-    next.getParent = () => wrapper;
-
-    if (comp) {
-      comp.vd.value = wrapper;
-    }
-    return wrapper;
-  };
-
-  const reRender = (): WDom => {
-    const previousKey = compKeyRef.value;
-    try {
-      compKeyRef.value = compKey;
-      runUpdateCallback();
-
-      return draw();
-    } finally {
-      compKeyRef.value = previousKey;
-    }
-  };
-
-  const customNode = draw();
-
-  bindRedraw(compKey, wDom =>
-    replaceWDom(
-      tag,
-      (wDom.compProps as Props) || props,
-      (wDom.compChild as WDom[]) || children,
-      wDom
-    )
-  );
-  return customNode;
-};

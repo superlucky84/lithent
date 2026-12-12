@@ -563,8 +563,9 @@ type LiveRpcMessage =
   - 검증: Phase 3, Phase 6 (`pnpm size`)
 
 - [x] **DC-10 — 릴리스 순서 (단계적 출하 여부)**
-  - **확정**: 옵션 A — Phase 1~3 완료 시 `lithent/agent` 단독 1차 minor 릴리스 → Phase 4~8 완료 시 `lithent/live` 및 양방향 데모를 2차 minor 릴리스.
-  - **근거**: `lithent/agent`를 먼저 시장에 내보내 빠른 피드백을 얻고, 보안 샌드박스가 포함된 `lithent/live`의 검증 리스크를 분리한다.
+  - **최초 확정 (2026-11-27)**: 옵션 A — Phase 1~3 완료 시 `lithent/agent` 단독 1차 minor 릴리스 → Phase 4~8 완료 시 `lithent/live` 및 양방향 데모를 2차 minor 릴리스.
+  - **개정 확정 (2026-12-12 사용자 결정)**: `lithent/agent`와 `lithent/live`(및 `lithent/live/runtime`)를 **`lithent 1.29.0` 단일 minor 릴리스로 일괄 출하**한다.
+  - **근거**: Phase 1~8 구현·하드닝·E2E 검증이 한 브랜치에서 모두 완료되었고, 그사이 `main`이 `1.28.0`까지 진행되어 최신 `main` 기준으로 한 번에 동기화·출하하는 것이 관리와 사용자 경험 면에서 깔끔하다.
   - 검증: Phase 3, Phase 8, `M-1`~`M-7`
 
 - [x] **DC-11 — `agentAction` 미선언 여분 파라미터 키 처리**

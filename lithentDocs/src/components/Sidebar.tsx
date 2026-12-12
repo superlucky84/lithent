@@ -119,6 +119,20 @@ const menuData: MenuSection[] = [
     ],
   },
   {
+    text: { en: 'Routing', ko: '라우팅' },
+    items: [
+      { text: { en: 'Router', ko: '라우터' }, link: '/guide/router' },
+      {
+        text: { en: 'Routes from Files', ko: '파일로 라우트 정하기' },
+        link: '/guide/router-files',
+      },
+      {
+        text: { en: 'Server Rendering', ko: '서버 렌더링' },
+        link: '/guide/router-ssr',
+      },
+    ],
+  },
+  {
     text: { en: 'Server Rendering', ko: '서버 렌더링' },
     items: [
       {

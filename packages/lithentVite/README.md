@@ -176,8 +176,13 @@ Create a Vite plugin instance.
 interface LithentVitePluginOptions {
   /**
    * File patterns to include for transformation
-   * Can be a single RegExp or an array of RegExp
-   * @default [/\.([cm]?[tj]sx?)$/]
+   * Can be a single RegExp or an array of RegExp.
+   * By default only the app's own files are transformed: files under the
+   * project root and outside `node_modules`. Library code (dependencies, or a
+   * workspace-linked package's build) is never an HMR boundary. Passing
+   * `include` also lets files outside the root in, for example the source of
+   * a sibling package in a monorepo. `node_modules` is never transformed.
+   * @default [/\.([cm]?[tj]sx?|mdx)$/] (inside the project root)
    */
   include?: RegExp | RegExp[];
 
@@ -242,7 +247,9 @@ This is intentional behavior to ensure clean state during development.
 ### HMR not working
 
 1. Ensure the plugin is loaded before other transform plugins
-2. Check that files match the `include` pattern
+2. Check that files match the `include` pattern. Files outside the project
+   root (a component package linked from elsewhere in a monorepo) need an
+   explicit `include`, such as `include: [/\/packages\/ui\/src\/.*\.tsx$/]`
 3. Verify `import.meta.hot` is available (dev mode only)
 
 ### TypeScript errors

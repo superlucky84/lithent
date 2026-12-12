@@ -22,12 +22,19 @@ export function overlay(target) {
       'experiments/static-dynamic/' + name,
       path.join(target, name)
     );
-  const replace = (file, from, to) => {
+  const replace = (file, from, to, count = 1) => {
     const dest = path.join(target, file),
       source = fs.readFileSync(dest, 'utf8');
     assert(source.includes(from), file + ': patch anchor missing');
-    assert.equal(source.split(from).length, 2, file + ': ambiguous anchor');
-    fs.writeFileSync(dest, source.replace(from, to));
+    assert.equal(
+      source.split(from).length - 1,
+      count,
+      file + ': unexpected anchor count'
+    );
+    fs.writeFileSync(
+      dest,
+      source.replaceAll(from, () => to)
+    );
   };
   replace(
     'diff.ts',
@@ -71,8 +78,8 @@ export function overlay(target) {
   );
   replace(
     'render.ts',
-    '  let element;\n  const { type,',
-    '  materializeBlock(wDom);\n  if (__STATIC_DIAGNOSTIC__) sdMetrics.domCreates++;\n  let element;\n  const { type,'
+    '  let element: HTMLElement | Element | DocumentFragment | Text | undefined;\n  const { type,',
+    '  materializeBlock(wDom);\n  if (__STATIC_DIAGNOSTIC__) sdMetrics.domCreates++;\n  let element: HTMLElement | Element | DocumentFragment | Text | undefined;\n  const { type,'
   );
   replace(
     'render.ts',
@@ -86,13 +93,8 @@ export function overlay(target) {
   );
   replace(
     'render.ts',
-    'const setAttr = (k: string, el: HTMLElement, v: string) =>\n  xmlnsRef.value',
-    'const setAttr = (k: string, el: HTMLElement, v: string) =>\n  (__STATIC_DIAGNOSTIC__ && sdMetrics.attrWrites++, xmlnsRef.value'
-  );
-  replace(
-    'render.ts',
-    '    : el.setAttribute(k, v);',
-    '    : el.setAttribute(k, v));'
+    '          (element as Element).setAttribute(',
+    '          if (__STATIC_DIAGNOSTIC__) sdMetrics.attrWrites++;\n          (element as Element).setAttribute('
   );
   replace(
     'render.ts',
@@ -106,18 +108,15 @@ export function overlay(target) {
   );
   replace(
     'utils/createWDom.ts',
-    'import type { WDom }',
-    "import { metrics as sdMetrics } from '../metrics';\ndeclare const __STATIC_DIAGNOSTIC__: boolean;\nimport type { WDom }"
+    'import type { WDom,',
+    "import { metrics as sdMetrics } from '../metrics';\ndeclare const __STATIC_DIAGNOSTIC__: boolean;\nimport type { WDom,"
   );
+  // Both the plain-node and the component-node constructor allocate a WDom.
   replace(
     'utils/createWDom.ts',
-    '): WDom => ({',
-    '): WDom => (__STATIC_DIAGNOSTIC__ && sdMetrics.wdCreated++, ({'
-  );
-  replace(
-    'utils/createWDom.ts',
-    '  [wdomSymbol]: true,\n});',
-    '  [wdomSymbol]: true,\n}));'
+    '[wdomSymbol]: true,',
+    '[wdomSymbol]: (__STATIC_DIAGNOSTIC__ && sdMetrics.wdCreated++, true),',
+    2
   );
   return files;
 }

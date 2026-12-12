@@ -30,6 +30,12 @@ offer a concise declarative layer tuned for Lithent’s render pipeline—direct
 pnpm add @lithent/lithent-template-parser
 ```
 
+### Tooling & Packaging Notes
+
+- Ships **ESM** (`import`) and **CommonJS** (`require`) builds intended for Node.js and bundler/plugin toolchains (such as Vite, Webpack, or Rollup plugins), rather than a standalone browser `<script>` UMD bundle.
+- Runtime dependencies (`@babel/parser`, `magic-string`) are declared in `dependencies` and kept external in `dist/`, so package managers install and deduplicate them automatically—consumers only need to import `@lithent/lithent-template-parser`.
+- When bundling a downstream plugin (e.g. a custom Vite or Webpack plugin), keep `@lithent/lithent-template-parser` external (as `@lithent/lithent-template-vite` does) or let your bundler resolve its `dependencies`.
+
 ## Quick Start
 
 ```ts

@@ -19,6 +19,7 @@ export const transformWithHmr = (
     code: options.code,
     boundaryImportSpecifier: options.boundaryImportSpecifier,
     tagFunctionImportSpecifier: options.tagFunctionImportSpecifier,
+    ignoredExports: options.ignoredExports,
   };
 
   return transformWithoutMarker(baseOptions);

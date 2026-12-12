@@ -1,7 +1,7 @@
 ---
 title: Agent-Native Components
 category: reference
-version: {{VERSION}}
+version: '{{VERSION}}'
 ---
 
 # Agent-Native Components (`lithent/agent`)

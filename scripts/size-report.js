@@ -1,21 +1,28 @@
 /**
  * RC-4 size gate.
  *
- * The base core is held to its 4,800B reference. The allowances once added
- * for layout, render paths and cleanup recovery (24B + 101B + 28B, a 4,953B
- * budget) were won back by the size work in docs/bundle-size.
+ * The base core is held to 4,900B: the 4,800B reference of docs/bundle-size
+ * plus the render error recovery of docs/render-error-recovery (DC-4, 4,880B
+ * when set). The allowances once added for layout, render paths and cleanup
+ * recovery (24B + 101B + 28B, a 4,953B budget) were won back by the size work
+ * in docs/bundle-size.
  * The concurrent budget is staged and rises per phase
  * (REQUIREMENTS §8) — raise `CONCURRENT_BUDGET` only when entering the phase
  * that is allowed to spend it.
  *
+ * @lithent/router is measured the way an app ships it (docs/router DESIGN
+ * DC-15): the typical set of exports bundled and minified with esbuild,
+ * lithent left external.
+ *
  *   node scripts/size-report.js            report + enforce
  *   node scripts/size-report.js --report   report only, never fails
  */
+import { buildSync } from 'esbuild';
 import { readFileSync } from 'fs';
 import { brotliCompressSync, gzipSync } from 'zlib';
 
 /** Budgets in brotli bytes. Baseline at f3921cc: base = 4,734. */
-const BASE_BUDGET = 4800; // docs/bundle-size DC-4; 4,763B when set.
+const BASE_BUDGET = 4900; // docs/render-error-recovery DC-4; 4,880B when set.
 const CONCURRENT_PHASE = 'T2 (fiber work loop)';
 const CONCURRENT_BUDGET = 9000; // Phase 0 4800, T1 5400, T1.5 6200; T2 (D15)
 /** lithent/element RC-3 (docs/element/REQUIREMENTS.md §4). */
@@ -35,6 +42,40 @@ const AGENT_BUDGET = 2500;
  */
 const LIVE_BUDGET = 5500;
 const LIVE_RUNTIME_BUDGET = 11000;
+/** @lithent/router DC-15 (6,000B) → DC-28 (8,500B) → DC-40 (9,500B after #162–#163: 9,158B measured). */
+const ROUTER_BUDGET = 9500;
+const ROUTER_TYPICAL = [
+  'createBrowserRouter',
+  'RouterProvider',
+  'Outlet',
+  'Link',
+  'NavLink',
+  'useParams',
+  'useNavigation',
+  'useRouteLoaderData',
+  'redirect',
+  'data',
+  'isRouteErrorResponse',
+  'ScrollRestoration',
+];
+
+/** The router's typical app set, bundled and minified like an app would. */
+const routerTypical = file => {
+  readFileSync(file); // not built: reported below
+  const { outputFiles } = buildSync({
+    stdin: {
+      contents: `export { ${ROUTER_TYPICAL.join(', ')} } from './${file}';`,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    external: ['lithent', 'lithent/*'],
+    write: false,
+    logLevel: 'error',
+  });
+  return Buffer.from(outputFiles[0].contents);
+};
 
 const targets = [
   {
@@ -67,15 +108,22 @@ const targets = [
     file: 'live/dist/sandboxRuntime.umd.js',
     budget: LIVE_RUNTIME_BUDGET,
   },
+  {
+    label:
+      '@lithent/router (typical app set, esbuild minify, lithent external)',
+    file: 'packages/router/dist/lithentRouter.mjs',
+    budget: ROUTER_BUDGET,
+    read: routerTypical,
+  },
 ];
 
 const reportOnly = process.argv.includes('--report');
 let failed = false;
 
-for (const { label, file, budget } of targets) {
+for (const { label, file, budget, read = readFileSync } of targets) {
   let bytes;
   try {
-    bytes = readFileSync(file);
+    bytes = read(file);
   } catch {
     console.log(`${label}\n  ${file} — not built`);
     failed = true;

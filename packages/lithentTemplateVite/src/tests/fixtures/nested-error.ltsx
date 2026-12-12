@@ -1,0 +1,5 @@
+export function View() {
+  return <p>{
+    true && <i l-else />
+  }</p>;
+}

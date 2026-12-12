@@ -1,7 +1,7 @@
 ---
 title: Generative UI Widgets
 category: reference
-version: {{VERSION}}
+version: '{{VERSION}}'
 ---
 
 # Generative UI widgets (`lithent/live`)

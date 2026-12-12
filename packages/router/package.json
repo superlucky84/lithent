@@ -1,0 +1,118 @@
+{
+  "type": "module",
+  "name": "@lithent/router",
+  "version": "0.3.0",
+  "description": "Nested routes, data loaders and code splitting for lithent, modeled on React Router's data and framework modes.",
+  "main": "./dist/lithentRouter.cjs",
+  "module": "./dist/lithentRouter.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/lithentRouter.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/lithentRouter.cjs"
+      }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.mjs"
+      },
+      "require": {
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
+      }
+    },
+    "./routes": {
+      "import": {
+        "types": "./dist/routes.d.ts",
+        "default": "./dist/routes.mjs"
+      },
+      "require": {
+        "types": "./dist/routes.d.cts",
+        "default": "./dist/routes.cjs"
+      }
+    },
+    "./fs-routes": {
+      "import": {
+        "types": "./dist/fs-routes.d.ts",
+        "default": "./dist/fs-routes.mjs"
+      },
+      "require": {
+        "types": "./dist/fs-routes.d.cts",
+        "default": "./dist/fs-routes.cjs"
+      }
+    },
+    "./vite": {
+      "import": {
+        "types": "./dist/vite.d.ts",
+        "default": "./dist/vite.mjs"
+      },
+      "require": {
+        "types": "./dist/vite.d.cts",
+        "default": "./dist/vite.cjs"
+      }
+    },
+    "./node": {
+      "import": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.mjs"
+      },
+      "require": {
+        "types": "./dist/node.d.cts",
+        "default": "./dist/node.cjs"
+      }
+    },
+    "./virtual": {
+      "types": "./virtual.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "vite build",
+    "watch": "vite build --watch",
+    "test": "vitest run --reporter verbose",
+    "test:dev": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "check:mutations": "node scripts/check-mutations.mjs"
+  },
+  "peerDependencies": {
+    "lithent": "^1.28.0",
+    "vite": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "lithent": "workspace:*",
+    "vite": "^8.3.6"
+  },
+  "bin": {
+    "lithent-router": "./bin/lithent-router.mjs"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "src",
+    "!src/tests",
+    "virtual.d.ts"
+  ],
+  "keywords": [
+    "lithent",
+    "router",
+    "routing"
+  ],
+  "author": "superlucky84",
+  "license": "MIT",
+  "homepage": "https://github.com/superlucky84/lithent",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/superlucky84/lithent.git"
+  },
+  "packageManager": "pnpm@12.15.0"
+}

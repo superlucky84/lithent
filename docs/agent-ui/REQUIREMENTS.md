@@ -140,4 +140,4 @@ AI 시대에 다른 UI 프레임워크가 구조적으로 따라오기 어려운
 - 대상 브라우저: ES2020+, Shadow DOM v1, Custom Elements v1, `postMessage`, `structuredClone`(또는 JSON 직렬화)을 지원하는 에버그린 브라우저.
 - WebMCP(`navigator.modelContext`)는 초기 표준화 단계이므로 브라우저 구현 변동에 대비해 어댑터 계층으로 격리한다. (Phase 2 시점 Chrome 문서 기준 진입점은 `document.modelContext`이며 `navigator.modelContext`는 deprecated — 어댑터가 양쪽을 감지한다.)
 - 로컬 환경 Node 버전 주의: 현재 저장소는 `devEngines.runtime: 24.22.1`을 명시하고 있으며, Node 22 환경에서 실행 시 `pnpm_config_runtime_on_fail=ignore` 등 기존 테스트 관례([../test-utils/IMPLEMENT.md](../test-utils/IMPLEMENT.md) Phase 4 참고)를 따른다.
-- 배포 방식 (`DC-1` 확정, `DC-10` 확정): `lithent` 패키지 내 서브패스 `./agent`, `./live`로 제공하며, Phase 1~3 완료 시 `lithent/agent`를 먼저 minor 릴리스하고 Phase 4~8 완료 시 `lithent/live`를 후속 minor로 릴리스한다.
+- 배포 방식 (`DC-1` 확정, `DC-10` 2026-12-12 개정): `lithent` 패키지 내 서브패스 `./agent`, `./live`, `./live/runtime`으로 제공하며, Phase 1~8 완료 후 `lithent 1.29.0` 단일 minor 릴리스로 일괄 출하한다(최초 계획은 단계적 2회 minor였으나 전 Phase 완료에 따라 사용자 결정으로 일괄 출하로 개정).

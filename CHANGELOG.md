@@ -27,6 +27,235 @@
   for generated widgets.
 - The core and `lithent-concurrent` are unchanged.
 
+## 2026-12-11
+
+### create-lithent templates (no package release)
+
+- `express` and `basic` templates now target `@lithent/router` `^0.3.0` and
+  configure `tsconfig.json` `rootDirs` / `.gitignore` for `+types` route type
+  generation.
+- `express` SSR template now uses `<Meta />`, `<Links />`, `<Scripts />`,
+  route `meta` exports, and `context.headers` forwarding in `entry.server.tsx`.
+
+### @lithent/router 0.3.0
+
+- **Non-navigation mutations & loads (`useFetcher`, #160)**: Added
+  `useFetcher<T>({ key? })` (with `<fetcher.Form>`, `fetcher.submit`,
+  `fetcher.load`, and reactive `state` / `data` / `form*` getters) and
+  `useFetchers()` (plus bound versions on `createRouterHooks(router)`).
+  Supports concurrent independent fetchers, `{ key }` state sharing across
+  components, non-GET `staleTime` cache invalidation and active loader
+  revalidation, and 0B tree-shaking when unused.
+- **Route type generation (`+types`, #161)**: `@lithent/router/vite` now
+  automatically generates `.lithent-router/types/<route-dir>/+types/<file>.d.ts`
+  from `routes.ts` / `flatRoutes()` (configurable via `typegen: false | { outDir }`),
+  exposing `Route.LoaderArgs`, `ClientLoaderArgs`, `ActionArgs`,
+  `ClientActionArgs`, `MiddlewareArgs`, `ClientMiddlewareArgs`,
+  `ShouldRevalidateFunctionArgs`, `ComponentProps`, `ErrorBoundaryProps`, and
+  `MetaArgs` with 0B runtime overhead. Added `lithent-router typegen` CLI and
+  programmatic `generateRouteTypes()` / `runTypegen()`.
+- **Navigation controls (`shouldRevalidate` & `useBlocker`, #162)**: Added
+  route-level `shouldRevalidate(args)` to opt out (`false`) or force (`true`,
+  bypassing `staleTime`) loader revalidation while keeping explicit
+  `router.invalidate()` unconditional, and `useBlocker(shouldBlock)` to
+  intercept `<Link>`, `navigate()`, GET `<Form>`, and browser back/forward
+  (`POP`) transitions with `state`, `location`, `proceed()`, and `reset()`.
+- **Route middleware & typed `context` (#163)**: Added `createContext<T>()`,
+  `RouterContextProvider`, server `middleware` (parent → child onion execution
+  in `createStaticHandler().query()`, propagating response headers onto
+  `context.headers` and `?_data=` responses, and AST-stripped from client
+  bundles when `serverLoaders: true`), and browser `clientMiddleware`
+  (running on navigations, `<Form>`, and `useFetcher`).
+- **Static prerendering (SSG), View Transitions & Hash History (#163)**: Added
+  `lithentRouter({ prerender })` and programmatic `prerenderRoutes()` /
+  `collectStaticPaths()` emitting `<path>/index.html` and
+  `<path>/index.data.json`, `viewTransition` support across `<Link>`,
+  `<NavLink>`, `<Form>`, `navigate()`, and `submit()` with
+  `useViewTransitionState(to)`, and `createHashRouter()` /
+  `createHashHistory()`.
+- **Declarative `<Scripts />` & CSP `nonce` propagation**: Added `<Scripts />`
+  for root `Layout` to emit `window.__lithentRouterState`, matched route
+  `<link rel="modulepreload">` tags, and the client entry module script with
+  zero-warning hydration and 0B tree-shaking when unused. Passing `nonce` to
+  `<StaticRouterProvider>` propagates the default CSP nonce to both
+  `<Scripts />` and `<ScrollRestoration />`.
+- **Docs & agent skill sync**: Updated the `lithentDocs` router guides (EN/KO)
+  and `skills/lithent/reference/router.md` to cover all 0.2.0–0.3.0 features.
+  `ROUTER_TYPICAL` bundle size is **9,199 / 9,500B** Brotli (301B headroom);
+  core bundles remain unchanged (0B).
+
+## 2026-12-07
+
+### create-lithent templates (no package release)
+
+- express and basic templates now target `@lithent/router` `^0.2.0` and
+  `lithent` `^1.28.0` after the 2026-12-07 joint release.
+
+### lithent 1.28.0
+
+- `lithent/helper` `<ErrorBoundary>` accepts `resetKeys?: readonly unknown[]`
+  to automatically reset an active fallback error state when any key changes
+  (compared via `Object.is`, #155). Base and concurrent core bundles remain
+  unchanged (0B core impact).
+- The agent skill's `SKILL.md` shows the package version again. Since 1.25.3
+  its front matter said `version: { { VERSION } }`: a formatter had rewritten
+  the placeholder, and the build no longer replaced it. The build now fails
+  when a placeholder is left in a built skill file.
+
+### @lithent/router 0.2.0
+
+- **Route `action` & `<Form>` (#149)**: Added route `action`, `clientAction`
+  (with `serverAction()`), `hasServerAction`, `<Form>`, `useSubmit()`,
+  `useActionData(routeId?)`, `submit(router, target, options)`,
+  `RouteProps.actionData`, and `useNavigation().state === 'submitting'`
+  (`formMethod`, `formAction`, `formEncType`, `formData`). Supports `?index`
+  disambiguation (including across pathless layouts), 405 error handling,
+  `staleTime` cache invalidation and loader revalidation, full-document SSR
+  POST (`action` → cookie-preserving GET loaders, `actionData` hydration),
+  `?_data=` POST JSON responses (preserving custom headers like `Set-Cookie`),
+  and AST stripping of `action` exports in client builds when
+  `serverLoaders: true`. Tree-shakes `<Form>`, `useSubmit`, `useActionData`,
+  and `submit` to 0B when unused (`ROUTER_TYPICAL` 8,463 / 8,500B).
+- **Server-only `loader` & `clientLoader` (#151)**: Opt-in
+  `lithentRouter({ serverLoaders: true })` strips server `loader` and
+  server-only imports from client bundles via AST analysis, batches client
+  navigations through `?_data=` requests handled directly by
+  `createStaticHandler().query(request)`, and supports `clientLoader` and
+  `clientLoader.hydrate = true` with HMR/HDR.
+- **Route `meta` / `links` & `<Meta />` / `<Links />` (#150)**: Deepest-match
+  `meta` resolution and root-to-leaf deduplicated `links` rendering across SSR,
+  hydration, client transitions, and Vite HMR.
+- **Search validation, loader cache, and intent preload (#152)**: Added
+  `validateSearch` (plain functions and Standard Schema v1) with
+  `useRouteSearch(id)`, `staleTime` LRU loader caching with
+  `router.invalidate(routeId?)`, and `router.preloadRoute(to)` /
+  `<Link preload="intent" | "render" | "none" />`.
+- **Multi-router support (#153)**: Added `createRouterHooks(router)` and
+  `<RouterProvider isolated />` so independent memory routers can coexist with
+  the main document router.
+- **Concurrent alias propagation (#154)** & **ErrorBoundary cleanup (#155)**:
+  `@lithent/router/vite` now includes `'lithent'` alongside `'@lithent/router'`
+  in `ssr.noExternal` and Vitest `test.server.deps.inline` so `lithent/ssr`,
+  `lithent/helper`, and `lithent/test` follow `/^lithent$/` →
+  `lithent-concurrent` aliases; route error boundaries now reset via
+  `<ErrorBoundary resetKeys={[state.location]}>`.
+- Requires `lithent` ^1.28.0.
+
+## 2026-12-03
+
+### create-lithent templates (no package release)
+
+- express and basic run on `@lithent/router` ^0.1.0. express uses framework
+  mode with `flatRoutes()` and server rendering; basic uses data mode, with
+  framework mode ready in comments. The basic, express and widget templates
+  use `@lithent/lithent-vite` ^0.5.0.
+- Docs: Router, Routes from files and Server rendering guides (English and
+  Korean).
+
+### @lithent/router 0.1.0 (new package)
+
+- Nested routes, data loaders, error views and code splitting, following
+  React Router 8: route objects, route modules (`default`, `loader`,
+  `ErrorBoundary`, `HydrateFallback`, `Layout`, `handle`), `RouterProvider`,
+  `Outlet`, `Link`, `NavLink`, `ScrollRestoration` and read functions that run
+  once in setup. Works on `lithent` and `lithent-concurrent`, where the next
+  screen is built with `deferRender`.
+- Framework mode: `src/routes.ts` with `route`/`index`/`layout`/`prefix`,
+  `flatRoutes()` from file names, and a Vite plugin that splits every route
+  into its own chunk. In development, editing a route module keeps the page:
+  its components update by HMR, its `loader` and `handle` go into the
+  router, and the screen's loaders run again when the loader, the handle or
+  a file the module imports changes (with `@lithent/lithent-vite` 0.5.0).
+- Server rendering: `createStaticHandler`, `StaticRouterProvider`,
+  `serializeHydrationData`, `routeAssets`, and `@lithent/router/node` for
+  Express, Fastify, Koa and `node:http`.
+- Requires `lithent` ^1.27.1; `lithent-concurrent` works when aliased to
+  `lithent`. `vite` ^8 is an optional peer, used by `@lithent/router/vite`.
+
+### lithent 1.27.1 / lithent-concurrent 0.3.1
+
+- A redraw no longer clears `<input>` elements without a `value` prop. Both
+  cores set `el.value` on every update of an input, so an uncontrolled text
+  field lost what the user typed, a file input lost its selection and a
+  checkbox's value went from `"on"` to `""` whenever the component around it
+  redrew. Now only an input with a `value` prop, now or in the previous
+  render, is synced; `value={0}` shows `"0"` and `null`/`undefined` show an
+  empty field. Controlled inputs still return to their value on every redraw.
+
+### @lithent/hmr-parser 0.3.0 / @lithent/lithent-vite 0.5.0
+
+- The HMR transform now leaves library code alone: files in `node_modules`
+  are never transformed, and by default only files under the project root
+  are. A workspace-linked library's build was taken for app components and
+  wrapped, which broke its hydration in development. To transform source
+  outside the root (a sibling package in a monorepo), list it in `include`.
+- Another Vite plugin can take over exports of a module through
+  `api.lithentHmr` (`LithentHmrApi`): those exports are left out of the hot
+  update's export check (`ignoredExports` in `@lithent/hmr-parser`), and its
+  code is appended to modules that accept their own updates. The coming
+  `@lithent/router/vite` uses it so that editing a route module keeps the
+  page instead of reloading it.
+- `@lithent/lithent-vite` 0.5.0 depends on `@lithent/hmr-parser` 0.3.0.
+
+## 2026-11-30
+
+### lithent 1.27.0 / lithent-concurrent 0.3.0
+
+- Added low-level 3-mode `onRenderError` core hook (`RenderErrorHook`) to both
+  `lithent` and `lithent-concurrent`, and React-style `<ErrorBoundary>`
+  (`ErrorBoundaryProps`) in `lithent/helper` supporting normal JSX children,
+  `reset()`, nested/sibling boundaries, tree-shaking when unused, and SSR
+  `renderToString` / `hydration` flush.
+- Fixed an `updateCallback` slot (`upS`) rollback bug in both cores so
+  `updateCallback` is not skipped after a failed render.
+- Preserved inline SVG namespaces during initial rendering and updates,
+  including HTML content inside `foreignObject` and nested SVG elements.
+- `lithent/ssr` preserves form values and preformatted line breaks on first
+  paint and reuses table rows, columns and event targets during hydration.
+  Distribute the full `ssr/dist` directory when copying ESM files by hand.
+  Bundlers can drop the option HTML parser from hydration-only clients.
+- Cleaned up internal base core helpers without removing features, keeping
+  base UMD brotli under the 4,900B guard while adding `onRenderError` and SVG
+  namespace preservation.
+
+### Template toolchain
+
+- `@lithent/lithent-template-parser` 0.1.4 preserves JavaScript regular
+  expressions, division, callback bindings and meaningful template text.
+  Invalid directives, duplicate attributes and comment-only expressions
+  now produce diagnostics at their original source positions.
+- `@lithent/lithent-template-vite` 0.2.1 propagates template diagnostics and
+  source maps through the Vite build. `@lithent/lithent-vite` 0.4.2 picks up
+  the updated plugin through its pinned workspace dependency.
+
+## 2026-11-29
+
+### lithent 1.26.2: recovering from component errors
+
+- A component that throws while its parent or another ancestor redraws no
+  longer leaves the app stuck. Before, every later update failed with an
+  internal `Cannot read properties of undefined (reading 'type')`, even after
+  the cause was gone, until the page was reloaded. Now the failed update leaves
+  the screen as it was, the error is reported as before (an uncaught error from
+  the redraw), and the next update draws normally with component state kept.
+- An update that throws no longer cleans up components that stay on screen,
+  and no longer takes keyed rows out of the DOM before it fails. Changes to the
+  previous tree and to the screen wait until the whole update has been worked
+  out, as the concurrent core already does.
+- Cleanups of components an update replaces or removes now run after the
+  update has been worked out, just before the DOM changes: after the setup of
+  components the same update creates. This is the order `lithent-concurrent`
+  has always used.
+- Size: base brotli 4,774 → 4,880B; the core is now described as ~4.9KB.
+  Speed on the official benchmark (Mac, Chrome 158): weighted total +0.07%
+  (95% [−0.98%, +1.08%]); script time +1.5%, about 0.1ms per 1,000-row
+  operation. Details: `docs/render-error-recovery` and
+  `docs/benchmark/RENDER_ERROR_RECOVERY_OFFICIAL_RESULTS.md`.
+- `lithent-concurrent` stays at 0.2.8: it already recovered from these errors;
+  the only shared change is an optional field in an internal type.
+
+## 2026-11-27
+
 ### lithent 1.26.1
 
 - Automatic JSX preserves the parent DOM element when its single child

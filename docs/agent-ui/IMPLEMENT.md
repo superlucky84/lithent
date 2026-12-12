@@ -729,25 +729,23 @@ Files:
 ## Handoff
 
 - **done**:
-  - Phase 0 문서 4종 작성 및 `DC-1`~`DC-14` 확정 (커밋 `d290fc3`)
-  - **`lithent/agent` (Phase 1~3 + 후속)** — 코어·어댑터·배포 연결·스킬·문서 사이트, `DC-15`·`DC-16` 반영, Phase 1~3 리뷰 반영 (커밋 `c7917de` … `ed97caa`)
-  - **Phase 4 (`lithent/live` Sandbox 모드·RPC)** (커밋 `d3c6afe`)
-  - **Phase 5 (`lithent/live` Direct 모드·`<lithent-live>`·힌트·리사이즈·테마)** (커밋 `97709b1`), **Phase 5 후속 (`DC-17`)** — 호스트 예산 5,500 B (커밋 `4a43aa2`)
-  - **Phase 6 (`lithent/live` 배포 연결·스킬·문서·플레이그라운드)** — 루트 `exports["./live"]`·`["./live/runtime"]`·`files`·빌드/테스트 스크립트, `size`·`verify:release`·CI 아티팩트·릴리스 정책 등재, `live/README.md`, 스킬 `reference/live.md`(LLM 코드 규약), `SKILL.md`·`lithent-agent-addon.md`·`README.md`·`CHANGELOG.md`·`IDEAS.md`, 문서 사이트 `/guide/live`(영·한)와 양방향 Generative UI 플레이그라운드
-  - Phase 6 검증: `build`·`size`·`test:dual`·`verify:release`(15개 경로, 청크 패킹 확인)·`build:docs`·CI fixture 통과, Chromium 플레이그라운드 확인, 코어 diff 0줄 (Phase 6 "검증 기록", 커밋 `d8d37a0`)
-  - **Phase 6 후속 (Phase 4~6 리뷰 반영)** — 시작 중 `reload`·`destroy` 정리, 샌드박스 메시지 모양 확인, 승인 전 호스트 인자 검사(`lithent/agent`와 같은 규칙), 샌드박스 설정 실패 처리, `<lithent-live>` 정의 전 프로퍼티, 스킬 `{{VERSION}}`. Warning 4(`updateProps` ack)는 전제가 맞지 않아 반영하지 않음 ("Phase 6 후속" 참고)
-  - **Phase 7 (Test Hardening)** — `agent/src/tests/hardening.test.tsx`(19개), `live/src/tests/hardening.test.ts`(22개), base·concurrent 통과. 결함 3건 수정: 승인 중 `reload` 뒤 새 위젯에서 실행, 읽으면 예외가 나는 인자에서 `callTool` reject, 엄격한 호스트 CSP의 시작 타임아웃 힌트. 브라우저 집행 격리는 Chromium 확인 기록 ("Phase 7" 검증 기록)
-  - **Phase 8 (Integration Test)** — `e2e/agent-ui.spec.ts`(base·concurrent 각 32개)로 `M-1`~`M-7`을 실제 Chromium에서 자동 검증, 저장소 전체 게이트 통과, `MANUAL_TEST_CHECKLIST.md` Chrome 열 기록. E2E에서 mounter가 마크업을 반환하는 실수의 힌트 누락을 찾아 고침, React 18 `useLayoutEffect` 안내, 간헐 실패하던 runtime 테스트 대기 수정
-- **next** (모두 사용자 몫 — 구현 계획의 Phase는 모두 끝남):
-  1. 수동 확인: `MANUAL_TEST_CHECKLIST.md`의 `M-1`~`M-7`을 사람이 실제 Chrome·Safari·Firefox에서 확인하고 표에 기록 (`lithent/agent` 1차 출하에는 `M-1`·`M-2`·`M-5`, `lithent/live` 2차 출하에는 `M-3`·`M-4`·`M-6`·`M-7`, `DC-10`). Firefox·WebKit 자동 검사는 엔진이 있는 환경에서 `LITHENT_E2E_BROWSER=firefox|webkit pnpm test:e2e e2e/agent-ui.spec.ts`
-  2. 출하 판정과 릴리스 (버전·`CHANGELOG.md` "Unreleased" 정리, 배포)
-  3. 선택: Phase 7~8 리뷰(`doc-driven-reviewer-v1`), `feat/agent-ui` PR
+  - Phase 0~8 전 구현·하드닝·E2E 완료 (`d290fc3` … `0e9a0b1`).
+  - **2026-12-12 `origin/main` (`19acb7f`, `lithent 1.28.0` / `@lithent/router 0.3.0`) 동기화 및 `DC-10` 개정 (머지 커밋 대기)**:
+    - 7개 충돌 파일(`package.json`, `vite.config.js`, `scripts/size-report.js`, `scripts/build-skills.js`, `README.md`, `lithentDocs/src/components/Sidebar.tsx`, `skills/lithent/SKILL.md`)과 `CHANGELOG.md` Unreleased 위치 정리, `reference/{agent,live}.md` frontmatter `version: '{{VERSION}}'` 정렬.
+    - 사용자 결정으로 `DC-10` 개정: `lithent/agent` + `lithent/live` + `lithent/live/runtime`을 **`lithent 1.29.0` 단일 minor 릴리스**로 일괄 출하 (`REQUIREMENTS.md`, `DESIGN.md`, `MANUAL_TEST_CHECKLIST.md` 반영).
+    - 최신 `main` 기준 재검증 통과: `pnpm install --frozen-lockfile`, `pnpm clean:dist && pnpm build` (문서 사이트 포함), `pnpm size` (`agent` 2,387/2,500 B, `live` 5,207/5,500 B, `live/runtime` 8,549/11,000 B, 코어 4,859/4,900 B), `test:core` + `test:concurrent` (`core-renderMatrix.test.ts`는 부하 타임아웃 확인 후 단독 31/31 PASS) + `test:satellites` + `test:satellites:concurrent` + `test:router` + `test:toolchain`, CI 스크립트 테스트 54/54, `verify:concurrent` ALL PASS, `verify:release` ALL PASS (9 packages, 15 public paths), `e2e/agent-ui.spec.ts` 32/32 PASS (`chromium_headless_shell`), `origin/main` 대비 `src/`·`lithentConcurrent/src/` diff 0줄(`RQ-9`).
+- **next**:
+  1. 현재 `origin/main` 병합 결과 커밋.
+  2. 릴리스 준비 커밋 (`package.json` `1.28.0 → 1.29.0`, `CHANGELOG.md` `Unreleased → lithent 1.29.0`, `RELEASING.md` `1.29.0` 릴리스 계획·검증 기록, `release:plan` & `verify-plan-consumers` 확인).
+  3. PR 생성 → GitHub Actions `Validate` (Node 24, `Quality` + `Browser` Chromium/Firefox/WebKit + `CI`) 통과 확인 → `main` merge commit 병합.
+  4. GitHub Actions → `Validate` → `Run workflow` (`main`) 수동 실행으로 `lithent@1.29.0` OIDC 발행·태그·문서 사이트 배포 확인.
+  5. (선택) 사람 수동 확인(`M-1`~`M-7`, 실제 Vite+React `M-6`) 후 `MANUAL_TEST_CHECKLIST.md` 출하 판정 완료.
 - **blockers**: 없음
 - **risks / follow-ups**:
-  - 크기 여유: `lithent/agent` 113 B (2,387 / 2,500 B), `lithent/live` 호스트 293 B (5,207 / 5,500 B), 런타임 2,522 B (8,478 / 11,000 B). 기능을 더하면 먼저 크기를 재고, 넘으면 `DC-16`·`DC-17`을 다시 연다.
+  - 크기 여유: `lithent/agent` 113 B (2,387 / 2,500 B), `lithent/live` 호스트 293 B (5,207 / 5,500 B), 런타임 2,451 B (8,549 / 11,000 B). 기능을 더하면 먼저 크기를 재고, 넘으면 `DC-16`·`DC-17`을 다시 연다.
   - srcdoc 문서는 호스트 페이지 CSP를 상속한다: `script-src 'self'` 같은 엄격한 정책에서는 Sandbox 위젯이 시작하지 못한다(`timeout`, 힌트가 CSP 안내, E2E로 고정). 해결하려면 별도 origin에서 런타임 문서를 내려주는 방식이 필요하며 지금 설계 범위 밖이다(`live/README.md` "Limits").
   - React 18에서는 `<lithent-live>`의 `props`를 `useLayoutEffect`(또는 ref 콜백)로 넣어야 첫 시작에 반영된다(문서화). React 19는 커스텀 요소에 프로퍼티를 직접 넣으므로 해당 없음 — 확인하지 않았다.
   - `sendBeacon`은 기본 CSP에서 요청 없이 `true`를 돌려준다(브라우저 동작).
   - WebMCP `annotations`·`signal` 미반영, 보류한 리뷰 제안 2건(`listTools()` 내부 디스크립터 반환, `agent/package.json` `repository.url`) — 이후 후보.
-  - 로컬 Node 22 환경: `pnpm` 명령에 `pnpm_config_runtime_on_fail=ignore`, `pnpm test:ci`는 `node --test --experimental-test-isolation=none scripts/tests/*.test.mjs`로 대체, `npm pack`은 `devEngines` 때문에 실패하므로 패킹 확인은 `verify:release`가 만든 tarball로 한다. `pnpm test:e2e`는 설치된 Chromium을 쓴다. `pnpm verify:concurrent`의 A-9·B-* 검사는 안에서 `npx tsc`를 부르므로 같은 `devEngines` 오류로 실패한다: `npx`를 저장소의 `node_modules/.bin`으로 넘기는 shim을 `PATH` 앞에 두고 `node lithentConcurrent/scripts/verifyArtifacts.js`를 실행한다(Phase 8 검증 기록).
-- **latest commit**: `85c8b77` (Phase 7). Phase 8 변경은 이 기록과 함께 커밋한다.
+  - 로컬 Node 22 환경: `pnpm` 명령에 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, `pnpm test:ci`는 `node --test --experimental-test-isolation=none scripts/tests/*.test.mjs`로 대체. `pnpm verify:concurrent`의 A-9·B-* 검사는 `npx` shim을 `PATH` 앞에 두고 `node lithentConcurrent/scripts/verifyArtifacts.js`로 실행. Playwright는 `LITHENT_CHROME`으로 설치된 `chromium_headless_shell` 지정 가능.
+- **latest commit**: `0e9a0b1` (Phase 8). 현재 `origin/main` (`19acb7f`) 병합 및 `DC-10` 개정이 작업 트리에 준비됨(커밋 대기).
