@@ -1162,14 +1162,26 @@ Files:
 - `packages/router/src/typegen.ts` (modified)
 - `packages/router/src/vite.ts` (modified)
 
-## Phase 30 — Test Hardening: in progress
+## Phase 30 — Test Hardening: done
 
 Refs: RQ-34, RQ-35, DC-42, DC-43, M-20, M-21
 
 - 진입 기준은 Phase 29 집중 테스트 통과. 같은 테스트를 기준선으로 삼는다.
-- [ ] 스트림·오류·쿠키·경로 인코딩 회귀와 잘못된 호출의 컴파일 실패를 확인하고 변이 검출을 확인한다.
+- [x] 스트림·오류·쿠키·경로 인코딩 회귀와 잘못된 호출의 컴파일 실패를 확인하고 변이 검출을 확인한다.
+- 병렬 오류의 헤더를 도착 시점과 무관하게 경로 순서로 선택한다. error boundary·쿠키·요청 격리·정적/동적 경로·서버 전용 import 제거와 +register.d.ts 보호를 검사했다.
+- `deed445`의 소스와 빌드 결과를 복사한 별도 작업 디렉터리에서 `node scripts/check-mutations.mjs`를 실행했다. 기본·concurrent 각각 기준선 23개 파일 통과, 40/40 검출. 신규 변이는 resource-stream, document-headers, strip-route-headers, href-encoding이다.
 
-## Phase 31 — Integration Test: planned
+Files:
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/href.test.ts` (modified)
+- `packages/router/src/tests/resources.test.tsx` (modified)
+- `packages/router/src/tests/split-route.test.ts` (modified)
+- `packages/router/src/tests/typegen.test.ts` (modified)
+
+## Phase 31 — Integration Test: in progress
 
 Refs: RQ-34, RQ-35, DC-42, DC-43, M-20, M-21
 
@@ -1178,4 +1190,4 @@ Refs: RQ-34, RQ-35, DC-42, DC-43, M-20, M-21
 
 ## Handoff
 
-- `feat/router-resource-routes-typed-href` 기준 `0a4fc4e`. Phase 29 완료. 다음은 Phase 30. 로컬 포트를 열 수 있는 환경에서 Node 테스트를 실행한다.
+- `feat/router-resource-routes-typed-href` 기준 `deed445`. Phase 30 완료. 다음은 Phase 31 검증 결과와 사용 예제 기록.
