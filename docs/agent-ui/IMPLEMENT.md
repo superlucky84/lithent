@@ -730,16 +730,13 @@ Files:
 
 - **done**:
   - Phase 0~8 전 구현·하드닝·E2E 완료 (`d290fc3` … `0e9a0b1`).
-  - **2026-12-12 `origin/main` (`19acb7f`, `lithent 1.28.0` / `@lithent/router 0.3.0`) 동기화 및 `DC-10` 개정 (머지 커밋 대기)**:
-    - 7개 충돌 파일(`package.json`, `vite.config.js`, `scripts/size-report.js`, `scripts/build-skills.js`, `README.md`, `lithentDocs/src/components/Sidebar.tsx`, `skills/lithent/SKILL.md`)과 `CHANGELOG.md` Unreleased 위치 정리, `reference/{agent,live}.md` frontmatter `version: '{{VERSION}}'` 정렬.
-    - 사용자 결정으로 `DC-10` 개정: `lithent/agent` + `lithent/live` + `lithent/live/runtime`을 **`lithent 1.29.0` 단일 minor 릴리스**로 일괄 출하 (`REQUIREMENTS.md`, `DESIGN.md`, `MANUAL_TEST_CHECKLIST.md` 반영).
-    - 최신 `main` 기준 재검증 통과: `pnpm install --frozen-lockfile`, `pnpm clean:dist && pnpm build` (문서 사이트 포함), `pnpm size` (`agent` 2,387/2,500 B, `live` 5,207/5,500 B, `live/runtime` 8,549/11,000 B, 코어 4,859/4,900 B), `test:core` + `test:concurrent` (`core-renderMatrix.test.ts`는 부하 타임아웃 확인 후 단독 31/31 PASS) + `test:satellites` + `test:satellites:concurrent` + `test:router` + `test:toolchain`, CI 스크립트 테스트 54/54, `verify:concurrent` ALL PASS, `verify:release` ALL PASS (9 packages, 15 public paths), `e2e/agent-ui.spec.ts` 32/32 PASS (`chromium_headless_shell`), `origin/main` 대비 `src/`·`lithentConcurrent/src/` diff 0줄(`RQ-9`).
+  - `origin/main` (`19acb7f`, `lithent 1.28.0`) 병합 및 `DC-10` 1.29.0 일괄 출하 개정 완료 (커밋 `eaacc5d`), 최신 `main` 기준 전 게이트 통과.
+  - **`lithent 1.29.0` 릴리스 준비**: `package.json` `1.28.0 → 1.29.0`, `CHANGELOG.md` `2026-12-12 / lithent 1.29.0`, `RELEASING.md` `lithent 1.29.0 릴리스` 절 추가.
 - **next**:
-  1. 현재 `origin/main` 병합 결과 커밋.
-  2. 릴리스 준비 커밋 (`package.json` `1.28.0 → 1.29.0`, `CHANGELOG.md` `Unreleased → lithent 1.29.0`, `RELEASING.md` `1.29.0` 릴리스 계획·검증 기록, `release:plan` & `verify-plan-consumers` 확인).
-  3. PR 생성 → GitHub Actions `Validate` (Node 24, `Quality` + `Browser` Chromium/Firefox/WebKit + `CI`) 통과 확인 → `main` merge commit 병합.
-  4. GitHub Actions → `Validate` → `Run workflow` (`main`) 수동 실행으로 `lithent@1.29.0` OIDC 발행·태그·문서 사이트 배포 확인.
-  5. (선택) 사람 수동 확인(`M-1`~`M-7`, 실제 Vite+React `M-6`) 후 `MANUAL_TEST_CHECKLIST.md` 출하 판정 완료.
+  1. PR CI (`Validate`: Node 24, `Quality` + `Browser` Chromium/Firefox/WebKit + `CI`) 통과 확인.
+  2. (선택) 사람 수동 확인(`M-1`~`M-7`, 실제 Vite+React `M-6`) 및 `MANUAL_TEST_CHECKLIST.md` 출하 판정 체크.
+  3. PR을 merge commit으로 `main`에 병합.
+  4. GitHub Actions → `Validate` → `Run workflow` (`main`) 수동 실행으로 `lithent@1.29.0` OIDC 발행·태그·문서 사이트 배포 확인 후 `RELEASING.md`에 발행 기록 추가.
 - **blockers**: 없음
 - **risks / follow-ups**:
   - 크기 여유: `lithent/agent` 113 B (2,387 / 2,500 B), `lithent/live` 호스트 293 B (5,207 / 5,500 B), 런타임 2,451 B (8,549 / 11,000 B). 기능을 더하면 먼저 크기를 재고, 넘으면 `DC-16`·`DC-17`을 다시 연다.
@@ -748,4 +745,4 @@ Files:
   - `sendBeacon`은 기본 CSP에서 요청 없이 `true`를 돌려준다(브라우저 동작).
   - WebMCP `annotations`·`signal` 미반영, 보류한 리뷰 제안 2건(`listTools()` 내부 디스크립터 반환, `agent/package.json` `repository.url`) — 이후 후보.
   - 로컬 Node 22 환경: `pnpm` 명령에 `pnpm_config_runtime_on_fail=ignore`, npm을 쓰는 검사에 `npm_config_force=true`, `pnpm test:ci`는 `node --test --experimental-test-isolation=none scripts/tests/*.test.mjs`로 대체. `pnpm verify:concurrent`의 A-9·B-* 검사는 `npx` shim을 `PATH` 앞에 두고 `node lithentConcurrent/scripts/verifyArtifacts.js`로 실행. Playwright는 `LITHENT_CHROME`으로 설치된 `chromium_headless_shell` 지정 가능.
-- **latest commit**: `0e9a0b1` (Phase 8). 현재 `origin/main` (`19acb7f`) 병합 및 `DC-10` 개정이 작업 트리에 준비됨(커밋 대기).
+- **latest commit**: `eaacc5d` (`main` 병합). 1.29.0 릴리스 준비 커밋을 이 기록과 함께 커밋한다.

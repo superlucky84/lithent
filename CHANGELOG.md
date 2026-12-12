@@ -1,8 +1,8 @@
 # Release notes
 
-## Unreleased
+## 2026-12-12
 
-### lithent: `lithent/agent` and `lithent/live` (not yet released)
+### lithent 1.29.0: `lithent/agent` and `lithent/live`
 
 - New `lithent/agent` entry: `agentAction` and `agentState` declared in a
   component's mounter are shared by people (the returned function is the UI
