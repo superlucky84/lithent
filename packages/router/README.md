@@ -203,7 +203,9 @@ With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility)
 
 Use a route module without a default component for a download or API. Register
 it like any other route in `routes.ts` or use `flatRoutes()`. Enable
-`serverLoaders: true` for server-only code.
+`serverLoaders: true` for server-only code. In this mode, use named re-exports
+such as `export { loader } from './report.server'`. The client build rejects
+`export *` in route modules because it cannot identify server-only exports.
 
 ```ts
 // src/routes/report.ts
@@ -222,12 +224,19 @@ export function action() {
 ```
 
 Pass a `Response` returned by `handler.query(request)` straight to the server
-adapter. A GET or HEAD uses the loader. Other methods use the action. A
-returned leaf loader or action `Response` bypasses rendering even on a route
-with a component. For page data, return an ordinary value or `data(value, init)`.
-Thrown errors use the nearest error boundary. Redirects and `?_data=` requests
-keep their existing behavior. Use native requests for resources so the browser
-can handle the response.
+adapter. On GET or HEAD, a leaf loader can return a `Response` to bypass
+rendering. A componentless resource skips parent page loaders. On a page
+route, a parent loader error takes precedence over the leaf response.
+
+For other methods, the action can return a `Response` directly. For page data,
+return an ordinary value or `data(value, init)`. A loader that returns JSON
+during revalidation after a POST supplies page data and preserves the action
+status and cookies. Thrown errors use the nearest error boundary. Redirects
+and `?_data=` requests keep their existing behavior.
+
+Use `reloadDocument` for native requests so the browser can handle the
+response. Native forms support GET and POST. For PUT, PATCH or DELETE, use
+the router's client-side form or send a `fetch` request.
 
 ```tsx
 <Link to="/report" reloadDocument>Download CSV</Link>
@@ -257,10 +266,16 @@ export function headers({ parentHeaders, loaderHeaders }: Route.HeadersArgs) {
 
 The router walks from the root to the rendered leaf or error boundary.
 By default it overlays loader, action, then error headers on the parent.
-A `headers` function receives those four `Headers` objects (`loaderHeaders`,
+The default merge skips `Content-Type`, `Content-Length` and `Content-Encoding`
+because the server renders a new HTML body.
+
+A `headers` function receives four `Headers` objects (`loaderHeaders`,
 `actionHeaders`, `errorHeaders`, `parentHeaders`) and returns a `HeadersInit`.
-Cookies pass through separately. Middleware can modify the result after
-`await next()`. Send the final `context.headers` with the rendered document.
+It chooses which fields to keep, including fields from `errorHeaders` on
+error pages. Available ancestor functions also run for unmatched URLs and
+lazy route failures. Cookies pass through separately, including cookies set by
+a completed action below the error boundary. Middleware can modify the result
+after `await next()`. Send the final `context.headers` with the rendered document.
 
 ## Route type generation (`+types`)
 
@@ -289,8 +304,10 @@ For an app with these routes, the following calls build encoded paths.
 import { href } from '@lithent/router';
 
 href('/posts/:slug', { slug: 'a/b' }); // /posts/a%2Fb
+href('/posts/:slug', { slug: 'a%2Fb' }); // /posts/a%252Fb
 href('/:lang?/about'); // /about
 href('/files/*', { '*': 'a b/c' }); // /files/a%20b/c
+href('/files/*', { '*': 'a//b/' }); // /files/a//b/
 ```
 
 Unknown patterns and missing required parameters fail type checking. In data

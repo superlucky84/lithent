@@ -1233,13 +1233,21 @@ Files:
 - `docs/router/IMPLEMENT.md` (modified)
 - `packages/router/scripts/check-mutations.mjs` (modified)
 
-## Phase 34 — Integration Test: in progress
+## Phase 34 — Integration Test: done
 
 Refs: RQ-34, RQ-35, RQ-36, DC-44, DC-45, M-22, M-23
 
 - 진입 기준은 회귀 테스트와 변이 정의 완료다. 패키지 빌드를 기준선으로 삼는다.
-- [ ] 양쪽 코어, 브라우저, 크기와 설치 검증을 마치고 문서·체크리스트에 결과를 기록한다.
+- [x] 양쪽 코어, 브라우저, 크기와 설치 검증을 마치고 문서·체크리스트에 결과를 기록한다.
+- Node 24.22.1과 pnpm 12.15.0에서 build:router, typecheck, 변경 소스 ESLint·Prettier, pnpm test:router(기본·concurrent 각 27파일 276건) 통과. M-22·23 Chromium 검증 및 pnpm verify:release 9개 패키지 설치 검증 통과. 배포하지 않았다.
+- pnpm size에서 일반 앱 Brotli 9,209B → 9,237B(+28B, 한도 9,500B). 미사용 href 보간과 서버 헤더 처리 코드는 제거된다. 기본 코어의 선택 기능 deferRender에 대한 기존 번들 경고(O-1)는 유지된다.
+
+Files:
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `packages/router/README.md` (modified)
 
 ## Handoff
 
-- `feat/router-resource-routes-typed-href` 기준 `050eea9`. Phase 33 완료. 다음은 Phase 34 통합 검증과 문서 동기화다.
+- `feat/router-resource-routes-typed-href` 구현과 테스트 기준 `da5b559`. Phase 34 문서·검증 완료. 리뷰 지적 사항을 수정하고 양쪽 코어의 통합 검증을 마쳤다. 원격 푸시와 배포는 하지 않았다.
