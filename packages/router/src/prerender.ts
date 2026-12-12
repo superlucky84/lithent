@@ -4,6 +4,7 @@ import { h } from 'lithent';
 import type { TagFunction } from 'lithent';
 import { renderToString } from 'lithent/ssr';
 import { explodeOptionalSegments } from './match';
+import { discardBody } from './response';
 import type { RouteObject } from './router';
 import type { RouteConfigEntry } from './routes';
 import {
@@ -237,7 +238,10 @@ export const prerenderRoutes = async ({
       base === '/' ? urlPath : urlPath === '/' ? base : `${base}${urlPath}`;
     const reqUrl = new URL(reqPath, origin).href;
     const result = await handler.query(new Request(reqUrl));
-    if (result instanceof Response) continue;
+    if (result instanceof Response) {
+      discardBody(result);
+      continue;
+    }
 
     const bodyHtml = rt.renderToString(
       rt.h(rt.StaticRouterProvider as unknown as TagFunction, {

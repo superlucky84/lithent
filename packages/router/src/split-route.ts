@@ -344,6 +344,9 @@ const keepLineCount = (original: string, replacement: string) => {
   return diff > 0 ? replacement + '\n'.repeat(diff) : replacement;
 };
 
+// ESTree uses Identifier for bare names and Literal for quoted ones.
+const exportName = (node: AstNode) => (node.name ?? node.value) as string;
+
 const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware', 'headers']);
 
 /** Rewrites a destructuring declarator to omit server-only bindings (`loader`, `action`, `middleware`), preserving siblings. */
@@ -460,12 +463,21 @@ export const stripServerLoader = (
     else if (name === 'middleware') hasMiddleware = true;
   };
 
-  // Step 1: find and remove `loader` and `action` exports (function, variable, destructured, or specifier).
+  // Step 1: remove server-only declarations and re-exports.
   for (const stmt of body) {
     if (stmt.type === 'ExportAllDeclaration') {
-      throw new Error(
-        '@lithent/router: serverLoaders cannot safely split "export *" in a route module. Use named re-exports instead.'
-      );
+      if (!isNode(stmt.exported)) {
+        throw new Error(
+          '@lithent/router: serverLoaders cannot safely split "export *" in a route module. Use named re-exports instead.'
+        );
+      }
+      const name = exportName(stmt.exported);
+      if (SERVER_EXPORTS.has(name)) {
+        markServerExport(name);
+        removedStatements.add(stmt);
+        loaderSlices.push(code.slice(stmt.start, stmt.end));
+      }
+      continue;
     }
     if (stmt.type !== 'ExportNamedDeclaration') continue;
     const decl = stmt.declaration as AstNode | null;
@@ -532,11 +544,11 @@ export const stripServerLoader = (
 
     const specifiers = (stmt.specifiers as AstNode[]) || [];
     const serverSpecs = specifiers.filter(
-      s => isNode(s.exported) && SERVER_EXPORTS.has(s.exported.name as string)
+      s => isNode(s.exported) && SERVER_EXPORTS.has(exportName(s.exported))
     );
     if (serverSpecs.length) {
       for (const s of serverSpecs) {
-        markServerExport((s.exported as AstNode).name as string);
+        markServerExport(exportName(s.exported as AstNode));
         loaderSlices.push(
           stmt.source
             ? `${code.slice(s.start, s.end)} from ${code.slice((stmt.source as AstNode).start, (stmt.source as AstNode).end)}`

@@ -171,6 +171,72 @@ describe('resource routes and document headers (#169)', () => {
       expect(result.headers.has(name)).toBe(false);
   });
 
+  it('keeps committed cookies when a boundary reruns a redirecting parent', async () => {
+    const parent = vi
+      .fn()
+      .mockReturnValueOnce('ok')
+      .mockReturnValue(
+        redirect('/login', { headers: { 'Set-Cookie': 'login=1' } })
+      );
+    const handler = createStaticHandler(
+      [
+        {
+          path: '/',
+          loader: parent,
+          children: [
+            {
+              path: 'save',
+              ErrorBoundary: () => null,
+              action: () =>
+                data('saved', {
+                  headers: [
+                    ['Set-Cookie', 'a=1'],
+                    ['Set-Cookie', 'b=2'],
+                    ['ETag', 'stale'],
+                  ],
+                }),
+              middleware: [
+                async (_, next) => {
+                  await next();
+                  throw new Error('after action');
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      { basename: '/app' }
+    );
+    const result = await handler.query(req('/app/save', 'POST'));
+    expect(parent).toHaveBeenCalledTimes(2);
+    expect(result.headers.get('Location')).toBe('/app/login');
+    expect(result.headers.getSetCookie()).toEqual(['login=1', 'a=1', 'b=2']);
+    expect(result.headers.has('ETag')).toBe(false);
+  });
+
+  it.each(['return', 'throw'])(
+    'releases the resource when middleware redirects via %s',
+    async mode => {
+      const cancel = vi.fn();
+      const handler = createStaticHandler([
+        {
+          path: '/',
+          loader: () => new Response(new ReadableStream({ cancel })),
+          middleware: [
+            async (_, next) => {
+              await next();
+              if (mode === 'throw') throw redirect('/login');
+              return redirect('/login');
+            },
+          ],
+        },
+      ]);
+      const result = await handler.query(req('/'));
+      expect(result.headers.get('Location')).toBe('/login');
+      expect(cancel).toHaveBeenCalledOnce();
+    }
+  );
+
   it('lets middleware edit fetched response headers without reading the stream', async () => {
     const upstream = await fetch('data:text/plain,report');
     const handler = createStaticHandler([

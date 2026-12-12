@@ -1248,6 +1248,29 @@ Files:
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 - `packages/router/README.md` (modified)
 
+## Phase 35 — PR #192 리뷰 반영: done
+
+Refs: RQ-37, DC-46, M-24
+
+- 진입 기준은 a05ac34의 리뷰 댓글이다. 누락된 쿠키, 남은 스트림과 namespace 분할을 테스트로 재현한다.
+- [x] 서버·SSG·클라이언트 분할을 수정하고 두 코어에서 검증한다. SSR 응답 변경과 이전 방법을 CHANGELOG에 기록한다.
+- 수정 전 새 회귀 5건 실패·기존 29건 통과, 수정 후 집중 테스트 34건 통과. 최종 pnpm test:router는 기본·concurrent 각 27파일 281건 통과. build:router, typecheck, 변경 소스 ESLint·Prettier와 pnpm size 통과. 일반 앱 Brotli는 9,237B로 유지했다.
+
+Files:
+- `CHANGELOG.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/prerender.ts` (modified)
+- `packages/router/src/response.ts` (added)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/split-route.ts` (modified)
+- `packages/router/src/tests/prerender.test.ts` (modified)
+- `packages/router/src/tests/resources.test.tsx` (modified)
+- `packages/router/src/tests/split-route.test.ts` (modified)
+
 ## Handoff
 
-- `feat/router-resource-routes-typed-href` 구현과 테스트 기준 `da5b559`. Phase 34 문서·검증 완료. 리뷰 지적 사항을 수정하고 양쪽 코어의 통합 검증을 마쳤다. 원격 푸시와 배포는 하지 않았다.
+- `feat/router-resource-routes-typed-href` 수정 전 기준 `a05ac34`. Phase 35 완료. PR #192의 코드 제안 네 건과 SSR 이전 안내를 반영했다.

@@ -61,6 +61,23 @@ import { parseAst } from 'vite';
 import { stripServerLoader } from '../split-route';
 
 describe('AST route module splitting edge cases (DC-31, #151)', () => {
+  it('keeps public namespaces and removes server-only re-exports by name', async () => {
+    const chunk = await buildSplitClient(
+      `export * as helpers from '../helpers';
+       export * as loader from '../private';
+       export * as "headers" from '../private';
+       export { save as "action" } from '../private';`,
+      {
+        'src/helpers.ts': "export const label = 'PUBLIC_HELPER'",
+        'src/private.ts': "export const save = () => 'PRIVATE_DATA'",
+      }
+    );
+    expect(chunk).toContain('PUBLIC_HELPER');
+    expect(chunk).toContain('hasServerLoader');
+    expect(chunk).toContain('hasServerAction');
+    expect(chunk).not.toContain('PRIVATE_DATA');
+  });
+
   it('rejects uninspectable star exports but strips named server re-exports', async () => {
     const files = {
       'src/policy.ts': `

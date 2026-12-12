@@ -12,6 +12,7 @@ import { createLocation } from './history';
 import type { Location } from './history';
 import { matchRoutes } from './match';
 import { findActionMatch, methodNotAllowed } from './action';
+import { discardBody } from './response';
 import { RouterContextProvider } from './route-context';
 import {
   DATA_PARAM,
@@ -375,11 +376,6 @@ const createRequestHandlers = (
   return { fields, captureError, resetForError, runHandler, runLoaders };
 };
 
-const discardBody = (response?: Response) => {
-  if (response?.body && !response.bodyUsed)
-    void response.body.cancel().catch(() => {});
-};
-
 // Fetched responses have immutable headers. Share their original stream
 // without buffering or teeing it when middleware needs writable headers.
 const forMiddleware = (response: Response) =>
@@ -502,6 +498,21 @@ export const createStaticHandler = (
       const { fields, captureError, resetForError, runHandler, runLoaders } =
         createRequestHandlers(matches, requestContext, requestedIds);
 
+      // Both revalidation and error recovery can redirect after an action commits.
+      const loaderRedirect = (redirect: Response) => {
+        const response = toRedirectResponse(
+          redirect,
+          basename,
+          effectiveUrl,
+          location,
+          isDataRequest
+        );
+        for (const { actionHeaders } of fields) {
+          if (actionHeaders) appendCookies(actionHeaders, response.headers);
+        }
+        return response;
+      };
+
       const renderBoundaryError = async (
         error: unknown,
         matchIndex: number
@@ -531,13 +542,7 @@ export const createStaticHandler = (
           : [];
         const redirect = redirectOf(outcomes);
         if (redirect) {
-          return toRedirectResponse(
-            redirect,
-            basename,
-            effectiveUrl,
-            location,
-            false
-          );
+          return loaderRedirect(redirect);
         }
         const { loaderData, errors: loaderErrors } = collect(
           parentMatches,
@@ -641,17 +646,7 @@ export const createStaticHandler = (
         const redirect = redirectOf(outcomes);
         if (redirect) {
           discardBody(resource);
-          const response = toRedirectResponse(
-            redirect,
-            basename,
-            effectiveUrl,
-            location,
-            isDataRequest
-          );
-          for (const { actionHeaders } of fields) {
-            if (actionHeaders) appendCookies(actionHeaders, response.headers);
-          }
-          return response;
+          return loaderRedirect(redirect);
         }
 
         if (isDataRequest) {
@@ -766,6 +761,7 @@ export const createStaticHandler = (
               return returned;
             }
             if (isRedirectResponse(returned)) {
+              discardBody(nextRes);
               innerContext = undefined;
               carrier = undefined;
               return toRedirectResponse(
@@ -783,6 +779,7 @@ export const createStaticHandler = (
           if (!calledNext) return await next();
           return nextRes!;
         } catch (error) {
+          discardBody(nextRes);
           if (isRedirectResponse(error)) {
             innerContext = undefined;
             carrier = undefined;
@@ -794,7 +791,6 @@ export const createStaticHandler = (
               isDataRequest
             );
           }
-          discardBody(nextRes);
           resetForError();
           captureError(item.index, error);
           const normalized = await normalizeThrownError(error);

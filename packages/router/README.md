@@ -204,7 +204,9 @@ With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility)
 Use a route module without a default component for a download or API. Register
 it like any other route in `routes.ts` or use `flatRoutes()`. Enable
 `serverLoaders: true` for server-only code. In this mode, use named re-exports
-such as `export { loader } from './report.server'`. The client build rejects
+such as `export { loader } from './report.server'`. Explicit namespaces such as
+`export * as helpers from './helpers'` expose the entire namespace to the
+client unless its exported name is server-only. The client build rejects bare
 `export *` in route modules because it cannot identify server-only exports.
 
 ```ts
