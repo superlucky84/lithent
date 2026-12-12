@@ -359,11 +359,12 @@ plain.describe('M-4: the sandbox keeps a malicious widget in', () => {
       expect(result.leaks).toEqual([]);
       // Playwright reports frame errors on the page too: the only one is the
       // widget's own uncaught attempt, refused inside the sandbox.
-      // Chromium/WebKit say `Blocked a frame with origin "null"…`; Firefox
+      // Chromium says `Blocked a frame with origin "null"…`, WebKit says
+      // `Sandbox access violation: Blocked a frame at "null"…`, and Firefox
       // says `Permission denied to access property "document" on cross-origin object`.
       expect(result.hostErrors).toEqual([
         expect.stringMatching(
-          /Blocked a frame with origin "null"|Permission denied to access property "document" on cross-origin object/
+          /Blocked a frame (?:with origin|at) "null"|Permission denied to access property "document" on cross-origin object/
         ),
       ]);
       // The uncaught attempt reached the host as a structured LiveError.
