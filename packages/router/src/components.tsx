@@ -247,6 +247,8 @@ export const Outlet: TagFunction = /*#__PURE__*/ mount(renew => {
 }) as unknown as TagFunction;
 
 export type LinkProps = {
+  /** Use a native document request, for example for a resource route. */
+  reloadDocument?: boolean;
   to: To;
   replace?: boolean;
   state?: unknown;
@@ -299,6 +301,7 @@ const useLink = (props: NavLinkProps, children: unknown[], watch?: boolean) => {
   const bind = (router: Router | null) => {
     if (!router) return;
     if (
+      !props.reloadDocument &&
       warmed !== router &&
       (props.preload ?? router.defaultPreload) === 'render'
     ) {
@@ -361,6 +364,7 @@ const useLink = (props: NavLinkProps, children: unknown[], watch?: boolean) => {
       state,
       preventScrollReset,
       preload,
+      reloadDocument,
       viewTransition,
       onClick,
       end,
@@ -370,7 +374,7 @@ const useLink = (props: NavLinkProps, children: unknown[], watch?: boolean) => {
     const target = resolveTo(router, context, to);
     const extra: Record<string, unknown> = {};
 
-    if ((preload ?? router.defaultPreload) === 'intent') {
+    if (!reloadDocument && (preload ?? router.defaultPreload) === 'intent') {
       const schedule = () => {
         cancel();
         if (router.preloadDelay <= 0) router.preloadRoute(target);
@@ -420,6 +424,7 @@ const useLink = (props: NavLinkProps, children: unknown[], watch?: boolean) => {
     const click: ClickHandler = event => {
       if (onClick) (onClick as ClickHandler)(event);
       if (
+        !reloadDocument &&
         !event.defaultPrevented &&
         !event.button &&
         (!rest.target || rest.target === '_self') &&

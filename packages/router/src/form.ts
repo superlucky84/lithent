@@ -14,6 +14,8 @@ import type { FormEncType, FormMethod } from './router';
 import type { To } from './types';
 
 export type FormProps = {
+  /** Submit through the browser instead of the router. */
+  reloadDocument?: boolean;
   method?: FormMethod;
   action?: To;
   encType?: FormEncType;
@@ -60,6 +62,7 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
       replace,
       preventScrollReset,
       viewTransition,
+      reloadDocument,
       onSubmit,
       ...rest
     } = props;
@@ -69,7 +72,7 @@ export const Form = /*#__PURE__*/ mount<FormProps>((renew, props, children) => {
 
     const handleSubmit = (event: SubmitEvent) => {
       if (onSubmit) onSubmit(event);
-      if (event.defaultPrevented) return;
+      if (reloadDocument || event.defaultPrevented) return;
       const form = event.currentTarget as HTMLFormElement;
       const submitter = (event as SubmitEvent).submitter || null;
       const formTarget =

@@ -783,6 +783,7 @@ describe('route module updates in development (DC-25)', () => {
         'action',
         'clientAction',
         'hasServerAction',
+        'headers',
         'middleware',
         'clientMiddleware',
         'shouldRevalidate',

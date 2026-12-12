@@ -1134,13 +1134,48 @@ Files:
 - `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/router/IMPLEMENT.md` (modified)
 
+## Phase 29 — #169 리소스·문서 헤더와 #170 href: done
+
+Refs: RQ-34, RQ-35, DC-42, DC-43, M-20, M-21
+
+- 진입 기준은 0.3.0 계약과 기존 SSR·타입 생성 테스트 확인. 기준선은 pnpm build:sequence 후 라우터 테스트.
+- [x] 서버 응답·오류 헤더·middleware, 분할·HMR, reloadDocument를 구현한다.
+- [x] 경로 보강 선언과 href를 구현한다. 두 기능의 집중 테스트와 빌드 통과 시 종료한다.
+- 기준선 0a4fc4e 라우터 254/254 통과. 변경 후 build:router·typecheck 및 resources/href/typegen 11/11 통과(Node 24.22.1, pnpm 12.15.0).
+
+Files:
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/REQUIREMENTS.md` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/form.ts` (modified)
+- `packages/router/src/href.ts` (added)
+- `packages/router/src/index.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/split-route.ts` (modified)
+- `packages/router/src/tests/href.test.ts` (added)
+- `packages/router/src/tests/resources.test.tsx` (added)
+- `packages/router/src/tests/typegen.test.ts` (modified)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `packages/router/src/typegen.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+
+## Phase 30 — Test Hardening: in progress
+
+Refs: RQ-34, RQ-35, DC-42, DC-43, M-20, M-21
+
+- 진입 기준은 Phase 29 집중 테스트 통과. 같은 테스트를 기준선으로 삼는다.
+- [ ] 스트림·오류·쿠키·경로 인코딩 회귀와 잘못된 호출의 컴파일 실패를 확인하고 변이 검출을 확인한다.
+
+## Phase 31 — Integration Test: planned
+
+Refs: RQ-34, RQ-35, DC-42, DC-43, M-20, M-21
+
+- 진입 기준은 Phase 30 회귀 확인. 패키지 빌드와 타입 검사를 기준선으로 삼는다.
+- [ ] 양쪽 코어 테스트, SSR·Vite 클라이언트 분할, CLI, pnpm size, 배포 검증 결과를 기록하고 README와 수동 확인표를 동기화한다.
+
 ## Handoff
 
-- 완료: `feat/router-controls-and-advanced` 브랜치에서 이슈 `#162`(`shouldRevalidate`·`useBlocker`, RQ-28/DC-38), `#163`(라우트 `middleware`/`clientMiddleware` + `createContext`/`RouterContextProvider` + AST 분할, SSG `prerender`/`prerenderRoutes`, View Transitions `viewTransition`/`useViewTransitionState`, Hash History `createHashHistory`/`createHashRouter`, RQ-29~32/DC-39/DC-40), 1차 리뷰 수정, `<Scripts />` + CSP `nonce` 전파(RQ-33/DC-41, Phase 28), 2차 리뷰 수정(`modulepreload` `nonce`·커스텀 `globalName` XSS 이스케이프·`blocker.ts` 마운트 이전 키 `POP`·SSG 커스텀 `globalName` 중복 방지·`routeAssets` trailing slash·문서 동기화)까지 구현·검증(두 코어 25파일 254건 × 2, 변이 36/36 × 두 코어, `pnpm size` 9,210/9,500B, `verify:release` ALL PASS) 완료.
-- 다음: PR #165 CI 확인 및 머지.
-- 막힌 것: 없음.
-- 기준 커밋: `d2771bb` (`feat/router-controls-and-advanced`)
-
-
-
-
+- `feat/router-resource-routes-typed-href` 기준 `0a4fc4e`. Phase 29 완료. 다음은 Phase 30. 로컬 포트를 열 수 있는 환경에서 Node 테스트를 실행한다.

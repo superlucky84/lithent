@@ -25,7 +25,8 @@ import {
   notFoundState,
   redirectOf,
   redirectUrl,
-  runLoaders,
+  parseRawSearch,
+  runSearchValidator,
   serverRendered,
   settle,
   toDataRoutes,
@@ -33,6 +34,7 @@ import {
 import type {
   DataRouteMatch,
   MiddlewareFunction,
+  Outcome,
   RouteObject,
   Router,
 } from './router';
@@ -88,7 +90,7 @@ export type StaticHandlerContext = {
 };
 
 export type StaticHandler = {
-  /** A redirect, middleware `Response`, or `?_data=` JSON data response comes back as a `Response`; anything else as the context to draw. */
+  /** A resource, redirect, middleware `Response`, or `?_data=` JSON data response comes back as a `Response`; anything else as the context to draw. */
   query(request: Request): Promise<StaticHandlerContext | Response>;
 };
 
@@ -188,6 +190,70 @@ const normalizeThrownError = async (error: unknown): Promise<unknown> => {
     );
   }
   return error;
+};
+
+const headersOf = (value: unknown) =>
+  value instanceof Response
+    ? value.headers
+    : value instanceof DataWithResponseInit && value.init.headers
+      ? new Headers(value.init.headers)
+      : undefined;
+
+// Each child can replace a field without joining incompatible cache policies.
+// Set-Cookie is a list of independent fields, never a comma-joined value.
+const overlay = (parent: Headers, child: Headers) => {
+  child.forEach((value, name) => {
+    if (name !== 'set-cookie') parent.set(name, value);
+  });
+  for (const cookie of getSetCookies(child))
+    parent.append('Set-Cookie', cookie);
+};
+
+type RouteHeaders = {
+  loaderHeaders?: Headers;
+  actionHeaders?: Headers;
+  errorHeaders?: Headers;
+};
+
+const documentHeaders = (
+  matches: DataRouteMatch[],
+  fields: Map<string, RouteHeaders>,
+  errors: StaticHandlerContext['errors']
+) => {
+  let parentHeaders = new Headers();
+  for (const { route } of matches) {
+    const {
+      loaderHeaders = new Headers(),
+      actionHeaders = new Headers(),
+      errorHeaders = new Headers(),
+    } = fields.get(route.id) || {};
+    if (route.headers) {
+      const cookies = [
+        parentHeaders,
+        loaderHeaders,
+        actionHeaders,
+        errorHeaders,
+      ].flatMap(getSetCookies);
+      parentHeaders = new Headers(
+        route.headers({
+          parentHeaders,
+          loaderHeaders,
+          actionHeaders,
+          errorHeaders,
+        })
+      );
+      const present = new Set(getSetCookies(parentHeaders));
+      for (const cookie of cookies) {
+        if (!present.has(cookie)) parentHeaders.append('Set-Cookie', cookie);
+      }
+    } else {
+      overlay(parentHeaders, loaderHeaders);
+      overlay(parentHeaders, actionHeaders);
+      overlay(parentHeaders, errorHeaders);
+    }
+    if (errors && Object.hasOwn(errors, route.id)) break;
+  }
+  return parentHeaders;
 };
 
 export const createStaticHandler = (
@@ -292,6 +358,101 @@ export const createStaticHandler = (
 
       const requestContext = new RouterContextProvider();
 
+      const fields = new Map<string, RouteHeaders>();
+      const headersFor = (id: string) => {
+        let entry = fields.get(id);
+        if (!entry) fields.set(id, (entry = {}));
+        return entry;
+      };
+      const captureError = (index: number, error: unknown) => {
+        const headers = headersOf(error);
+        if (headers) {
+          const id = matches[boundaryIndex(matches, index)].route.id;
+          headersFor(id).errorHeaders = headers;
+        }
+      };
+
+      // Only document requests can return a resource. Keep the body untouched
+      // until that decision is made, since settle() normally consumes Responses.
+      const runHandler = async (
+        index: number,
+        kind: 'loaderHeaders' | 'actionHeaders',
+        run: () => unknown,
+        resource: boolean
+      ): Promise<Outcome> => {
+        try {
+          const value = await run();
+          if (
+            resource &&
+            value instanceof Response &&
+            !isRedirectResponse(value)
+          ) {
+            return { value };
+          }
+          const headers = headersOf(value);
+          if (headers) headersFor(matches[index].route.id)[kind] = headers;
+          return settle(() => value);
+        } catch (error) {
+          captureError(index, error);
+          return settle(() => {
+            throw error;
+          });
+        }
+      };
+
+      const runLoaders = async (
+        active: DataRouteMatch[],
+        req: Request,
+        searchData: Record<string, unknown>,
+        document = false
+      ) => {
+        const raw = parseRawSearch(new URL(req.url).search);
+        const last = active.length - 1;
+        const load = (m: DataRouteMatch, i: number) =>
+          runHandler(
+            i,
+            'loaderHeaders',
+            async () => {
+              const { validateSearch, loader, id } = m.route;
+              let search: unknown;
+              if (validateSearch) {
+                search = await runSearchValidator(validateSearch, raw);
+                searchData[id] = search;
+              }
+              if (!loader || (requestedIds?.size && !requestedIds.has(id)))
+                return KEEP;
+              return loader({
+                params: m.params,
+                request: req,
+                search: search as never,
+                context: requestContext,
+              });
+            },
+            document && i === last
+          );
+
+        // Resource modules need no parent page data. A component-less leaf
+        // returning ordinary data still participates in normal SSR.
+        if (
+          document &&
+          !active[last].route.Component &&
+          active[last].route.loader
+        ) {
+          const leaf = await load(active[last], last);
+          if (
+            'redirect' in leaf ||
+            ('value' in leaf && leaf.value instanceof Response)
+          ) {
+            return [leaf];
+          }
+          return [
+            ...(await Promise.all(active.slice(0, last).map(load))),
+            leaf,
+          ];
+        }
+        return Promise.all(active.map(load));
+      };
+
       const renderBoundaryError = async (
         error: unknown,
         matchIndex: number
@@ -317,13 +478,7 @@ export const createStaticHandler = (
           : effectiveRequest;
         const parentMatches = matches.slice(0, bIdx);
         const outcomes = parentMatches.length
-          ? await runLoaders(
-              parentMatches,
-              getReq,
-              () => true,
-              searchData,
-              requestContext
-            )
+          ? await runLoaders(parentMatches, getReq, searchData)
           : [];
         const redirect = redirectOf(outcomes);
         if (redirect) {
@@ -351,7 +506,7 @@ export const createStaticHandler = (
           actionData: null,
           searchData,
           errors: merged,
-          headers: responseHeaders,
+          headers: documentHeaders(matches, fields, merged),
           statusCode: isRouteErrorResponse(first) ? first.status : 500,
         };
       };
@@ -381,19 +536,17 @@ export const createStaticHandler = (
             );
           }
 
-          let actionHeaders: Headers | undefined;
-          const actionOutcome = await settle(async () => {
-            const raw = await targetMatch.route.action!({
-              params: targetMatch.params,
-              request: effectiveRequest,
-              context: requestContext,
-            });
-            if (raw instanceof Response) actionHeaders = raw.headers;
-            else if (raw instanceof DataWithResponseInit && raw.init.headers) {
-              actionHeaders = new Headers(raw.init.headers);
-            }
-            return raw;
-          });
+          const actionOutcome = await runHandler(
+            matches.indexOf(targetMatch),
+            'actionHeaders',
+            () =>
+              targetMatch.route.action!({
+                params: targetMatch.params,
+                request: effectiveRequest,
+                context: requestContext,
+              }),
+            !isDataRequest
+          );
 
           if ('redirect' in actionOutcome) {
             return toRedirectResponse(
@@ -411,9 +564,10 @@ export const createStaticHandler = (
             );
           }
 
+          if (actionOutcome.value instanceof Response)
+            return actionOutcome.value;
           actionData = { [targetMatch.route.id]: actionOutcome.value };
           actionStatus = actionOutcome.status;
-          if (actionHeaders) mergeHeaders(actionHeaders, responseHeaders);
 
           if (isDataRequest) {
             return jsonDataResponse(
@@ -423,7 +577,7 @@ export const createStaticHandler = (
                 errors: null,
               },
               actionStatus || 200,
-              actionHeaders
+              fields.get(targetMatch.route.id)?.actionHeaders
             );
           }
 
@@ -434,12 +588,8 @@ export const createStaticHandler = (
         const outcomes = await runLoaders(
           matches,
           loaderRequest,
-          m =>
-            requestedIds && requestedIds.size > 0
-              ? requestedIds.has(m.route.id)
-              : true,
           searchData,
-          requestContext
+          !isDataRequest
         );
         const redirect = redirectOf(outcomes);
         if (redirect) {
@@ -481,6 +631,9 @@ export const createStaticHandler = (
           );
         }
 
+        const leaf = outcomes[outcomes.length - 1];
+        if ('value' in leaf && leaf.value instanceof Response)
+          return leaf.value;
         const { loaderData, errors } = collect(matches, outcomes, {});
         const first = errors && errors[Object.keys(errors)[0]];
         return {
@@ -491,7 +644,7 @@ export const createStaticHandler = (
           actionData,
           searchData,
           errors,
-          headers: responseHeaders,
+          headers: documentHeaders(matches, fields, errors),
           statusCode: errors
             ? isRouteErrorResponse(first)
               ? first.status
@@ -588,6 +741,7 @@ export const createStaticHandler = (
               isDataRequest
             );
           }
+          captureError(item.index, error);
           const normalized = await normalizeThrownError(error);
           return wrapInner(await renderBoundaryError(normalized, item.index));
         }

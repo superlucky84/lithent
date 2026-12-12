@@ -51,7 +51,7 @@ export type {
 // runs `routes.ts` in Node, serves the routes as a virtual module that server
 // and browser share, writes a manifest of each route's chunk and CSS for the
 // server, reloads the page when the routes change, optionally splits
-// server-only `loader`/`action`/`middleware` exports out of client route
+// server-only `loader`/`action`/`middleware`/`headers` exports out of client route
 // modules (`serverLoaders: true`, DC-31, DC-35, DC-39), generates per-route
 // `+types` definitions (`typegen`, DC-37), and optionally prerenders static
 // HTML/data files during production builds (`prerender`, DC-39). In
@@ -61,7 +61,7 @@ export type LithentRouterOptions = {
   /** Where `root.tsx`, `routes.ts` and the route files live (DC-12). */
   appDirectory?: string;
   /**
-   * Opt-in (DC-31, #151): strip `loader`/`action`/`middleware` and their
+   * Opt-in (DC-31, #151): strip `loader`/`action`/`middleware`/`headers` and their
    * server-only imports from client route modules so they run only on the
    * server and client navigations fetch `?_data=`. Defaults to `false`.
    */
@@ -103,6 +103,7 @@ const ROUTE_EXPORTS = [
   'action',
   'clientAction',
   'hasServerAction',
+  'headers',
   'middleware',
   'clientMiddleware',
   'shouldRevalidate',
@@ -231,6 +232,7 @@ export const routeModuleUpdated = (ids, mod, ownSource, reload) => {
       route.action = mod.action;
       route.clientAction = mod.clientAction;
       route.hasServerAction = mod.hasServerAction;
+      route.headers = mod.headers;
       route.middleware = mod.middleware;
       route.clientMiddleware = mod.clientMiddleware;
       route.shouldRevalidate = mod.shouldRevalidate;
@@ -478,7 +480,12 @@ const lithentRouter = ({
             }
           : {}
       );
-      if (!result.hasLoader && !result.hasAction && !result.hasMiddleware) {
+      if (
+        !result.hasLoader &&
+        !result.hasAction &&
+        !result.hasMiddleware &&
+        !result.hasHeaders
+      ) {
         return null;
       }
       return { code: result.code, map: null };
@@ -531,8 +538,9 @@ const lithentRouter = ({
         if (!typegenOutDir) return false;
         const norm = normalizePath(file);
         return (
-          norm.startsWith(normalizePath(typegenOutDir) + '/') &&
-          /(?:^|\/)\+types\/[^/]+\.d\.ts$/.test(norm)
+          norm === normalizePath(join(typegenOutDir, '+register.d.ts')) ||
+          (norm.startsWith(normalizePath(typegenOutDir) + '/') &&
+            /(?:^|\/)\+types\/[^/]+\.d\.ts$/.test(norm))
         );
       };
       // `routes.ts` (or a file it imports) edited, or a route file added or

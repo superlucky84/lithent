@@ -1,3 +1,6 @@
+/** Augmented by the generated +register.d.ts in framework mode. */
+export interface Register {}
+export { href } from './href';
 export { matchRoutes, matchPath } from './match';
 export { resolvePath, createPath, parsePath } from './path';
 export {
@@ -101,6 +104,8 @@ export type {
   ActionFunctionArgs,
   ClientActionFunction,
   ClientActionFunctionArgs,
+  HeadersArgs,
+  HeadersFunction,
   MiddlewareFunction,
   MiddlewareFunctionArgs,
   ClientMiddlewareFunction,

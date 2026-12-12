@@ -344,7 +344,7 @@ const keepLineCount = (original: string, replacement: string) => {
   return diff > 0 ? replacement + '\n'.repeat(diff) : replacement;
 };
 
-const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware']);
+const SERVER_EXPORTS = new Set(['loader', 'action', 'middleware', 'headers']);
 
 /** Rewrites a destructuring declarator to omit server-only bindings (`loader`, `action`, `middleware`), preserving siblings. */
 const stripServerExportsFromDeclarator = (
@@ -424,12 +424,13 @@ export type SplitRouteResult = {
   hasLoader: boolean;
   hasAction: boolean;
   hasMiddleware: boolean;
+  hasHeaders: boolean;
   /** Raw source slice(s) of stripped server exports and exclusive helpers, for dev HMR hashing. */
   loaderSource: string;
 };
 
 /**
- * Removes `loader`, `action`, and `middleware` exports and top-level
+ * Removes `loader`, `action`, `headers`, and `middleware` exports and top-level
  * declarations/imports reachable only from them (taint + mark-and-sweep
  * reachability). Returns `hasLoader: false, hasAction: false,
  * hasMiddleware: false` untouched when none are exported.
@@ -450,10 +451,12 @@ export const stripServerLoader = (
   let hasLoader = false;
   let hasAction = false;
   let hasMiddleware = false;
+  let hasHeaders = false;
 
   const markServerExport = (name: string) => {
     if (name === 'loader') hasLoader = true;
     else if (name === 'action') hasAction = true;
+    else if (name === 'headers') hasHeaders = true;
     else if (name === 'middleware') hasMiddleware = true;
   };
 
@@ -561,12 +564,13 @@ export const stripServerLoader = (
     }
   }
 
-  if (!hasLoader && !hasAction && !hasMiddleware) {
+  if (!hasLoader && !hasAction && !hasMiddleware && !hasHeaders) {
     return {
       code,
       hasLoader: false,
       hasAction: false,
       hasMiddleware: false,
+      hasHeaders: false,
       loaderSource: '',
     };
   }
@@ -800,7 +804,7 @@ export const stripServerLoader = (
 
   const loaderSource = loaderSlices.join('\n');
   const devHash =
-    (hasLoader || hasMiddleware) && options.hash
+    (hasLoader || hasMiddleware || hasHeaders) && options.hash
       ? options.hash(loaderSource)
       : '';
   const trailerLines: string[] = [];
@@ -818,6 +822,7 @@ export const stripServerLoader = (
     hasLoader,
     hasAction,
     hasMiddleware,
+    hasHeaders,
     loaderSource,
   };
 };

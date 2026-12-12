@@ -200,6 +200,15 @@ export type RevalidationInfo = Partial<NavigationSubmission> & {
  */
 export type RouteComponent = (props: never, children?: never) => unknown;
 
+/** Document response headers for this route and its nearest rendered ancestor. */
+export type HeadersArgs = {
+  loaderHeaders: Headers;
+  actionHeaders: Headers;
+  parentHeaders: Headers;
+  errorHeaders: Headers;
+};
+export type HeadersFunction = (args: HeadersArgs) => HeadersInit;
+
 /** What a route's `lazy()` resolves to: a route module. */
 export type RouteModule = {
   default?: RouteComponent;
@@ -211,6 +220,7 @@ export type RouteModule = {
   clientAction?: ClientActionFunction<never>;
   /** Set by `@lithent/router/vite` when `serverLoaders: true` strips `action` from the client bundle. */
   hasServerAction?: boolean;
+  headers?: HeadersFunction;
   middleware?: MiddlewareFunction[];
   clientMiddleware?: ClientMiddlewareFunction[];
   shouldRevalidate?: ShouldRevalidateFunction;
@@ -243,6 +253,7 @@ export type RouteObject = {
   clientAction?: ClientActionFunction<never>;
   /** Marks a route whose `action` runs only on the server and is called via `?_data=` POST (DC-35, #149). */
   hasServerAction?: boolean;
+  headers?: HeadersFunction;
   /** Server-side request middleware chain executed parent -> child (DC-39, #163). */
   middleware?: MiddlewareFunction[];
   /** Browser-side navigation/submission middleware chain executed parent -> child (DC-39, #163). */
@@ -529,38 +540,6 @@ export const runSearchValidator = (
   return isThenable(res)
     ? Promise.resolve(res).then(unwrapStandard)
     : unwrapStandard(res);
-};
-
-/** The matches' loaders (those `rerun` picks) after their lazy modules, all at once. */
-export const runLoaders = (
-  matches: DataRouteMatch[],
-  request: Request,
-  rerun: (match: DataRouteMatch, index: number) => boolean,
-  searchData?: Record<string, unknown>,
-  context: RouterContextProvider = new RouterContextProvider()
-) => {
-  const raw = parseRawSearch(new URL(request.url).search);
-  return Promise.all(
-    matches.map((m, i) =>
-      settle(async () => {
-        await loadLazy(m.route);
-        let search: unknown;
-        if (m.route.validateSearch) {
-          search = await runSearchValidator(m.route.validateSearch, raw);
-          if (searchData) searchData[m.route.id] = search;
-        }
-        const { loader } = m.route;
-        return loader && rerun(m, i)
-          ? loader({
-              params: m.params,
-              request,
-              search: search as never,
-              context,
-            })
-          : KEEP;
-      })
-    )
-  );
 };
 
 export type ClientMiddlewareResult =
