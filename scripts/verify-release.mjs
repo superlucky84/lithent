@@ -643,17 +643,26 @@ const routerProbe = (load, lithent, ssr) => `
   }
   const { h, mount } = ${lithent};
   const { renderToString } = ${ssr};
-  const { Outlet } = ${load}('@lithent/router');
+  const { Outlet, href, data } = ${load}('@lithent/router');
   const server = ${load}('@lithent/router/server');
+  const report = href('/report/:id', { id: 'a b' });
+  assert.equal(report, '/report/a%20b');
+  const resource = await server.createStaticHandler([{
+    path: '/report/:id', loader: ({ params }) => new Response(params.id),
+  }]).query(new Request('http://localhost' + report));
+  assert.equal(await resource.text(), 'a b');
   const Root = mount(() => () => h('main', {}, h(Outlet, {})));
   const Page = mount((_renew, props) => () => h('p', {}, props.loaderData));
   const routes = [{ path: '/', Component: Root, children: [
-    { path: ':name', Component: Page, loader: ({ params }) => 'hello ' + params.name },
+    { path: ':name', Component: Page,
+      loader: ({ params }) => data('hello ' + params.name, { headers: { ETag: '"page"' } }),
+      headers: ({ loaderHeaders }) => loaderHeaders },
   ] }];
   const context = await server.createStaticHandler(routes).query(new Request('http://localhost/router'));
   const html = renderToString(h(server.StaticRouterProvider, { context }));
   assert(html.includes('<main><p>hello router</p></main>'), html);
   assert.equal(context.statusCode, 200);
+  assert.equal(context.headers.get('ETag'), '"page"');
   assert.match(server.serializeHydrationData(context), /hello router/);
   const missing = await server.createStaticHandler(routes).query(new Request('http://localhost/a/b'));
   assert.equal(missing.statusCode, 404);
@@ -713,7 +722,9 @@ const title: string = props.loaderData.title;
 // @ts-expect-error loader data keeps its type.
 const wrong: number = props.loaderData.title;
 const memory = router.createMemoryRouter([{ path: '/', loader }]);
-const handler: server.StaticHandler = server.createStaticHandler([{ path: '/' }]);
+const path = router.href('/report/:id', { id: '1' });
+const headers: router.HeadersFunction = ({ parentHeaders }) => parentHeaders;
+const handler: server.StaticHandler = server.createStaticHandler([{ path, headers }]);
 const entries: routes.RouteConfigEntry[] = [routes.route('a', 'routes/a.tsx')];
 const flat: Promise<routes.RouteConfigEntry[]> = fsRoutes.flatRoutes({ rootDirectory: 'routes' });
 const plugin = vite.default({ appDirectory: 'app' });

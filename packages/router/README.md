@@ -190,7 +190,7 @@ share one core across `@lithent/router`, `lithent/ssr`, `lithent/helper`, and
 
 With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility):
 
-- `loader`, `action`, and their server-only imports are stripped from client
+- `loader`, `action`, `middleware`, `headers`, and their server-only imports are stripped from client
   route chunks and run only on the server.
 - Client navigations batch server loaders into a single `?_data=` GET request,
   and server actions submit via `?_data=` POST/PUT/PATCH/DELETE — both answered
@@ -198,6 +198,69 @@ With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility)
 - Export `clientLoader({ params, request, serverLoader, search })` (with
   optional `clientLoader.hydrate = true`) and
   `clientAction({ params, request, serverAction })` for browser-side logic.
+
+## Resource routes and document headers
+
+Use a route module without a default component for a download or API. Register
+it like any other route in `routes.ts` or use `flatRoutes()`. Enable
+`serverLoaders: true` for server-only code.
+
+```ts
+// src/routes/report.ts
+export function loader() {
+  return new Response('name,total\nAda,42\n', {
+    headers: {
+      'Content-Type': 'text/csv',
+      'Content-Disposition': 'attachment; filename="report.csv"',
+    },
+  });
+}
+
+export function action() {
+  return Response.json({ accepted: true }, { status: 202 });
+}
+```
+
+Pass a `Response` returned by `handler.query(request)` straight to the server
+adapter. A GET or HEAD uses the loader. Other methods use the action. A
+returned leaf loader or action `Response` bypasses rendering even on a route
+with a component. For page data, return an ordinary value or `data(value, init)`.
+Thrown errors use the nearest error boundary. Redirects and `?_data=` requests
+keep their existing behavior. Use native requests for resources so the browser
+can handle the response.
+
+```tsx
+<Link to="/report" reloadDocument>Download CSV</Link>
+<Form action="/report" method="post" reloadDocument>
+  <button type="submit">Request report</button>
+</Form>
+```
+
+On a page route, return headers with `data()` and optionally export `headers`
+to select the document headers at each level.
+
+```ts
+import { data } from '@lithent/router';
+import type { Route } from './+types/posts';
+
+export function loader() {
+  return data({ posts: [] }, { headers: { ETag: '"posts-v1"' } });
+}
+
+export function headers({ parentHeaders, loaderHeaders }: Route.HeadersArgs) {
+  const result = new Headers(parentHeaders);
+  const etag = loaderHeaders.get('ETag');
+  if (etag) result.set('ETag', etag);
+  return result;
+}
+```
+
+The router walks from the root to the rendered leaf or error boundary.
+By default it overlays loader, action, then error headers on the parent.
+A `headers` function receives those four `Headers` objects (`loaderHeaders`,
+`actionHeaders`, `errorHeaders`, `parentHeaders`) and returns a `HeadersInit`.
+Cookies pass through separately. Middleware can modify the result after
+`await next()`. Send the final `context.headers` with the rendered document.
 
 ## Route type generation (`+types`)
 
@@ -217,6 +280,23 @@ to `.gitignore`):
   }
 }
 ```
+
+The generated `+register.d.ts` in the output directory also types `href()`
+with all route patterns. Pass its result to `Link`, `navigate`, or `redirect`.
+For an app with these routes, the following calls build encoded paths.
+
+```ts
+import { href } from '@lithent/router';
+
+href('/posts/:slug', { slug: 'a/b' }); // /posts/a%2Fb
+href('/:lang?/about'); // /about
+href('/files/*', { '*': 'a b/c' }); // /files/a%20b/c
+```
+
+Unknown patterns and missing required parameters fail type checking. In data
+mode without generated types, `href` accepts a string pattern and an optional
+parameter map. Missing required values and dot segments (`.`, `..`) throw at
+runtime. Existing string destinations still work.
 
 Then import `Route` directly in each route module:
 
@@ -238,7 +318,7 @@ export default mount<Route.ComponentProps>((_renew, props) => () => (
 ```
 
 Generated namespaces provide `Route.LoaderArgs`, `Route.ClientLoaderArgs`,
-`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.MiddlewareArgs`,
+`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.HeadersArgs`, `Route.MiddlewareArgs`,
 `Route.ClientMiddlewareArgs`, `Route.ShouldRevalidateFunctionArgs`,
 `Route.ComponentProps`, `Route.ErrorBoundaryProps`, and `Route.MetaArgs` with
 typed `params`, `search`, `loaderData`, `actionData`, and parent `matches` —
@@ -349,7 +429,7 @@ import {
 import { renderToString } from 'lithent/ssr';
 
 const context = await createStaticHandler(routes).query(request);
-if (context instanceof Response) return context; // redirect or ?_data= response
+if (context instanceof Response) return context; // resource, redirect, middleware or ?_data= response
 const html = renderToString(<StaticRouterProvider context={context} />);
 const data = serializeHydrationData(context); // for createBrowserRouter's hydrationData
 // respond with context.statusCode and context.headers, read after rendering
