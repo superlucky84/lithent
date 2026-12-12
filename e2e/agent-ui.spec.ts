@@ -337,7 +337,10 @@ plain.describe('M-4: the sandbox keeps a malicious widget in', () => {
     'parent DOM': 'blocked: SecurityError',
     'parent localStorage': 'blocked: SecurityError',
     localStorage: 'blocked: SecurityError',
-    cookie: 'blocked: SecurityError',
+    // Chromium/Firefox throw SecurityError on document.cookie in a sandboxed
+    // opaque-origin iframe; WebKit follows HTML's cookie-averse rule and
+    // returns an empty string (never exposing the host's "secret=1" cookie).
+    cookie: expect.stringMatching(/^(blocked: SecurityError|allowed: )$/),
     'top location': 'blocked: SecurityError',
   };
   const untouched = {
@@ -356,8 +359,12 @@ plain.describe('M-4: the sandbox keeps a malicious widget in', () => {
       expect(result.leaks).toEqual([]);
       // Playwright reports frame errors on the page too: the only one is the
       // widget's own uncaught attempt, refused inside the sandbox.
+      // Chromium/WebKit say `Blocked a frame with origin "null"…`; Firefox
+      // says `Permission denied to access property "document" on cross-origin object`.
       expect(result.hostErrors).toEqual([
-        expect.stringMatching(/Blocked a frame with origin "null"/),
+        expect.stringMatching(
+          /Blocked a frame with origin "null"|Permission denied to access property "document" on cross-origin object/
+        ),
       ]);
       // The uncaught attempt reached the host as a structured LiveError.
       const error = await page.evaluate(() => window.liveUi.current!.errors[0]);
