@@ -1,3 +1,4 @@
+import { createPath } from './path';
 import { mountCallback, useRenew } from 'lithent';
 import { appLocation, routerOf } from './context';
 import { memoryHistoryIndex } from './history';
@@ -51,6 +52,13 @@ type BlockerStore = {
 // Lazily instantiated on first `useBlocker()` call so apps that don't use
 // navigation blockers tree-shake this module to 0B (DC-38, #162).
 let stores: WeakMap<Router, BlockerStore> | undefined;
+
+/** No predicates or controls escape to the inspector. */
+export const inspectBlockers = (router: Router) =>
+  Array.from(stores?.get(router)?.entries ?? [], ({ state, location }) => ({
+    state,
+    destination: location && createPath(location),
+  }));
 
 const clearBlocked = (store: BlockerStore) => {
   store.pending = null;

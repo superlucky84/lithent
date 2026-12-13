@@ -61,6 +61,64 @@ import { parseAst } from 'vite';
 import { stripServerLoader } from '../split-route';
 
 describe('AST route module splitting edge cases (DC-31, #151)', () => {
+  it('keeps public namespaces and removes server-only re-exports by name', async () => {
+    const chunk = await buildSplitClient(
+      `export * as helpers from '../helpers';
+       export * as loader from '../private';
+       export * as "headers" from '../private';
+       export { save as "action" } from '../private';`,
+      {
+        'src/helpers.ts': "export const label = 'PUBLIC_HELPER'",
+        'src/private.ts': "export const save = () => 'PRIVATE_DATA'",
+      }
+    );
+    expect(chunk).toContain('PUBLIC_HELPER');
+    expect(chunk).toContain('hasServerLoader');
+    expect(chunk).toContain('hasServerAction');
+    expect(chunk).not.toContain('PRIVATE_DATA');
+  });
+
+  it('rejects uninspectable star exports but strips named server re-exports', async () => {
+    const files = {
+      'src/policy.ts': `
+      export const loader = () => new Response('PRIVATE_BODY');
+      export const headers = () => ({ETag:'PRIVATE_POLICY'});
+      export const handle = 'PUBLIC_HANDLE';
+    `,
+    };
+    await expect(
+      buildSplitClient("export * from '../policy'", files)
+    ).rejects.toThrow(/export \*/);
+    const chunk = await buildSplitClient(
+      "export { loader, headers, handle } from '../policy'",
+      files
+    );
+    expect(chunk).toContain('PUBLIC_HANDLE');
+    expect(chunk).toContain('hasServerLoader');
+    expect(chunk).not.toContain('PRIVATE_');
+  });
+
+  it('removes headers-only imports and component-less resource handlers (#169)', async () => {
+    const headersChunk = await buildSplitClient(
+      `
+      import { secret } from '../policy';
+      export function headers() { return {ETag:secret}; }
+      export default function Page(){return 'PAGE_OK'}
+    `,
+      { 'src/policy.ts': "export const secret = 'SERVER_POLICY';" }
+    );
+    expect(headersChunk).not.toContain('SERVER_POLICY');
+    expect(headersChunk).toContain('PAGE_OK');
+    const resourceChunk = await buildSplitClient(`
+      export const loader = () => new Response('SERVER_GET');
+      export const action = () => new Response('SERVER_POST');
+    `);
+    expect(resourceChunk).not.toContain('SERVER_GET');
+    expect(resourceChunk).not.toContain('SERVER_POST');
+    expect(resourceChunk).toContain('hasServerLoader');
+    expect(resourceChunk).toContain('hasServerAction');
+  });
+
   it('strips export async function loader() and its transitive server-only helpers', async () => {
     const chunk = await buildSplitClient(
       `import { readFileSync } from 'node:fs';
@@ -304,4 +362,15 @@ export default function Page() { return 'UI'; }
     expect(res.code).toContain('export const clientMiddleware');
     expect(res.code).toContain('export default function Page');
   });
+});
+
+it('preserves HydrateFallback while splitting the server loader', async () => {
+  const code = await buildSplitClient(`
+    export function loader() { return 'SERVER_ONLY_VALUE'; }
+    export function HydrateFallback() { return 'CLIENT_WAIT_VIEW'; }
+    export default function Page() { return null; }
+  `);
+  expect(code).toContain('HydrateFallback');
+  expect(code).toContain('CLIENT_WAIT_VIEW');
+  expect(code).not.toContain('SERVER_ONLY_VALUE');
 });

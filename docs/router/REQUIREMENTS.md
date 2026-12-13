@@ -1,8 +1,7 @@
 # REQUIREMENTS — 공식 라우터 (`@lithent/router`)
 
-- 브랜치: `feat/router-controls-and-advanced` / 기준 커밋 `6222b66`
-- 작성일: 2026-11-26 (갱신: 2026-12-11)
-- 상태: **Phase 24~28 완료 (후속 이슈 #162·#163 + `<Scripts />` 완료; Phase 1~28 완료)** — 확정: DC-1~DC-41 ([DESIGN.md](./DESIGN.md) §15)
+- 작성일: 2026-11-26 (갱신: 2026-12-13)
+- 공통 요구사항과 Phase 0~35의 이력을 유지한다. #171·#172의 기능별 범위는 [주제별 문서와 이전 단계 번호](./README.md)에서 확인한다.
 - 관련 문서: [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 출처: 사용자 대화 (2026-11-26, 후속 2026-12-06). 처음 제시된 과제: "공식 라우터 (`@lithent/router`) — express 템플릿이 state-ref로
   routeStore를 직접 만들어 쓴다. 중첩 라우트, 데이터 로더, 코드 스플리팅을 갖추고 concurrent 렌더링과 맞물리게 한다"
@@ -121,6 +120,11 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 | RQ-31 | View Transitions(#163, DC-39): `<Link>`·`<NavLink>`·`<Form>`·`navigate()`·`submit()`의 `viewTransition?: boolean` 옵션이 `document.startViewTransition` 지원 브라우저에서 커밋을 트랜지션으로 감싸고 미지원 환경에서는 무오류로 일반 커밋한다. `useViewTransitionState(to)`(및 `createRouterHooks` 바인딩)가 대상 경로로 전환 중인 동안 `{ value: true }`를 노출하며 미사용 앱은 0B로 tree-shake된다 | `advanced-features.test.tsx`(두 코어 + SSR), 변이 검사, M-18 |
 | RQ-32 | Hash History(#163, DC-39): `createHashHistory()` 및 `createHashRouter(routes, options)`가 코어 라우터 엔진을 공유하면서 URL hash(`#/path`) 기반 라우팅과 `<Link>`/`<Form>`의 `#/` href 생성을 지원한다. 미사용 앱은 0B로 tree-shake된다 | `advanced-features.test.tsx`(두 코어), 변이 검사, `pnpm size`, M-18 |
 | RQ-33 | `<Scripts />` & CSP `nonce`(DC-41): 루트 `Layout`에서 `<Scripts nonce? entry? globalName? crossOrigin? />`가 SSR 시 직렬화된 hydration 데이터(`window.__lithentRouterState`), 매치된 라우트의 `<link rel="modulepreload">`(`StaticRouterProvider` `manifest`·`assetsBase`), 클라이언트 엔트리 `<script type="module">`을 선언적으로 출력하고 `StaticRouterProvider`의 기본 `nonce`를 `<Scripts />`·`<ScrollRestoration />`로 전파한다. 브라우저 hydration에서는 서버 스크립트 노드를 경고·재실행 없이 보존하며, SSG `prerenderRoutes()`가 `<Scripts />`가 이미 삽입한 hydration 스크립트를 중복 주입하지 않는다. 미사용 앱은 0B로 tree-shake된다 | `scripts.test.tsx`·`prerender.test.ts`(두 코어 + SSR + hydration), 변이 검사, `pnpm size`, M-19 |
+| RQ-34 | #169 리소스 라우트와 문서 헤더. UI 없는 모듈의 GET/HEAD loader, 변경 요청 action 및 명시적으로 반환한 Response를 스트림 그대로 전달한다. 라우트 headers()로 문서 응답을 구성하고 기존 middleware·redirect·데이터 요청 계약을 유지한다. Link/Form의 reloadDocument, 서버 전용 분할, Route.HeadersArgs 포함 | DC-42, M-20 |
+| RQ-35 | #170 타입 안전한 href(). routes.ts·flatRoutes()의 전체 경로와 필수·선택·splat 매개변수를 +types로 검사하고 URI를 인코딩한다. 타입 생성 없는 앱과 기존 문자열 API를 유지한다. 두 이슈 모두 코어 변경·의존성 추가·데이터 이전 없이 구현하며 서버 로직과 미사용 href는 클라이언트 0B, ROUTER_TYPICAL ≤ 9,500B | DC-43, M-21 |
+| RQ-36 | #169·170 리뷰 보완. 서버 전용 재수출 차단(C-1), 부모 오류·POST 응답 우선순위(C-2·3), 오류 시 쿠키·캐시 분리와 수정 가능한 middleware 헤더(C-4~6), 경로 왕복·초기 오류 헤더·네이티브 폼 메서드(W-1~3)를 보장한다 | DC-44, DC-45, M-22, M-23 |
+| RQ-37 | PR #192 후속. 오류 경계 재실행 중 부모 redirect에도 action 쿠키를 보존하고, middleware redirect와 SSG가 버리는 스트림을 취소한다. 서버 전용 분할은 이름이 있는 namespace 재수출을 구별한다 | DC-46, M-24 |
+| RQ-42 | #171·#172에서 두 코어 소스를 수정하거나 런타임 의존성을 추가하지 않는다. 미사용 훅·서버 도구·개발 패널 비용은 0B다. 일반 앱은 Brotli 9,500B 이내다. 두 코어 테스트·변이와 배포 형식·타입 검사를 통과한다 | DC-52, M-29 |
 
 ## 3. 비목표 (1차 · 후속 현황)
 
@@ -168,6 +172,7 @@ SSR과의 연결 — 을 공식 패키지로 메운다. 템플릿마다 라우�
 
 ## 5. 이전(migration)
 
+- #171·#172 도입 시 기존 설정과 저장 데이터의 이전은 필요 없다. 여러 로딩 화면 중 하나를 선택하는 규칙은 [DC-48](../router-hydration-hooks/DESIGN.md)에서 설명한다.
 - 이미 생성된 express·basic 프로젝트는 스캐폴드 복사본이라 영향이 없다. 새로 만든 프로젝트부터 새 구조를 받는다.
 - 페이지 모듈 계약이 바뀐다(템플릿 사용자용 안내를 문서에 넣는다): `preload` → `loader`, `getPreloadData()` → 라우트 컴포넌트
   props `loaderData`(DC-5) 또는 다른 컴포넌트에서 `useRouteLoaderData(id)`(RQ-17), `{ notFound: true }` → `throw data(null, { status: 404 })`, 파일 이름의 `_param` → `routes.ts` 경로

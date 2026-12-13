@@ -190,7 +190,7 @@ share one core across `@lithent/router`, `lithent/ssr`, `lithent/helper`, and
 
 With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility):
 
-- `loader`, `action`, and their server-only imports are stripped from client
+- `loader`, `action`, `middleware`, `headers`, and their server-only imports are stripped from client
   route chunks and run only on the server.
 - Client navigations batch server loaders into a single `?_data=` GET request,
   and server actions submit via `?_data=` POST/PUT/PATCH/DELETE — both answered
@@ -198,6 +198,109 @@ With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility)
 - Export `clientLoader({ params, request, serverLoader, search })` (with
   optional `clientLoader.hydrate = true`) and
   `clientAction({ params, request, serverAction })` for browser-side logic.
+
+### Initial loading UI
+
+Export `HydrateFallback` from a route module or set it on a route object.
+During the first SPA load or a `clientLoader.hydrate = true` refresh, the
+deepest matching fallback wins. The root `Layout` stays around it. Ready
+parents above the fallback and the first pending loader keep their UI.
+On the initial SPA load, a pending `clientMiddleware` also holds back the
+page. Relative links in a fallback resolve from the route that declares it.
+
+```tsx
+import { mount } from 'lithent';
+
+export const HydrateFallback = mount(() => () => <p>Loading the report…</p>);
+```
+
+When no route supplies a fallback, `<RouterProvider router={router}
+fallbackElement={<p>Loading…</p>} />` fills the pending outlet. Without
+either, the outlet stays empty. A lazy module can replace that placeholder
+as soon as the initial modules load. Subsequent navigation and revalidation
+keep the current screen. Mount the provider while the initial request is
+pending to see the fallback. Apps that wait for `router.ready()` before
+mounting keep their existing HTML until the data is ready.
+
+## Resource routes and document headers
+
+Use a route module without a default component for a download or API. Register
+it like any other route in `routes.ts` or use `flatRoutes()`. Enable
+`serverLoaders: true` for server-only code. In this mode, use named re-exports
+such as `export { loader } from './report.server'`. Explicit namespaces such as
+`export * as helpers from './helpers'` expose the entire namespace to the
+client unless its exported name is server-only. The client build rejects bare
+`export *` in route modules because it cannot identify server-only exports.
+
+```ts
+// src/routes/report.ts
+export function loader() {
+  return new Response('name,total\nAda,42\n', {
+    headers: {
+      'Content-Type': 'text/csv',
+      'Content-Disposition': 'attachment; filename="report.csv"',
+    },
+  });
+}
+
+export function action() {
+  return Response.json({ accepted: true }, { status: 202 });
+}
+```
+
+Pass a `Response` returned by `handler.query(request)` straight to the server
+adapter. On GET or HEAD, a leaf loader can return a `Response` to bypass
+rendering. A componentless resource skips parent page loaders. On a page
+route, a parent loader error takes precedence over the leaf response.
+
+For other methods, the action can return a `Response` directly. For page data,
+return an ordinary value or `data(value, init)`. A loader that returns JSON
+during revalidation after a POST supplies page data and preserves the action
+status and cookies. Thrown errors use the nearest error boundary. Redirects
+and `?_data=` requests keep their existing behavior.
+
+Use `reloadDocument` for native requests so the browser can handle the
+response. Native forms support GET and POST. For PUT, PATCH or DELETE, use
+the router's client-side form or send a `fetch` request.
+
+```tsx
+<Link to="/report" reloadDocument>Download CSV</Link>
+<Form action="/report" method="post" reloadDocument>
+  <button type="submit">Request report</button>
+</Form>
+```
+
+On a page route, return headers with `data()` and optionally export `headers`
+to select the document headers at each level.
+
+```ts
+import { data } from '@lithent/router';
+import type { Route } from './+types/posts';
+
+export function loader() {
+  return data({ posts: [] }, { headers: { ETag: '"posts-v1"' } });
+}
+
+export function headers({ parentHeaders, loaderHeaders }: Route.HeadersArgs) {
+  const result = new Headers(parentHeaders);
+  const etag = loaderHeaders.get('ETag');
+  if (etag) result.set('ETag', etag);
+  return result;
+}
+```
+
+The router walks from the root to the rendered leaf or error boundary.
+By default it overlays loader, action, then error headers on the parent.
+The default merge skips `Content-Type`, `Content-Length` and `Content-Encoding`
+because the server renders a new HTML body.
+
+A `headers` function receives four `Headers` objects (`loaderHeaders`,
+`actionHeaders`, `errorHeaders`, `parentHeaders`) and returns a `HeadersInit`.
+It chooses which fields to keep, including fields from `errorHeaders` on
+error pages. Available ancestor functions also run for unmatched URLs and
+lazy route failures. Cookies pass through separately, including cookies set by
+a completed action below the error boundary. Middleware can modify the result
+after `await next()`. Send the final `context.headers` with the rendered document.
 
 ## Route type generation (`+types`)
 
@@ -217,6 +320,25 @@ to `.gitignore`):
   }
 }
 ```
+
+The generated `+register.d.ts` in the output directory also types `href()`
+with all route patterns. Pass its result to `Link`, `navigate`, or `redirect`.
+For an app with these routes, the following calls build encoded paths.
+
+```ts
+import { href } from '@lithent/router';
+
+href('/posts/:slug', { slug: 'a/b' }); // /posts/a%2Fb
+href('/posts/:slug', { slug: 'a%2Fb' }); // /posts/a%252Fb
+href('/:lang?/about'); // /about
+href('/files/*', { '*': 'a b/c' }); // /files/a%20b/c
+href('/files/*', { '*': 'a//b/' }); // /files/a//b/
+```
+
+Unknown patterns and missing required parameters fail type checking. In data
+mode without generated types, `href` accepts a string pattern and an optional
+parameter map. Missing required values and dot segments (`.`, `..`) throw at
+runtime. Existing string destinations still work.
 
 Then import `Route` directly in each route module:
 
@@ -238,7 +360,7 @@ export default mount<Route.ComponentProps>((_renew, props) => () => (
 ```
 
 Generated namespaces provide `Route.LoaderArgs`, `Route.ClientLoaderArgs`,
-`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.MiddlewareArgs`,
+`Route.ActionArgs`, `Route.ClientActionArgs`, `Route.HeadersArgs`, `Route.MiddlewareArgs`,
 `Route.ClientMiddlewareArgs`, `Route.ShouldRevalidateFunctionArgs`,
 `Route.ComponentProps`, `Route.ErrorBoundaryProps`, and `Route.MetaArgs` with
 typed `params`, `search`, `loaderData`, `actionData`, and parent `matches` —
@@ -265,6 +387,42 @@ npx lithent-router typegen
   `defaultPreload` / `preloadDelay` on router options) to preload lazy route
   chunks and warm cached loaders on hover/focus.
 
+## Router devtools
+
+In a Vite client entry, load the inspector only in development. Here
+`router` is the same instance you pass to `RouterProvider`.
+
+```tsx
+import { render } from 'lithent';
+
+if (import.meta.env.DEV) {
+  const { RouterDevtools } = await import('@lithent/router/devtools');
+  const host = document.body.appendChild(document.createElement('div'));
+  const unmount = render(<RouterDevtools router={router} />, host);
+  import.meta.hot?.dispose(() => {
+    unmount();
+    host.remove();
+  });
+}
+```
+
+Inside a route, `<RouterDevtools />` finds its router automatically. Pass
+`router` to select an isolated router explicitly. The inspector only runs
+after mounting with `process.env.NODE_ENV` set to `development` or `test`.
+
+Open **Router** to inspect the current matches, params, validated search,
+loader data, action data and route boundary errors. Previews show dates,
+error messages, map entries and set values. These snapshots can contain
+sensitive values and stay in the browser. **Cache** shows remaining freshness for each URL. Clicking
+**Invalidate** clears every cached URL for that route ID and revalidates
+the active match. **Activity** shows navigation, fetchers and blockers.
+Navigation updates on router events. The open Cache and Activity views also
+refresh every 250 ms, so very short operations can pass between samples.
+Large values are truncated independently so other fetchers and action
+results stay visible. Closing the panel stops its subscription and timer.
+If you dispose the router, unmount the inspector with its host. A closed
+inspector checks for disposal the next time you try to open it.
+
 ## Navigation controls (`shouldRevalidate` & `useBlocker`)
 
 - **`shouldRevalidate(args)`**: export `shouldRevalidate` on a route module (or
@@ -277,6 +435,104 @@ npx lithent-router typegen
   transitions. Read `blocker.state` (`'unblocked' | 'blocked' | 'proceeding'`)
   and `blocker.location`, then call `blocker.proceed()` or `blocker.reset()`
   (restoring history cleanly on blocked `POP`).
+
+### Refresh data and warn before leaving
+
+Call `useRevalidator()` once in setup. Read `refresh.state` in the render
+function to follow the latest refresh on the same router. A call to
+`refresh.revalidate()` returns a promise and runs `router.invalidate()`,
+including its override of `shouldRevalidate`. Ordinary navigation and direct
+calls to `invalidate()` do not set this hook's state. When a new navigation
+finishes, the indicator clears even if a cancelled loader has yet to settle.
+The promise still follows the original `invalidate()` call.
+
+For an `isolated` provider, use `createRouterHooks(router).useRevalidator()`
+even inside its route components. A component that mounts after a lazy
+route loads can otherwise read the document's main router or throw if
+there is no main provider.
+
+```tsx
+import { mount } from 'lithent';
+import { useBeforeUnload, useRevalidator } from '@lithent/router';
+
+const EditorTools = mount<{ isDirty: () => boolean }>((_, props) => {
+  const refresh = useRevalidator();
+  useBeforeUnload(event => {
+    if (props.isDirty()) event.preventDefault();
+  });
+  return () => (
+    <button
+      disabled={refresh.state === 'loading'}
+      onClick={() => refresh.revalidate()}
+    >
+      Refresh
+    </button>
+  );
+});
+```
+
+`useBeforeUnload(callback, { capture: true })` can listen in the capture
+phase. Each mount owns its listener, even for a shared callback. Browsers decide whether to show
+a warning. Listeners are removed on unmount. Use `useBlocker` for navigation within the app.
+
+### Cookies on the server
+
+```ts
+import { createCookie } from '@lithent/router/server';
+
+export function themeCookie(currentKey: string, previousKey: string) {
+  return createCookie('theme', {
+    secrets: [currentKey, previousKey],
+    secure: true,
+    httpOnly: true,
+    maxAge: 86400,
+  });
+}
+```
+
+Pass the request's `Cookie` header to `await cookie.parse(header)` and
+append the result of `await cookie.serialize(value)` as a separate
+`Set-Cookie` header. The defaults are `Path=/` and `SameSite=Lax`.
+Parsing returns `null` for a missing or invalid value. Values are JSON
+and remain readable even when signed. Keep high-entropy secrets on the
+server. The first secret signs new values and all listed keys can verify
+them. Omit `secrets` only for data the client may freely change.
+`SameSite=None` and names starting with `__Secure-` or `__Host-` require
+`secure: true`. A `__Host-` cookie also requires `Path=/` and no domain.
+Serialization checks the final attributes, including per-call overrides.
+
+### Cookie sessions
+
+Use `createCookieSessionStorage` in server code and create a fresh session
+for each request. Pass a cookie instance or its name and options. Options
+default to `__session` and `httpOnly: true`. Configure `secrets` to authenticate
+the contents. Avoid storing confidential values in the cookie.
+
+```ts
+import { createCookieSessionStorage } from '@lithent/router/server';
+
+export function createNoticeStore(secret: string) {
+  const store = createCookieSessionStorage({
+    cookie: { name: '__Host-notices', secure: true, secrets: [secret] },
+  });
+  return async (request: Request, message?: string) => {
+    const session = await store.getSession(request.headers.get('Cookie'));
+    const previous = session.get('notice');
+    if (message) session.flash('notice', message);
+    const headers = new Headers();
+    headers.append('Set-Cookie', await store.commitSession(session));
+    return { previous, headers };
+  };
+}
+```
+
+Use `set` for persistent values. `has` checks both kinds without consuming a
+flash. The first `get` reads and removes a flash before falling back to the
+persistent value on later reads. Commit after reading to persist removal.
+`unset` clears both. To sign out, send the header returned by
+`await store.destroySession(session)` with the same path and domain used at
+commit. Clearing a browser cookie cannot revoke a previously copied value.
+Headers exceeding 4,096 bytes, including attributes, are rejected.
 
 ## Route middleware & typed `context`
 
@@ -349,7 +605,7 @@ import {
 import { renderToString } from 'lithent/ssr';
 
 const context = await createStaticHandler(routes).query(request);
-if (context instanceof Response) return context; // redirect or ?_data= response
+if (context instanceof Response) return context; // resource, redirect, middleware or ?_data= response
 const html = renderToString(<StaticRouterProvider context={context} />);
 const data = serializeHydrationData(context); // for createBrowserRouter's hydrationData
 // respond with context.statusCode and context.headers, read after rendering
@@ -405,15 +661,16 @@ warnings or re-execution, and tree-shakes to **0B** when unused.
 
 ## Entry points
 
-| Path                        | Runs in         | Contents                                                                                                                                                                                                                                                                                                                               |
-| --------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@lithent/router`           | browser, server | routers (`createBrowserRouter`, `createMemoryRouter`, `createHashRouter`), `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `useFetcher`, `useFetchers`, `useBlocker`, `useViewTransitionState`, `createContext`, `RouterContextProvider`, `Meta`, `Links`, `ScrollRestoration`, `Scripts`, hooks, `createRouterHooks` |
-| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`                                                                                                                                                                                                                                                 |
-| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                   |
-| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                         |
-| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                       |
-| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                                                                                                                                                                                     |
-| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                                                                                                                                                                                              |
+| Path                        | Runs in         | Contents                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@lithent/router`           | browser, server | routers (`createBrowserRouter`, `createMemoryRouter`, `createHashRouter`), `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `useFetcher`, `useFetchers`, `useBlocker`, `useViewTransitionState`, `createContext`, `RouterContextProvider`, `Meta`, `Links`, `ScrollRestoration`, `Scripts`, `useRevalidator`, `useBeforeUnload`, other hooks, `createRouterHooks` |
+| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`                                                                                                                                                                                                                                              |
+| `@lithent/router/devtools`  | browser (dev)   | `RouterDevtools`, `RouterDevtoolsProps`                                                                                                                                                                                                                                                                                                                                           |
+| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                              |
+| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                    |
+| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                  |
+| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                                                                                                                                                                                                                                |
+| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                                                                                                                                                                                                                                         |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

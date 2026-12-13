@@ -1,6 +1,7 @@
 # MANUAL TEST CHECKLIST — 공식 라우터 (`@lithent/router`)
 
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md)
+- #171·#172의 M-25~28은 [주제별 문서와 이전 단계 번호](./README.md)에서 확인한다.
 - 대상: 별도 표기가 없으면 Phase 9의 express 템플릿 사본(packed `@lithent/router`와 이 브랜치의 `lithent`), Chromium
 - 실행 스크립트: [manual-checks/](./manual-checks/README.md) — 템플릿을 사용자처럼 설치(tarball → `npm install`)하고 각 항목을 Chromium에서 확인한다. 발행 뒤 M-8도 `PUBLISHED=1`로 같은 스크립트를 쓴다
 
@@ -25,6 +26,11 @@
 | M-17 | 라우트 `middleware`·`clientMiddleware` & `context`(#163) | 서버 `middleware`와 브라우저 `clientMiddleware`가 부모→자식 순으로 양파(onion) 실행되어 요청/이동별 `RouterContextProvider`(`createContext`) 값을 `action`·`loader`에 전달하고, 응답 헤더 전파 및 `redirect()`/오류 경계 단락이 동작한다. `serverLoaders: true` 클라이언트 빌드에서 `middleware`와 전용 서버 import가 완전히 제거된다 | 병합 전 | 자동 확인 통과(2026-12-11, 두 코어): `middleware.test.tsx`(5/5 × 두 코어, `createContext`/`RouterContextProvider`, 서버 `middleware` 부모→자식 양파·SSR GET/POST·`?_data=`·`Set-Cookie`/헤더 전파·non-root `basename` redirect·오류 경계 `validateSearch` 격리·redirect/Response/오류 경계 단락, 브라우저 `clientMiddleware` 초기 redirect·이동·`<Form>` action·`fetcher.load`·오류 경계)·`split-route.test.ts`(9/9 × 두 코어, 서버 `middleware` AST 제거·`clientMiddleware` 보존) |
 | M-18 | SSG `prerender`·View Transitions·Hash History(#163) | `lithentRouter({ prerender })` 운영 빌드가 정적·동적 경로의 `<path>/index.html`(SSR + hydration data)과 `index.data.json`을 생성한다. `viewTransition`이 `document.startViewTransition` 지원 환경에서 트랜지션 커밋과 `useViewTransitionState(to)`를 동작시키고 미지원 환경에서 오류 없이 저하된다. `createHashRouter`가 `#/` 링크·탐색·`hashchange`/`popstate`를 처리한다 | 병합 전 | 자동 확인 통과(2026-12-11, 두 코어): `prerender.test.ts`(4/4 × 두 코어, `collectStaticPaths`·선택적 정적 세그먼트·경로 순회 차단·`$`-패턴 보존·`basename`·`prerenderRoutes` 루트 `Layout`/커스텀 `render`/`emitData: false`·Vite 운영 빌드 `prerender: true` 및 비동기 동적 경로 SSG)·`advanced-features.test.tsx`(6/6 × 두 코어, `createHashHistory`·`createHashRouter` `#/` href·`useSubmit(formEl)`·`hashchange`/`popstate` 중복 제거·`basename`·`file://` null origin, `viewTransition` `<Link>`/`<NavLink>`/`<Form>`/`navigate`·겹침/reject 안전 처리·`useViewTransitionState`·미지원 환경 저하·`createRouterHooks`·SSR) |
 | M-19 | `<Scripts />` & CSP `nonce` | 루트 `Layout`에서 `<Scripts />`가 SSR 시 hydration 스크립트(`window.__lithentRouterState`), 매치된 라우트의 `<link rel="modulepreload">`, 엔트리 `<script type="module">`을 출력하고 `nonce`를 `<Scripts />`와 `<ScrollRestoration />`에 전파한다. 브라우저 `hydration()`이 경고·재실행 없이 서버 스크립트를 보존하며, SSG `prerenderRoutes()`에서 `<Scripts />`와 중복 주입되지 않는다 | 병합 전 | 자동 확인 통과(2026-12-11, 두 코어): `scripts.test.tsx`(3/3 × 두 코어, SSR hydration 상태·XSS 이스케이프·매치된 라우트 `modulepreload`·엔트리 `<script type="module">`·`StaticRouterProvider` `nonce` → `<Scripts />`/`<ScrollRestoration />` 전파·개별 prop override(`nonce`/`entry`/`globalName`/`crossOrigin`)·`document.documentElement` 무경고 hydration 및 클라이언트 이동·SPA 무출력)·`prerender.test.ts` SSG `<Scripts />` 중복 주입 방지 |
+| M-20 | #169 리소스와 헤더 | reloadDocument 링크로 파일을 내려받고 폼으로 POST한다. 본문·상태·헤더와 middleware 쿠키를 확인한다. 중첩 SSR 성공·오류 헤더와 redirect, ?_data=를 비교하고 serverLoaders 클라이언트 산출물에 전용 코드가 없으면 통과 | 병합 전 | 통과(2026-12-12). 양쪽 코어에서 headless Chromium과 로컬 Node 서버로 /report/a%20b CSV 파일명·바이트, POST 201 본문, 쿠키, 403 오류 헤더, 리다이렉트, ?_data= JSON 확인. resources·split-route·server-loaders에서 중첩 헤더·분할 확인 |
+| M-21 | #170 href | Vite와 CLI로 타입을 생성한다. 중첩·선택·splat 호출이 올바른 URL을 만들고 경로 오타와 필수 값 누락이 tsc에서 실패하며 경로 삭제 후 선언이 갱신되면 통과 | 병합 전 | 통과(2026-12-12). 양쪽 코어의 href·typegen 테스트에서 strict tsc --noEmit 정상/오류 사례, Vite flatRoutes .ts 추가·삭제, CLI, 경로 보간·인코딩 확인. 설치한 ESM/CJS 패키지에서도 URL과 응답 확인 |
+| M-22 | 서버 리뷰 회귀 | serverLoaders의 export * 차단과 명시적 재수출, 부모 오류 우선, POST 재검증, 쿠키와 캐시 분리, fetch 스트림, 404·lazy 헤더를 확인한다 | 병합 전 | 통과(2026-12-12). 두 코어의 resources·split-route 테스트에서 응답 우선순위, 스트림 취소, 오류 헤더와 서버 전용 분할을 확인했다. Chromium과 Node 서버에서도 fetch 본문과 쿠키, POST 202와 저장 쿠키, 403·404 헤더를 확인했다 |
+| M-23 | 경로·폼 리뷰 회귀 | %2F 리터럴과 슬래시, splat의 빈 세그먼트 왕복 및 reloadDocument GET·POST 전용 계약과 SPA 메서드 호환을 확인한다 | 병합 전 | 통과(2026-12-12). href·resources·typegen에서 basename과 splat, 네이티브 DELETE의 타입·실행 오류와 SPA 허용을 확인했다. 경로 5,184건 왕복 및 두 코어 Chromium에서 /report/a%252Fb 다운로드·POST 본문의 a%2Fb 보존을 확인했다 |
+| M-24 | PR #192 회귀 | 부모 redirect의 개별 쿠키, middleware의 반환·throw 및 SSG의 스트림 취소, namespace 분할을 두 코어에서 확인한다 | 병합 전 | 통과(2026-12-12). 두 코어에서 resources·prerender·split-route 테스트로 개별 쿠키 3개와 basename, 스트림 취소 3경로, 공개 namespace 보존 및 서버 전용 이름 제거를 확인했다 |
 
 ## Phase 11 실행 기록 (2026-12-03)
 
@@ -69,3 +75,51 @@ DC-26 기준으로 `m4.cjs`를 고친 뒤 새로 설치한 사본(DC-24·DC-25�
 - **F-3 (기준) → DC-26**: M-4의 "끊기지 않고"는 두 코어 모두 못 맞춘다(위 표). 라우터가 아니라 commit을 나누지 못하는 코어의 성질이다. **DC-26 A로 정함(2026-12-03)**: M-4 기준을 코어가 약속하는 것(글자 손실 없음, base보다 빠른 키 처리, 같은 최종 화면)으로 고치고, 라우터 가이드의 두 코어 절에 commit 한 번의 멈춤을 적었다. 고친 기준으로 20/20
 - **O-1 (관찰)**: Vite 8.4(rolldown)로 base 코어 앱을 빌드하면 `IMPORT_IS_UNDEFINED` 경고가 나온다 — 라우터의 `deferRender`
   하나, 기존 `lithent/helper`의 `notifyStoreWrite` 둘. 선택적 코어 기능을 namespace에서 읽는 같은 방식이라 동작은 맞다(경고만)
+
+<a id="release-checks"></a>
+
+## #171·#172 공통 검증
+
+| ID | 확인 | 통과 기준 | 시점 | 결과 |
+|---|---|---|---|---|
+| M-29 | 설치와 크기 | RQ-42·DC-52에 따라 두 코어에서 기능별 변이 검사를 통과하고, 설치한 패키지에서 ESM·CommonJS 실행과 strict Node16·NodeNext 타입을 확인한다. 미사용·DEV 조건의 추가 비용은 0B, 일반 앱은 Brotli 9,500B 이내다 | 병합 전 | 통과(2026-12-13). Phase 3 전체 변이와 Phase 4 설치 검증 완료. 이후 변경은 아래 Phase 5 결과 참조 |
+
+2026-12-12에 Node 24.22.1과 pnpm 12.15.0으로 임시 사본을 검증했다. 개별 모듈을 두 형식으로 실행하고 두 strict 타입 검사를 통과했다.
+
+| 함께 빌드한 시점 | 기본·concurrent 각각 | 일반 앱 Brotli |
+|---|---|---|
+| `4b9b1def` | 27파일 281건 | 9,237B |
+| 훅과 서명 쿠키 | 29파일 287건 | 9,234B |
+| 초기 로딩과 세션 | 31파일 303건 | 9,412B |
+| 초기 로딩 리뷰 보완 | 집중 7파일 68건 | 9,473B |
+| 개발 패널 | 32파일 311건 | 9,450B |
+
+2026-12-13에 같은 도구 버전으로 Devtools 리뷰 보완 후 두 코어에서 `pnpm test:router`가 각각 32파일 314건 통과했다. Phase 3에서 라우터 교체 도중의 클릭 테스트를 추가한 뒤 각각 315건 통과했다. 빌드한 패키지에서 패널 미사용과 DEV 조건의 정적·동적 import를 대조했다. 세 번들 모두 압축 전 25,250B, Brotli 9,450B로 바이트 단위까지 일치했다.
+
+각 코어의 임시 사본에서 `node scripts/check-mutations.mjs`를 실행했다. 변이 전 28개 대상 테스트 파일이 통과했고 기존 48건과 신규 10건을 모두 검출했다. 신규 항목은 훅·초기 로딩 4건, 쿠키·세션 2건, 개발 패널 4건이다.
+
+- [x] [M-25·26](../router-hydration-hooks/MANUAL_TEST_CHECKLIST.md), [M-27](../router-cookie-session/MANUAL_TEST_CHECKLIST.md), [M-28](../router-devtools/MANUAL_TEST_CHECKLIST.md)의 후속 검증과 각 기능의 Phase 3 변이 결과를 확인한다.
+- [x] 세 기능을 포함한 `verify:release` 소비자 검사를 실행한다. 설치한 패키지에서 진입점별 실행과 타입을 확인한다.
+- [x] 브라우저·번들 크기를 재확인하고 README, 변경 기록과 수동 검증 결과를 동기화한다.
+
+### Phase 4 설치 검증 (2026-12-13)
+
+- `4b9b1def`에 미커밋 변경을 적용한 임시 사본에서 Node 24.22.1과 pnpm 12.15.0으로 `pnpm build:sequence`, `pnpm size`, `pnpm verify:release`를 통과했다. 로컬 압축 파일 9개를 별도 소비자에 설치했다. manifest는 `dirty: true`이며 발행하지 않았다.
+- 라우터 런타임 진입점 7개의 ESM·CommonJS export와 실행을 확인했다. Node16·NodeNext 각각에서 두 형식의 선언을 `strict: true`, `skipLibCheck: false`로 검사했다. 기본 README 예제와 가상 모듈 외에 초기 표시, 훅, 패널, 쿠키, 세션 예제 5개도 별도로 타입 검사했다.
+- 설치한 패키지를 Chromium에서 기본·concurrent, 일반·isolated, 개발·프로덕션의 8개 조합으로 검사했다. 초기 화면 전환, 재검증, 이탈 이벤트 정리, 패널 표시 조건 및 서버 모듈 분리를 확인했다. 패널의 큰 응답과 라우터 교체 시점 두 가지도 양쪽 코어에서 재검증했다.
+- 일반 앱은 Brotli 9,450/9,500B다. 설치한 패키지의 프로덕션 빌드에서 DEV 조건의 정적·동적 패널 import가 모두 미사용 빌드와 일치했다. 검사 스크립트의 ESLint와 변경한 README·변경 기록·스크립트의 Prettier 검사도 통과했다.
+
+### Phase 5 종합 리뷰 보완 (2026-12-13)
+
+- 수정 전 집중 검사에서 7건이 실패했다. 검색 검증 동기·비동기, loader 없는 lazy middleware, SSR 오류 보존, 자식·부모 경계에서의 선택적 무효화, blocker 검색 조건·해시 표시를 확인했다.
+- 두 코어에서 새 변이 3건과 기존 hydration 검사 1건을 먼저 검출했다. 이후 커밋 `b9781928`의 독립 사본 두 곳에서 기본·concurrent 코어별로 `node scripts/check-mutations.mjs`를 실행했다. 각 코어에서 변이 적용 전 대상 28파일 295건이 통과했고 전체 61개 변이를 모두 검출했다.
+- 122회 실행 로그를 대조했다. 양쪽의 `resource-stream` 변이에서 일부 테스트가 시간 초과됐으며, 응답이 원래 Response와 일치하지 않는다는 단언도 실패했다. 검사 후 두 사본의 작업 트리가 깨끗함을 확인했다.
+- 임시 사본에서 라우터 빌드와 타입 검사, 변경 소스 ESLint와 Prettier, 크기 검사 및 설치 패키지 9개의 배포 검증을 통과했다. 일반 앱은 Brotli 9,456/9,500B다. DEV 조건의 정적·동적 패널 import 비용은 0B다.
+- 새로 설치한 패키지를 두 코어에서 jsdom으로 재검증했다. 자식 대기 중 부모 검색 조건 표시, middleware 대기 중 라우트 fallback 선택, 부모 hydration과 Devtools 무효화 후 자식 오류 유지를 확인했다.
+- 전체 라우터 테스트는 기본·concurrent 코어 각각 32파일 321건을 통과했다.
+
+### PR #192 후속 리뷰 검증 (2026-12-13)
+
+- `b9781928` 이후 로컬 변경을 검사했다. 수정 전 실패한 4건을 포함해 기본·concurrent 코어에서 각각 32파일 327건이 통과했다. 변경 소스의 타입 검사, ESLint와 Prettier도 통과했다.
+- 변이 62건의 치환 대상을 확인했다. 이번 변경에서 추가한 `error-source`와 수정한 `hydration-no-loader`를 두 코어에서 각각 검출했다. 나머지 60건은 이번에 다시 실행하지 않았다.
+- 일반 앱은 Brotli 9,489/9,500B다. 로컬 패키지 9개의 설치 검증에서 DEV 조건의 정적·동적 import는 모두 추가 비용 0B였다. 설치한 ESM과 CommonJS에서 SSR 오류 출처 전달, 부모 복구, 해시 이동 후 자식 오류 유지, 쿠키 만료일 검증도 확인했다.

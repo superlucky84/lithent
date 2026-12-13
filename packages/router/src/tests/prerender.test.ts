@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   existsSync,
   mkdirSync,
@@ -59,6 +59,25 @@ describe('SSG prerendering (#163)', () => {
       '/guide',
       '/pricing',
     ]);
+  });
+
+  it('cancels a skipped resource stream without writing page files', async () => {
+    const cancel = vi.fn();
+    const outDir = makeTemp('lithent-prerender-resource-');
+    const result = await prerenderRoutes({
+      routes: [
+        {
+          path: '/file',
+          loader: () => new Response(new ReadableStream({ cancel })),
+        },
+      ],
+      outDir,
+      paths: ['/file'],
+    });
+    expect(result.paths).toEqual([]);
+    expect(result.files).toEqual([]);
+    expect(existsSync(join(outDir, 'file'))).toBe(false);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('prerenders root Layout full documents and custom render hooks via prerenderRoutes()', async () => {

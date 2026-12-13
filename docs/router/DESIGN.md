@@ -1,8 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 13~28 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155·#160·#161·#162·#163 + `<Scripts />`)** — 확정: DC-1~DC-41 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
-  ([IMPLEMENT.md](./IMPLEMENT.md))
+- 공통 설계와 Phase 0~35의 결정을 유지한다. #171·#172의 설계는 [주제별 문서와 이전 단계 번호](./README.md)에서 확인한다.
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
 
@@ -1004,6 +1003,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
   아무것도 그리지 않는다. loader가 끝나기 전에 라우트 컴포넌트를 `loaderData` 없이 그리는 일은 없다(RQ-17의 원칙). 근거: RR 라우트
   모듈이 그대로 옮겨지고, SPA(basic 템플릿)에서 로딩 화면을 보여 줄 방법이 분명하다. 버린 대안: (B) 아무것도 그리지 않고 앱이
   `index.html`에 정적 표시를 둔다. SSR(`hydrationData`)에서는 이 상황이 생기지 않는다.
+  #171에서 중첩·lazy·middleware 대기와 provider 기본값을 추가했다. 현재 선택 규칙은 [DC-48](../router-hydration-hooks/DESIGN.md)을 따른다.
 - [x] **DC-22 routes 폴더 바로 아래 파일은 라우트 모듈만 라우트다(B).** (사용자, 2026-12-01 — "추천안으로 해줘") 라우트 모듈 확장자
   (`.js .jsx .ts .tsx .md .mdx`, 폴더 라우트와 같은 목록)가 아닌 파일(`styles.css`, `data.json`, `LICENSE`)은 라우트가 아니다(§11).
   근거: RR은 이런 파일도 라우트로 보아 `routes/about.css`가 `about.tsx`와 id가 겹치면 정렬 순서상 이겨 페이지가 비고 경고 한 줄만
@@ -1209,7 +1209,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
          - 일반 결과/오류는 `serializeHydrationData`와 같은 오류 직렬화 규칙으로 `{ __lithentData: true, loaderData, errors }` JSON을 반환한다.
        - 클라이언트는 응답의 `redirect`를 `redirect()` `Response`로, `errors`를 기존 `revive()`로 복원해 기존 이동·오류 경계·리다이렉트 파이프라인에 그대로 합류시킨다(배치 밖 키의 오류 예: 404만 fallback으로 전파해 정상 `undefined` 부모로 자식 오류가 새지 않도록 격리).
     4. **`clientLoader.hydrate = true`**:
-       - SSR `hydrationData`가 있더라도 초기 매치 중 `clientLoader?.hydrate === true`인 라우트가 있으면 `needsHydrateClient`가 참이 되어, 해당 라우트만 `HydrateFallback`(있으면)을 보여 주고(`isRouteLoading`으로 일반 `clientLoader` 부모는 유지) 브라우저에서 `clientLoader`를 실행한다(이때 `serverLoader()`는 서버에서 받은 `hydrationData.loaderData[id]`를 즉시 돌려주며, 없으면 서버 데이터 요청을 수행한다).
+       - SSR `hydrationData`가 있더라도 초기 매치 중 `clientLoader?.hydrate === true`인 라우트가 있으면 `needsHydrateClient`가 참이 되어, [DC-48](../router-hydration-hooks/DESIGN.md)에 따라 초기 로딩 화면을 선택하고(`isRouteLoading`으로 일반 `clientLoader` 부모는 유지) 브라우저에서 `clientLoader`를 실행한다(이때 `serverLoader()`는 서버에서 받은 `hydrationData.loaderData[id]`를 즉시 돌려주며, 없으면 서버 데이터 요청을 수행한다).
     5. **HMR/HDR (DC-25)**:
        - `ROUTE_EXPORTS`에 `'clientLoader'`, `'hasServerLoader'`, `'__lithentServerLoaderHash'`를 추가한다.
        - 개발 서버에서 `serverLoaders: true`일 때 라우트 파일(또는 서버 전용 import)이 수정되면, `handleHotUpdate` / `api.lithentHmr`가 서버 loader 해시(제거된 헬퍼·import 경로 포함) 변화를 감지해 클라이언트 `routeModuleUpdated` / `revalidateRoutes`로 서버 재검증(revalidate) 및 오프스크린 캐시 무효화를 트리거한다.
@@ -1385,3 +1385,34 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 
 
 
+
+### 18.13 리소스와 문서 헤더 (#169, RQ-34, DC-42)
+
+- [x] DC-42 (M-20) 일반 요청에서 leaf loader나 대상 action이 반환한 비리다이렉트 Response는 본문을 읽기 전에 반환한다. UI 없는 leaf는 먼저 실행해 다운로드에 부모 페이지 loader가 끼어들지 않게 한다. 일반 값과 data()는 기존 문서 경로를 유지한다. UI가 있는 leaf에서 Response를 페이지 데이터로 쓰려면 data()를 사용한다. throw는 오류 경계, redirect는 basename 처리, ?_data=는 기존 JSON 프로토콜을 유지한다.
+- [x] headers({ loaderHeaders, actionHeaders, parentHeaders, errorHeaders })는 HeadersInit을 반환한다. 요청별로 최상위부터 렌더할 경계까지 계산한다. 미지정 시 하위 필드가 상위의 같은 이름을 덮고 같은 라우트는 loader → action → 오류 순으로 적용한다. Set-Cookie는 개별 보존한다. 명시적 함수는 부모 헤더 상속을 선택한다. middleware가 마지막으로 수정한다. 한 경계로 여러 오류가 모이면 기존 collect와 같이 경로 순서상 첫 오류의 헤더를 사용한다. 응답 본문을 HTML로 바꿀 때 원문의 Content-Type, Content-Length, Content-Encoding은 자동 상속하지 않는다.
+- [x] serverLoaders 사용 시 headers 및 전용 의존성도 AST에서 제거한다. reloadDocument는 실제 href/action과 사용자 이벤트를 유지하고 SPA 개입과 미리 읽기를 생략한다. 코어 및 서버 전송 어댑터는 변경하지 않는다.
+
+### 18.14 경로 레지스트리와 href (#170, RQ-35, DC-43)
+
+- [x] DC-43 (M-21) Vite와 CLI의 공통 typegen 순회에서 전체 패턴을 모아 출력 루트 +register.d.ts로 모듈을 보강한다. 경로 없는 레이아웃과 index는 부모 경로를 공유하며 공유 파일의 서로 다른 패턴은 각각 기록한다. 런타임 레지스트리를 만들지 않는다.
+- [x] href는 독립 함수다. 등록된 경로와 기존 Params 규칙을 사용하고 미등록 환경에서는 문자열과 매개변수 사전을 받는다. :name은 한 세그먼트, *는 슬래시로 나눈 각 세그먼트를 인코딩하고 누락된 필수 값은 오류로 알린다. 없는 :name?은 생략하며 정적 선택 세그먼트는 포함한다. 브라우저가 경로를 바꾸는 매개변수의 . 및 .. 세그먼트는 거부한다. basename은 기존 라우터가 적용한다.
+
+### 18.15 #169·170 리뷰 보완 (RQ-36, DC-44·45)
+
+다음 결정은 DC-42·43의 예외 경로를 구체화한다.
+
+- [x] DC-44 (M-22, C-1~6·W-2) 서버 전용 분할 시 대상 이름을 정적으로 알 수 없는 라우트의 `export *`는 빌드 오류로 안내한다. 명시적 재수출은 지원한다.
+- [x] 실행된 상위 loader 오류는 leaf Response보다 우선한다. 리소스 단락은 문서 GET/HEAD의 leaf 또는 직접 반환한 action Response에 한한다. POST 후 loader는 데이터로 해석해 action 상태·쿠키를 유지한다. 사용하지 않는 리소스 스트림은 취소한다.
+- [x] 렌더 경계 아래에서 완료된 action 쿠키도 전달한다. middleware가 next 이후 실패하면 이전 성공 헤더를 폐기하고 완료된 action 쿠키와 오류 헤더만 보존해 경계 응답을 다시 구성한다. fetch Response의 읽기 전용 헤더는 middleware에 전달할 때 본문 스트림을 공유하는 응답으로 바꾼다. 미매칭 404와 lazy 실패에도 사용 가능한 상위 headers 함수를 적용한다.
+- [x] DC-45 (M-23, W-1·3) URL 디코딩 시 리터럴 %2F와 인코딩된 슬래시를 구별한다. splat의 연속·끝 슬래시를 보존하고 루트에서 //로 시작하는 외부 주소를 만들지 않는다. reloadDocument 폼은 HTML이 전송할 수 있는 GET·POST만 허용하고 다른 메서드는 타입 및 실행 시 거부한다. SPA 폼에는 기존 메서드를 유지한다.
+
+### 18.16 PR #192 리뷰 반영 (RQ-37)
+
+- [x] DC-46 (M-24) 정상 재검증과 오류 경계의 loader 리다이렉트가 동일한 쿠키 전달 로직을 사용한다. middleware가 next() 응답을 리다이렉트로 대체하거나 SSG가 리소스를 건너뛰면 사용하지 않는 본문을 취소한다. 원 응답을 그대로 반환하면 취소하지 않는다.
+- [x] 클라이언트 분할 시 이름 없는 export *는 계속 거부한다. 명시적 namespace와 문자열 이름은 공개 이름으로 판정해 서버 전용 export만 제거한다.
+
+## #171·#172 공통 배포 기준
+
+- [x] DC-52 (M-29) 훅과 패널은 미사용 시 제거하고 서버 API는 서버 진입점에만 둔다. HydrateFallback 단독 변경과 전체 변경의 일반 앱 크기를 비교해 선택 기능의 추가 비용을 분리한다. 패키지 설치 후 ESM·CommonJS 양쪽 실행과 Node16·NodeNext strict 소비자 검사를 확장한다.
+  - 설치한 패키지의 일곱 진입점을 ESM·CommonJS에서 불러온다. 초기 fallback과 재검증, SSR에서의 이탈 훅과 패널, 서명 쿠키와 flash의 저장·소비·파기를 실행한다. 서버 전용 API와 패널이 기본 진입점에 노출되지 않는지 확인한다.
+  - 두 모듈 형식의 타입을 Node16·NodeNext strict 모드에서 검사한다. 프로덕션에서는 패널 미사용과 DEV 조건의 정적·동적 import가 같은 번들을 내는지 비교한다.

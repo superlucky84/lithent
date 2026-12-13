@@ -1,5 +1,38 @@
 # Release notes
 
+## 2026-12-13
+
+### @lithent/router 0.4.0
+
+- **SSR behavior change (#169).** On document requests, a non-redirect
+  `Response` returned by the leaf GET/HEAD loader or the mutation action goes
+  directly to the server adapter, even for a route with a component. In 0.3.0
+  the router unwrapped the response into page data. To keep rendering HTML,
+  replace `return Response.json(value, init)` with `return data(value, init)`
+  or return a plain value. SPA navigations, `?_data=` requests and loader
+  revalidation after an action still unwrap responses.
+- Serve downloads and API responses from resource routes. Use
+  `reloadDocument` on links and GET/POST forms for native requests. Route
+  modules can export `headers` to control document headers.
+- With `serverLoaders: true`, use named re-exports or explicit namespaces in
+  route modules. The client build rejects bare `export *` because it cannot
+  identify server-only exports.
+- `href()` builds encoded URLs and checks route patterns and parameters
+  against generated route types when available (#170).
+- Use `useRevalidator()` to refresh route data and track pending work.
+  `useBeforeUnload()` registers a browser listener for the component's
+  mounted lifetime. The deepest matching `HydrateFallback` handles initial
+  loading, with `RouterProvider`'s `fallbackElement` as a default (#171).
+- `@lithent/router/server` now exports `createCookie` and
+  `createCookieSessionStorage` with optional signing, key rotation and
+  one-time flash values. Signing authenticates the contents without
+  encrypting them (#172).
+- Keep errors from skipped loaders during partial revalidation and hydration.
+  A successful retry clears the error on the route that failed.
+- Inspect matches, data, boundary errors, cache freshness, fetchers and blockers with
+  `RouterDevtools` from `@lithent/router/devtools`. Load it inside a
+  development-only branch to keep it out of production bundles (#172).
+
 ## 2026-12-12
 
 ### lithent 1.29.0: `lithent/agent` and `lithent/live`

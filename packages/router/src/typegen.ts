@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { normalizePath, runnerImport } from 'vite';
+import { joinPaths, normalizePathname } from './path';
 import type { RouteConfig, RouteConfigEntry } from './routes';
 
 // Route type generation (`+types/<file>.d.ts`, DC-37, #161).
@@ -171,6 +172,7 @@ const renderRouteDts = (
     '  CreateMiddlewareArgs,',
     '  CreateRouteMatch,',
     '  CreateShouldRevalidateArgs,',
+    '  HeadersArgs as RouteHeadersArgs,',
     '  UIMatch,',
     "} from '@lithent/router';",
     ...imports,
@@ -183,6 +185,7 @@ const renderRouteDts = (
     'export namespace Route {',
     `  export type LoaderArgs = CreateLoaderArgs<Params, ${selfModuleType}>;`,
     `  export type ClientLoaderArgs = CreateClientLoaderArgs<Params, ${selfModuleType}>;`,
+    '  export type HeadersArgs = RouteHeadersArgs;',
     '  export type ActionArgs = CreateActionArgs<Params>;',
     `  export type ClientActionArgs = CreateClientActionArgs<Params, ${selfModuleType}>;`,
     '  export type MiddlewareArgs = CreateMiddlewareArgs<Params>;',
@@ -268,17 +271,28 @@ export const generateRouteTypes = ({
   };
   record(rootAbs, [rootNode]);
 
-  const walk = (list: RouteConfigEntry[], ancestors: ChainNode[]) => {
+  const patterns = new Map<string, string>([['/', '{}']]);
+  const walk = (
+    list: RouteConfigEntry[],
+    ancestors: ChainNode[],
+    parent = '/'
+  ) => {
     const inherited = ancestors[ancestors.length - 1].params;
     for (const entry of list) {
       const id = entry.id || routeIdOf(normalizePath(entry.file));
       const absFile = normalizePath(resolve(appDir, entry.file));
       const params = extractParamsFromPath(entry.path, inherited);
+      const path = entry.path || '';
+      const pattern = normalizePathname(
+        joinPaths(path.startsWith('/') ? [path] : [parent, path])
+      );
+      if (entry.path != null || entry.index)
+        patterns.set(pattern, formatParamsType(params));
       const node: ChainNode = { id, file: absFile, params };
       const chain = [...ancestors, node];
       record(absFile, chain);
       if (entry.children && entry.children.length) {
-        walk(entry.children, chain);
+        walk(entry.children, chain, pattern);
       }
     }
   };
@@ -289,6 +303,40 @@ export const generateRouteTypes = ({
   const written: string[] = [];
   const keep = new Set<string>();
 
+  const emit = (dtsFile: string, content: string) => {
+    files.push(dtsFile);
+    keep.add(normalizePath(dtsFile));
+
+    const previous = existsSync(dtsFile) ? readFileSync(dtsFile, 'utf8') : null;
+    if (previous !== content) {
+      mkdirSync(dirname(dtsFile), { recursive: true });
+      writeFileSync(dtsFile, content, 'utf8');
+      written.push(dtsFile);
+    }
+  };
+
+  const registry = join(outDir, '+register.d.ts');
+  if (existsSync(registry) && !isGeneratedFile(registry)) {
+    throw new Error(`Refusing to overwrite non-generated file ${registry}`);
+  }
+  emit(
+    registry,
+    [
+      GENERATED_HEADER,
+      "import '@lithent/router';",
+      "declare module '@lithent/router' {",
+      '  interface Register {',
+      '    routes: {',
+      ...[...patterns].map(
+        ([path, params]) => `      ${JSON.stringify(path)}: ${params};`
+      ),
+      '    };',
+      '  }',
+      '}',
+      '',
+    ].join('\n')
+  );
+
   for (const [absFile, chains] of byFile) {
     const relFromRoot = normalizePath(relative(resolvedRoot, absFile));
     if (!relFromRoot || relFromRoot.startsWith('..')) continue;
@@ -296,17 +344,7 @@ export const generateRouteTypes = ({
     const stem = basename(relFromRoot, extname(relFromRoot));
     const dtsDir = resolve(outDir, relDir === '.' ? '' : relDir, '+types');
     const dtsFile = join(dtsDir, `${stem}.d.ts`);
-    const content = renderRouteDts(absFile, dtsDir, chains);
-
-    files.push(dtsFile);
-    keep.add(normalizePath(dtsFile));
-
-    const previous = existsSync(dtsFile) ? readFileSync(dtsFile, 'utf8') : null;
-    if (previous !== content) {
-      mkdirSync(dtsDir, { recursive: true });
-      writeFileSync(dtsFile, content, 'utf8');
-      written.push(dtsFile);
-    }
+    emit(dtsFile, renderRouteDts(absFile, dtsDir, chains));
   }
 
   const removed: string[] = [];

@@ -329,3 +329,57 @@ describe('ScrollRestoration on the server (DC-18)', () => {
     router.dispose();
   });
 });
+
+it.each(['root', 'child'])(
+  'hydrates only the skipped loader failure from %s',
+  async source => {
+    const fail = () => {
+      throw Error('failed');
+    };
+    const routes: RouteObject[] = [
+      {
+        path: '/',
+        id: 'root',
+        Component: Outlet,
+        loader: source === 'root' ? fail : () => 1,
+        children: [
+          {
+            index: true,
+            id: 'child',
+            Component: Outlet,
+            loader: source === 'child' ? fail : () => 2,
+          },
+        ],
+      },
+    ];
+    const result = (await createStaticHandler(routes).query(
+      new Request('https://example.test/')
+    )) as StaticHandlerContext;
+    const hydrationData = JSON.parse(serializeHydrationData(result));
+    expect(hydrationData.errors.root).toBeTruthy();
+    routes[0].clientLoader = Object.assign(() => 3, { hydrate: true });
+    const router = createMemoryRouter(routes, { hydrationData });
+    cleanups.push(() => router.dispose());
+    await router.ready();
+    expect(router.state.loaderData.root).toBe(3);
+    if (source === 'child') expect(router.state.errors?.root).toBeTruthy();
+    else expect(router.state.errors).toBeNull();
+  }
+);
+
+it('clears a hydrated root error even when the child has no server data', async () => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/',
+        id: 'root',
+        clientLoader: Object.assign(() => 1, { hydrate: true }),
+        children: [{ index: true, id: 'child', hasServerLoader: true }],
+      },
+    ],
+    { hydrationData: { loaderData: {}, errors: { root: 'failed' } } }
+  );
+  cleanups.push(() => router.dispose());
+  await router.ready();
+  expect(router.state.errors).toBeNull();
+});

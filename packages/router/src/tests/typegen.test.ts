@@ -329,6 +329,7 @@ export default mount<Route.ComponentProps>(() => props =>
       route(':lang?/docs/*', 'routes/docs.tsx'),
       route('first/:a', 'routes/shared.tsx', { id: 'shared-a' }),
       route('second/:b', 'routes/shared.tsx', { id: 'shared-b' }),
+      route(':lang?/about', 'routes/legal.mdx', { id: 'about' }),
       route('legal', 'routes/legal.mdx'),
     ];
 
@@ -339,8 +340,8 @@ export default mount<Route.ComponentProps>(() => props =>
       entries,
     });
 
-    expect(first.files).toHaveLength(7);
-    expect(first.written).toHaveLength(7);
+    expect(first.files).toHaveLength(8);
+    expect(first.written).toHaveLength(8);
     expect(first.removed).toHaveLength(0);
 
     // Idempotency: running again with unchanged routes writes 0 files
@@ -361,6 +362,39 @@ export default mount<Route.ComponentProps>(() => props =>
     expect(mdxDts).toContain('type RouteModule = Record<never, never>;');
     expect(mdxDts).not.toContain('legal.mdx');
 
+    writeFile(
+      dir,
+      'src/links.ts',
+      `import { href } from '@lithent/router';
+import type { Route } from './routes/+types/_index';
+import type { FormProps } from '@lithent/router';
+const native: FormProps = {reloadDocument:true,method:'POST'};
+const spa: FormProps = {method:'delete'};
+// @ts-expect-error a native form cannot send DELETE
+const invalidNative: FormProps = {reloadDocument:true,method:'delete'};
+export const headers = (args: Route.HeadersArgs): Headers => args.parentHeaders;
+href('/');
+href('/legal');
+href('/:category/:slug', {category:'c', slug:'s'});
+href('/:lang?/docs/*', {'*':'a/b'});
+href('/:lang?/about');
+href('/:lang?/about', {lang:'ja'});
+href('/first/:a', {a:'one'});
+href('/second/:b', {b:'two'});
+// @ts-expect-error unknown path
+href('/legla');
+// @ts-expect-error missing inherited param
+href('/:category/:slug', {slug:'s'});
+// @ts-expect-error missing params
+href('/:category');
+// @ts-expect-error wrong type
+href('/:lang?/about', {lang:4});
+// @ts-expect-error required splat
+href('/:lang?/docs/*', {lang:'ko'});
+// @ts-expect-error extraneous params
+href('/legal', {id:'one'});
+`
+    );
     // Positive strict tsc --noEmit must pass cleanly
     const ok = spawnSync(
       tscBin,
@@ -407,6 +441,9 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
       rootFile,
       entries: entries.slice(0, 2),
     });
+    expect(
+      readFileSync(join(dir, DEFAULT_TYPEGEN_DIR, '+register.d.ts'), 'utf8')
+    ).not.toContain('/legal');
     expect(pruned.removed.length).toBeGreaterThanOrEqual(3);
     expect(
       existsSync(join(dir, DEFAULT_TYPEGEN_DIR, 'src/routes/+types/docs.d.ts'))
@@ -468,6 +505,9 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
     expect(
       existsSync(join(dir, DEFAULT_TYPEGEN_DIR, 'src/+types/root.d.ts'))
     ).toBe(true);
+    expect(
+      readFileSync(join(dir, DEFAULT_TYPEGEN_DIR, '+register.d.ts'), 'utf8')
+    ).toContain('"/:id"');
     const idDts = readFileSync(
       join(dir, DEFAULT_TYPEGEN_DIR, 'src/routes/+types/$id.d.ts'),
       'utf8'
@@ -496,8 +536,8 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
 
       const addedRoute = writeFile(
         dir,
-        'src/routes/posts.$postId.tsx',
-        'export default () => null;\n'
+        'src/routes/posts.$postId.ts',
+        'export const loader = () => new Response("hello");\n'
       );
       server.watcher.emit('add', addedRoute);
       const addedDts = join(
@@ -506,6 +546,8 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
         'src/routes/+types/posts.$postId.d.ts'
       );
       await waitFor(() => existsSync(addedDts));
+      const registry = join(dir, DEFAULT_TYPEGEN_DIR, '+register.d.ts');
+      expect(readFileSync(registry, 'utf8')).toContain('"/posts/:postId"');
       expect(readFileSync(addedDts, 'utf8')).toContain(
         'type Params = { "postId": string };'
       );
@@ -514,6 +556,7 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
       server.watcher.emit('unlink', addedRoute);
       await waitFor(() => !existsSync(addedDts));
       expect(existsSync(addedDts)).toBe(false);
+      expect(readFileSync(registry, 'utf8')).not.toContain('"/posts/:postId"');
     } finally {
       await server.close();
     }
@@ -542,7 +585,7 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
       ['typegen', '--root', dir, '--app-dir', 'src', '--out-dir', '.types-out'],
       { log: msg => logs.push(msg) }
     );
-    expect(res?.files).toHaveLength(3);
+    expect(res?.files).toHaveLength(4);
     expect(
       readFileSync(join(dir, '.types-out/src/routes/+types/user.d.ts'), 'utf8')
     ).toContain('type Params = { "userId": string };');
@@ -553,7 +596,7 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
       [cliBin, 'typegen', `--root=${dir}`, '--app-dir=src'],
       { encoding: 'utf8' }
     );
-    expect(stdout).toContain('Generated 3 route type file(s)');
+    expect(stdout).toContain('Generated 4 route type file(s)');
     expect(
       existsSync(join(dir, DEFAULT_TYPEGEN_DIR, 'src/routes/+types/user.d.ts'))
     ).toBe(true);
@@ -612,5 +655,20 @@ export const checkData = (props: SlugRoute.ComponentProps) =>
     expect(existsSync(nodeModulesDts)).toBe(true);
     expect(existsSync(staleGeneratedDts)).toBe(false);
     expect(res.removed).toContain(staleGeneratedDts);
+    const custom = writeFile(
+      dir,
+      'src/+register.d.ts',
+      'export type User = true;'
+    );
+    expect(() =>
+      generateRouteTypes({
+        root: dir,
+        appDir: join(dir, 'src'),
+        rootFile,
+        entries: [],
+        outDir: 'src',
+      })
+    ).toThrow('Refusing to overwrite');
+    expect(readFileSync(custom, 'utf8')).toBe('export type User = true;');
   });
 });
