@@ -19,4 +19,10 @@ SSR에서는 패널을 그리지 않는다. README에는 개발 모드 분기 �
 
 ## Phase 5 종합 리뷰 보완
 
-부모만 무효화하거나 hydration으로 부모만 갱신할 때 건너뛴 자식 loader의 오류를 유지한다. 자식의 경계와 부모로 전파된 경계를 모두 검사하고 자식 재시도 성공 후 오류가 해제되는지 확인한다. blocker 목적지에 검색 조건과 해시를 포함한다.
+- blocker 목적지에 검색 조건과 해시를 포함한다.
+- 부모만 무효화하거나 hydration으로 부모만 갱신할 때 건너뛴 자식 loader의 오류를 유지하는 코어·SSR 계약은 [공통 설계 §7.5](../router/DESIGN.md#error-sources)에서 관리한다. 자식의 경계와 부모로 전파된 경계를 모두 검사하고 자식 재시도 성공 후 오류가 해제되는지 확인한다.
+
+## Phase 6 PR #192 후속 리뷰 보완
+
+- 코어·SSR의 `errorSources` 출처 보존([공통 설계 §7.5](../router/DESIGN.md#error-sources))에 맞춰 Devtools Routes 탭이 경계 오류를 표시한다.
+- 미리보기 포맷터는 `Date`·`Error`·`Map`·`Set`을 안전하게 표현하며, 순환 참조와 접근자(getter)를 실행하지 않고 보호한다(`packages/router/src/devtools.tsx`).
