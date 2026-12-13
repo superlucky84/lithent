@@ -1,8 +1,8 @@
 # Release notes
 
-## Unreleased
+## 2026-12-13
 
-### @lithent/router
+### @lithent/router 0.4.0
 
 - **SSR behavior change (#169).** On document requests, a non-redirect
   `Response` returned by the leaf GET/HEAD loader or the mutation action goes
@@ -27,7 +27,9 @@
   `createCookieSessionStorage` with optional signing, key rotation and
   one-time flash values. Signing authenticates the contents without
   encrypting them (#172).
-- Inspect matches, data, cache freshness, fetchers and blockers with
+- Keep errors from skipped loaders during partial revalidation and hydration.
+  A successful retry clears the error on the route that failed.
+- Inspect matches, data, boundary errors, cache freshness, fetchers and blockers with
   `RouterDevtools` from `@lithent/router/devtools`. Load it inside a
   development-only branch to keep it out of production bundles (#172).
 
