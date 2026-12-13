@@ -1,18 +1,14 @@
 # 릴리스 절차
 
-## @lithent/router 0.5.0 릴리스 준비
+## @lithent/router 0.5.0 릴리스
 
-2026-12-13 `feat/router-memory-session-0.4-followup` 브랜치([docs/router-0.4-followup](./docs/router-0.4-followup/REQUIREMENTS.md))에서 `@lithent/router`만 `0.4.0`에서 `0.5.0`으로 올린다. `@lithent/router/server`의 `createMemorySessionStorage`·`Session.id` 추가(`#172` 후속), `createLithent/{basic,express}` 템플릿의 `@lithent/router ^0.4.0` 상향(`DC-17`), `lithentDocs` 라우터 가이드(EN/KO)·에이전트 스킬 동기화를 포함한다.
+2026-12-13 [PR #194](https://github.com/superlucky84/lithent/pull/194)([docs/router-0.4-followup](./docs/router-0.4-followup/REQUIREMENTS.md))에서 `@lithent/router`만 `0.4.0`에서 `0.5.0`으로 올렸다. `@lithent/router/server`의 `createMemorySessionStorage`·`Session.id` 추가(`#172` 후속), `createLithent/{basic,express}` 템플릿의 `@lithent/router ^0.4.0` 상향(`DC-17`), `lithentDocs` 라우터 가이드(EN/KO)·에이전트 스킬 동기화를 포함한다.
+
+**발행 기록 (2026-12-13)**: PR [#194](https://github.com/superlucky84/lithent/pull/194)를 merge commit `f52423c`로 병합하고 push Validate run [49092693366](https://github.com/superlucky84/lithent/actions/runs/49092693366) 및 Deploy docs run [49092693390](https://github.com/superlucky84/lithent/actions/runs/49092693390) 통과 뒤, `main`에서 수동 실행한 Validate run [49096406896](https://github.com/superlucky84/lithent/actions/runs/49096406896)으로 `@lithent/router@0.5.0` OIDC·provenance 발행, 태그 생성, [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.5.0) 게시를 완료했다.
 
 - **대상 패키지**: `@lithent/router` `0.4.0 → 0.5.0` 단독. `lithent`·`lithent-concurrent` 코어(`src/`, `lithentConcurrent/src/`)는 0B 무변경이며, `ROUTER_TYPICAL` 브로틀리 크기는 `9,489 / 9,500B`(+0B)를 유지한다.
-- **템플릿 정책 (`DC-17`)**: `createLithent/{basic,express}`는 이미 npm에 발행된 `@lithent/router ^0.4.0`으로 맞추고, 미발행 `0.5.0` API는 템플릿 코드에 넣지 않는다. `0.5.0` 발행 확인 후 필요 시 템플릿 범위를 `^0.5.0`으로 올린다.
-- **로컬 준비 검증 (2026-12-13, Node 22 컨테이너 기준 `pnpm_config_runtime_on_fail=ignore`·`npm_config_force=true`)**:
-  - `pnpm install --frozen-lockfile`, `pnpm build:router`, `pnpm build:docs`, `pnpm build:skills`, `pnpm --filter boilerplate-ssr-lithent build` 통과.
-  - `pnpm test:router` 기본·concurrent 두 코어 각 32파일 332건 통과; `packages/router/scripts/check-mutations.mjs` 전체 70건 대상 이상 0건, `src/session.ts` 변이 9건 기본·concurrent 두 코어 각 9/9 검출.
-  - `pnpm size` (`lithent` 4,859 / 4,900B, `lithent-concurrent` 6,997 / 9,000B, `ROUTER_TYPICAL` 9,489 / 9,500B +0B), `src/`·`lithentConcurrent/src/` diff 0줄 확인.
-  - `node --test scripts/tests/*.test.mjs` 54/54 통과(Node 24의 `pnpm test:ci`와 Firefox·WebKit E2E는 PR CI에서 확인).
-  - `pnpm verify:release --output-dir artifacts/release` 9개 패키지 ALL PASS(`@lithent/router@0.5.0`, 브라우저 런타임 미노출·`@ts-expect-error`·ESM/CJS 왕복 포함), `node scripts/plan-release.mjs --allow-dirty` (`Publish order (1): @lithent/router`, `create-lithent` advisory warning은 `DC-17` 템플릿 파일 변경으로 예상됨), `node scripts/verify-plan-consumers.mjs --allow-dirty` PASS(`@lithent/router@0.5.0`), `node scripts/check-scaffold.mjs --check` 두 코어 통과.
-- **발행 절차**: PR 병합 후 `main`에서 Validate를 수동 실행해 `@lithent/router@0.5.0` OIDC·provenance 발행, 태그 생성, GitHub Release 게시 및 문서 배포를 확인한다. 이 절은 배포 준비 기록이며 발행 완료 기록이 아니다.
+- **템플릿 정책 (`DC-17`)**: `createLithent/{basic,express}`는 `@lithent/router ^0.4.0`으로 맞췄고, `0.5.0` 발행이 완료되었으므로 필요 시 후속 PR에서 `^0.5.0`으로 상향할 수 있다.
+- **검증 요약**: `pnpm test:router` 두 코어 각 32파일 332건, `session.ts` 변이 9/9(두 코어, 전체 70건 대상 이상 0건), CI 스크립트 테스트 54/54, `verify:release` 9개 패키지 ALL PASS(`@lithent/router@0.5.0`, 브라우저 런타임/타입 미노출 확인), `plan-release` + `verify-plan-consumers` PASS, `check-scaffold` 두 코어 및 PR/발행 CI의 Chromium·Firefox·WebKit E2E 통과.
 
 ## @lithent/router 0.4.0 릴리스
 

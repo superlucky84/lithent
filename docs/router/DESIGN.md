@@ -1,6 +1,6 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
-- 작성일: 2026-11-26 (갱신: 2026-12-13, `@lithent/router@0.4.0` 발행 기준)
+- 작성일: 2026-11-26 (갱신: 2026-12-13, `@lithent/router@0.5.0` 발행 기준)
 - 공통 아키텍처 기준(§1~§14), 코어 결정(`DC-1`~`DC-27`·`DC-52`), 전체 결정 검증 색인(§16)을 유지한다.
 - 마일스톤별 상세 설계(`0.2`~`0.4`)와 `#171`·`#172` 기능별 설계는 [문서 안내](./README.md)와 [§18 색인](#18-후속-기능-상세-설계-색인)에서 확인한다.
 - 관련 문서: [README.md](./README.md) · [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
@@ -36,7 +36,7 @@ TanStack Router에서는 기능 단위로만 가져온다 — `validateSearch`(s
 | 진입점 | 실행 위치 | 내용 |
 |---|---|---|
 | `@lithent/router` | 브라우저·서버 | `createRouter`, `createBrowserRouter`, `createMemoryRouter`, `createHashRouter`, `create*History`, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `Meta`, `Links`, `Scripts`, `ScrollRestoration`, `use*` (`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useRouteSearch`·`useActionData`·`useSearchParams`·`useNavigate`·`useSubmit`·`useFetcher`·`useFetchers`·`useBlocker`·`useViewTransitionState`·`useRevalidator`·`useBeforeUnload`), `createRouterHooks`, `submit`, `createContext`, `RouterContextProvider`, `href`, `redirect`, `data`, `isRouteErrorResponse`, `ErrorResponse`, `matchRoutes`, `matchPath`, `resolvePath`, `createPath`, `parsePath`, 타입 |
-| `@lithent/router/server` | 서버 | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage` (`0.5.0` 준비, [router-0.4-followup](../router-0.4-followup/DESIGN.md)) |
+| `@lithent/router/server` | 서버 | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage` ([router-0.4-followup](../router-0.4-followup/DESIGN.md)) |
 | `@lithent/router/devtools` | 브라우저(개발 전용) | `RouterDevtools` (프로덕션·SSR 미표시, 미사용·`DEV` 조건 0B, [DC-51](../router-devtools/DESIGN.md)) |
 | `@lithent/router/routes` | Node(빌드) | `route`, `index`, `layout`, `prefix`, `RouteConfig` 타입 |
 | `@lithent/router/fs-routes` | Node(빌드) | `flatRoutes()` |

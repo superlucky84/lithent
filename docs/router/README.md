@@ -2,14 +2,14 @@
 
 `@lithent/router`의 doc-driven 문서는 **공통 기준 허브(`docs/router/`)**, **마일스톤별 완료 이력(`docs/router/history/`)**, **기능별 문서(`docs/router-*/`)**로 나뉘어 관리된다. 소스와 테스트에서 참조하는 `RQ`·`DC`·`M` 번호와 `DESIGN.md` §1~§16 구조는 그대로 유지한다.
 
-- **현재 상태 (2026-12-13)**: `@lithent/router@0.4.0` 배포 완료 (PR [#192](https://github.com/superlucky84/lithent/pull/192) 병합 커밋 `b2673c8`, Validate `49077490189`, 태그 `@lithent/router@0.4.0`).
+- **현재 상태 (2026-12-13)**: `@lithent/router@0.5.0` 배포 완료 (PR [#194](https://github.com/superlucky84/lithent/pull/194) 병합 커밋 `f52423c`, Validate `49096406896`, 태그 `@lithent/router@0.5.0`, [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.5.0)).
 - **공통 기준 문서**: [공통 요구사항](./REQUIREMENTS.md) · [공통 설계](./DESIGN.md) · [구현 요약 및 Handoff](./IMPLEMENT.md) · [공통 검증 M-29](./MANUAL_TEST_CHECKLIST.md#release-checks)
 
-## 진행 중 후속 작업 (`0.4.0` 이후)
+## 0.5.0 기능별 문서 (`0.4.0` 후속, 완료·배포됨)
 
 | 작업 | 요구사항 | 설계 | 구현 | 수동 검증 | 상태 |
 |---|---|---|---|---|---|
-| 메모리 세션(`#172` 후속), 템플릿 `^0.4.0`, 가이드·스킬 동기화, `0.5.0` 준비 | [RQ-1~4](../router-0.4-followup/REQUIREMENTS.md) | [DC-1~4](../router-0.4-followup/DESIGN.md) | [Phase 0~7](../router-0.4-followup/IMPLEMENT.md) | [M-1~4](../router-0.4-followup/MANUAL_TEST_CHECKLIST.md) | Phase 0~7 완료 (`0.5.0` PR·발행 대기) |
+| 메모리 세션(`#172` 후속), 템플릿 `^0.4.0`, 가이드·스킬 동기화 | [RQ-1~4](../router-0.4-followup/REQUIREMENTS.md) | [DC-1~4](../router-0.4-followup/DESIGN.md) | [Phase 0~7](../router-0.4-followup/IMPLEMENT.md) | [M-1~4](../router-0.4-followup/MANUAL_TEST_CHECKLIST.md) | 완료 (`0.5.0`) |
 
 ## 0.4.0 기능별 문서 (`#171`·`#172`, 완료·배포됨)
 
