@@ -94,6 +94,23 @@ Files:
 - `packages/router/src/blocker.ts` (modified)
 - `packages/router/src/tests/devtools.test.tsx` (modified)
 
+## Phase 6 — PR #192 후속 리뷰: done
+
+Refs: RQ-41, DC-51, M-28, RQ-42, DC-52, M-29
+
+- [x] [PR #192 후속 리뷰](https://github.com/superlucky84/lithent/pull/192#issuecomment-7666772975). 부분 재검증과 SSR hydration에서 오류 경계별로 실패한 라우트 ID를 errorSources에 보존한다. 출처가 없는 이전 형식은 경계 소유 라우트의 오류로 처리한다. 자식의 실패는 유지하고 복구된 부모의 오류는 다시 표시하지 않는다. Routes에서 경계 오류와 Date·Error·Map·Set을 확인한다. 순환 참조와 접근자도 검사한다.
+
+Files:
+- `docs/router-devtools/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/scripts/check-mutations.mjs` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/devtools.tsx` (modified)
+- `packages/router/src/tests/server.test.tsx` (modified)
+- `packages/router/src/tests/devtools.test.tsx` (modified)
+
 ## Handoff
 
-- 기준 커밋 `4b9b1def`. Phase 1~5 완료. 로컬 미커밋 상태로 종합 리뷰 지적 사항을 반영했다. 다음 단계는 병합 전 최종 확인이다.
+- 기준 커밋 `b9781928`. Phase 6 변경은 로컬에 있다. 검증 결과는 [M-29](../router/MANUAL_TEST_CHECKLIST.md#release-checks)에 기록한다.

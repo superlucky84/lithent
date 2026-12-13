@@ -77,7 +77,7 @@ const attributes = (
     fields.push('Max-Age=' + maxAge);
   }
   if (expires !== undefined) {
-    if (!Number.isFinite(expires.getTime()))
+    if (!(expires instanceof Date) || !Number.isFinite(expires.getTime()))
       throw new TypeError('Invalid cookie expiry');
     fields.push('Expires=' + expires.toUTCString());
   }

@@ -33,9 +33,45 @@ const snapshot = (value: unknown) => {
     if (typeof v !== 'object' || v === null) return v;
     if (seen.has(v)) return '[Circular]';
     if (!depth) return '…';
+    if (v instanceof Date)
+      return Number.isFinite(Date.prototype.getTime.call(v))
+        ? Date.prototype.toISOString.call(v)
+        : 'Invalid Date';
     seen.add(v);
+    if (v instanceof Map || v instanceof Set) {
+      const entries: unknown[] = [];
+      const items =
+        v instanceof Map
+          ? Map.prototype.entries.call(v)
+          : Set.prototype.values.call(v);
+      for (const item of items) {
+        if (--remaining < 0) {
+          entries.push('… truncated');
+          break;
+        }
+        entries.push(visit(item, depth - 1));
+      }
+      seen.delete(v);
+      return v instanceof Map ? { Map: entries } : { Set: entries };
+    }
     const out: Record<string, unknown> = Object.create(null);
-    for (const key of Object.keys(v)) {
+    const keys = Object.keys(v);
+    if (v instanceof Error) {
+      const name = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(v),
+        'name'
+      );
+      out.name =
+        typeof name?.value === 'string'
+          ? visit(name.value, depth - 1)
+          : 'Error';
+      // Show message and cause before a long list of enumerable fields.
+      for (const key of ['cause', 'message', 'name']) {
+        if (Object.prototype.hasOwnProperty.call(v, key) && !keys.includes(key))
+          keys.unshift(key);
+      }
+    }
+    for (const key of keys) {
       if (--remaining < 0) {
         out['…'] = 'truncated';
         break;
@@ -138,6 +174,7 @@ const Inspector = /*#__PURE__*/ mount<{ router: Router; close: () => void }>(
         location,
         loaderData,
         actionData,
+        errors,
         searchData,
       } = router.state;
       const entries = section === 'Cache' ? cacheEntries(router) : [];
@@ -181,6 +218,10 @@ const Inspector = /*#__PURE__*/ mount<{ router: Router; close: () => void }>(
                       search: snapshot(searchData[id]),
                       loaderData: snapshot(loaderData[id]),
                       actionData: snapshot(actionData?.[id]),
+                      error:
+                        errors && id in errors
+                          ? snapshot(errors[id])
+                          : undefined,
                     })}
                   </pre>
                 </article>

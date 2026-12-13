@@ -363,3 +363,83 @@ it.each([true, false])(
     expect(router.state.loaderData.child).toBe(2);
   }
 );
+
+it('does not replay a recovered middleware failure through a skipped child', async () => {
+  let failed = true;
+  const child = vi.fn(() => 2);
+  const router = track(
+    createMemoryRouter([
+      {
+        path: '/',
+        id: 'root',
+        loader: () => 1,
+        clientMiddleware: [
+          (_, next) => {
+            if (failed) throw Error('blocked');
+            return next();
+          },
+        ],
+        children: [{ index: true, id: 'child', loader: child }],
+      },
+    ])
+  );
+  await router.ready();
+  expect(router.state.errors?.root).toEqual(Error('blocked'));
+  failed = false;
+  await router.invalidate('root');
+  expect(router.state.errors).toBeNull();
+  expect(router.state.loaderData.root).toBe(1);
+  expect(child).not.toHaveBeenCalled();
+});
+
+it('previews built-ins and boundary errors without invoking user accessors', async () => {
+  const getter = vi.fn(() => {
+    throw Error('unexpected access');
+  });
+  const entries = new Map<string, unknown>();
+  entries.set('loop', entries);
+  entries.set('items', new Set(['unique-item']));
+  Object.defineProperty(entries, Symbol.iterator, { get: getter });
+  const date = new Date('2026-01-02T00:00:00Z');
+  Object.defineProperty(date, 'toJSON', { get: getter });
+  const error = new Error('hidden');
+  Object.defineProperty(error, 'message', { get: getter });
+  const router = track(
+    createMemoryRouter([
+      {
+        path: '/',
+        id: 'root',
+        loader: () => ({
+          entries,
+          date,
+          error,
+          issue: new Error('data issue'),
+        }),
+        children: [
+          {
+            index: true,
+            id: 'bad',
+            ErrorBoundary: mount(() => () => null),
+            loader: () => {
+              throw Error('boundary issue');
+            },
+          },
+        ],
+      },
+    ])
+  );
+  await router.ready();
+  const host = await show(router);
+  for (const label of [
+    '2026-01-02T00:00:00.000Z',
+    'Map',
+    'Set',
+    'unique-item',
+    'Circular',
+    'data issue',
+    'boundary issue',
+    'Accessor',
+  ])
+    expect(host.textContent).toContain(label);
+  expect(getter).not.toHaveBeenCalled();
+});

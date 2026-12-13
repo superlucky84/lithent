@@ -34,8 +34,8 @@ const mutations = [
     id: 'hydration-no-loader',
     rule: 'with hydration data the first location runs no loader (DC-4)',
     file: 'src/router.ts',
-    find: '    !hydrationData &&\n    initialMatches?.some(',
-    replace: '    initialMatches?.some(',
+    find: '    !hydrationData &&\n    initialMatches.some(',
+    replace: '    initialMatches.some(',
     tests: ['src/tests/router.test.ts', 'src/tests/server.test.tsx'],
   },
   {
@@ -450,6 +450,14 @@ const mutations = [
     replace:
       'if (lazyOutcomes && matches.some(m => hasAnyLoader(m.route)) && !state.initialized',
     tests: ['src/tests/initial-fallback.test.tsx'],
+  },
+  {
+    id: 'error-source',
+    rule: 'a skipped child cannot restore a recovered ancestor error (DC-51)',
+    file: 'src/router.ts',
+    find: '(previous.errorSources?.[id] ?? id) === route.id',
+    replace: 'true',
+    tests: ['src/tests/devtools.test.tsx', 'src/tests/server.test.tsx'],
   },
   {
     id: 'skipped-error',

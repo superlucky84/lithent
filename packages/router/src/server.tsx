@@ -82,6 +82,7 @@ const serializeErrors = (
 
 /** The result of a query: what the request matched, its data, headers and status. */
 export type StaticHandlerContext = {
+  errorSources?: Record<string, string>;
   basename: string;
   location: Location;
   matches: DataRouteMatch[];
@@ -549,12 +550,12 @@ export const createStaticHandler = (
         if (redirect) {
           return loaderRedirect(redirect);
         }
-        const { loaderData, errors: loaderErrors } = collect(
-          parentMatches,
-          outcomes,
-          {}
-        );
-        const merged: Record<string, unknown> = { ...(loaderErrors || {}) };
+        const {
+          loaderData,
+          errorSources,
+          errors: loaderErrors,
+        } = collect(parentMatches, outcomes, {});
+        const merged: Record<string, unknown> = loaderErrors || {};
         if (!(boundaryId in merged)) merged[boundaryId] = error;
         const first = merged[Object.keys(merged)[0]];
         return {
@@ -565,6 +566,7 @@ export const createStaticHandler = (
           actionData: null,
           searchData,
           errors: merged,
+          errorSources,
           headers: documentHeaders(matches, fields, merged),
           statusCode: isRouteErrorResponse(first) ? first.status : 500,
         };
@@ -687,7 +689,11 @@ export const createStaticHandler = (
           if (!outcomes.some(outcome => 'error' in outcome)) return resource;
           discardBody(resource);
         }
-        const { loaderData, errors } = collect(matches, outcomes, {});
+        const { loaderData, errors, errorSources } = collect(
+          matches,
+          outcomes,
+          {}
+        );
         const first = errors && errors[Object.keys(errors)[0]];
         return {
           basename,
@@ -697,6 +703,7 @@ export const createStaticHandler = (
           actionData,
           searchData,
           errors,
+          errorSources,
           headers: documentHeaders(matches, fields, errors),
           statusCode: errors
             ? isRouteErrorResponse(first)
@@ -907,6 +914,7 @@ export const serializeHydrationData = (context: StaticHandlerContext) => {
   const errors = serializeErrors(context.errors);
   return JSON.stringify({
     loaderData: context.loaderData,
+    errorSources: context.errorSources,
     ...(context.actionData ? { actionData: context.actionData } : null),
     errors,
   }).replace(

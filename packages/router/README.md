@@ -411,8 +411,9 @@ Inside a route, `<RouterDevtools />` finds its router automatically. Pass
 after mounting with `process.env.NODE_ENV` set to `development` or `test`.
 
 Open **Router** to inspect the current matches, params, validated search,
-loader data and action data. Snapshots can contain sensitive values and stay
-in the browser. **Cache** shows remaining freshness for each URL. Clicking
+loader data, action data and route boundary errors. Previews show dates,
+error messages, map entries and set values. These snapshots can contain
+sensitive values and stay in the browser. **Cache** shows remaining freshness for each URL. Clicking
 **Invalidate** clears every cached URL for that route ID and revalidates
 the active match. **Activity** shows navigation, fetchers and blockers.
 Navigation updates on router events. The open Cache and Activity views also

@@ -91,3 +91,16 @@ it('enforces secure prefixes and SameSite=None after merging overrides', async (
     crossSite.serialize(1, { sameSite: 'strict' })
   ).resolves.toContain('SameSite=Strict');
 });
+
+it('rejects non-Date and invalid expiry values consistently', async () => {
+  for (const expires of [
+    null,
+    'tomorrow',
+    new Date(NaN),
+    { getTime: () => 1, toUTCString: () => '' },
+  ]) {
+    await expect(
+      createCookie('test').serialize(1, { expires: expires as Date })
+    ).rejects.toThrow(new TypeError('Invalid cookie expiry'));
+  }
+});

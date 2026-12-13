@@ -60,6 +60,18 @@ Files:
 - `packages/router/README.md` (modified)
 - `scripts/verify-release.mjs` (modified)
 
+## Phase 5 — PR #192 후속 리뷰: done
+
+Refs: RQ-40, DC-49, M-27, RQ-42, DC-52, M-29
+
+- [x] [PR #192 후속 리뷰](https://github.com/superlucky84/lithent/pull/192#issuecomment-7666772975). 쿠키 직렬화 시 expires에 null, 문자열, 무효한 Date 또는 Date를 흉내 낸 객체가 들어오면 TypeError(Invalid cookie expiry)를 반환하는지 검사한다.
+
+Files:
+- `docs/router-cookie-session/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `packages/router/src/cookie.ts` (modified)
+- `packages/router/src/tests/cookie.test.ts` (modified)
+
 ## Handoff
 
-- 기준 커밋 `4b9b1def`. Phase 1~4 완료. 변경은 로컬 미커밋 상태다. 설치한 패키지 검증까지 통과했고 기술적 차단 사항은 없다. 다음은 변경 사항 리뷰다.
+- 기준 커밋 `b9781928`. Phase 5 변경은 로컬에 있다. 검증 결과는 [M-29](../router/MANUAL_TEST_CHECKLIST.md#release-checks)에 기록한다.

@@ -301,6 +301,8 @@ export type Navigation =
   | ({ state: 'submitting'; location: Location } & NavigationSubmission);
 
 export type RouterState = {
+  /** Boundary id → source route id for the current loader errors. */
+  errorSources?: Record<string, string>;
   /** The browser's location, basename included. */
   location: Location;
   matches: DataRouteMatch[];
@@ -321,6 +323,8 @@ export type RouterState = {
 };
 
 export type HydrationData = {
+  /** Boundary id → source route id for errors that bubbled during SSR. */
+  errorSources?: Record<string, string>;
   loaderData?: Record<string, unknown>;
   actionData?: Record<string, unknown> | null;
   errors?: Record<string, unknown> | null;
@@ -469,6 +473,9 @@ export const boundaryIndex = (matches: DataRouteMatch[], index: number) => {
 
 export const hasAnyLoader = (r: DataRoute) =>
   !!(r.loader || r.clientLoader || r.hasServerLoader);
+
+const boundaryId = (matches: DataRouteMatch[], i: number) =>
+  matches[boundaryIndex(matches, i)].route.id;
 
 const pathOf = ({ pathname, search }: Location) => pathname + search;
 
@@ -629,18 +636,26 @@ export const collect = (
 ) => {
   const loaderData: Record<string, unknown> = {};
   let errors: Record<string, unknown> | null = null;
+  let sources: Record<string, string> | undefined;
   outcomes.forEach((outcome, i) => {
     const { id } = matches[i].route;
     if ('error' in outcome) {
-      const boundary = matches[boundaryIndex(matches, i)].route.id;
+      const boundary = boundaryId(matches, i);
       errors = errors || {};
-      if (!(boundary in errors)) errors[boundary] = outcome.error;
+      if (!(boundary in errors)) {
+        errors[boundary] = outcome.error;
+        (sources ??= {})[boundary] = id;
+      }
     } else if ('value' in outcome) {
       if (outcome.value !== KEEP) loaderData[id] = outcome.value;
       else if (id in previous) loaderData[id] = previous[id];
     }
   });
-  return { loaderData, errors: errors as Record<string, unknown> | null };
+  return {
+    loaderData,
+    errorSources: sources,
+    errors: errors as Record<string, unknown> | null,
+  };
 };
 
 export const redirectOf = (outcomes: Outcome[]) => {
@@ -876,8 +891,7 @@ export const createRouter = ({
       resolvePath(to, appPathname(basename, state.location))
     );
 
-  const ttlOf = (route: DataRoute) =>
-    route.staleTime != null ? route.staleTime : defaultStaleTime;
+  const ttlOf = (route: DataRoute) => route.staleTime ?? defaultStaleTime;
 
   const cacheKey = (id: string, pathname: string, search: string) =>
     `${id}\0${pathname}\0${search}`;
@@ -911,8 +925,8 @@ export const createRouter = ({
     cache.set(key, { value, at: Date.now() });
   };
 
+  const data = hydrationData?.loaderData;
   const seedHydration = (matches: DataRouteMatch[], search: string) => {
-    const data = hydrationData && hydrationData.loaderData;
     if (!data) return;
     for (const m of matches) {
       if (m.route.id in data) {
@@ -931,7 +945,7 @@ export const createRouter = ({
     const errors = new Map<number, unknown>();
     const pending: Promise<void>[] = [];
     matches.forEach((m, i) => {
-      if ((skip && skip(i)) || !m.route.validateSearch) return;
+      if (skip?.(i) || !m.route.validateSearch) return;
       try {
         const res = runSearchValidator(m.route.validateSearch, raw);
         if (isThenable(res)) {
@@ -955,7 +969,7 @@ export const createRouter = ({
     return {
       searchData,
       errors,
-      done: pending.length ? Promise.all(pending).then(() => {}) : null,
+      done: pending.length ? Promise.all(pending) : null,
     };
   };
 
@@ -965,9 +979,9 @@ export const createRouter = ({
     base: Record<string, unknown> | null
   ) => {
     if (!errors.size) return base;
-    const out = base ? { ...base } : {};
+    const out = { ...base };
     errors.forEach((error, i) => {
-      const boundary = matches[boundaryIndex(matches, i)].route.id;
+      const boundary = boundaryId(matches, i);
       if (!(boundary in out)) out[boundary] = error;
     });
     return out;
@@ -976,7 +990,9 @@ export const createRouter = ({
   let vtSeq = 0;
 
   const emit = (next: Partial<RouterState>, final: boolean, vt?: boolean) => {
+    const errors = state.errors;
     state = { ...state, ...next };
+    if (state.errors !== errors) state.errorSources = next.errorSources;
     const snapshot = state;
     const notify = () => subscribers.forEach(listener => listener(snapshot));
     const doc =
@@ -1250,10 +1266,13 @@ export const createRouter = ({
               }
             }
             if (!shouldRun) {
-              // Errors are keyed by boundary. A failed loader has no previous value.
+              // Only the failed route can replay its boundary error.
               if (!hasPrev && previous.errors && hasAnyLoader(route)) {
-                const id = matches[boundaryIndex(matches, i)].route.id;
-                if (id in previous.errors)
+                const id = boundaryId(matches, i);
+                if (
+                  id in previous.errors &&
+                  (previous.errorSources?.[id] ?? id) === route.id
+                )
                   return { error: previous.errors[id] };
               }
               return { value: KEEP } as Outcome;
@@ -1292,7 +1311,7 @@ export const createRouter = ({
           loaderData: previous.loaderData,
           searchData,
           errors: {
-            [matches[boundaryIndex(matches, 0)].route.id]: new Error(
+            [matches[0].route.id]: new Error(
               `Too many redirects, the last to "${url.href}".`
             ),
           },
@@ -1318,8 +1337,7 @@ export const createRouter = ({
         loaderData: previous.loaderData,
         searchData,
         errors: {
-          [matches[boundaryIndex(matches, mwResult.index)].route.id]:
-            mwResult.error,
+          [boundaryId(matches, mwResult.index)]: mwResult.error,
         },
       });
     }
@@ -1344,28 +1362,26 @@ export const createRouter = ({
   };
 
   const initialLocation = history.location;
-  const initialMatches = match(initialLocation);
-  const initialValidated = initialMatches
-    ? validateMatches(initialMatches, initialLocation.search)
-    : { searchData: {}, errors: new Map<number, unknown>(), done: null };
-  if (initialMatches) seedHydration(initialMatches, initialLocation.search);
+  const initialMatches = match(initialLocation) || [];
+  const initialValidated = validateMatches(
+    initialMatches,
+    initialLocation.search
+  );
+  seedHydration(initialMatches, initialLocation.search);
 
   const shouldHydrate = () =>
-    hydrationData && initialMatches?.some(m => m.route.clientLoader?.hydrate);
+    hydrationData && initialMatches.some(m => m.route.clientLoader?.hydrate);
   const needsHydrateClient = shouldHydrate();
   const needsLoad =
     !hydrationData &&
-    initialMatches?.some(
+    initialMatches.some(
       ({ route }) =>
         hasAnyLoader(route) || route.clientMiddleware?.length || route.lazy
     );
 
-  const initialErrors =
-    hydrationData && hydrationData.errors
-      ? revive(hydrationData.errors)
-      : initialMatches
-        ? assignSearchErrors(initialMatches, initialValidated.errors, null)
-        : null;
+  const initialErrors = hydrationData?.errors
+    ? revive(hydrationData.errors)
+    : assignSearchErrors(initialMatches, initialValidated.errors, null);
 
   let state: RouterState = {
     location: initialLocation,
@@ -1373,13 +1389,14 @@ export const createRouter = ({
     navigation: IDLE,
     preventScrollReset: false,
     initialized: !needsLoad && !needsHydrateClient,
-    ...(initialMatches
+    ...(initialMatches.length
       ? {
           matches: initialMatches,
-          loaderData: (hydrationData && hydrationData.loaderData) || {},
-          actionData: (hydrationData && hydrationData.actionData) || null,
+          loaderData: data || {},
+          actionData: hydrationData?.actionData || null,
           searchData: initialValidated.searchData,
           errors: initialErrors,
+          errorSources: hydrationData?.errorSources,
         }
       : notFoundState(dataRoutes, initialLocation)),
   };
@@ -1390,14 +1407,14 @@ export const createRouter = ({
       ? startNavigation(initialLocation, 'POP', { hydrating: true })
       : (async () => {
           await Promise.all([
-            ...(initialMatches || []).map(m => loadLazy(m.route)),
+            ...initialMatches.map(m => loadLazy(m.route)),
             initialValidated.done,
           ]);
           if (
             disposed ||
             navSeq > 0 ||
             state.location !== initialLocation ||
-            !initialMatches
+            !initialMatches.length
           )
             return;
           const post = validateMatches(
@@ -1421,6 +1438,7 @@ export const createRouter = ({
                   ...initialValidated.searchData,
                   ...post.searchData,
                 },
+                errorSources: state.errorSources,
                 errors: assignSearchErrors(
                   initialMatches,
                   new Map([...initialValidated.errors, ...post.errors]),
