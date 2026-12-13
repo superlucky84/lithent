@@ -16,3 +16,7 @@
   - 요청별 세션은 `has`, `get`, `set`, `flash`, `unset`을 제공한다. 같은 키에 두 값이 있으면 `get`은 flash를 먼저 한 번 반환하고 다음 읽기에는 일반 값을 반환한다. 소비 결과를 다시 저장해야 다음 요청에 반영된다. `unset`은 두 값을 모두 제거한다.
   - `Set-Cookie`가 4096바이트를 넘으면 저장을 거부한다. 민감한 값은 넣지 않고 권한 판정에는 서명 검증이 필요하다.
   - 세션을 파기할 때 기존 범위에 `Max-Age=0`과 과거 `Expires`를 지정한 만료 쿠키를 보낸다.
+
+## Phase 5 PR #192 후속 리뷰 보완
+
+- 쿠키 직렬화 시 `expires`에 `null`, 문자열, 무효한 `Date`(NaN), 또는 `Date`를 흉내 낸 객체가 전달되면 `TypeError('Invalid cookie expiry')`를 던진다(`DC-49`, `packages/router/src/cookie.ts`).

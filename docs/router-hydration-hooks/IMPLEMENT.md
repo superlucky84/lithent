@@ -87,4 +87,4 @@ Files:
 
 ## Handoff
 
-- 기준 커밋 `4b9b1def`. Phase 1~5 완료. 로컬 미커밋 상태로 종합 리뷰 지적 사항을 반영했다. 다음 단계는 병합 전 최종 확인이다.
+- 기준 커밋 `b2673c8` (PR [#192](https://github.com/superlucky84/lithent/pull/192) 병합). Phase 1~5 완료 및 `@lithent/router@0.4.0` 발행 완료(2026-12-13, Validate `49077490189`). 공통 검증은 [M-29](../router/MANUAL_TEST_CHECKLIST.md#release-checks), 전체 후속 안내는 [docs/router/IMPLEMENT.md](../router/IMPLEMENT.md)에 있다.

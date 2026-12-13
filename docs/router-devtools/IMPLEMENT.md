@@ -113,4 +113,4 @@ Files:
 
 ## Handoff
 
-- 기준 커밋 `b9781928`. Phase 6 변경은 로컬에 있다. 검증 결과는 [M-29](../router/MANUAL_TEST_CHECKLIST.md#release-checks)에 기록한다.
+- 기준 커밋 `b2673c8` (PR [#192](https://github.com/superlucky84/lithent/pull/192) 병합). Phase 1~6 완료 및 `@lithent/router@0.4.0` 발행 완료(2026-12-13, Validate `49077490189`). 공통 검증은 [M-29](../router/MANUAL_TEST_CHECKLIST.md#release-checks), 전체 후속 안내는 [docs/router/IMPLEMENT.md](../router/IMPLEMENT.md)에 있다.

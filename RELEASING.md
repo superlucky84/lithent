@@ -1,12 +1,14 @@
 # 릴리스 절차
 
-## @lithent/router 0.4.0 릴리스 준비
+## @lithent/router 0.4.0 릴리스
 
-2026-12-13 [PR #192](https://github.com/superlucky84/lithent/pull/192)에서 `@lithent/router`만 0.3.0에서 0.4.0으로 올린다. 리소스 라우트와 문서 헤더(#169), 타입 안전한 href(#170), 초기 로딩과 브라우저 훅(#171), 쿠키 세션과 개발 패널(#172)을 포함한다.
+2026-12-13 [PR #192](https://github.com/superlucky84/lithent/pull/192)에서 `@lithent/router`만 0.3.0에서 0.4.0으로 올렸다. 리소스 라우트와 문서 헤더(#169), 타입 안전한 href(#170), 초기 로딩과 브라우저 훅(#171), 쿠키 세션과 개발 패널(#172)을 포함한다.
+
+**발행 기록 (2026-12-13)**: PR [#192](https://github.com/superlucky84/lithent/pull/192)를 merge commit `b2673c8`로 병합하고 push Validate run [49076410313](https://github.com/superlucky84/lithent/actions/runs/49076410313) 통과 뒤, `main`에서 수동 실행한 Validate run [49077490189](https://github.com/superlucky84/lithent/actions/runs/49077490189)으로 `@lithent/router@0.4.0` OIDC·provenance 발행, 태그 생성, [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.4.0) 게시를 완료했다.
 
 - SSR 문서 요청에서 페이지가 HTML을 렌더링하려면 `Response.json()` 반환을 `data()`로 옮긴다. 적용 범위는 [변경 기록](./CHANGELOG.md)에 정리했다.
-- 두 코어의 소스와 버전은 유지한다. 검증 내역은 [라우터 공통 검증](./docs/router/MANUAL_TEST_CHECKLIST.md#release-checks)을 따른다.
-- 병합과 npm 발행은 별도 단계다. 레지스트리에서 0.4.0 발행을 확인한 뒤 `createLithent`의 basic·express 템플릿 의존성을 올린다.
+- 두 코어의 소스와 버전은 유지한다(`ROUTER_TYPICAL` brotli 9,489 / 9,500B). 검증 내역은 [라우터 공통 검증](./docs/router/MANUAL_TEST_CHECKLIST.md#release-checks)을 따른다.
+- 후속 작업(`DC-17`): `createLithent`의 basic·express 템플릿 의존성을 `@lithent/router ^0.4.0`으로 상향한다.
 
 ## lithent 1.29.0 릴리스
 
