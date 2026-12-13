@@ -2,6 +2,22 @@
 
 ## 2026-12-13
 
+### @lithent/router 0.5.0
+
+- `@lithent/router/server` now exports `createMemorySessionStorage` (plus
+  `SessionStorage`, `MemorySessionStorageOptions`, and `Session.id`) for
+  single-process, development, and test servers. Only a random session ID is
+  stored in the browser cookie (avoiding the 4,096-byte cookie limit), with
+  per-request JSON snapshot isolation, session-fixation protection, automatic
+  TTL propagation from `createCookie` / per-commit `maxAge` & `expires`
+  overrides (RFC 6265 aligned), expired-first sweep + read/commit LRU
+  eviction (`maxEntries`, default `1000`), and immediate server-side removal
+  on `destroySession`.
+- Updated `createLithent/basic` and `createLithent/express` templates to
+  `@lithent/router ^0.4.0` and synchronized the `lithentDocs` router guides
+  (EN/KO) and `skills/lithent/reference/router.md` with 0.4.0 and memory
+  session APIs.
+
 ### @lithent/router 0.4.0
 
 - **SSR behavior change (#169).** On document requests, a non-redirect

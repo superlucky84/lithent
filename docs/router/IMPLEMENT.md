@@ -61,6 +61,6 @@ Files:
 - **발행 상태**: `@lithent/router@0.4.0` npm 발행 및 GitHub Release 게시 완료 (2026-12-13, Validate `49077490189`, 태그 `@lithent/router@0.4.0`). `0.4.0` 공통 검증 기록은 [M-29](./MANUAL_TEST_CHECKLIST.md#release-checks)에 있다.
 - **완료 범위**: `0.1.0`~`0.4.0` 전체(Phase 0~35, `#169`·`#170`, `#171` Phase 1~5, `#172` 쿠키·세션 Phase 1~5 및 Devtools Phase 1~6).
 - **남은 후속 작업**:
-  1. `DC-17`에 따라 `createLithent`의 `basic`·`express` 템플릿 의존성을 `@lithent/router ^0.4.0`으로 상향(필요 시 `lithentDocs` 가이드 및 스킬 동기화 확인).
-  2. 구현·배포가 완료된 GitHub 이슈 `#171`·`#172` 종료 처리 여부 확인.
+  1. `DC-17` 템플릿 `^0.4.0` 상향, `lithentDocs`/스킬 동기화, `#172` 후속 `createMemorySessionStorage`, `@lithent/router 0.5.0` 릴리스 준비는 [docs/router-0.4-followup/IMPLEMENT.md](../router-0.4-followup/IMPLEMENT.md) (`feat/router-memory-session-0.4-followup`)에서 완료해 PR·발행을 대기 중이다.
+  2. GitHub 이슈 `#171`·`#172`는 `@lithent/router@0.4.0` 발행 기록과 함께 종료 완료(2026-12-13).
   3. 후속 라우터 연계 작업(`#176 agent-router` 등)은 `docs/router/`에 누적하지 않고 별도 기능 폴더로 시작한다.

@@ -4,7 +4,7 @@
 
 [#172](https://github.com/superlucky84/lithent/issues/172) · [공통 제약 RQ-42](../router/REQUIREMENTS.md)
 
-서버 진입점에서 웹 표준 API를 사용한다. 메모리 세션은 후속 후보로 둔다. 세션 암호화와 영구 서버 저장소는 이번 범위에서 제외한다.
+서버 진입점에서 웹 표준 API를 사용한다. 메모리 세션은 후속 작업([router-0.4-followup](../router-0.4-followup/REQUIREMENTS.md))으로 구현했다. 세션 암호화와 영구 서버 저장소는 범위에서 제외한다.
 
 | ID | 요구사항 | 설계와 검증 |
 |---|---|---|
