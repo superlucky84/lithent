@@ -57,6 +57,7 @@ export default defineConfig({
         // `@lithent/router/server`: createStaticHandler, StaticRouterProvider,
         // serializeHydrationData (docs/router DESIGN §9.1).
         server: resolve(import.meta.dirname, 'src/server.tsx'),
+        devtools: resolve(import.meta.dirname, 'src/devtools.tsx'),
         // `@lithent/router/routes` and `@lithent/router/vite`: the routes.ts
         // helpers and the Vite plugin (DESIGN §10).
         routes: resolve(import.meta.dirname, 'src/routes.ts'),

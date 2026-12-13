@@ -363,3 +363,14 @@ export default function Page() { return 'UI'; }
     expect(res.code).toContain('export default function Page');
   });
 });
+
+it('preserves HydrateFallback while splitting the server loader', async () => {
+  const code = await buildSplitClient(`
+    export function loader() { return 'SERVER_ONLY_VALUE'; }
+    export function HydrateFallback() { return 'CLIENT_WAIT_VIEW'; }
+    export default function Page() { return null; }
+  `);
+  expect(code).toContain('HydrateFallback');
+  expect(code).toContain('CLIENT_WAIT_VIEW');
+  expect(code).not.toContain('SERVER_ONLY_VALUE');
+});

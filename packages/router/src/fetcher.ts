@@ -182,6 +182,12 @@ const listSnapshots = (store: FetcherStore): FetcherSnapshot[] => {
   return out;
 };
 
+/** Observe existing records without creating a store or wrapping dispose. */
+export const inspectFetchers = (router: Router): FetcherSnapshot[] => {
+  const store = stores?.get(router);
+  return store ? listSnapshots(store) : [];
+};
+
 const hasAnyLoader = (r: DataRoute) =>
   !!(r.loader || r.clientLoader || r.hasServerLoader);
 

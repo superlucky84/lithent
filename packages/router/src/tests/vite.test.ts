@@ -607,6 +607,21 @@ describe('route module updates in development (DC-25)', () => {
     return { calls, router, hmr, reload, settled };
   };
 
+  it('updates and removes HydrateFallback without re-running an unchanged loader', async () => {
+    const { calls, router, hmr, reload, settled } = await setup();
+    const route = router.routes[0].children![0];
+    const mod = { loader: route.loader, handle: route.handle };
+    const HydrateFallback = () => 'loading';
+    hmr.routeModuleUpdated(['a'], { ...mod, HydrateFallback }, true, reload);
+    expect(route.HydrateFallback).toBe(HydrateFallback);
+    hmr.routeModuleUpdated(['a'], mod, true, reload);
+    expect(route.HydrateFallback).toBeUndefined();
+    await settled();
+    expect(calls).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+    router.dispose();
+  });
+
   it('a changed loader on the screen runs again: new data, same URL, replaced entry', async () => {
     const { calls, router, hmr, reload, settled } = await setup();
     const { key } = router.state.location;
@@ -778,6 +793,7 @@ describe('route module updates in development (DC-25)', () => {
       expect(extra.ignoredExports).toEqual([
         'loader',
         'clientLoader',
+        'HydrateFallback',
         'hasServerLoader',
         '__lithentServerLoaderHash',
         'action',

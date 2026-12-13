@@ -29,6 +29,8 @@ export {
   useParams,
   useLocation,
   useNavigation,
+  useRevalidator,
+  useBeforeUnload,
   useMatches,
   useRouteLoaderData,
   useRouteSearch,
@@ -81,7 +83,7 @@ export type {
   LinkDescriptor,
   LinksFunction,
 } from './head';
-export type { UIMatch, BoundRouterHooks } from './hooks';
+export type { UIMatch, BoundRouterHooks, Revalidator } from './hooks';
 export type { ScrollRestorationProps } from './scroll';
 export type { ScriptsProps } from './scripts';
 export type {

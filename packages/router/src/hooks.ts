@@ -104,6 +104,86 @@ const navigationFor = (router: Router) =>
             a.formData === (b as typeof a).formData)))
   );
 
+export type Revalidator = {
+  readonly state: 'idle' | 'loading';
+  revalidate(): Promise<void>;
+};
+
+const createRevalidator = (router: Router) => {
+  const listeners = new Set<() => void>();
+  let pending: (() => void) | undefined;
+  const notify = () => listeners.forEach(listener => listener());
+  const control: Revalidator = {
+    get state() {
+      return pending ? 'loading' : 'idle';
+    },
+    async revalidate() {
+      const wasIdle = !pending;
+      pending?.();
+      // A superseding navigation can commit before an aborted loader settles.
+      // Observe the live state, since deferred notifications can be stale.
+      const finish = () => {
+        if (pending !== stop) return;
+        stop();
+        pending = undefined;
+        notify();
+      };
+      const stop = router.subscribe(() => {
+        if (router.state.navigation.state === 'idle') finish();
+      });
+      pending = stop;
+      try {
+        if (wasIdle) notify();
+        await router.invalidate();
+      } finally {
+        finish();
+      }
+    },
+  };
+  return { control, listeners };
+};
+
+let revalidators:
+  | WeakMap<Router, ReturnType<typeof createRevalidator>>
+  | undefined;
+
+const revalidatorFor = (router: Router): Revalidator => {
+  const renew = useRenew();
+  if (!revalidators) revalidators = new WeakMap();
+  let store = revalidators.get(router);
+  if (!store) {
+    store = createRevalidator(router);
+    revalidators.set(router, store);
+  }
+  const { control, listeners } = store;
+  const initial = control.state;
+  mountCallback(() => {
+    listeners.add(renew);
+    if (initial !== control.state) renew();
+    return () => {
+      listeners.delete(renew);
+    };
+  });
+  return control;
+};
+
+/** Revalidate all matches explicitly, sharing progress across this router's readers. */
+export const useRevalidator = () => revalidatorFor(routerOf('useRevalidator'));
+
+/** Subscribe for the mounted lifetime only. The callback decides when to warn. */
+export const useBeforeUnload = (
+  callback: (event: BeforeUnloadEvent) => void,
+  { capture = false }: { capture?: boolean } = {}
+) => {
+  mountCallback(() => {
+    if (typeof window === 'undefined') return;
+    // EventTarget deduplicates identical callbacks. Each mount owns its listener.
+    const listener = (event: BeforeUnloadEvent) => callback(event);
+    window.addEventListener('beforeunload', listener, capture);
+    return () => window.removeEventListener('beforeunload', listener, capture);
+  });
+};
+
 const matchesFor = (router: Router) =>
   useRouterValueFor(
     router,
@@ -255,6 +335,7 @@ export type BoundRouterHooks = {
   useParams: typeof useParams;
   useLocation: typeof useLocation;
   useNavigation: typeof useNavigation;
+  useRevalidator: typeof useRevalidator;
   useMatches: typeof useMatches;
   useRouteLoaderData: typeof useRouteLoaderData;
   useRouteSearch: typeof useRouteSearch;
@@ -277,6 +358,7 @@ export const createRouterHooks = (router: Router): BoundRouterHooks => ({
   useParams: () => paramsFor(router),
   useLocation: () => locationFor(router),
   useNavigation: () => navigationFor(router),
+  useRevalidator: () => revalidatorFor(router),
   useMatches: () => matchesFor(router),
   useRouteLoaderData: <T = unknown>(id: string) =>
     routeLoaderDataFor<T>(router, id),

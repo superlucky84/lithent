@@ -1,8 +1,7 @@
 # DESIGN — 공식 라우터 (`@lithent/router`)
 
 - 작성일: 2026-11-26
-- 상태: **Phase 13~28 완료 (후속 이슈 #149·#150·#151·#152·#153·#154·#155·#160·#161·#162·#163 + `<Scripts />`)** — 확정: DC-1~DC-41 (DC-6은 2026-11-29에 고침, RQ-17). 열린 결정 없음
-  ([IMPLEMENT.md](./IMPLEMENT.md))
+- 공통 설계와 Phase 0~35의 결정을 유지한다. #171·#172의 설계는 [주제별 문서와 이전 단계 번호](./README.md)에서 확인한다.
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [IMPLEMENT.md](./IMPLEMENT.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
 - 표기: **확정**은 사용자가 결정했거나 사실에서 나온 것, **제안**은 아직 결정 대기(`TBD`)인 설계다
 
@@ -1004,6 +1003,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
   아무것도 그리지 않는다. loader가 끝나기 전에 라우트 컴포넌트를 `loaderData` 없이 그리는 일은 없다(RQ-17의 원칙). 근거: RR 라우트
   모듈이 그대로 옮겨지고, SPA(basic 템플릿)에서 로딩 화면을 보여 줄 방법이 분명하다. 버린 대안: (B) 아무것도 그리지 않고 앱이
   `index.html`에 정적 표시를 둔다. SSR(`hydrationData`)에서는 이 상황이 생기지 않는다.
+  #171에서 중첩·lazy·middleware 대기와 provider 기본값을 추가했다. 현재 선택 규칙은 [DC-48](../router-hydration-hooks/DESIGN.md)을 따른다.
 - [x] **DC-22 routes 폴더 바로 아래 파일은 라우트 모듈만 라우트다(B).** (사용자, 2026-12-01 — "추천안으로 해줘") 라우트 모듈 확장자
   (`.js .jsx .ts .tsx .md .mdx`, 폴더 라우트와 같은 목록)가 아닌 파일(`styles.css`, `data.json`, `LICENSE`)은 라우트가 아니다(§11).
   근거: RR은 이런 파일도 라우트로 보아 `routes/about.css`가 `about.tsx`와 id가 겹치면 정렬 순서상 이겨 페이지가 비고 경고 한 줄만
@@ -1209,7 +1209,7 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
          - 일반 결과/오류는 `serializeHydrationData`와 같은 오류 직렬화 규칙으로 `{ __lithentData: true, loaderData, errors }` JSON을 반환한다.
        - 클라이언트는 응답의 `redirect`를 `redirect()` `Response`로, `errors`를 기존 `revive()`로 복원해 기존 이동·오류 경계·리다이렉트 파이프라인에 그대로 합류시킨다(배치 밖 키의 오류 예: 404만 fallback으로 전파해 정상 `undefined` 부모로 자식 오류가 새지 않도록 격리).
     4. **`clientLoader.hydrate = true`**:
-       - SSR `hydrationData`가 있더라도 초기 매치 중 `clientLoader?.hydrate === true`인 라우트가 있으면 `needsHydrateClient`가 참이 되어, 해당 라우트만 `HydrateFallback`(있으면)을 보여 주고(`isRouteLoading`으로 일반 `clientLoader` 부모는 유지) 브라우저에서 `clientLoader`를 실행한다(이때 `serverLoader()`는 서버에서 받은 `hydrationData.loaderData[id]`를 즉시 돌려주며, 없으면 서버 데이터 요청을 수행한다).
+       - SSR `hydrationData`가 있더라도 초기 매치 중 `clientLoader?.hydrate === true`인 라우트가 있으면 `needsHydrateClient`가 참이 되어, [DC-48](../router-hydration-hooks/DESIGN.md)에 따라 초기 로딩 화면을 선택하고(`isRouteLoading`으로 일반 `clientLoader` 부모는 유지) 브라우저에서 `clientLoader`를 실행한다(이때 `serverLoader()`는 서버에서 받은 `hydrationData.loaderData[id]`를 즉시 돌려주며, 없으면 서버 데이터 요청을 수행한다).
     5. **HMR/HDR (DC-25)**:
        - `ROUTE_EXPORTS`에 `'clientLoader'`, `'hasServerLoader'`, `'__lithentServerLoaderHash'`를 추가한다.
        - 개발 서버에서 `serverLoaders: true`일 때 라우트 파일(또는 서버 전용 import)이 수정되면, `handleHotUpdate` / `api.lithentHmr`가 서버 loader 해시(제거된 헬퍼·import 경로 포함) 변화를 감지해 클라이언트 `routeModuleUpdated` / `revalidateRoutes`로 서버 재검증(revalidate) 및 오프스크린 캐시 무효화를 트리거한다.
@@ -1410,3 +1410,9 @@ Phase 11 수동 확인(2026-12-03)에서 찾은 결정(맨 위 셋, 모두 확�
 
 - [x] DC-46 (M-24) 정상 재검증과 오류 경계의 loader 리다이렉트가 동일한 쿠키 전달 로직을 사용한다. middleware가 next() 응답을 리다이렉트로 대체하거나 SSG가 리소스를 건너뛰면 사용하지 않는 본문을 취소한다. 원 응답을 그대로 반환하면 취소하지 않는다.
 - [x] 클라이언트 분할 시 이름 없는 export *는 계속 거부한다. 명시적 namespace와 문자열 이름은 공개 이름으로 판정해 서버 전용 export만 제거한다.
+
+## #171·#172 공통 배포 기준
+
+- [x] DC-52 (M-29) 훅과 패널은 미사용 시 제거하고 서버 API는 서버 진입점에만 둔다. HydrateFallback 단독 변경과 전체 변경의 일반 앱 크기를 비교해 선택 기능의 추가 비용을 분리한다. 패키지 설치 후 ESM·CommonJS 양쪽 실행과 Node16·NodeNext strict 소비자 검사를 확장한다.
+  - 설치한 패키지의 일곱 진입점을 ESM·CommonJS에서 불러온다. 초기 fallback과 재검증, SSR에서의 이탈 훅과 패널, 서명 쿠키와 flash의 저장·소비·파기를 실행한다. 서버 전용 API와 패널이 기본 진입점에 노출되지 않는지 확인한다.
+  - 두 모듈 형식의 타입을 Node16·NodeNext strict 모드에서 검사한다. 프로덕션에서는 패널 미사용과 DEV 조건의 정적·동적 import가 같은 번들을 내는지 비교한다.

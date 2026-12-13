@@ -1,6 +1,7 @@
 # MANUAL TEST CHECKLIST — 공식 라우터 (`@lithent/router`)
 
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [DESIGN.md](./DESIGN.md) → [IMPLEMENT.md](./IMPLEMENT.md)
+- #171·#172의 M-25~28은 [주제별 문서와 이전 단계 번호](./README.md)에서 확인한다.
 - 대상: 별도 표기가 없으면 Phase 9의 express 템플릿 사본(packed `@lithent/router`와 이 브랜치의 `lithent`), Chromium
 - 실행 스크립트: [manual-checks/](./manual-checks/README.md) — 템플릿을 사용자처럼 설치(tarball → `npm install`)하고 각 항목을 Chromium에서 확인한다. 발행 뒤 M-8도 `PUBLISHED=1`로 같은 스크립트를 쓴다
 
@@ -74,3 +75,44 @@ DC-26 기준으로 `m4.cjs`를 고친 뒤 새로 설치한 사본(DC-24·DC-25�
 - **F-3 (기준) → DC-26**: M-4의 "끊기지 않고"는 두 코어 모두 못 맞춘다(위 표). 라우터가 아니라 commit을 나누지 못하는 코어의 성질이다. **DC-26 A로 정함(2026-12-03)**: M-4 기준을 코어가 약속하는 것(글자 손실 없음, base보다 빠른 키 처리, 같은 최종 화면)으로 고치고, 라우터 가이드의 두 코어 절에 commit 한 번의 멈춤을 적었다. 고친 기준으로 20/20
 - **O-1 (관찰)**: Vite 8.4(rolldown)로 base 코어 앱을 빌드하면 `IMPORT_IS_UNDEFINED` 경고가 나온다 — 라우터의 `deferRender`
   하나, 기존 `lithent/helper`의 `notifyStoreWrite` 둘. 선택적 코어 기능을 namespace에서 읽는 같은 방식이라 동작은 맞다(경고만)
+
+<a id="release-checks"></a>
+
+## #171·#172 공통 검증
+
+| ID | 확인 | 통과 기준 | 시점 | 결과 |
+|---|---|---|---|---|
+| M-29 | 설치와 크기 | RQ-42·DC-52에 따라 두 코어에서 기능별 변이 검사를 통과하고, 설치한 패키지에서 ESM·CommonJS 실행과 strict Node16·NodeNext 타입을 확인한다. 미사용·DEV 조건의 추가 비용은 0B, 일반 앱은 Brotli 9,500B 이내다 | 병합 전 | 통과(2026-12-13). Phase 3 전체 변이와 Phase 4 설치 검증 완료. 이후 변경은 아래 Phase 5 결과 참조 |
+
+2026-12-12에 Node 24.22.1과 pnpm 12.15.0으로 임시 사본을 검증했다. 개별 모듈을 두 형식으로 실행하고 두 strict 타입 검사를 통과했다.
+
+| 함께 빌드한 시점 | 기본·concurrent 각각 | 일반 앱 Brotli |
+|---|---|---|
+| `4b9b1def` | 27파일 281건 | 9,237B |
+| 훅과 서명 쿠키 | 29파일 287건 | 9,234B |
+| 초기 로딩과 세션 | 31파일 303건 | 9,412B |
+| 초기 로딩 리뷰 보완 | 집중 7파일 68건 | 9,473B |
+| 개발 패널 | 32파일 311건 | 9,450B |
+
+2026-12-13에 같은 도구 버전으로 Devtools 리뷰 보완 후 두 코어에서 `pnpm test:router`가 각각 32파일 314건 통과했다. Phase 3에서 라우터 교체 도중의 클릭 테스트를 추가한 뒤 각각 315건 통과했다. 빌드한 패키지에서 패널 미사용과 DEV 조건의 정적·동적 import를 대조했다. 세 번들 모두 압축 전 25,250B, Brotli 9,450B로 바이트 단위까지 일치했다.
+
+각 코어의 임시 사본에서 `node scripts/check-mutations.mjs`를 실행했다. 변이 전 28개 대상 테스트 파일이 통과했고 기존 48건과 신규 10건을 모두 검출했다. 신규 항목은 훅·초기 로딩 4건, 쿠키·세션 2건, 개발 패널 4건이다.
+
+- [x] [M-25·26](../router-hydration-hooks/MANUAL_TEST_CHECKLIST.md), [M-27](../router-cookie-session/MANUAL_TEST_CHECKLIST.md), [M-28](../router-devtools/MANUAL_TEST_CHECKLIST.md)의 후속 검증과 각 기능의 Phase 3 변이 결과를 확인한다.
+- [x] 세 기능을 포함한 `verify:release` 소비자 검사를 실행한다. 설치한 패키지에서 진입점별 실행과 타입을 확인한다.
+- [x] 브라우저·번들 크기를 재확인하고 README, 변경 기록과 수동 검증 결과를 동기화한다.
+
+### Phase 4 설치 검증 (2026-12-13)
+
+- `4b9b1def`에 미커밋 변경을 적용한 임시 사본에서 Node 24.22.1과 pnpm 12.15.0으로 `pnpm build:sequence`, `pnpm size`, `pnpm verify:release`를 통과했다. 로컬 압축 파일 9개를 별도 소비자에 설치했다. manifest는 `dirty: true`이며 발행하지 않았다.
+- 라우터 런타임 진입점 7개의 ESM·CommonJS export와 실행을 확인했다. Node16·NodeNext 각각에서 두 형식의 선언을 `strict: true`, `skipLibCheck: false`로 검사했다. 기본 README 예제와 가상 모듈 외에 초기 표시, 훅, 패널, 쿠키, 세션 예제 5개도 별도로 타입 검사했다.
+- 설치한 패키지를 Chromium에서 기본·concurrent, 일반·isolated, 개발·프로덕션의 8개 조합으로 검사했다. 초기 화면 전환, 재검증, 이탈 이벤트 정리, 패널 표시 조건 및 서버 모듈 분리를 확인했다. 패널의 큰 응답과 라우터 교체 시점 두 가지도 양쪽 코어에서 재검증했다.
+- 일반 앱은 Brotli 9,450/9,500B다. 설치한 패키지의 프로덕션 빌드에서 DEV 조건의 정적·동적 패널 import가 모두 미사용 빌드와 일치했다. 검사 스크립트의 ESLint와 변경한 README·변경 기록·스크립트의 Prettier 검사도 통과했다.
+
+### Phase 5 종합 리뷰 보완 (2026-12-13)
+
+- 수정 전 집중 검사에서 7건이 실패했다. 검색 검증 동기·비동기, loader 없는 lazy middleware, SSR 오류 보존, 자식·부모 경계에서의 선택적 무효화, blocker 검색 조건·해시 표시를 확인했다.
+- 두 코어에서 새 변이 3건과 기존 hydration 검사 1건을 각각 검출했다. 전체 61건의 치환 대상 수를 확인했다. 이번 단계에서는 나머지 57건을 재실행하지 않았다.
+- 임시 사본에서 라우터 빌드와 타입 검사, 변경 소스 ESLint와 Prettier, 크기 검사 및 설치 패키지 9개의 배포 검증을 통과했다. 일반 앱은 Brotli 9,456/9,500B다. DEV 조건의 정적·동적 패널 import 비용은 0B다.
+- 새로 설치한 패키지를 두 코어에서 jsdom으로 재검증했다. 자식 대기 중 부모 검색 조건 표시, middleware 대기 중 라우트 fallback 선택, 부모 hydration과 Devtools 무효화 후 자식 오류 유지를 확인했다.
+- 전체 라우터 테스트는 기본·concurrent 코어 각각 32파일 321건을 통과했다.

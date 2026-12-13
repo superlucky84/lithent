@@ -19,6 +19,17 @@
   identify server-only exports.
 - `href()` builds encoded URLs and checks route patterns and parameters
   against generated route types when available (#170).
+- Use `useRevalidator()` to refresh route data and track pending work.
+  `useBeforeUnload()` registers a browser listener for the component's
+  mounted lifetime. The deepest matching `HydrateFallback` handles initial
+  loading, with `RouterProvider`'s `fallbackElement` as a default (#171).
+- `@lithent/router/server` now exports `createCookie` and
+  `createCookieSessionStorage` with optional signing, key rotation and
+  one-time flash values. Signing authenticates the contents without
+  encrypting them (#172).
+- Inspect matches, data, cache freshness, fetchers and blockers with
+  `RouterDevtools` from `@lithent/router/devtools`. Load it inside a
+  development-only branch to keep it out of production bundles (#172).
 
 ## 2026-12-12
 

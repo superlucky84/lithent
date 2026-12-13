@@ -98,6 +98,7 @@ const DEV_ENTRY = '\0lithent-router:dev-entry';
 const ROUTE_EXPORTS = [
   'loader',
   'clientLoader',
+  'HydrateFallback',
   'hasServerLoader',
   '__lithentServerLoaderHash',
   'action',

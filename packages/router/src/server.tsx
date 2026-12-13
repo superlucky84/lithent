@@ -41,6 +41,11 @@ import type {
 } from './router';
 import type { RouteManifest } from './vite';
 
+export { createCookie } from './cookie';
+export { createCookieSessionStorage } from './session';
+export type { Session, CookieSessionStorage } from './session';
+export type { Cookie, CookieOptions, CookieSerializeOptions } from './cookie';
+
 // `@lithent/router/server`: one request's data, drawn and handed to the
 // browser (docs/router DESIGN §9.1). Nothing here is global: every request
 // gets its own context, passed down through props (DC-10).

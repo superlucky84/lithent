@@ -1,5 +1,5 @@
 import { componentMap } from 'lithent';
-import type { CompKey, WDom } from 'lithent';
+import type { CompKey, MiddleStateWDom, WDom } from 'lithent';
 import { parsePath, resolvePath, stripBasename } from './path';
 import type { Location } from './history';
 import type { Router, RouterState } from './router';
@@ -13,6 +13,7 @@ import type { Params, Path, To } from './types';
 export type RouteContext = {
   router: Router;
   index: number;
+  fallback?: { index: number; draw: () => MiddleStateWDom };
 };
 
 const stack: RouteContext[] = [];

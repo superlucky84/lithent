@@ -1,3 +1,4 @@
+import { buildSync } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import {
   mkdtemp,
@@ -622,14 +623,16 @@ for (const resolution of ['Node16', 'NodeNext']) {
 // @lithent/router: every entry point in ESM and CommonJS with the same
 // exports, a server render through the installed lithent (its peer, one core
 // instance), and the declarations under Node16/NodeNext and the README's TSX.
-const routerPaths = [
-  '@lithent/router',
-  '@lithent/router/server',
-  '@lithent/router/routes',
-  '@lithent/router/fs-routes',
-  '@lithent/router/vite',
-  '@lithent/router/node',
-];
+const routerEntries = {
+  router: '@lithent/router',
+  server: '@lithent/router/server',
+  routes: '@lithent/router/routes',
+  fsRoutes: '@lithent/router/fs-routes',
+  vite: '@lithent/router/vite',
+  node: '@lithent/router/node',
+  devtools: '@lithent/router/devtools',
+};
+const routerPaths = Object.values(routerEntries);
 const routerProbe = (load, lithent, ssr) => `
   const assert = require('node:assert/strict');
   const paths = ${JSON.stringify(routerPaths)};
@@ -643,8 +646,58 @@ const routerProbe = (load, lithent, ssr) => `
   }
   const { h, mount } = ${lithent};
   const { renderToString } = ${ssr};
-  const { Outlet, href, data } = ${load}('@lithent/router');
+  const router = ${load}('@lithent/router');
+  const { Outlet, href, data } = router;
+  const { RouterDevtools } = ${load}('@lithent/router/devtools');
   const server = ${load}('@lithent/router/server');
+  for (const name of ['RouterDevtools', 'createCookie', 'createCookieSessionStorage'])
+    assert(!(name in router), name + ' must stay on its own entry point');
+
+  let refresh;
+  let loads = 0;
+  const Reader = mount(() => {
+    refresh = router.useRevalidator();
+    const bound = router.createRouterHooks(memory).useRevalidator();
+    router.useBeforeUnload(event => event.preventDefault(), { capture: true });
+    return () => h('p', {}, refresh.state + '/' + bound.state);
+  });
+  const memory = router.createMemoryRouter([{
+    path: '/', Component: Reader, loader: () => ++loads,
+    HydrateFallback: mount(() => () => h('p', {}, 'pending')),
+  }]);
+  const view = () => renderToString(h(router.RouterProvider, {
+    router: memory, fallbackElement: 'provider',
+  }));
+  assert.equal(view(), '<p>pending</p>');
+  await memory.ready();
+  assert.equal(view(), '<p>idle/idle</p>');
+  const pending = refresh.revalidate();
+  assert.equal(refresh.state, 'loading');
+  assert.equal(view(), '<p>loading/loading</p>');
+  await pending;
+  assert.equal(refresh.state, 'idle');
+  assert.equal(loads, 2);
+  assert.equal(typeof RouterDevtools, 'function');
+  assert.equal(renderToString(h(RouterDevtools, { router: memory })), '');
+  memory.dispose();
+
+  const previous = server.createCookie('sid', { secrets: ['old'] });
+  const cookie = server.createCookie('sid', { secrets: ['new', 'old'] });
+  const pair = field => field.split(';')[0];
+  assert.equal(await cookie.parse(pair(await previous.serialize('legacy'))), 'legacy');
+  const store = server.createCookieSessionStorage({ cookie });
+  const session = await store.getSession();
+  session.set('theme', 'dark');
+  session.flash('notice', 'saved');
+  const header = pair(await store.commitSession(session));
+  assert.equal(await previous.parse(header), null);
+  const next = await store.getSession(header);
+  assert.equal(next.get('notice'), 'saved');
+  const restored = await store.getSession(pair(await store.commitSession(next)));
+  assert.equal(restored.get('theme'), 'dark');
+  assert.equal(restored.has('notice'), false);
+  assert.match(await store.destroySession(restored), /Max-Age=0/);
+
   const report = href('/report/:id', { id: 'a b' });
   assert.equal(report, '/report/a%20b');
   const resource = await server.createStaticHandler([{
@@ -693,7 +746,7 @@ const imported = {};
 for (const path of ${JSON.stringify(routerPaths)}) imported[path] = await import(path);
 const load = path => imported[path];
 ${routerProbe('load', "await import('lithent')", "await import('lithent/ssr')")}
-console.log('PASS installed router (ESM): 6 entry points, CommonJS parity, server render with the installed lithent, node:http');
+console.log('PASS installed router (ESM): ${routerPaths.length} entry points, CommonJS parity, hooks, fallback, sessions, devtools SSR, node:http');
 `
 );
 execFileSync(process.execPath, ['router.mjs'], {
@@ -706,7 +759,7 @@ await writeFile(
 ${routerProbe('require', "require('lithent')", "require('lithent/ssr')")}
   // Directory resolution bypasses exports and exercises the legacy main field.
   assert.equal(require('./node_modules/@lithent/router'), require('@lithent/router'));
-  console.log('PASS installed router (CommonJS): server render, legacy main');
+  console.log('PASS installed router (CommonJS): hooks, fallback, sessions, devtools SSR, legacy main');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `
 );
@@ -714,7 +767,39 @@ execFileSync(process.execPath, ['router.cjs'], {
   cwd: consumer,
   stdio: 'inherit',
 });
-const routerNames = ['router', 'server', 'routes', 'fsRoutes', 'vite', 'node'];
+// Resolve the installed package, including its sideEffects metadata.
+const productionRouter = extra => {
+  const { outputFiles } = buildSync({
+    stdin: {
+      contents: `export { createBrowserRouter, RouterProvider, Link } from '@lithent/router';
+${extra}`,
+      resolveDir: consumer,
+    },
+    bundle: true,
+    write: false,
+    minify: true,
+    format: 'esm',
+    external: ['lithent', 'lithent/*'],
+    define: {
+      'import.meta.env.DEV': 'false',
+      'process.env.NODE_ENV': '"production"',
+    },
+  });
+  return outputFiles[0].text;
+};
+const ordinary = productionRouter('');
+for (const entry of [
+  "import { RouterDevtools } from '@lithent/router/devtools'; if (import.meta.env.DEV) window.panel = RouterDevtools;",
+  "if (import.meta.env.DEV) import('@lithent/router/devtools');",
+]) {
+  if (productionRouter(entry) !== ordinary)
+    throw new Error('Router devtools changed the production bundle: ' + entry);
+}
+console.log(
+  'PASS installed router: DEV-gated static and dynamic imports add 0B'
+);
+
+const routerNames = Object.keys(routerEntries);
 const routerUsage = `
 const loader = ({ params }: router.LoaderFunctionArgs) => ({ title: params.name! });
 const props = {} as router.RouteProps<typeof loader>;
@@ -722,6 +807,30 @@ const title: string = props.loaderData.title;
 // @ts-expect-error loader data keeps its type.
 const wrong: number = props.loaderData.title;
 const memory = router.createMemoryRouter([{ path: '/', loader }]);
+const fallback: router.RouteModule = { HydrateFallback: () => null };
+const route: router.RouteObject = { path: '/', HydrateFallback: fallback.HydrateFallback };
+const provider: router.RouterProviderProps = { router: memory, fallbackElement: 'pending' };
+const refresh: router.Revalidator = router.useRevalidator();
+const state: 'idle' | 'loading' = refresh.state;
+const task: Promise<void> = router.createRouterHooks(memory).useRevalidator().revalidate();
+router.useBeforeUnload(event => event.preventDefault(), { capture: true });
+// @ts-expect-error Revalidation takes no route argument.
+refresh.revalidate('report');
+const panel: devtools.RouterDevtoolsProps = { router: memory };
+devtools.RouterDevtools(panel);
+// @ts-expect-error The inspector expects a router instance.
+devtools.RouterDevtools({ router: 'report' });
+const cookie: server.Cookie = server.createCookie('sid', { secrets: ['key'] });
+const store: server.CookieSessionStorage = server.createCookieSessionStorage({ cookie });
+async function save(header: string | null): Promise<string> {
+  const session: server.Session = await store.getSession(header);
+  session.flash('notice', 'saved');
+  return store.commitSession(session, { maxAge: 60 });
+}
+// @ts-expect-error Cookie expiry is a number of seconds.
+cookie.serialize('value', { maxAge: '60' });
+// @ts-expect-error Session helpers are server-only.
+router.createCookieSessionStorage({ cookie });
 const path = router.href('/report/:id', { id: '1' });
 const headers: router.HeadersFunction = ({ parentHeaders }) => parentHeaders;
 const handler: server.StaticHandler = server.createStaticHandler([{ path, headers }]);
@@ -773,7 +882,7 @@ for (const resolution of ['Node16', 'NodeNext']) {
   console.log(
     'PASS installed router: ' +
       resolution +
-      ' ESM/CJS declarations of 6 entry points (skipLibCheck: false)'
+      ` ESM/CJS declarations of ${routerPaths.length} entry points (skipLibCheck: false)`
   );
 }
 // The README's data mode example, as an app compiles it.

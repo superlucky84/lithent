@@ -266,7 +266,7 @@ export type RouteObject = {
   staleTime?: number;
   /** The route's error view (docs/router DC-11). */
   ErrorBoundary?: RouteComponent;
-  /** Drawn while the first location's loaders run, without server data (DC-21). */
+  /** Initial SPA or clientLoader.hydrate placeholder (DC-48). */
   HydrateFallback?: RouteComponent;
   /**
    * Root route only: the document around its component, error view and
@@ -466,6 +466,9 @@ export const boundaryIndex = (matches: DataRouteMatch[], index: number) => {
   }
   return 0;
 };
+
+export const hasAnyLoader = (r: DataRoute) =>
+  !!(r.loader || r.clientLoader || r.hasServerLoader);
 
 const pathOf = ({ pathname, search }: Location) => pathname + search;
 
@@ -733,6 +736,12 @@ export type StartNavigationOptions = NavigateOptions & {
 };
 
 export type RouterInternals = {
+  /** Only available to the optional devtools in development builds. */
+  inspect?: {
+    cache: ReadonlyMap<string, { readonly at: number }>;
+    ttlOf: (route: DataRoute) => number;
+    disposed: () => boolean;
+  };
   /** history */
   h: History;
   /** fetchOption */
@@ -1166,6 +1175,17 @@ export const createRouter = ({
     }
     const { searchData, errors: searchErrors } = validated;
 
+    // Publish lazy parents only once their validated props and errors are ready.
+    if (lazyOutcomes && !state.initialized && state.location === location) {
+      emit(
+        {
+          searchData,
+          errors: assignSearchErrors(matches, searchErrors, state.errors),
+        },
+        false
+      );
+    }
+
     const ranFresh: boolean[] = [];
     const navContext = new RouterContextProvider();
     let revalBase: Omit<
@@ -1229,7 +1249,15 @@ export const createRouter = ({
                 return { error } as Outcome;
               }
             }
-            if (!shouldRun) return { value: KEEP } as Outcome;
+            if (!shouldRun) {
+              // Errors are keyed by boundary. A failed loader has no previous value.
+              if (!hasPrev && previous.errors && hasAnyLoader(route)) {
+                const id = matches[boundaryIndex(matches, i)].route.id;
+                if (id in previous.errors)
+                  return { error: previous.errors[id] };
+              }
+              return { value: KEEP } as Outcome;
+            }
 
             if (!sameUrl && !forceRevalidate && !hydrating && defaultShould) {
               const hit = getCached(route, m.pathname, location.search);
@@ -1315,9 +1343,6 @@ export const createRouter = ({
     });
   };
 
-  const hasAnyLoader = (r: DataRoute) =>
-    !!(r.loader || r.clientLoader || r.hasServerLoader);
-
   const initialLocation = history.location;
   const initialMatches = match(initialLocation);
   const initialValidated = initialMatches
@@ -1325,18 +1350,14 @@ export const createRouter = ({
     : { searchData: {}, errors: new Map<number, unknown>(), done: null };
   if (initialMatches) seedHydration(initialMatches, initialLocation.search);
 
-  const needsHydrateClient =
-    !!hydrationData &&
-    !!initialMatches &&
-    initialMatches.some(m => m.route.clientLoader?.hydrate);
+  const shouldHydrate = () =>
+    hydrationData && initialMatches?.some(m => m.route.clientLoader?.hydrate);
+  const needsHydrateClient = shouldHydrate();
   const needsLoad =
     !hydrationData &&
-    !!initialMatches &&
-    initialMatches.some(
-      m =>
-        hasAnyLoader(m.route) ||
-        !!m.route.clientMiddleware?.length ||
-        m.route.lazy
+    initialMatches?.some(
+      ({ route }) =>
+        hasAnyLoader(route) || route.clientMiddleware?.length || route.lazy
     );
 
   const initialErrors =
@@ -1410,10 +1431,7 @@ export const createRouter = ({
             );
           }
           seedHydration(initialMatches, initialLocation.search);
-          if (
-            hydrationData &&
-            initialMatches.some(m => m.route.clientLoader?.hydrate)
-          ) {
+          if (shouldHydrate()) {
             emit({ initialized: false }, false);
             await startNavigation(initialLocation, 'POP', { hydrating: true });
           }
@@ -1551,6 +1569,18 @@ export const createRouter = ({
     e: emit,
     s: startNavigation,
   };
+  // Keep the NODE_ENV check inline so the consumer's production build drops
+  // the entire bridge. Native ESM without a bundler has no process global.
+  try {
+    if (
+      process.env.NODE_ENV === 'development' ||
+      process.env.NODE_ENV === 'test'
+    ) {
+      internals.inspect = { cache, ttlOf, disposed: () => disposed };
+    }
+  } catch {
+    // No build-time environment. Leave inspection disabled.
+  }
   routerInternals.set(router, internals);
   return router;
 };

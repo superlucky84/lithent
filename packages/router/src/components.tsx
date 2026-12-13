@@ -24,7 +24,7 @@ import {
 import type { RouteContext } from './context';
 import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
-import { serverRendered } from './router';
+import { hasAnyLoader, serverRendered } from './router';
 import type {
   ActionData,
   DataRoute,
@@ -72,10 +72,39 @@ export const isRouteLoading = (
   (!!route.lazy ||
     (serverRendered.has(router)
       ? !!route.clientLoader?.hydrate
-      : !!(
-          (route.loader || route.hasServerLoader || route.clientLoader) &&
-          !(route.id in state.loaderData)
-        )));
+      : !!(hasAnyLoader(route) && !(route.id in state.loaderData))));
+
+/** Keep ready ancestors, but never mount a component without its loader data.
+ * Defer creating the fallback until its renderer has installed route context. */
+const initialFallback = (
+  router: Router,
+  element: MiddleStateWDom = null
+): RouteContext['fallback'] => {
+  const { state } = router;
+  if (state.initialized) return;
+  const { matches, errors } = state;
+  for (let i = 0; i < matches.length; i++) {
+    const { route } = matches[i];
+    if (errors && route.id in errors) return;
+    if (
+      !isRouteLoading(router, state, route) &&
+      !(route.clientMiddleware?.length && !serverRendered.has(router))
+    )
+      continue;
+    for (let j = matches.length - 1; j >= 0; j--) {
+      const View = matches[j].route.HydrateFallback;
+      if (View) {
+        // A deeper fallback still owns its relative links and form targets.
+        const owner = { index: j, draw: () => h(asTag(View), {}) };
+        return j <= i
+          ? owner
+          : { index: i, draw: () => drawRoute(router, j, owner) };
+      }
+    }
+    return { index: i, draw: () => element };
+  }
+  return undefined;
+};
 
 /** Drawn for an error no route has an `ErrorBoundary` for. */
 const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
@@ -117,10 +146,8 @@ const drawMatch = (context: RouteContext): MiddleStateWDom => {
           actionData,
         })
       : null;
-  } else if (isRouteLoading(router, state, route)) {
-    element = route.HydrateFallback
-      ? h(asTag(route.HydrateFallback), {})
-      : null;
+  } else if (context.fallback?.index === index) {
+    element = context.fallback.draw();
   } else {
     element = route.Component
       ? h(asTag(route.Component), {
@@ -162,12 +189,17 @@ const RouteRenderer: TagFunction = /*#__PURE__*/ mount<RouteContext>(
     return (): MiddleStateWDom => {
       context.router = props.router;
       context.index = props.index;
+      context.fallback = props.fallback;
       return withContext(context, () => drawMatch(context));
     };
   }
 ) as unknown as TagFunction;
 
-export const drawRoute = (router: Router, index: number): MiddleStateWDom => {
+export const drawRoute = (
+  router: Router,
+  index: number,
+  fallback?: RouteContext['fallback']
+): MiddleStateWDom => {
   const match = router.state.matches[index];
   return match
     ? [
@@ -175,6 +207,7 @@ export const drawRoute = (router: Router, index: number): MiddleStateWDom => {
           key: match.route.id,
           router,
           index,
+          fallback,
         }),
       ]
     : null;
@@ -188,6 +221,8 @@ export type RouterProviderProps = {
    * with `createRouterHooks(router)`.
    */
   isolated?: boolean;
+  /** Initial placeholder when no matched route exports HydrateFallback. */
+  fallbackElement?: MiddleStateWDom;
 };
 
 /**
@@ -224,7 +259,8 @@ export const RouterProvider = /*#__PURE__*/ mount<RouterProviderProps>(
       };
     });
 
-    return () => drawRoute(router, 0);
+    return () =>
+      drawRoute(router, 0, initialFallback(router, props.fallbackElement));
   }
 );
 
@@ -243,7 +279,9 @@ export const Outlet: TagFunction = /*#__PURE__*/ mount(renew => {
     });
   }
   return (): MiddleStateWDom =>
-    context ? drawRoute(context.router, context.index + 1) : null;
+    context && context.index !== context.fallback?.index
+      ? drawRoute(context.router, context.index + 1, context.fallback)
+      : null;
 }) as unknown as TagFunction;
 
 export type LinkProps = {
@@ -461,3 +499,7 @@ export const Link = /*#__PURE__*/ mount<LinkProps>((_renew, props, children) =>
 export const NavLink = /*#__PURE__*/ mount<NavLinkProps>(
   (_renew, props, children) => useLink(props, children, true)
 );
+
+/** Look up the owning router after a component joins an existing route tree. */
+export const componentRouter = (key: CompKey) =>
+  findContext(key)?.router ?? getMountedRouter();

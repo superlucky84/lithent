@@ -1,6 +1,7 @@
 # IMPLEMENT — 공식 라우터 (`@lithent/router`)
 
 - 관련 문서: [REQUIREMENTS.md](./REQUIREMENTS.md) → [DESIGN.md](./DESIGN.md) → [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)
+- #171·#172는 [주제별 문서와 이전 단계 번호](./README.md)에서 이어간다.
 - 실행 환경 메모: 저장소 안에서는 `pnpm_config_runtime_on_fail=ignore`를 붙여 pnpm을 실행한다(REQUIREMENTS §4). 두 코어 실행은
   `LITHENT_CORE=concurrent`.
 
@@ -35,6 +36,10 @@
 | 26 | #163 정적 프리렌더링(SSG), View Transitions, Hash History | done |
 | 27 | Test Hardening·크기 예산(DC-40)·Integration Test·문서 동기화 | done |
 | 28 | `<Scripts />` 및 CSP `nonce` 전파 (RQ-33, DC-41) | done |
+| 29 | #169 리소스·문서 헤더와 #170 href | done |
+| 30~31 | 변이 검사와 통합 검증 | done |
+| 32~34 | #169·#170 리뷰 보완과 재검증 | done |
+| 35 | PR #192 리뷰 반영 | done |
 
 ## Phase 0 — 문서 작성: done
 
@@ -1271,6 +1276,20 @@ Files:
 - `packages/router/src/tests/resources.test.tsx` (modified)
 - `packages/router/src/tests/split-route.test.ts` (modified)
 
+## 주제별 문서 분리
+
+Refs: RQ-42, DC-52, M-29
+
+- 2026-12-13. #171·#172의 요구사항, 설계, 구현 이력과 수동 검증을 주제별로 옮겼다. 각 기능의 첫 단계에 해당 문서 네 개를 기록했다. 이전 번호와 현재 위치는 [주제별 문서와 이전 단계 번호](./README.md)에 있다.
+
+Files:
+- `docs/router/DESIGN.md` (modified)
+- `docs/router/IMPLEMENT.md` (modified)
+- `docs/router/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/router/README.md` (added)
+- `docs/router/REQUIREMENTS.md` (modified)
+
 ## Handoff
 
 - `feat/router-resource-routes-typed-href` 수정 전 기준 `a05ac34`. Phase 35 완료. PR #192의 코드 제안 네 건과 SSR 이전 안내를 반영했다.
+- #171·#172의 후속 작업은 [기능별 구현 문서](./README.md)에서 관리한다. 공동 설치·배포 검증은 [M-29](./MANUAL_TEST_CHECKLIST.md#release-checks)에 기록한다.
