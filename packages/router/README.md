@@ -534,6 +534,33 @@ persistent value on later reads. Commit after reading to persist removal.
 commit. Clearing a browser cookie cannot revoke a previously copied value.
 Headers exceeding 4,096 bytes, including attributes, are rejected.
 
+### Memory sessions
+
+Use `createMemorySessionStorage` in single-process servers, local development,
+or tests when you want session data to stay on the server and store only a
+random session ID in the browser cookie (avoiding the 4,096-byte cookie limit):
+
+```ts
+import { createMemorySessionStorage } from '@lithent/router/server';
+
+const store = createMemorySessionStorage({
+  cookie: {
+    name: '__Host-sid',
+    secure: true,
+    secrets: [process.env.SESSION_SECRET!],
+    maxAge: 3600,
+  },
+  maxEntries: 1000, // default; evicts expired entries first, then LRU
+});
+```
+
+Each `getSession()` returns an isolated JSON snapshot so uncommitted edits never
+leak across requests. Unknown or expired cookie IDs are rejected (preventing
+session fixation) and receive a fresh random ID on `commitSession()`, exposed on
+`session.id`. `destroySession(session)` deletes the server-side entry
+immediately and returns an expired `Set-Cookie` header. In-memory sessions are
+cleared on process restart and are not shared across multiple server instances.
+
 ## Route middleware & typed `context`
 
 ```ts
@@ -661,16 +688,16 @@ warnings or re-execution, and tree-shakes to **0B** when unused.
 
 ## Entry points
 
-| Path                        | Runs in         | Contents                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@lithent/router`           | browser, server | routers (`createBrowserRouter`, `createMemoryRouter`, `createHashRouter`), `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `useFetcher`, `useFetchers`, `useBlocker`, `useViewTransitionState`, `createContext`, `RouterContextProvider`, `Meta`, `Links`, `ScrollRestoration`, `Scripts`, `useRevalidator`, `useBeforeUnload`, other hooks, `createRouterHooks` |
-| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`                                                                                                                                                                                                                                              |
-| `@lithent/router/devtools`  | browser (dev)   | `RouterDevtools`, `RouterDevtoolsProps`                                                                                                                                                                                                                                                                                                                                           |
-| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                              |
-| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                    |
-| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                  |
-| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                                                                                                                                                                                                                                |
-| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                                                                                                                                                                                                                                         |
+| Path                        | Runs in         | Contents                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@lithent/router`           | browser, server | routers (`createBrowserRouter`, `createMemoryRouter`, `createHashRouter`), `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `href`, `redirect`, `data`, `isRouteErrorResponse`, `useFetcher`, `useFetchers`, `useBlocker`, `useViewTransitionState`, `createContext`, `RouterContextProvider`, `Meta`, `Links`, `ScrollRestoration`, `Scripts`, `useRevalidator`, `useBeforeUnload`, other hooks, `createRouterHooks` |
+| `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage`                                                                                                                                                                                                                                                                    |
+| `@lithent/router/devtools`  | browser (dev)   | `RouterDevtools`, `RouterDevtoolsProps`                                                                                                                                                                                                                                                                                                                                                                                               |
+| `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                                                                      |
+| `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                                                                                                                                                                                                                                                                                    |
+| `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                                                                                                                                                                                                                                                                                             |
 
 Design notes and the differences from React Router are in
 [docs/router](https://github.com/superlucky84/lithent/tree/main/docs/router).

@@ -91,6 +91,14 @@ const attributes = (
   return fields;
 };
 
+const cookieDefaults = new WeakMap<
+  Cookie,
+  { maxAge?: number; expires?: Date }
+>();
+
+/** Package-internal access to a cookie's default expiry options. */
+export const getCookieDefaults = (cookie: Cookie) => cookieDefaults.get(cookie);
+
 /** JSON cookie with optional authentication. Signed values are still readable. */
 export const createCookie = (
   name: string,
@@ -120,7 +128,7 @@ export const createCookie = (
       ));
   });
   const prefix = name + '=';
-  return {
+  const cookie: Cookie = {
     name,
     isSigned: !!keys,
     async parse(header) {
@@ -182,4 +190,9 @@ export const createCookie = (
       ].join('; ');
     },
   };
+  cookieDefaults.set(cookie, {
+    maxAge: defaults.maxAge,
+    expires: defaults.expires,
+  });
+  return cookie;
 };
