@@ -23,7 +23,7 @@ RR의 hook은 렌더할 때마다 다시 호출돼 그 시점의 값을 돌려�
 | `useLoaderData()`·`useRouteError()` | **두지 않는다** — props `loaderData`·`error`, 다른 컴포넌트는 `useRouteLoaderData(id)` (DC-6, RQ-17) | 가장 가까운 라우트를 알아야 하는 읽기 함수는 늦게 마운트될 때 정확할 수 없다 |
 | `useNavigation().state` | 같음 | `idle`·`loading`·`submitting` (`formMethod`·`formAction`·`formEncType`·`formData`, DC-35) |
 | `redirect()`·`data()`·`isRouteErrorResponse()`·`href()` | 같음 | `href()`는 `+register.d.ts` 기반 타입 안전(DC-43) |
-| `createStaticHandler`·`StaticRouterProvider`·`createCookie`·`createCookieSessionStorage` | 같음 (`@lithent/router/server`) | SSR GET/POST + `?_data=` + 리소스·헤더·쿠키 세션(§18) |
+| `createStaticHandler`·`StaticRouterProvider`·`createCookie`·`createCookieSessionStorage`·`createMemorySessionStorage` | 같음 (`@lithent/router/server`) | SSR GET/POST + `?_data=` + 리소스·헤더·쿠키/메모리 세션(§18·[router-0.4-followup](../router-0.4-followup/DESIGN.md)) |
 | `<Await>`·`defer`·스트리밍 | 없음 | Suspense 없음 (비목표) |
 | `startTransition` 기반 전환 | concurrent 코어의 `deferRender` (DC-9) | base 코어에서는 동기 |
 
@@ -36,7 +36,7 @@ TanStack Router에서는 기능 단위로만 가져온다 — `validateSearch`(s
 | 진입점 | 실행 위치 | 내용 |
 |---|---|---|
 | `@lithent/router` | 브라우저·서버 | `createRouter`, `createBrowserRouter`, `createMemoryRouter`, `createHashRouter`, `create*History`, `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `Meta`, `Links`, `Scripts`, `ScrollRestoration`, `use*` (`useParams`·`useLocation`·`useNavigation`·`useMatches`·`useRouteLoaderData`·`useRouteSearch`·`useActionData`·`useSearchParams`·`useNavigate`·`useSubmit`·`useFetcher`·`useFetchers`·`useBlocker`·`useViewTransitionState`·`useRevalidator`·`useBeforeUnload`), `createRouterHooks`, `submit`, `createContext`, `RouterContextProvider`, `href`, `redirect`, `data`, `isRouteErrorResponse`, `ErrorResponse`, `matchRoutes`, `matchPath`, `resolvePath`, `createPath`, `parsePath`, 타입 |
-| `@lithent/router/server` | 서버 | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage` |
+| `@lithent/router/server` | 서버 | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage` (`0.5.0` 준비, [router-0.4-followup](../router-0.4-followup/DESIGN.md)) |
 | `@lithent/router/devtools` | 브라우저(개발 전용) | `RouterDevtools` (프로덕션·SSR 미표시, 미사용·`DEV` 조건 0B, [DC-51](../router-devtools/DESIGN.md)) |
 | `@lithent/router/routes` | Node(빌드) | `route`, `index`, `layout`, `prefix`, `RouteConfig` 타입 |
 | `@lithent/router/fs-routes` | Node(빌드) | `flatRoutes()` |

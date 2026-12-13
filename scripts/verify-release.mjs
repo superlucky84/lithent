@@ -650,7 +650,12 @@ const routerProbe = (load, lithent, ssr) => `
   const { Outlet, href, data } = router;
   const { RouterDevtools } = ${load}('@lithent/router/devtools');
   const server = ${load}('@lithent/router/server');
-  for (const name of ['RouterDevtools', 'createCookie', 'createCookieSessionStorage'])
+  for (const name of [
+    'RouterDevtools',
+    'createCookie',
+    'createCookieSessionStorage',
+    'createMemorySessionStorage',
+  ])
     assert(!(name in router), name + ' must stay on its own entry point');
 
   let refresh;
@@ -697,6 +702,21 @@ const routerProbe = (load, lithent, ssr) => `
   assert.equal(restored.get('theme'), 'dark');
   assert.equal(restored.has('notice'), false);
   assert.match(await store.destroySession(restored), /Max-Age=0/);
+
+  const memStore = server.createMemorySessionStorage({ cookie: { name: 'msid', secrets: ['mem-key'] } });
+  const memSession = await memStore.getSession();
+  assert.equal(memSession.id, '');
+  memSession.set('role', 'admin');
+  memSession.flash('msg', 'hi');
+  const memHeader = pair(await memStore.commitSession(memSession));
+  assert.ok(memSession.id.length > 0);
+  const memNext = await memStore.getSession(memHeader);
+  assert.equal(memNext.get('msg'), 'hi');
+  const memAfter = await memStore.getSession(pair(await memStore.commitSession(memNext)));
+  assert.equal(memAfter.get('role'), 'admin');
+  assert.equal(memAfter.has('msg'), false);
+  assert.match(await memStore.destroySession(memAfter), /Max-Age=0/);
+  assert.equal((await memStore.getSession(memHeader)).has('role'), false);
 
   const report = href('/report/:id', { id: 'a b' });
   assert.equal(report, '/report/a%20b');
@@ -822,15 +842,20 @@ devtools.RouterDevtools(panel);
 devtools.RouterDevtools({ router: 'report' });
 const cookie: server.Cookie = server.createCookie('sid', { secrets: ['key'] });
 const store: server.CookieSessionStorage = server.createCookieSessionStorage({ cookie });
+const memStore: server.SessionStorage = server.createMemorySessionStorage({ cookie, maxEntries: 500 });
 async function save(header: string | null): Promise<string> {
   const session: server.Session = await store.getSession(header);
-  session.flash('notice', 'saved');
+  const memSession: server.Session = await memStore.getSession(header);
+  const sessionId: string = memSession.id;
+  session.flash('notice', sessionId || 'saved');
   return store.commitSession(session, { maxAge: 60 });
 }
 // @ts-expect-error Cookie expiry is a number of seconds.
 cookie.serialize('value', { maxAge: '60' });
 // @ts-expect-error Session helpers are server-only.
 router.createCookieSessionStorage({ cookie });
+// @ts-expect-error Memory session helper is server-only.
+router.createMemorySessionStorage({ cookie });
 const path = router.href('/report/:id', { id: '1' });
 const headers: router.HeadersFunction = ({ parentHeaders }) => parentHeaders;
 const handler: server.StaticHandler = server.createStaticHandler([{ path, headers }]);

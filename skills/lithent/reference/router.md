@@ -58,7 +58,8 @@ router.ready().then(() => render(<RouterProvider router={router} />, root));
 
 Route modules can export `default`, `loader`, `action`, `clientLoader`,
 `clientAction`, `validateSearch`, `shouldRevalidate`, `middleware`,
-`clientMiddleware`, `meta`, `links`, `handle`, `ErrorBoundary`, and `Layout`.
+`clientMiddleware`, `meta`, `links`, `headers`, `handle`, `ErrorBoundary`,
+`HydrateFallback`, and `Layout`.
 
 ## Reading the router: setup once, `.value` in render
 
@@ -69,11 +70,15 @@ const Status = mount(() => {
   const data = useRouteLoaderData<typeof loader>('routes/item'); // by route id
   const search = useRouteSearch<typeof validateSearch>('routes/item');
   const actionResult = useActionData<{ error?: string }>();
+  const revalidator = useRevalidator(); // live getter: revalidator.state, revalidator.revalidate()
   const navigate = useNavigate(); // function
   const submit = useSubmit(); // function
+  useBeforeUnload(event => {
+    if (hasUnsavedChanges()) event.preventDefault();
+  });
   return () => (
     <p>
-      {navigation.value.state} {params.value.id}
+      {navigation.value.state} {params.value.id} ({revalidator.state})
     </p>
   );
 });
@@ -86,7 +91,9 @@ const Status = mount(() => {
   `useSubmit()` / `submit(router, target, options)`. Non-GET submissions run
   the matched action (use `?index` for index vs layout disambiguation), clear
   `staleTime` caches, and revalidate active loaders. Read results from
-  `props.actionData` or `useActionData(routeId?)`. Tree-shakes out if unused.
+  `props.actionData` or `useActionData(routeId?)`. Pass `reloadDocument` on
+  `<Link>` or `<Form method="get" | "post">` to trigger a native browser
+  request (for file downloads or resource routes). Tree-shakes out if unused.
 - **Non-navigation mutations/loads (`useFetcher`)**: call
   `const fetcher = useFetcher<T>({ key? })` once in setup; read reactive
   `fetcher.state` / `fetcher.data` and render `<fetcher.Form>` or call
@@ -95,8 +102,13 @@ const Status = mount(() => {
   components. `useFetchers()` returns `{ value: FetcherSnapshot[] }`.
   Tree-shakes to 0B if unused.
 
-## Head tags, search schema, cache, preload and controls
+## Head tags, search schema, cache, preload, fallbacks and controls
 
+- **Initial loading (`HydrateFallback`)**: export `HydrateFallback` on a route
+  module (or pass `fallbackElement` on `<RouterProvider>`). During initial SPA
+  loading or `clientLoader.hydrate = true`, the deepest matching
+  `HydrateFallback` renders inside root `Layout` while keeping ready ancestor
+  layouts mounted.
 - **Head tags**: export `meta({ data, params, location, matches, error })` and
   `links()`, and render `<Meta />` and `<Links />` inside root `Layout`'s
   `<head>`. Deepest matched `meta` wins; `links` merges root-to-leaf with
@@ -104,37 +116,51 @@ const Status = mount(() => {
 - **Search schema**: export `validateSearch` (plain function or Standard Schema
   v1 such as Zod/Valibot). Validated params arrive as `search` in loaders,
   `props.search` in route components, and `useRouteSearch(id)`.
-- **Loader cache & preload**: configure `staleTime` (ms) on router/route and
-  call `router.invalidate(routeId?)` to force revalidation. Use
+- **Loader cache, revalidation & preload**: configure `staleTime` (ms) on
+  router/route and call `router.invalidate(routeId?)` or
+  `useRevalidator().revalidate()` to force revalidation. Use
   `<Link preload="intent" | "render" | "none" />`, `defaultPreload` /
   `preloadDelay`, or `router.preloadRoute(to)`.
-- **Navigation controls**: export `shouldRevalidate(args)` to skip (`false`) or
-  force (`true`, bypassing `staleTime`) revalidation (`router.invalidate()`
-  always revalidates). Use `useBlocker(shouldBlock)` (`blocker.state`:
+- **Navigation controls & unload guard**: export `shouldRevalidate(args)` to
+  skip (`false`) or force (`true`, bypassing `staleTime`) revalidation
+  (`router.invalidate()` and `useRevalidator().revalidate()` always revalidate).
+  Use `useBlocker(shouldBlock)` (`blocker.state`:
   `'unblocked' | 'blocked' | 'proceeding'`, `blocker.location`,
   `blocker.proceed()`, `blocker.reset()`) to guard `<Link>`, `navigate()`, GET
-  `<Form>`, and browser `POP`.
+  `<Form>`, and browser `POP`, and pair with `useBeforeUnload(cb, { capture? })`
+  (SSR-safe no-op) for browser tab close / reload warnings.
 - **Middleware & typed `context`**: create keys with `createContext<T>()` and
   export `middleware` (server) or `clientMiddleware` (browser) arrays running
   onion-style parent → child with a per-request/navigation
   `RouterContextProvider` (`context.get` / `context.set`).
+- **Type-safe URLs (`href`)**: `href('/posts/:slug', { slug })` encodes dynamic
+  segments safely and rejects `.`/`..` traversal. Framework-mode typegen emits
+  `+register.d.ts` so route patterns and required params are type-checked.
 - **View Transitions & Hash History**: pass `viewTransition` on `<Link>`,
   `<NavLink>`, `<Form>`, `navigate()`, or `submit()` and read
   `useViewTransitionState(to)`. Use `createHashRouter(routes)` /
   `createHashHistory()` for `#/path` routing without server rewrites.
 - **Multiple routers on one page**: mount secondary widget routers with
   `<RouterProvider router={widgetRouter} isolated />` and bind hooks via
-  `createRouterHooks(widgetRouter)`.
+  `createRouterHooks(widgetRouter)` (including `useRevalidator`, `useFetcher`,
+  `useBlocker`).
+- **Dev-only inspector (`@lithent/router/devtools`)**: gate `<RouterDevtools />`
+  behind `if (import.meta.env.DEV)` (0B in production, renders nothing in SSR)
+  to inspect matches, search/loader/action data, `staleTime` TTL + manual
+  invalidate, active fetchers, and blockers.
 
 ## Rules that differ from React Router
 
 - No `useLoaderData` / `useRouteError`: use `loaderData`, `actionData`, and
   `error` props, or `useRouteLoaderData(id)` / `useActionData(id?)` elsewhere.
 - Hooks run once in setup and return `{ value }` (or live getters on
-  `useFetcher` / `useBlocker`); do not call them in render.
+  `useFetcher` / `useBlocker` / `useRevalidator`); do not call them in render.
 - One non-isolated `RouterProvider` per document: mounting a second one throws
   until the first is unmounted (clean up between tests). Use `isolated` +
   `createRouterHooks(router)` for secondary memory routers on the same page.
+- Returning a non-redirect `Response` directly from a leaf loader/action
+  short-circuits as a resource response; use `data(value, init)` when rendering
+  HTML with custom status or headers.
 - The route instance stays when only params change; put per-address state in
   a child with `key={params.id}`.
 - A root that draws `<html>` puts it in a `Layout` export (component, error
@@ -142,7 +168,7 @@ const Status = mount(() => {
 - `navigate()` to the current address replaces the entry.
 - Not available: `<Await>`, streaming SSR, Suspense.
 
-## Framework mode, typegen, SSR and SSG
+## Framework mode, typegen, SSR, cookies/sessions and SSG
 
 - `vite.config`: `lithentRouter({ serverLoaders?, typegen?, prerender? })` from
   `@lithent/router/vite`; routes in `src/routes.ts` with
@@ -152,25 +178,33 @@ const Status = mount(() => {
   `.tsx .ts .jsx .js .md .mdx` files are routes.
 - `import routes from 'virtual:lithent-router/routes'`, typed by
   `/// <reference types="@lithent/router/virtual" />`.
-- **Server-only loaders/actions/middleware**: `lithentRouter({ serverLoaders: true })`
-  strips server `loader`, `action`, `middleware`, and their server-only imports
-  from client chunks; client navigations batch server loaders via `?_data=` GET
-  and submit server actions via `?_data=` POST/PUT/PATCH/DELETE. Use
-  `clientLoader` (`clientLoader.hydrate = true`) and `clientAction` for browser
-  logic.
-- **Route typegen (`+types`)**: enabled by default (`typegen: true`), writing
-  `.lithent-router/types/.../+types/<file>.d.ts`. Add
+- **Server-only loaders/actions/middleware/headers**:
+  `lithentRouter({ serverLoaders: true })` strips server `loader`, `action`,
+  `middleware`, `headers`, and their server-only imports from client chunks
+  (while preserving `HydrateFallback`); client navigations batch server loaders
+  via `?_data=` GET and submit server actions via `?_data=` POST/PUT/PATCH/DELETE.
+  Use `clientLoader` (`clientLoader.hydrate = true`) and `clientAction` for
+  browser logic.
+- **Route typegen (`+types` & `+register.d.ts`)**: enabled by default
+  (`typegen: true`), writing `.lithent-router/types/.../+types/<file>.d.ts` and
+  `+register.d.ts` (typing `href()`). Add
   `"rootDirs": [".", "./.lithent-router/types"]` to `tsconfig.json`, import
   `type { Route } from './+types/<file>'` (`Route.LoaderArgs`,
   `ClientLoaderArgs`, `ActionArgs`, `ClientActionArgs`, `MiddlewareArgs`,
-  `ClientMiddlewareArgs`, `ShouldRevalidateFunctionArgs`, `ComponentProps`,
-  `ErrorBoundaryProps`, `MetaArgs`), and run `npx lithent-router typegen` in CI.
+  `ClientMiddlewareArgs`, `HeadersArgs`, `ShouldRevalidateFunctionArgs`,
+  `ComponentProps`, `ErrorBoundaryProps`, `MetaArgs`), and run
+  `npx lithent-router typegen` in CI.
+- **Resource routes & document `headers()`**: a route without a component (or a
+  leaf loader/action returning a non-redirect `Response`) streams the `Response`
+  directly (use `<Link reloadDocument>` / `<Form reloadDocument>`). Export
+  `headers({ loaderHeaders, actionHeaders, parentHeaders, errorHeaders })` to
+  compose HTTP headers for SSR documents.
 - **Static prerendering (SSG)**: `lithentRouter({ prerender: true | string[] | (() => Promise<string[]>) | PrerenderOptions })`
   or programmatic `prerenderRoutes()` / `collectStaticPaths()` from
   `@lithent/router/vite` emits `<path>/index.html` and `<path>/index.data.json`.
 - **Server (`@lithent/router/server`)**: `createStaticHandler(routes).query(request)`
   runs middleware, loaders, and non-GET actions, returning a `Response` (for
-  redirects or `?_data=` requests) or a context. Render
+  redirects, resource routes, or `?_data=` requests) or a context. Render
   `<StaticRouterProvider context={context} entry? manifest? assetsBase? nonce? />`,
   read `context.statusCode` and `context.headers` after rendering, and send
   `serializeHydrationData(context)` for `createBrowserRouter(routes, { hydrationData })`
@@ -178,6 +212,16 @@ const Status = mount(() => {
   hydration data, matched `<link rel="modulepreload">` tags, and the entry
   module script are emitted declaratively with CSP `nonce` propagation (0B when
   unused).
+- **Web Standard cookies & sessions (`@lithent/router/server`)**:
+  - `createCookie(name, { secrets?, secure?, httpOnly?, sameSite?, path?, domain?, maxAge?, expires? })`
+    signs/verifies JSON values via Web Crypto HMAC-SHA-256 with key rotation
+    (`secrets: [current, previous]`) and enforces `__Secure-`/`__Host-`/`SameSite=None` rules.
+  - `createCookieSessionStorage({ cookie })` stores signed JSON sessions with
+    one-time `session.flash()` (4,096B `Set-Cookie` limit).
+  - `createMemorySessionStorage({ cookie?, maxEntries? })` keeps session data in
+    server memory (single-process/dev/test) and puts only a random session ID in
+    the cookie, with snapshot isolation, TTL expiry, LRU eviction, and fixation
+    protection.
 - **Node servers**: `toRequest(req, res)` / `sendResponse(res, response)` from
   `@lithent/router/node`.
 - **Concurrent core**: on `lithent-concurrent`, alias the core for the whole

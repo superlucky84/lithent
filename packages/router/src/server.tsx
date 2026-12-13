@@ -42,8 +42,16 @@ import type {
 import type { RouteManifest } from './vite';
 
 export { createCookie } from './cookie';
-export { createCookieSessionStorage } from './session';
-export type { Session, CookieSessionStorage } from './session';
+export {
+  createCookieSessionStorage,
+  createMemorySessionStorage,
+} from './session';
+export type {
+  Session,
+  SessionStorage,
+  CookieSessionStorage,
+  MemorySessionStorageOptions,
+} from './session';
 export type { Cookie, CookieOptions, CookieSerializeOptions } from './cookie';
 
 // `@lithent/router/server`: one request's data, drawn and handed to the

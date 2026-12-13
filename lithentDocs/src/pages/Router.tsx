@@ -25,7 +25,7 @@ const copy = {
       'RouterProvider draws the matched routes. router.ready() resolves once the first page module has loaded, so the first frame already has the page.',
     module: 'Route modules',
     moduleText:
-      'A route module exports a default component and, when needed, loader, action, clientLoader, clientAction, validateSearch, shouldRevalidate, middleware, clientMiddleware, meta, links, handle, ErrorBoundary and Layout. The loader runs before the page is drawn, with params, validated search, context and a Request whose signal aborts when the navigation is replaced. The component gets loaderData, actionData, params, matches and search as props. RouteProps<typeof loader, typeof validateSearch, typeof action> types them from the exports.',
+      'A route module exports a default component and, when needed, loader, action, clientLoader, clientAction, validateSearch, shouldRevalidate, middleware, clientMiddleware, meta, links, headers, handle, ErrorBoundary, HydrateFallback and Layout. The loader runs before the page is drawn, with params, validated search, context and a Request whose signal aborts when the navigation is replaced. The component gets loaderData, actionData, params, matches and search as props. RouteProps<typeof loader, typeof validateSearch, typeof action> types them from the exports.',
     moduleNotes: [
       'Throw data(null, { status: 404 }) to show the nearest ErrorBoundary as a 404; return or throw redirect("/path") to move elsewhere.',
       'The page instance stays when only its params change (React Router keeps it too). State that belongs to one address lives in a child keyed by it, as RecipeList below.',
@@ -74,6 +74,17 @@ const copy = {
       'shouldRevalidate(args): return false to skip revalidating a route on query changes, child param changes or post-action reloads, or return true to force revalidation even within staleTime. Explicit router.invalidate() always revalidates.',
       'useBlocker(shouldBlock): pass a boolean or predicate ({ currentLocation, nextLocation, historyAction }) => boolean to intercept <Link>, navigate(), GET <Form> and browser back/forward (POP). Read blocker.state ("unblocked" | "blocked" | "proceeding") and blocker.location, then call blocker.proceed() or blocker.reset().',
     ],
+    hydrationHooks: 'Initial loading fallbacks, revalidation and beforeunload',
+    hydrationHooksText:
+      'Customize initial SPA / clientLoader.hydrate loading screens per route and wire manual refresh or browser-close guards directly in components:',
+    hydrationHooksNotes: [
+      'HydrateFallback & fallbackElement: export HydrateFallback on any route module (or pass fallbackElement on <RouterProvider> as a provider-level default). During initial SPA loading or clientLoader.hydrate = true, the deepest matching HydrateFallback renders inside root Layout while keeping ready parent layouts mounted.',
+      'useRevalidator(): call once in setup to read live revalidator.state ("idle" | "loading") and call revalidator.revalidate(), bypassing staleTime and shouldRevalidate (bound version available on createRouterHooks(router)).',
+      'useBeforeUnload(callback, { capture? }): registers a window beforeunload listener in mountCallback and cleans it up on unmount; safe no-op during SSR. Pair with useBlocker for tab close or reload warnings.',
+    ],
+    devtools: 'Dev-only Router Devtools (@lithent/router/devtools)',
+    devtoolsText:
+      'Mount <RouterDevtools /> inside an import.meta.env.DEV guard to inspect active route matches, validated search, loaderData, actionData, staleTime cache TTLs with per-route invalidate buttons, active fetchers, and blockers. It renders nothing on the server and tree-shakes to 0B in production builds.',
     middleware: 'Route middleware and typed context',
     middlewareText:
       'Export middleware (server) or clientMiddleware (browser) arrays to run onion-style parent → child guards, auth checks, logging and header updates around loaders and actions. Share per-navigation or per-request typed values through createContext<T>() and context.set / context.get.',
@@ -92,7 +103,7 @@ const copy = {
     diff: [
       [
         'Read functions run once.',
-        'useParams, useLocation, useNavigation, useMatches, useSearchParams, useRouteLoaderData, useRouteSearch, useActionData, useFetchers and useViewTransitionState are called in setup and return { value }, which stays current. Call useNavigate, useSubmit, useFetcher and useBlocker in setup too.',
+        'useParams, useLocation, useNavigation, useMatches, useSearchParams, useRouteLoaderData, useRouteSearch, useActionData, useFetchers and useViewTransitionState are called in setup and return { value }, which stays current. Call useNavigate, useSubmit, useFetcher, useBlocker, useRevalidator and useBeforeUnload in setup too.',
       ],
       [
         'No useLoaderData or useRouteError.',
@@ -131,7 +142,7 @@ const copy = {
       'RouterProvider가 매치된 라우트를 그립니다. router.ready()는 첫 페이지 모듈을 받으면 끝나므로 첫 화면부터 페이지가 그려집니다.',
     module: '라우트 모듈',
     moduleText:
-      '라우트 모듈은 기본 export로 컴포넌트를, 필요에 따라 loader, action, clientLoader, clientAction, validateSearch, shouldRevalidate, middleware, clientMiddleware, meta, links, handle, ErrorBoundary, Layout을 export합니다. loader는 페이지를 그리기 전에 params, 검증된 search, context, Request(다른 이동이 대신하면 signal 중단)를 받아 실행됩니다. 컴포넌트는 props로 loaderData, actionData, params, matches, search를 받으며, RouteProps<typeof loader, typeof validateSearch, typeof action>으로 타입을 추론할 수 있습니다.',
+      '라우트 모듈은 기본 export로 컴포넌트를, 필요에 따라 loader, action, clientLoader, clientAction, validateSearch, shouldRevalidate, middleware, clientMiddleware, meta, links, headers, handle, ErrorBoundary, HydrateFallback, Layout을 export합니다. loader는 페이지를 그리기 전에 params, 검증된 search, context, Request(다른 이동이 대신하면 signal 중단)를 받아 실행됩니다. 컴포넌트는 props로 loaderData, actionData, params, matches, search를 받으며, RouteProps<typeof loader, typeof validateSearch, typeof action>으로 타입을 추론할 수 있습니다.',
     moduleNotes: [
       'throw data(null, { status: 404 })이면 가장 가까운 ErrorBoundary가 404로 그려지고, redirect("/path")를 반환하거나 던지면 다른 주소로 갑니다.',
       'params만 바뀌면 페이지 인스턴스는 유지됩니다(React Router도 같습니다). 주소마다 처음부터 시작할 상태는 아래 RecipeList처럼 주소로 key를 단 자식에 둡니다.',
@@ -180,6 +191,17 @@ const copy = {
       'shouldRevalidate(args): 쿼리 변경, 자식 param 변경, action/fetcher 이후 재로딩 때 false를 반환해 재검증을 건너뛰거나, true를 반환해 staleTime 안에서도 강제로 다시 실행합니다. 명시적 router.invalidate()는 항상 재검증합니다.',
       'useBlocker(shouldBlock): 불리언이나 ({ currentLocation, nextLocation, historyAction }) => boolean 함수로 <Link>, navigate(), GET <Form>, 브라우저 뒤로/앞으로(POP)를 가로챕니다. blocker.state("unblocked" | "blocked" | "proceeding")와 blocker.location을 읽고 blocker.proceed() 또는 blocker.reset()을 호출합니다.',
     ],
+    hydrationHooks: '초기 로딩 fallback, 재검증과 페이지 이탈 훅',
+    hydrationHooksText:
+      '초기 SPA 로딩·clientLoader.hydrate 화면을 라우트별로 지정하고, 컴포넌트 안에서 수동 재검증이나 브라우저 이탈 경고를 연결할 수 있습니다:',
+    hydrationHooksNotes: [
+      'HydrateFallback과 fallbackElement: 라우트 모듈에서 HydrateFallback을 export하거나 <RouterProvider fallbackElement={...} />로 기본값을 지정합니다. 초기 SPA 로딩이나 clientLoader.hydrate = true 대기 중 준비된 부모 레이아웃을 유지한 채 가장 깊은 매치의 HydrateFallback을 루트 Layout 안에 그립니다.',
+      'useRevalidator(): setup에서 한 번 호출해 live getter revalidator.state("idle" | "loading")를 읽고 revalidator.revalidate()로 staleTime과 shouldRevalidate를 우회해 재검증합니다(createRouterHooks(router) 바인딩 버전 지원).',
+      'useBeforeUnload(callback, { capture? }): mountCallback에서 window beforeunload 리스너를 등록하고 언마운트 시 해제하며 SSR에서는 안전하게 아무 작업도 하지 않습니다. 앱 내부 이동은 useBlocker와 함께 쓰세요.',
+    ],
+    devtools: '개발 전용 Router Devtools (@lithent/router/devtools)',
+    devtoolsText:
+      'import.meta.env.DEV 분기 안에서 <RouterDevtools />를 마운트하면 현재 매치, 검증된 search, loaderData, actionData, staleTime 캐시 TTL과 라우트별 무효화 버튼, 활성 fetcher, blocker를 실시간으로 관찰할 수 있습니다. SSR에서는 아무것도 그리지 않고 프로덕션 빌드에서는 0B로 제거됩니다.',
     middleware: '라우트 미들웨어와 타입 안전 context',
     middlewareText:
       '서버용 middleware나 브라우저용 clientMiddleware 배열을 export하면 부모 → 자식 순서의 양파(onion) 구조로 인증 검사, 로깅, 응답 헤더 설정을 loader/action 앞뒤에서 실행합니다. createContext<T>()와 context.set / context.get으로 요청·이동 단위의 타입 안전 값을 전달합니다.',
@@ -198,7 +220,7 @@ const copy = {
     diff: [
       [
         '읽기 함수는 한 번 부릅니다.',
-        'useParams, useLocation, useNavigation, useMatches, useSearchParams, useRouteLoaderData, useRouteSearch, useActionData, useFetchers, useViewTransitionState는 setup에서 부르고 { value }를 돌려주며, value는 늘 최신입니다. useNavigate, useSubmit, useFetcher, useBlocker도 setup에서 부릅니다.',
+        'useParams, useLocation, useNavigation, useMatches, useSearchParams, useRouteLoaderData, useRouteSearch, useActionData, useFetchers, useViewTransitionState는 setup에서 부르고 { value }를 돌려주며, value는 늘 최신입니다. useNavigate, useSubmit, useFetcher, useBlocker, useRevalidator, useBeforeUnload도 setup에서 부릅니다.',
       ],
       [
         'useLoaderData와 useRouteError가 없습니다.',
@@ -441,6 +463,48 @@ const Editor = mount(renew => {
     </div>
   );
 });`}
+      />
+      <h2>{t.hydrationHooks}</h2>
+      <p>{t.hydrationHooksText}</p>
+      <ul>
+        {t.hydrationHooksNotes.map(note => (
+          <li>{note}</li>
+        ))}
+      </ul>
+      <CodeBlock
+        language="tsx"
+        code={`import { mount } from 'lithent';
+import { useBeforeUnload, useRevalidator } from '@lithent/router';
+
+// Route module initial loading fallback
+export const HydrateFallback = mount(() => () => <p>Loading…</p>);
+
+const Toolbar = mount(() => {
+  const revalidator = useRevalidator();
+  useBeforeUnload(event => {
+    if (hasUnsavedDraft()) event.preventDefault();
+  });
+
+  return () => (
+    <button
+      disabled={revalidator.state === 'loading'}
+      onClick={() => revalidator.revalidate()}
+    >
+      {revalidator.state === 'loading' ? 'Refreshing…' : 'Refresh'}
+    </button>
+  );
+});`}
+      />
+      <h2>{t.devtools}</h2>
+      <p>{t.devtoolsText}</p>
+      <CodeBlock
+        language="tsx"
+        code={`import { render } from 'lithent';
+
+if (import.meta.env.DEV) {
+  const { RouterDevtools } = await import('@lithent/router/devtools');
+  render(<RouterDevtools router={router} />, devtoolsHost);
+}`}
       />
       <h2>{t.middleware}</h2>
       <p>{t.middlewareText}</p>
