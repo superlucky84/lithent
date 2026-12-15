@@ -112,6 +112,8 @@ export default defineConfig({
       '**/e2e/**',
       // Node's CI/artifact failure fixtures use their own mandatory runner.
       '**/scripts/tests/**',
+      // The CLI uses node:test against its compiled entry point in test:ci.
+      '**/createLithent/cli.test.mjs',
       // Optional prototypes have dedicated Vitest and Playwright runners.
       '**/experiments/**',
     ],
