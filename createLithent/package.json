@@ -5,7 +5,7 @@
   "description": "lithent-boilerplate",
   "packageManager": "pnpm@12.15.0",
   "scripts": {
-    "test": "pnpm build && pnpm start",
+    "test": "pnpm build && node --test cli.test.mjs",
     "build": "tsc",
     "start": "node ./dist/cli.js"
   },
