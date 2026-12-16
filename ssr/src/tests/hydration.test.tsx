@@ -515,9 +515,7 @@ describe('hydration — a root that renders <html>', () => {
         </html>
       );
     });
-    // JSX rather than the README's h(App, { title }): h's type takes only
-    // components whose props are all optional.
-    const page = `<!doctype html>${renderToString(<App title="Hello" />)}`;
+    const page = `<!doctype html>${renderToString(h(App, { title: 'Hello' }))}`;
     expect(page).toBe(
       '<!doctype html><html lang="en"><head><title>Hello</title></head><body><button>Clicked 0</button></body></html>'
     );
@@ -535,7 +533,7 @@ describe('hydration — a root that renders <html>', () => {
       const { head, body } = document;
       const button = document.querySelector('button')!;
 
-      hydration(<App title="Hello" />, document.documentElement);
+      hydration(h(App, { title: 'Hello' }), document.documentElement);
 
       expect(document.documentElement).toBe(root);
       expect(document.head).toBe(head);
