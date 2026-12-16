@@ -47,6 +47,27 @@ export type TagFunctionResolver = {
 
 export type FragmentFunction = (props: Props, children: WDom[]) => WDom;
 
+/**
+ * What `h` takes as a component: a function of its props and children, as
+ * `mount`, `lmount` and `Fragment` return and a function component is.
+ */
+export type ComponentTag = (
+  props: never,
+  ...children: never[]
+) => MiddleStateWDom | ((...args: never[]) => unknown);
+
+/**
+ * The props `h` takes for a tag: the props a component declares, any props
+ * for an element. Every tag also takes `key`, which the list diff reads, as
+ * `JSX.IntrinsicAttributes` allows it in JSX.
+ */
+export type TagProps<T> = (T extends (
+  props: infer P,
+  ...children: never[]
+) => unknown
+  ? P
+  : Props) & { key?: unknown };
+
 export type NodePointer = { value: WDom | undefined };
 
 export type MiddleStateWDom =
