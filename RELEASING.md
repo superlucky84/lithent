@@ -50,7 +50,9 @@
 - `origin/main`(`19acb7f`, `lithent 1.28.0`) 병합(`eaacc5d`) 후 전체 검증: `pnpm install --frozen-lockfile`, `pnpm clean:dist && pnpm build`, `pnpm size`, `test:core`·`test:concurrent`(단독 31/31 포함)·`test:satellites`·`test:satellites:concurrent`(agent 110×2, live 136×2)·`test:router`·`test:toolchain`, CI 스크립트 테스트 54/54, `verify:concurrent` ALL PASS, `verify:release`(9개 패키지, 15개 공개 경로) ALL PASS, `e2e/agent-ui.spec.ts` 32/32 PASS(Chromium).
 - 1.29.0 버전 반영 커밋에서 `pnpm build` → `pnpm verify:release --output-dir artifacts/release` → `pnpm release:plan` → `node scripts/verify-plan-consumers.mjs` → `pnpm size` → `node scripts/ci-build-artifacts.mjs create --require-clean` 통과 확인(Node 22 환경 메모: `pnpm_config_runtime_on_fail=ignore`, `npm_config_force=true`; Node 24와 Firefox·WebKit은 PR CI에서 확인).
 
-PR 검사가 통과하면 merge commit으로 `main`에 병합하고, 아래 **CI 발행 절차**에 따라 `main`을 대상으로 Validate를 수동 실행한다. npm의 1.29.0·registry integrity·동일 발행 SHA의 태그(`lithent@1.29.0`)와 문서 배포를 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+**발행 기록 (2026-12-12)**: PR [#190](https://github.com/superlucky84/lithent/pull/190)을 merge commit `0a4fc4e`로 병합하고 push Validate run [48966594006](https://github.com/superlucky84/lithent/actions/runs/48966594006) 및 Deploy docs run [48966593996](https://github.com/superlucky84/lithent/actions/runs/48966593996) 통과 뒤, `main`에서 수동 실행한 Validate run [48967719258](https://github.com/superlucky84/lithent/actions/runs/48967719258)이 첫 시도에 Quality·Chromium·Firefox·WebKit·CI·Publish·Record tags 전부를 통과했다. `lithent@1.29.0` OIDC·provenance 발행, 태그 생성, docs dispatch(run [48969217158](https://github.com/superlucky84/lithent/actions/runs/48969217158), 통과), [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/lithent%401.29.0) 게시를 완료했다.
+
+- **발행 확인**: 이 기록은 2026-12-16에 run·artifact·npm을 다시 확인해 작성했다. npm `lithent@1.29.0`에는 SLSA v1 provenance가 있고, 태그 `lithent@1.29.0`은 `0a4fc4e`를 가리킨다. 같은 run의 발행·기록 결과(`release-results.json`, `release-records.json`)에는 `lithent` 1.29.0 한 건만 있다(발행 `published`, 태그 `created`, docs dispatch `accepted`). `lithent-concurrent`(0.3.1)와 나머지 공개 패키지는 발행되지 않았다.
 
 ## @lithent/router 0.3.0 릴리스
 
