@@ -1,5 +1,17 @@
 # Release notes
 
+## Unreleased
+
+### lithent and lithent-concurrent
+
+- `h()` checks a component's props against the props it declares, as JSX
+  does. `h(App, { title: 'Hello' })` with `mount<{ title: string }>` now
+  compiles, and so do `lmount` components and function components with typed
+  props. Missing, mistyped and undeclared props are type errors. A string tag
+  and a component without a declared props type still take any props, and
+  every tag takes `key`. Casts such as `h(Comp as never, props)` no longer
+  compile: remove them. Types only; the bundles are unchanged.
+
 ## 2026-12-13
 
 ### @lithent/router 0.5.0
