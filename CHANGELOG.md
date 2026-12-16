@@ -13,6 +13,10 @@
 - Tags whose props are not known keep accepting any props: string tags,
   components without a props type, and casts such as `h(Comp as any, props)`
   or `h(Comp as never, props)`. Every tag accepts `key`.
+- Projects with `strictFunctionTypes` off (for example `strict: false`) could
+  pass any props to a component with a props type before. Those calls are now
+  checked too, as JSX checks them: pass the declared props, or cast the
+  component as above.
 - Types only: runtime code and bundle sizes are unchanged.
 
 ## 2026-12-13
