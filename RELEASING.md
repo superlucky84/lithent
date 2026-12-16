@@ -1,5 +1,16 @@
 # 릴리스 절차
 
+## lithent 1.29.1 / lithent-concurrent 0.3.2 릴리스
+
+2026-12-16 사용자 요청으로 `h()`의 컴포넌트 props 타입 수정(PR [#198](https://github.com/superlucky84/lithent/pull/198), 이슈 [#124](https://github.com/superlucky84/lithent/issues/124)의 hydration 테스트 작업 중 발견)을 배포한다. 대상은 **`lithent` 1.29.0 → 1.29.1, `lithent-concurrent` 0.3.1 → 0.3.2**이다. 두 코어가 같은 `src/types`를 쓰고 각자의 `h`(`src/wDom.ts`, `lithentConcurrent/src/wDom.ts`) 시그니처가 함께 바뀌므로 둘 다 올린다. 타입만 바뀌고 두 코어와 jsx-runtime의 JS 번들이 이전 빌드와 바이트 단위로 같아 패치 버전을 사용한다(1.25.10 / 0.2.7 선례). 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-16)의 2026-12-16 절에 기록한다.
+
+- **호환성**: props 타입을 알 수 없는 태그(문자열 태그, props 타입 없는 컴포넌트, `as any`·`as never` 캐스트)는 이전처럼 아무 props나 받는다. props 타입을 선언한 컴포넌트는 이전에 `h()`로 컴파일되지 않았으므로, 새로 생기는 타입 오류(누락·타입 불일치·미선언 props)는 이전에 컴파일되던 코드에서 나지 않는다. `src/tests/core-hPropTypes.test.ts`가 두 경우를 모두 고정한다.
+- **함께 들어가는 것**: `lithent/ssr` hydration 단위 테스트(#124). 테스트 전용이라 배포물은 바뀌지 않는다.
+- **크기**: `lithent` base 4,859 / 4,900B, `lithent-concurrent` 6,997 / 9,000B(UMD brotli, 0B 변화).
+- **템플릿**: `create-lithent` 템플릿의 `lithent` 범위(`^1.28.0`, widget `^1.25.12`)는 그대로 둔다. 새 설치는 발행 뒤 1.29.1을 받는다.
+
+PR 검사가 통과하면 merge commit으로 `main`에 병합하고, 아래 **CI 발행 절차**에 따라 `main`을 대상으로 Validate를 수동 실행한다. npm의 두 버전·registry integrity·동일 발행 SHA의 태그(`lithent@1.29.1`, `lithent-concurrent@0.3.2`)와 문서 배포를 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+
 ## @lithent/router 0.5.0 릴리스
 
 2026-12-13 [PR #194](https://github.com/superlucky84/lithent/pull/194)([docs/router-0.4-followup](./docs/router-0.4-followup/REQUIREMENTS.md))에서 `@lithent/router`만 `0.4.0`에서 `0.5.0`으로 올렸다. `@lithent/router/server`의 `createMemorySessionStorage`·`Session.id` 추가(`#172` 후속), `createLithent/{basic,express}` 템플릿의 `@lithent/router ^0.4.0` 상향(`DC-17`), `lithentDocs` 라우터 가이드(EN/KO)·에이전트 스킬 동기화를 포함한다.
