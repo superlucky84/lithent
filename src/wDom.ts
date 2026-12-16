@@ -12,6 +12,8 @@ import {
   MountProps,
   CompKey,
   ComponentInfo,
+  ComponentTag,
+  TagProps,
 } from '@/types';
 
 import { makeNewWDomTree, commitDiff, abandonDiff, errParent } from '@/diff';
@@ -39,24 +41,25 @@ export const Fragment = (_props: Props, ...children: WDom[]) =>
   createWDom('f', children);
 
 /**
- * Element creation
+ * Element creation. A component's props are checked against the props it
+ * declares (`mount<{ title: string }>`), as in JSX.
  */
-export const h = (
-  tag: TagFunction | FragmentFunction | string,
-  props: Props,
+export const h = <T extends ComponentTag | string>(
+  tag: T,
+  props: TagProps<T>,
   ...children: MiddleStateWDomChildren
 ) => {
-  props = props || {};
+  props = props || ({} as TagProps<T>);
 
   // No children (a row component, an empty cell): nothing to link to a
   // parent, so no pointer, getter or copied array.
   if (!children.length) {
-    return makeNode(tag, props, children as WDom[]);
+    return makeNode(tag as Tag, props as Props, children as WDom[]);
   }
 
   const nodeParentPointer: NodePointer = { value: undefined };
   const newChildren = remakeChildren(nodeParentPointer, children);
-  const node = makeNode(tag, props, newChildren);
+  const node = makeNode(tag as Tag, props as Props, newChildren);
 
   // An element is the common case: known from its tag, without looking at
   // the node.
@@ -193,14 +196,13 @@ export const replaceWDom = (
 // Mid-Level - Virtual DOM Node Creation (Intermediate abstraction level)
 // ============================================================================
 
+/** A tag as `makeNode` reads it. */
+type Tag = TagFunction | FragmentFunction | string;
+
 /**
  * The starting point where the virtual DOM is created from the h function.
  */
-const makeNode = (
-  tag: TagFunction | FragmentFunction | string,
-  props: Props,
-  children: WDom[]
-) => {
+const makeNode = (tag: Tag, props: Props, children: WDom[]) => {
   // An element is the common case: a string tag skips the checks below.
   if (typeof tag !== 'string') {
     if (tag === Fragment) {

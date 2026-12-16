@@ -70,7 +70,7 @@ const query = async (
   return result;
 };
 const html = (context: StaticHandlerContext) =>
-  renderToString(h(StaticRouterProvider as never, { context }));
+  renderToString(h(StaticRouterProvider, { context }));
 
 const ErrorView = mount<RouteErrorBoundaryProps>(() => ({ error }) => (
   <em>
@@ -251,7 +251,7 @@ describe('hydration', () => {
       hydrationData,
     });
     await router.ready();
-    const unmount = hydration(h(RouterProvider as never, { router }), host);
+    const unmount = hydration(h(RouterProvider, { router }), host);
     cleanups.push(
       () => (
         unmount && (unmount as () => void)(), host.remove(), router.dispose()
@@ -322,7 +322,7 @@ describe('ScrollRestoration on the server (DC-18)', () => {
     });
     await router.ready();
     const host = document.createElement('div');
-    const unmount = core.render(h(RouterProvider as never, { router }), host);
+    const unmount = core.render(h(RouterProvider, { router }), host);
     await settle();
     expect(host.querySelector('script')).toBe(null);
     unmount();
