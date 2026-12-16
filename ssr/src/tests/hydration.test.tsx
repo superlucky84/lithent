@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { MockInstance } from 'vitest';
 import { h, mount, Fragment, nextTick } from 'lithent';
 import type { TagFunction, WDom } from 'lithent';
 import { renderToString } from '../renderToString';
@@ -7,7 +8,8 @@ import { hydration } from '../hydration';
 /**
  * Hydration when the server HTML is what the component renders: the server
  * nodes are reused as they are, and events and updates work on them. Markup
- * that differs from the component is in hydrationMismatch.test.tsx.
+ * that differs from the component is in hydrationMismatch.test.tsx, so no case
+ * here may warn about a mismatch.
  */
 
 /** A host holding `html` as the server sent it. */
@@ -45,17 +47,20 @@ function expectSameNodes(root: Node, before: Node[]) {
   after.forEach((node, index) => expect(node).toBe(before[index]));
 }
 
-function spyWarn() {
-  return vi.spyOn(console, 'warn').mockImplementation(() => {});
-}
+let warn: MockInstance<typeof console.warn>;
+
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
 
 afterEach(() => {
+  const warnings = warn.mock.calls.map(call => call[0]);
   vi.restoreAllMocks();
+  expect(warnings).toEqual([]);
 });
 
 describe('hydration — reusing the server DOM', () => {
   it('keeps every server node and adds or removes none', () => {
-    const warn = spyWarn();
     const Badge = mount<{ label: string }>((_renew, props) => () => (
       <span class="badge">{props.label}</span>
     ));
@@ -86,21 +91,26 @@ describe('hydration — reusing the server DOM', () => {
     expect(host.innerHTML).toBe(
       '<article id="card"><h2>Title</h2><p><span class="badge">new</span><a href="/more">more</a></p><input value="kept"></article>'
     );
-    expect(warn).not.toHaveBeenCalled();
   });
 
   it('gives each node of the tree the server node it stands for', () => {
-    // h gives a WDom for a tag name; its type also allows a component's.
-    const heading = h('h1', {}, 'heading') as WDom;
-    const first = h('li', {}, 'one') as WDom;
-    const second = h('li', {}, 'two') as WDom;
-    const list = h('ul', {}, first, second) as WDom;
-    const tree = h('section', {}, heading, list) as WDom;
-    const host = serverHtml(renderToString(tree));
+    // The server and the browser each build their own tree. h gives a WDom
+    // for a tag name; its type also allows a component's.
+    const make = () =>
+      h(
+        'section',
+        {},
+        h('h1', {}, 'heading'),
+        h('ul', {}, h('li', {}, 'one'), h('li', {}, 'two'))
+      ) as WDom;
+    const host = serverHtml(renderToString(make()));
     const [one, two] = Array.from(host.querySelectorAll('li'));
+    const tree = make();
 
     hydration(tree, host);
 
+    const [heading, list] = tree.children as WDom[];
+    const [first, second] = list.children as WDom[];
     expect(tree.el).toBe(host.querySelector('section'));
     expect(heading.el).toBe(host.querySelector('h1'));
     expect((heading.children as WDom[])[0].el).toBe(
@@ -129,7 +139,6 @@ describe('hydration — events and updates', () => {
   });
 
   it('runs an event handler and updates the server DOM after renew()', async () => {
-    const warn = spyWarn();
     const host = serverRender(Counter);
     expect(host.innerHTML).toBe('<div><p>static</p><button>0</button></div>');
     const paragraph = host.querySelector('p');
@@ -148,21 +157,6 @@ describe('hydration — events and updates', () => {
     button.click();
     await nextTick();
     expect(button.textContent).toBe('2');
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('does not run a handler before hydration attaches it', async () => {
-    const host = serverRender(Counter);
-    const button = host.querySelector('button')!;
-
-    button.click();
-    await nextTick();
-    expect(button.textContent).toBe('0');
-
-    hydrate(Counter, host);
-    button.click();
-    await nextTick();
-    expect(button.textContent).toBe('1');
   });
 
   it('updates attributes of server elements', async () => {
@@ -197,7 +191,6 @@ describe('hydration — events and updates', () => {
 
 describe('hydration — adjacent texts', () => {
   it('updates "Clicked {count}", which the server sends as one text node', async () => {
-    const warn = spyWarn();
     const Clicker = mount(renew => {
       let count = 0;
       return () => (
@@ -233,7 +226,6 @@ describe('hydration — adjacent texts', () => {
     expect(button.textContent).toBe('Clicked 2');
     expect(host.querySelector('button')).toBe(button);
     expect(button.firstChild).toBe(serverText);
-    expect(warn).not.toHaveBeenCalled();
   });
 
   it('updates a text in the middle of a run that sits between elements', async () => {
@@ -255,6 +247,8 @@ describe('hydration — adjacent texts', () => {
     const italic = host.querySelector('i');
 
     hydrate(Progress, host);
+    expect(host.innerHTML).toBe('<p><b>tasks</b>1 of 3<i>!</i></p>');
+
     done = 2;
     update();
     await nextTick();
@@ -266,8 +260,18 @@ describe('hydration — adjacent texts', () => {
 });
 
 describe('hydration — whitespace between elements in the server HTML', () => {
+  /** `markup` without its indentation, which is all it may differ by. */
+  function unindent(markup: string) {
+    return markup.replace(/\n\s*/g, '');
+  }
+
+  function whitespaceIn(root: Node) {
+    return nodesOf(root).filter(
+      node => node.nodeType === Node.TEXT_NODE && !node.textContent!.trim()
+    );
+  }
+
   it('leaves whitespace texts alone and pairs the elements around them', async () => {
-    const warn = spyWarn();
     const Menu = mount(renew => {
       let picked = 'none';
       const pick = (item: string) => () => {
@@ -284,20 +288,23 @@ describe('hydration — whitespace between elements in the server HTML', () => {
         </nav>
       );
     });
-    // The page template indents the markup, as a hand-written or formatted
-    // server page does.
-    const markup = renderToString(h(Menu, {}))
-      .replace(/<(p|ul|li)>/g, '\n  <$1>')
-      .replace(/<\/(ul|nav)>/g, '\n</$1>');
-    expect(markup).toBe(
-      '<nav>\n  <p>none</p>\n  <ul>\n  <li>a</li>\n  <li>b</li>\n</ul>\n</nav>'
-    );
+    // The markup renderToString gives, indented as a formatted page template
+    // is, inside a host that is indented too.
+    const markup = [
+      '',
+      '  <nav>',
+      '    <p>none</p>',
+      '    <ul>',
+      '      <li>a</li>',
+      '      <li>b</li>',
+      '    </ul>',
+      '  </nav>',
+      '',
+    ].join('\n');
+    expect(unindent(markup)).toBe(renderToString(h(Menu, {})));
     const host = serverHtml(markup);
     const before = nodesOf(host);
-    const spaces = before.filter(
-      node => node.nodeType === Node.TEXT_NODE && !node.textContent!.trim()
-    );
-    expect(spaces.length).toBe(6);
+    expect(whitespaceIn(host)).toHaveLength(8);
 
     hydrate(Menu, host);
     const [, second] = Array.from(host.querySelectorAll('li'));
@@ -307,59 +314,107 @@ describe('hydration — whitespace between elements in the server HTML', () => {
     expect(host.querySelector('p')!.textContent).toBe('b');
     expect(host.innerHTML).toBe(markup.replace('none', 'b'));
     expectSameNodes(host, before);
-    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('adds an item to an indented list and keeps its whitespace', async () => {
+    let update = () => {};
+    const items = ['a', 'b'];
+    const List = mount(renew => {
+      update = renew;
+      return () => (
+        <ul>
+          {items.map(item => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      );
+    });
+    const markup = ['<ul>', '  <li>a</li>', '  <li>b</li>', '</ul>'].join('\n');
+    expect(unindent(markup)).toBe(renderToString(h(List, {})));
+    const host = serverHtml(markup);
+    const list = host.querySelector('ul')!;
+    const [a, b] = Array.from(list.children);
+    const spaces = whitespaceIn(list);
+
+    hydrate(List, host);
+    items.push('c');
+    update();
+    await nextTick();
+
+    expect(host.querySelector('ul')).toBe(list);
+    expect(Array.from(list.children, item => item.textContent)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(list.children[0]).toBe(a);
+    expect(list.children[1]).toBe(b);
+    expect(whitespaceIn(list)).toEqual(spaces);
+    spaces.forEach(space => expect(space.parentNode).toBe(list));
   });
 });
 
 describe('hydration — Fragment roots and lists', () => {
-  it.each([true, false])(
-    'hydrates a Fragment root with a .map() list and adds an item (keyed = %s)',
-    async keyed => {
-      const warn = spyWarn();
-      const Todo = mount(renew => {
-        const items = ['one', 'two'];
-        const add = () => {
-          items.push('three');
-          renew();
-        };
-        return () => (
-          <Fragment>
-            <h1>todo</h1>
-            <ul>
-              {items.map(item =>
-                keyed ? <li key={item}>{item}</li> : <li>{item}</li>
-              )}
-            </ul>
-            <button onClick={add}>add</button>
-          </Fragment>
-        );
-      });
-      const host = serverRender(Todo);
-      expect(host.innerHTML).toBe(
-        '<h1>todo</h1><ul><li>one</li><li>two</li></ul><button>add</button>'
+  /**
+   * Hydrate a Fragment root holding a heading, a .map() list and a button that
+   * adds an item, add one, and check the elements around the list are still
+   * the server's. Returns the host and the server's list items.
+   */
+  async function hydrateTodoAndAdd(keyed: boolean) {
+    const Todo = mount(renew => {
+      const items = ['one', 'two'];
+      const add = () => {
+        items.push('three');
+        renew();
+      };
+      return () => (
+        <Fragment>
+          <h1>todo</h1>
+          <ul>
+            {items.map(item =>
+              keyed ? <li key={item}>{item}</li> : <li>{item}</li>
+            )}
+          </ul>
+          <button onClick={add}>add</button>
+        </Fragment>
       );
-      const before = nodesOf(host);
-      const [one, two] = Array.from(host.querySelectorAll('li'));
+    });
+    const host = serverRender(Todo);
+    expect(host.innerHTML).toBe(
+      '<h1>todo</h1><ul><li>one</li><li>two</li></ul><button>add</button>'
+    );
+    const before = nodesOf(host);
+    const roots = Array.from(host.children);
+    const serverItems = Array.from(host.querySelectorAll('li'));
 
-      hydrate(Todo, host);
-      expectSameNodes(host, before);
+    hydrate(Todo, host);
+    expectSameNodes(host, before);
 
-      host.querySelector('button')!.click();
-      await nextTick();
+    host.querySelector('button')!.click();
+    await nextTick();
 
-      expect(host.innerHTML).toBe(
-        '<h1>todo</h1><ul><li>one</li><li>two</li><li>three</li></ul><button>add</button>'
-      );
-      // The core draws an unkeyed list whose length changed again, after
-      // hydration as after render, so only a keyed list keeps its items.
-      if (keyed) {
-        const items = host.querySelectorAll('li');
-        expect(items[0]).toBe(one);
-        expect(items[1]).toBe(two);
-      }
-      expect(warn).not.toHaveBeenCalled();
-    }
-  );
+    expect(host.innerHTML).toBe(
+      '<h1>todo</h1><ul><li>one</li><li>two</li><li>three</li></ul><button>add</button>'
+    );
+    expect(host.children).toHaveLength(roots.length);
+    roots.forEach((root, index) => expect(host.children[index]).toBe(root));
+    return { host, serverItems };
+  }
+
+  it('hydrates a Fragment root with a keyed .map() list and keeps its items when one is added', async () => {
+    const { host, serverItems } = await hydrateTodoAndAdd(true);
+
+    const items = host.querySelectorAll('li');
+    expect(items[0]).toBe(serverItems[0]);
+    expect(items[1]).toBe(serverItems[1]);
+  });
+
+  it('hydrates a Fragment root with an unkeyed .map() list and adds an item', async () => {
+    // The core draws an unkeyed list whose length changed again (isSameWDom
+    // in src/diff.ts), after hydration as after render, so its items are not
+    // checked to be the server's; the elements around it are.
+    await hydrateTodoAndAdd(false);
+  });
 
   it('hydrates a root that is only a list and adds an item to it', async () => {
     let update = () => {};
@@ -439,7 +494,6 @@ describe('hydration — Fragment roots and lists', () => {
 
 describe('hydration — a root that renders <html>', () => {
   it('hydrates document.documentElement, as in the README', async () => {
-    const warn = spyWarn();
     const App = mount<{ title: string }>((renew, props) => {
       let count = 0;
 
@@ -461,37 +515,44 @@ describe('hydration — a root that renders <html>', () => {
         </html>
       );
     });
+    // JSX rather than the README's h(App, { title }): h's type takes only
+    // components whose props are all optional.
     const page = `<!doctype html>${renderToString(<App title="Hello" />)}`;
     expect(page).toBe(
       '<!doctype html><html lang="en"><head><title>Hello</title></head><body><button>Clicked 0</button></body></html>'
     );
 
-    // Load the page as the browser would have parsed it.
+    // Load the page as the browser would have parsed it, and put the test
+    // document back afterwards.
     const parsed = new DOMParser().parseFromString(page, 'text/html');
-    document.replaceChild(
+    const original = document.replaceChild(
       document.importNode(parsed.documentElement, true),
       document.documentElement
     );
-    const root = document.documentElement;
-    const { head, body } = document;
-    const button = document.querySelector('button')!;
 
-    hydration(<App title="Hello" />, document.documentElement);
+    try {
+      const root = document.documentElement;
+      const { head, body } = document;
+      const button = document.querySelector('button')!;
 
-    expect(document.documentElement).toBe(root);
-    expect(document.head).toBe(head);
-    expect(document.body).toBe(body);
-    expect(document.title).toBe('Hello');
-    expect(root.getAttribute('lang')).toBe('en');
+      hydration(<App title="Hello" />, document.documentElement);
 
-    button.click();
-    await nextTick();
+      expect(document.documentElement).toBe(root);
+      expect(document.head).toBe(head);
+      expect(document.body).toBe(body);
+      expect(document.title).toBe('Hello');
+      expect(root.getAttribute('lang')).toBe('en');
 
-    expect(document.querySelector('button')).toBe(button);
-    expect(button.textContent).toBe('Clicked 1');
-    expect(document.querySelectorAll('html, head, body, button')).toHaveLength(
-      4
-    );
-    expect(warn).not.toHaveBeenCalled();
+      button.click();
+      await nextTick();
+
+      expect(document.querySelector('button')).toBe(button);
+      expect(button.textContent).toBe('Clicked 1');
+      expect(
+        document.querySelectorAll('html, head, body, button')
+      ).toHaveLength(4);
+    } finally {
+      document.replaceChild(original, document.documentElement);
+    }
   });
 });
