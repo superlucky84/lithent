@@ -62,6 +62,20 @@ describe('h — component props', () => {
     expect(draw(h(tag, { id: 'x' }))).toBe('<p id="x"></p>');
   });
 
+  it('takes any props when a tag does not declare them, as before', () => {
+    const Title = mount<{ title: string }>(
+      (_renew, props) => () => h('h1', {}, props.title)
+    );
+    const Footer = () => h('footer', {});
+    // Casts written when h rejected components with declared props.
+    const loose = Title as any;
+    const never = Title as never;
+
+    expect(draw(h(Footer, { id: 'f' }))).toBe('<footer></footer>');
+    expect(draw(h(loose, { title: 'a', extra: 1 }))).toBe('<h1>a</h1>');
+    expect(draw(h(never, { title: 'b', extra: 1 }))).toBe('<h1>b</h1>');
+  });
+
   it('rejects props a component does not declare', () => {
     const Title = mount<{ title: string }>(
       (_renew, props) => () => h('h1', {}, props.title)
