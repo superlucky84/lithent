@@ -13,7 +13,7 @@
 
 - **태그 기록 재실행**: 첫 시도의 Record release tags and dispatch docs job은 `lithent@1.29.1` 태그 생성과 docs dispatch(run [49834482600](https://github.com/superlucky84/lithent/actions/runs/49834482600), 통과) 뒤, 방금 만든 `lithent-concurrent@0.3.2` 태그를 다시 읽을 때 GitHub가 404를 돌려줘 `Release tag was not confirmed`로 실패했다. 태그는 실제로 `143a336`에 만들어져 있었다. 아래 **실행·실패 복구**에 따라 그 job만 재실행해 두 번째 시도에서 두 태그 모두 `existing`으로 확인했고, 다시 보낸 docs dispatch(run [49835692883](https://github.com/superlucky84/lithent/actions/runs/49835692883))도 통과했다. 이 뒤로 기록 job은 새 태그가 보이지 않아도 약 30초 동안 다시 읽은 뒤에 실패로 판단한다(아래 **실행·실패 복구**).
 - **발행 확인**: npm `latest`는 `lithent` 1.29.1, `lithent-concurrent` 0.3.2이며 두 버전 모두 SLSA v1 provenance가 있다. 두 태그는 모두 `143a336`을 가리킨다. 새 프로젝트에 두 패키지를 설치해 TypeScript 5.9 `strict: true`로 `h(App, { title: 'Hello' })`가 컴파일되고 `h(App, {})`가 오류가 되는 것을 확인했다. 같은 확인에서 `strict: false`일 때 1.29.0은 잘못된 props를 모두 받고 1.29.1은 오류로 보고하는 것을 찾아 위 **호환성** 항목과 CHANGELOG에 반영했다.
-- **GitHub Release**: `lithent@1.29.1`, `lithent-concurrent@0.3.2` 릴리스 게시는 이 기록 작성 시점에 남아 있다.
+- **GitHub Release**: [`lithent@1.29.1`](https://github.com/superlucky84/lithent/releases/tag/lithent%401.29.1)(latest)과 [`lithent-concurrent@0.3.2`](https://github.com/superlucky84/lithent/releases/tag/lithent-concurrent%400.3.2)를 게시했다.
 
 ## @lithent/router 0.5.0 릴리스
 
