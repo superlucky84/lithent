@@ -4,12 +4,16 @@
 
 2026-12-16 사용자 요청으로 `h()`의 컴포넌트 props 타입 수정을 배포한다. 수정 자체는 이슈 [#124](https://github.com/superlucky84/lithent/issues/124)의 hydration 테스트 작업 중 발견해 PR [#198](https://github.com/superlucky84/lithent/pull/198)로 병합했고, 이 릴리스 PR은 그 뒤 찾은 호환성 보완(`as any`·`as never` 캐스트와 props 인자 없는 함수 컴포넌트가 다시 아무 props나 받도록 함)과 버전 반영을 담는다. 대상은 **`lithent` 1.29.0 → 1.29.1, `lithent-concurrent` 0.3.1 → 0.3.2**이다. 두 코어가 같은 `src/types`를 쓰고 각자의 `h`(`src/wDom.ts`, `lithentConcurrent/src/wDom.ts`) 시그니처가 함께 바뀌므로 둘 다 올린다. 타입만 바뀌고 두 코어와 jsx-runtime의 JS 번들이 이전 빌드와 바이트 단위로 같아 패치 버전을 사용한다(1.25.10 / 0.2.7 선례). 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-16)의 2026-12-16 절에 기록한다.
 
-- **호환성**: props 타입을 알 수 없는 태그(문자열 태그, props 타입 없는 컴포넌트, `as any`·`as never` 캐스트)는 이전처럼 아무 props나 받는다. props 타입을 선언한 컴포넌트는 이전에 `h()`로 컴파일되지 않았으므로, 새로 생기는 타입 오류(누락·타입 불일치·미선언 props)는 이전에 컴파일되던 코드에서 나지 않는다. `src/tests/core-hPropTypes.test.ts`가 두 경우를 모두 고정한다.
+- **호환성**: props 타입을 알 수 없는 태그(문자열 태그, props 타입 없는 컴포넌트, `as any`·`as never` 캐스트)는 이전처럼 아무 props나 받는다. `strictFunctionTypes`를 켠 프로젝트(`strict: true`, `create-lithent` 템플릿 포함)에서는 props 타입을 선언한 컴포넌트가 이전에 `h()`로 컴파일되지 않았으므로 새 타입 오류(누락·타입 불일치·미선언 props)가 이전에 컴파일되던 코드에서 나지 않는다. `src/tests/core-hPropTypes.test.ts`가 두 경우를 모두 고정한다. 단, `strictFunctionTypes`를 끈 프로젝트(`strict: false` 등)에서는 이전 `h()`가 이런 컴포넌트에 아무 props나 받았으므로, 잘못된 props를 넘기던 호출이 이제 같은 JSX처럼 타입 오류가 된다(발행 뒤 확인, 아래 발행 기록).
 - **함께 들어가는 것**: `lithent/ssr` hydration 단위 테스트(#124). 테스트 전용이라 배포물은 바뀌지 않는다.
 - **크기**: `lithent` base 4,859 / 4,900B, `lithent-concurrent` 6,997 / 9,000B(UMD brotli, 0B 변화).
 - **템플릿**: `create-lithent` 템플릿의 `lithent` 범위(`^1.28.0`, widget `^1.25.12`)는 그대로 둔다. 새 설치는 발행 뒤 1.29.1을 받는다.
 
-PR 검사가 통과하면 merge commit으로 `main`에 병합하고, 아래 **CI 발행 절차**에 따라 `main`을 대상으로 Validate를 수동 실행한다. npm의 두 버전·registry integrity·동일 발행 SHA의 태그(`lithent@1.29.1`, `lithent-concurrent@0.3.2`)와 문서 배포를 확인해야 발행 완료로 기록한다. 이 절은 배포 계획이며 완료 기록이 아니다.
+**발행 기록 (2026-12-16)**: PR [#199](https://github.com/superlucky84/lithent/pull/199)를 merge commit `143a336`으로 병합하고 push Validate run [49826948449](https://github.com/superlucky84/lithent/actions/runs/49826948449) 및 Deploy docs run [49826948556](https://github.com/superlucky84/lithent/actions/runs/49826948556) 통과 뒤, `main`에서 Validate run [49829702162](https://github.com/superlucky84/lithent/actions/runs/49829702162)를 수동 실행했다. 첫 시도에서 Quality·Chromium·Firefox·WebKit·CI·Publish가 통과해 `lithent@1.29.1`과 `lithent-concurrent@0.3.2`를 OIDC·provenance로 발행했다.
+
+- **태그 기록 재실행**: 첫 시도의 Record release tags and dispatch docs job은 `lithent@1.29.1` 태그 생성과 docs dispatch(run [49834482600](https://github.com/superlucky84/lithent/actions/runs/49834482600), 통과) 뒤, 방금 만든 `lithent-concurrent@0.3.2` 태그를 다시 읽을 때 GitHub가 404를 돌려줘 `Release tag was not confirmed`로 실패했다. 태그는 실제로 `143a336`에 만들어져 있었다. 아래 **실행·실패 복구**에 따라 그 job만 재실행해 두 번째 시도에서 두 태그 모두 `existing`으로 확인했고, 다시 보낸 docs dispatch(run [49835692883](https://github.com/superlucky84/lithent/actions/runs/49835692883))도 통과했다. 이 뒤로 기록 job은 새 태그가 보이지 않아도 약 30초 동안 다시 읽은 뒤에 실패로 판단한다(아래 **실행·실패 복구**).
+- **발행 확인**: npm `latest`는 `lithent` 1.29.1, `lithent-concurrent` 0.3.2이며 두 버전 모두 SLSA v1 provenance가 있다. 두 태그는 모두 `143a336`을 가리킨다. 새 프로젝트에 두 패키지를 설치해 TypeScript 5.9 `strict: true`로 `h(App, { title: 'Hello' })`가 컴파일되고 `h(App, {})`가 오류가 되는 것을 확인했다. 같은 확인에서 `strict: false`일 때 1.29.0은 잘못된 props를 모두 받고 1.29.1은 오류로 보고하는 것을 찾아 위 **호환성** 항목과 CHANGELOG에 반영했다.
+- **GitHub Release**: [`lithent@1.29.1`](https://github.com/superlucky84/lithent/releases/tag/lithent%401.29.1)(latest)과 [`lithent-concurrent@0.3.2`](https://github.com/superlucky84/lithent/releases/tag/lithent-concurrent%400.3.2)를 게시했다.
 
 ## @lithent/router 0.5.0 릴리스
 
@@ -623,6 +627,7 @@ npm Trusted Publishing 운영 준비(미완료):
 - npm은 업로드를 받은 뒤 몇 분이 지나서야 새 버전을 보여줄 수 있다(lithent 1.25.6은 약 75초, 1.25.12는 npm의 "Validating" 상태로 약 8분 30초). 발행·기록 job은 버전이 보이지 않으면 10초 간격으로 최대 15분 기다린다(2026-11-20 전에는 5분). 그래서 발행 job은 후보 5개가 모두 끝까지 기다려도 되도록 90분, 기록 job은 30분 제한을 둔다. registry 오류는 기다리지 않고 바로 실패로 처리한다.
 - 업로드 시도 뒤 registry 확인이 오류/timeout/가시성 기한 소진으로 끝나면 패키지는 **unconfirmed**, 발행 job은 실패다. 후속 기록 job은 원래 run/clean SHA와 archive 이름·size·SHA-256·SRI가 같은 receipt를 registry에서 재확인한다. 일치하면 태그와 root 문서 요청을 복구하며 `recoveredUnconfirmed: true`를 기록한다. 계속 404/오류/다른 SRI이면 기록 job도 실패하므로 빈 성공으로 취급하지 않는다.
 - 위 미확정 receipt가 남아 있으면 발행 job이 같은 버전을 skipped로 처리하거나, 같은 commit의 Quality 재실행에서 후보가 0개가 되어도 원래 run의 기록 job이 복구한다. 업로드 전 실패·pending·skipped·중단된 publishing 상태만으로는 과거 발행을 인수하지 않는다. 다른 run/SHA에 있는 발행도 자동 복구하지 않는다.
+- GitHub도 방금 만든 태그를 잠시 404로 돌려줄 수 있다(`lithent-concurrent` 0.3.2). 기록 job은 태그 생성 요청 뒤(요청이 실패했을 때 포함) 태그가 보이지 않으면 3초 간격으로 최대 10번 읽고, 그래도 보이지 않거나 다른 SHA를 가리키면 실패로 처리한다.
 - 태그/문서 기록만 실패했으면 원래 run의 **Record release tags and dispatch docs** job을 재실행한다. 기존 동일 SHA 태그는 유지하며 docs dispatch를 재시도한다.
 - build·발행 receipt·발행/태그 기록은 30일 보관한다. 일반 Quality/브라우저 로그와 preview는 7일이다. 다른 main run에서 과거 버전을 찾았다는 이유로 새 SHA에 태그하지 않는다.
 - receipt/원래 build가 만료·유실되거나 발행 직후 runner가 강제 종료되었다면 npm provenance·실제 버전/integrity·원래 발행 SHA를 확인해 수동 복구한다. 버전을 삭제/덮어쓰기하거나 새 main SHA로 과거 발행을 대신 기록하지 않는다.
