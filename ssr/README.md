@@ -2,8 +2,8 @@
 
 Server-side rendering for Lithent. Render a component to an HTML string on the
 server, then attach it to the existing markup in the browser instead of
-rebuilding the DOM. Import it from the existing `lithent/ssr` entry; it needs
-the `lithent` core as a peer dependency.
+rebuilding the DOM. Ships inside the `lithent` package, so there is nothing
+extra to install: import it from the `lithent/ssr` entry.
 
 ```ts
 import { renderToString, hydration, renderWithHydration } from 'lithent/ssr';
@@ -81,9 +81,9 @@ as a loader script, are left in place.
 import { renderWithHydration } from 'lithent/ssr';
 import { Page } from './Page';
 
-// Browser: hydrates the current document.
 // Server: returns the HTML string.
-const html = renderWithHydration(Page);
+// Browser: hydrates the current document and returns the result of `render`.
+const result = renderWithHydration(Page);
 ```
 
 Text and attribute values are escaped. `innerHTML` is written as is, so pass

@@ -3,7 +3,7 @@ import { CodeBlock } from '@/components/CodeBlock';
 const en = {
   title: 'Server Rendering (lithent/ssr)',
   intro:
-    'lithent/ssr renders a Lithent component to an HTML string on the server, then attaches it to that existing markup in the browser instead of rebuilding the page. Server-side rendering (SSR) means the server sends finished HTML, so the page shows up immediately. Hydration means the browser then connects click handlers and component state to that HTML, rather than creating it all again. It is part of the existing lithent/ssr entry and needs the Lithent core as a peer dependency.',
+    'lithent/ssr renders a Lithent component to an HTML string on the server, then attaches it to that existing markup in the browser instead of rebuilding the page. Server-side rendering (SSR) means the server sends finished HTML, so the page shows up immediately. Hydration means the browser then connects click handlers and component state to that HTML, rather than creating it all again. It ships inside the lithent package, so there is nothing extra to install: import it from the lithent/ssr entry.',
   render: 'Render on the server, hydrate in the browser',
   renderText:
     'Both sides render the same root component. The root renders the whole document, so the browser hydrates document.documentElement.',
@@ -41,7 +41,7 @@ const copy = {
   ko: {
     title: '서버 렌더링 (lithent/ssr)',
     intro:
-      'lithent/ssr은 서버에서 Lithent 컴포넌트를 HTML 문자열로 렌더링하고, 브라우저에서는 페이지를 다시 만들지 않고 그 마크업에 그대로 연결합니다. 서버 사이드 렌더링(SSR)은 서버가 완성된 HTML을 보내는 방식이라 페이지가 바로 보입니다. 하이드레이션은 브라우저가 그 HTML을 새로 만들지 않고 클릭 핸들러와 컴포넌트 상태를 연결하는 과정입니다. 기존 lithent/ssr 엔트리에 포함되어 있고, Lithent 코어를 peer dependency로 필요로 합니다.',
+      'lithent/ssr은 서버에서 Lithent 컴포넌트를 HTML 문자열로 렌더링하고, 브라우저에서는 페이지를 다시 만들지 않고 그 마크업에 그대로 연결합니다. 서버 사이드 렌더링(SSR)은 서버가 완성된 HTML을 보내는 방식이라 페이지가 바로 보입니다. 하이드레이션은 브라우저가 그 HTML을 새로 만들지 않고 클릭 핸들러와 컴포넌트 상태를 연결하는 과정입니다. lithent 패키지에 포함되어 있어 따로 설치할 것이 없습니다. lithent/ssr 엔트리에서 가져오면 됩니다.',
     render: '서버에서 렌더링하고 브라우저에서 하이드레이션',
     renderText:
       '양쪽 모두 같은 루트 컴포넌트를 렌더링합니다. 루트가 문서 전체를 렌더링하므로 브라우저는 document.documentElement를 하이드레이션합니다.',
@@ -171,9 +171,9 @@ hydration(h(App, { title: 'Hello' }), document.documentElement);`}
         code={`import { renderWithHydration } from 'lithent/ssr';
 import { Page } from './Page';
 
-// Browser: hydrates the current document.
 // Server: returns the HTML string.
-const html = renderWithHydration(Page);`}
+// Browser: hydrates the current document and returns the result of \`render\`.
+const result = renderWithHydration(Page);`}
       />
 
       <h2>{t.escaping}</h2>
