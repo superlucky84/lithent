@@ -5,6 +5,12 @@
 - **현재 상태 (2026-12-13)**: `@lithent/router@0.5.0` 배포 완료 (PR [#194](https://github.com/superlucky84/lithent/pull/194) 병합 커밋 `f52423c`, Validate `49096406896`, 태그 `@lithent/router@0.5.0`, [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.5.0)).
 - **공통 기준 문서**: [공통 요구사항](./REQUIREMENTS.md) · [공통 설계](./DESIGN.md) · [구현 요약 및 Handoff](./IMPLEMENT.md) · [공통 검증 M-29](./MANUAL_TEST_CHECKLIST.md#release-checks)
 
+## 진행 중 기능별 문서
+
+| 작업 | 요구사항 | 설계 | 구현 | 수동 검증 | 상태 |
+|---|---|---|---|---|---|
+| `#176` Router ↔ Agent 연결 (`lithent/agent`·WebMCP, `agent-app` 템플릿) | [RQ-43~49](../router-agent/REQUIREMENTS.md) | [DC-53~59](../router-agent/DESIGN.md) | [Phase 0~9](../router-agent/IMPLEMENT.md) | [M-30~35](../router-agent/MANUAL_TEST_CHECKLIST.md) | 설계 중 |
+
 ## 0.5.0 기능별 문서 (`0.4.0` 후속, 완료·배포됨)
 
 | 작업 | 요구사항 | 설계 | 구현 | 수동 검증 | 상태 |

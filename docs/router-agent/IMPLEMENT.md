@@ -1,0 +1,108 @@
+# IMPLEMENT — Router ↔ Agent 연결 (#176)
+
+[라우터 문서](../router/README.md) · [요구사항](./REQUIREMENTS.md) · [설계](./DESIGN.md) · [수동 검증](./MANUAL_TEST_CHECKLIST.md)
+
+- 상태: **Phase 0 진행 중** (설계 결정). 아래 Phase 1 이후는 계획이며, `DC-53`~`DC-59`가 확정되면 범위와 파일을 고친다.
+- 공통 게이트(각 구현 Phase 종료 시): `pnpm build`, 라우터 테스트 두 코어(`pnpm test:router`), `pnpm size`, 변경한 파일의 prettier·eslint. Node 22 컨테이너에서는 pnpm에 `pnpm_config_runtime_on_fail=ignore`가 필요하다.
+
+## Phase 0 — 설계 결정: in progress
+
+Refs: DC-53, DC-54, DC-55, DC-56, DC-57, DC-58, DC-59
+
+- [x] 이슈 #176과 `lithent/agent`·`@lithent/router` 공개 API 조사 ([DESIGN §1](./DESIGN.md#1-조사한-현재-동작-2026-12-17-2368a8c)).
+- [x] 문서 4종 초안 작성, 라우터 문서 안내에 연결.
+- [ ] `DC-53`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
+
+- 진입 조건: 없음.
+- 종료 조건: 모든 `DC`가 확정되고 Phase 1~9의 범위·파일·검증이 결정에 맞게 갱신됨.
+
+## Phase 1 — 진입점 골격과 상태 공개: planned
+
+Refs: RQ-43, RQ-45, RQ-46, RQ-47, DC-53, DC-54, DC-55, M-30
+
+- [ ] 새 진입점(`DC-53`)과 package exports·빌드·타입 선언(`.d.ts`/`.d.cts`).
+- [ ] 라우터 스냅샷을 상태로 공개하고 이동·재검증 때 갱신. 허용하지 않은 `loaderData`·`actionData`는 공개하지 않음(`DC-55`).
+- [ ] 단위 테스트(두 코어): 기본 공개 필드, 허용 필드만 노출, 갱신 시점, 해제 뒤 상태 제거.
+
+- 진입 조건: Phase 0 완료.
+- 기준 테스트: 기존 `pnpm test:router` 전부 통과(회귀 없음).
+- 종료 조건: 새 테스트 통과, `ROUTER_TYPICAL` 크기 불변.
+
+## Phase 2 — 이동 도구: planned
+
+Refs: RQ-44, RQ-45, DC-56, M-31
+
+- [ ] `navigate` 도구 등록과 입력 검사(`DC-56`), 외부 URL·basename 밖 경로 거부.
+- [ ] 단위 테스트(두 코어): 성공·잘못된 입력(`INVALID_PARAMS`)·거부된 경로.
+
+- 진입 조건: Phase 1 완료.
+- 종료 조건: 새 테스트 통과, 공통 게이트 통과.
+
+## Phase 3 — action 도구와 승인: planned
+
+Refs: RQ-44, RQ-45, DC-57, M-32
+
+- [ ] 허용한 라우트 action·폼 제출을 도구로 등록(`DC-57`).
+- [ ] 변경 메서드의 기본 `confirm`, 해제 옵션, 결과·오류 반환 형식.
+- [ ] 단위 테스트(두 코어): 승인·거절(`REJECTED`)·action 오류·리다이렉트.
+
+- 진입 조건: Phase 2 완료.
+- 종료 조건: 새 테스트 통과, 공통 게이트 통과.
+
+## Phase 4 — isolated·해제·SSR·배포 형식: planned
+
+Refs: RQ-46, RQ-47, DC-53, DC-59, M-33, M-35
+
+- [ ] isolated 라우터 두 개를 각자의 브리지에 연결, 해제·라우터 폐기 때 정리.
+- [ ] SSR/Node import 안전성, 새 진입점의 크기 예산 등재(`pnpm size`), `verify:release` 공개 경로 추가.
+
+- 진입 조건: Phase 3 완료.
+- 종료 조건: `pnpm size`·`verify:release` 통과.
+
+## Phase 5 — 문서와 스킬: planned
+
+Refs: RQ-43, RQ-44, RQ-45, RQ-46
+
+- [ ] `packages/router/README.md`, 문서 사이트 라우터 가이드(EN/KO), `skills/lithent/reference/router.md`, `CHANGELOG.md`.
+
+- 진입 조건: Phase 4 완료.
+- 종료 조건: 문서의 예제가 실제 API로 컴파일됨.
+
+## Phase 6 — `agent-app` 템플릿: planned (`DC-58`에서 범위·시점 확정)
+
+Refs: RQ-49, DC-58, M-34
+
+- [ ] `DC-58` 확정 후 작성.
+
+## Phase 7 — Test Hardening: planned
+
+Refs: RQ-45, RQ-46, RQ-47, RQ-48
+
+- [ ] 보안 경계(허용하지 않은 데이터 누출, 승인 우회, 경로 탈출), 경계값, 구독·등록 누수를 두 코어에서 검사.
+- [ ] 핵심 분기에 대한 변이 검사(조건을 바꾸면 테스트가 실패하는지).
+
+- 진입 조건: Phase 1~5(와 Phase 6이 같은 작업이면 6) 완료.
+- 종료 조건: 하드닝 테스트 통과, 찾은 결함 수정.
+
+## Phase 8 — Integration Test: planned
+
+Refs: RQ-48, M-30, M-31, M-32, M-33, M-34, M-35
+
+- [ ] Playwright E2E(base·concurrent): 상태 공개, WebMCP 도구로 이동·action 호출, 승인 모달, isolated.
+- [ ] 저장소 전체 게이트: `pnpm build`, `pnpm test:dual`, `pnpm test:toolchain`, `pnpm size`, `pnpm verify:concurrent`, `pnpm verify:release`, `pnpm test:e2e`.
+
+- 진입 조건: Phase 7 완료.
+- 종료 조건: 모든 게이트 통과, 수동 검증 항목 결과 기록.
+
+## Phase 9 — 릴리스 준비: planned
+
+Refs: DC-59
+
+- [ ] 버전 반영, `CHANGELOG.md`·`RELEASING.md`, PR.
+
+## Handoff
+
+- 기준 커밋: `2368a8c` (`main`).
+- 완료: 이슈·API 조사, 문서 4종 초안(Phase 0 일부).
+- 다음 단계: `DC-53`(어댑터 형태와 위치)부터 사용자와 하나씩 확정.
+- 블로커: 없음.

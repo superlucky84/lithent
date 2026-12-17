@@ -63,4 +63,4 @@ Files:
 - **완료 범위**: `0.1.0`~`0.5.0` 전체(Phase 0~35, `#169`·`#170`, `#171` Phase 1~5, `#172` 쿠키·세션 Phase 1~5 및 Devtools Phase 1~6, `0.4.0` 후속 `router-0.4-followup` Phase 0~7).
 - **남은 후속 작업**:
   1. ~~필요 시 `DC-17`에 따라 `createLithent/{basic,express}` 템플릿 의존성을 `@lithent/router ^0.5.0`으로 상향.~~ 완료(2026-12-17): 템플릿 코드는 그대로 두고 의존성 범위만 올렸다. npm에서 받은 0.5.0으로 두 템플릿의 설치·타입 검사·빌드를 확인했다.
-  2. 후속 라우터 연계 작업(`#176 agent-router` 등)은 `docs/router/`에 누적하지 않고 별도 기능 폴더로 시작한다.
+  2. 후속 라우터 연계 작업(`#176 agent-router` 등)은 `docs/router/`에 누적하지 않고 별도 기능 폴더로 시작한다. `#176`은 [docs/router-agent](../router-agent/REQUIREMENTS.md)에서 진행한다(2026-12-17 설계 시작).
