@@ -6,10 +6,10 @@
 
 - 브랜치: `claude/router-agent-179752876820624` / 기준 커밋 `2368a8c` (`main`, `@lithent/router@0.5.0`, `lithent@1.29.1`)
 - 작성일: 2026-12-17
-- 상태: **설계 중** — 요구사항은 이슈 #176의 확정 요청이다. 설계 결정 `DC-53`~`DC-59`는 모두 `TBD`이며 코드는 아직 없다.
+- 상태: **설계 중** — 요구사항은 이슈 #176의 확정 요청이다. `DC-53`(컴포넌트 `<RouterAgent />`, `@lithent/router/agent`)은 2026-12-17 확정했고 `DC-54`~`DC-59`는 `TBD`다. 코드는 아직 없다.
 - 문서 위치와 코드 범위:
   - 정규 문서: `docs/router-agent/` (`docs/router/IMPLEMENT.md`의 "후속 라우터 연계 작업은 별도 기능 폴더로 시작한다"에 따름). ID는 라우터 문서 번호를 잇는다(`RQ-43`~, `DC-53`~, `M-30`~).
-  - 예상 코드 범위(`DC-53`에서 확정): `packages/router/src/`의 새 선택 진입점, `packages/router/package.json` exports, 테스트, `packages/router/README.md`, 문서 사이트 라우터 가이드, `skills/lithent/reference/router.md`. 템플릿은 `DC-58`에서 범위를 정한다(`createLithent/`).
+  - 코드 범위(`DC-53` 확정): `packages/router/src/`의 새 선택 진입점 `@lithent/router/agent`(컴포넌트 `<RouterAgent />`), `packages/router/package.json` exports, 테스트, `packages/router/README.md`, 문서 사이트 라우터 가이드, `skills/lithent/reference/router.md`. 템플릿은 `DC-58`에서 범위를 정한다(`createLithent/`).
   - 바꾸지 않는 범위: `src/`, `lithentConcurrent/src/`, `@lithent/router` 기본 진입점의 일반 앱 번들(`ROUTER_TYPICAL`).
 
 > **구분 표기**: §1의 요구사항은 이슈 #176에 적힌 **확정 요청**이다. "어떻게"에 해당하는 부분(진입점 이름, 컴포넌트/함수 형태, 공개 필드 지정 방식 등)은 [DESIGN.md](./DESIGN.md)의 `TBD` 결정이며, 확정 전에는 제안일 뿐이다.
