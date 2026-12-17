@@ -12,7 +12,8 @@ Refs: DC-53, DC-54, DC-55, DC-56, DC-57, DC-58, DC-59
 - [x] 이슈 #176과 `lithent/agent`·`@lithent/router` 공개 API 조사 ([DESIGN §1](./DESIGN.md#1-조사한-현재-동작-2026-12-17-2368a8c)).
 - [x] 문서 4종 초안 작성, 라우터 문서 안내에 연결.
 - [x] `DC-53` 확정(2026-12-17): 컴포넌트 `<RouterAgent />`, `@lithent/router/agent`.
-- [ ] `DC-54`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
+- [x] `DC-54` 확정(2026-12-17): 라우터 0.6.0에서 peer `lithent ^1.29.0`.
+- [ ] `DC-55`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
 
 - 진입 조건: 없음.
 - 종료 조건: 모든 `DC`가 확정되고 Phase 1~9의 범위·파일·검증이 결정에 맞게 갱신됨.
@@ -21,6 +22,7 @@ Refs: DC-53, DC-54, DC-55, DC-56, DC-57, DC-58, DC-59
 
 Refs: RQ-43, RQ-45, RQ-46, RQ-47, DC-53, DC-54, DC-55, M-30
 
+- [ ] `packages/router/package.json`의 peer `lithent`를 `^1.29.0`으로 올림(`DC-54`).
 - [ ] 새 진입점 `@lithent/router/agent`와 `<RouterAgent router? bridge? scopeId? />`(`DC-53`), package exports·빌드·타입 선언(`.d.ts`/`.d.cts`).
 - [ ] 루트 `Layout`에 둔 `<RouterAgent />`가 SSR 렌더와 hydration에서 화면을 바꾸지 않고 서버에서는 아무것도 등록하지 않음을 테스트.
 - [ ] 라우터 스냅샷을 상태로 공개하고 이동·재검증 때 갱신. 허용하지 않은 `loaderData`·`actionData`는 공개하지 않음(`DC-55`).
@@ -105,6 +107,6 @@ Refs: DC-59
 ## Handoff
 
 - 기준 커밋: `2368a8c` (`main`).
-- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53` 확정(Phase 0 일부).
-- 다음 단계: `DC-54`(라우터의 `lithent` peer 범위)부터 사용자와 하나씩 확정.
+- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`·`DC-54` 확정(Phase 0 일부).
+- 다음 단계: `DC-55`(공개 상태의 범위와 허용 방식)부터 사용자와 하나씩 확정.
 - 블로커: 없음.

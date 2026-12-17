@@ -2,7 +2,7 @@
 
 [라우터 문서](../router/README.md) · [요구사항](./REQUIREMENTS.md) · [구현](./IMPLEMENT.md) · [수동 검증](./MANUAL_TEST_CHECKLIST.md)
 
-- 상태: **설계 중** — `DC-53` 확정(2026-12-17). `DC-54`~`DC-59`는 `TBD`. 결정은 하나씩 사용자와 확정하고, 확정한 결정과 근거를 이 문서와 영향을 받는 문서에 함께 기록한다.
+- 상태: **설계 중** — `DC-53`·`DC-54` 확정(2026-12-17). `DC-55`~`DC-59`는 `TBD`. 결정은 하나씩 사용자와 확정하고, 확정한 결정과 근거를 이 문서와 영향을 받는 문서에 함께 기록한다.
 
 ## 1. 조사한 현재 동작 (2026-12-17, `2368a8c`)
 
@@ -39,7 +39,16 @@
     - C1. 훅 `useRouterAgent()`(루트 컴포넌트 mounter에서 호출): 자식을 그릴 수 없어 매치에 따라 도구를 등록·해제할 수 없고, 구독에 따른 다시 그리기가 호출한 컴포넌트 전체에 미친다.
   - **나중 확장(C2)**: DOM 없는 연결이 실제로 필요해지면 `lithent/agent`의 minor 릴리스에서 컴포넌트 밖 등록 API를 열고 `connectRouterAgent`를 하위 호환으로 추가할 수 있다. 이번 범위에는 넣지 않는다.
   - **검증**: M-30(상태 공개), M-31·M-32(도구), M-33(isolated·해제·SSR).
-- [ ] **DC-54 (`TBD`, RQ-47) 라우터의 `lithent` peer 범위** — 새 진입점이 `lithent/agent`를 import하면 `lithent >=1.29.0`이 필요하다. 라우터 전체의 peer를 `^1.29.0`으로 올릴지, 진입점이 `lithent/agent`를 import하지 않게 만들지 정한다.
+- [x] **DC-54 (확정 — 사용자, 2026-12-17, RQ-47, M-35) 라우터 전체의 `lithent` peer를 `^1.29.0`으로 올린다**
+  - **확정안**: 새 진입점을 담는 라우터 릴리스(`DC-59`, 0.6.0 예정)에서 `packages/router/package.json`의 `peerDependencies.lithent`를 `^1.28.0` → `^1.29.0`으로 올린다. `@lithent/router/agent`는 `lithent/agent`를 직접 import한다.
+  - **근거**: `lithent/agent`는 1.29.0부터 있다. peer를 그대로 두면 `lithent` 1.28.x 앱이 새 진입점을 import할 때 빌드가 실패하는데, 이를 문서의 주의사항으로만 막는 것은 항상 정확한 API 방침에 어긋난다. 1.29.x는 1.28에서 기능만 더한 minor라 사용자가 함께 올리는 부담이 작다.
+  - **영향**:
+    - `lithent` 1.28.x 앱이 라우터 0.6.0으로 올리면 peer 경고가 나므로 `lithent`도 1.29 이상으로 올려야 한다(`CHANGELOG.md`에 적는다).
+    - `createLithent/{basic,express}`의 `lithent ^1.28.0`은 새 설치에서 이미 1.29.x를 받는다. 라우터 0.6.0 발행 뒤(`DC-17` 순서) 템플릿의 `lithent` 범위를 `^1.29.0`, `@lithent/router`를 `^0.6.0`으로 맞춘다.
+    - 발행 전 검사(`verify:release`, `verify-plan-consumers`)가 새 peer 범위로 설치되는지 확인한다.
+  - **버린 대안**:
+    - peer를 `^1.28.0`으로 두고 agent 진입점만 1.29 이상이 필요하다고 문서에 적기: 주의사항이 남고 어기면 빌드 오류로만 드러난다.
+    - 새 진입점이 `lithent/agent`를 import하지 않고 `agentAction`·`agentState`를 prop으로 넘겨받기: 사용법이 어색하고 앱이 매번 넘겨야 한다.
 - [ ] **DC-55 (`TBD`, RQ-43·45, M-30) 공개 상태의 범위와 허용 방식** — 기본 공개 필드(`location`·`params`·`search`·`navigation.state`·매치된 라우트 id 등), `loaderData`·`actionData`를 허용하는 위치(라우트 `handle`, 라우트 모듈 export, 어댑터 설정)와 단위(라우트 전체/필드 목록/선택 함수), JSON으로 만들 수 없는 값의 처리.
 - [ ] **DC-56 (`TBD`, RQ-44, M-31) 이동 도구의 이름과 입력** — 도구 이름(브리지 이름 규칙 `^[a-zA-Z0-9_-]+$`), 자유 경로 문자열을 받을지 등록된 라우트 패턴과 params만 받을지, 외부 URL·`basename` 밖 경로 거부, `replace` 등 옵션.
 - [ ] **DC-57 (`TBD`, RQ-44·45, M-32) action 도구와 승인 정책** — 어떤 라우트 action을 도구로 만들지(허용 목록), 입력 스키마를 어디서 얻을지, 이동 제출(`submit`)과 fetcher 제출 중 무엇을 쓸지, 변경 메서드의 기본 `confirm`과 그 해제 방법, 결과(`actionData`·오류·리다이렉트)를 에이전트에 돌려주는 형태.
