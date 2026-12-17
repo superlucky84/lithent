@@ -22,7 +22,7 @@
 **발행 기록 (2026-12-13)**: PR [#194](https://github.com/superlucky84/lithent/pull/194)를 merge commit `f52423c`로 병합하고 push Validate run [49092693366](https://github.com/superlucky84/lithent/actions/runs/49092693366) 및 Deploy docs run [49092693390](https://github.com/superlucky84/lithent/actions/runs/49092693390) 통과 뒤, `main`에서 수동 실행한 Validate run [49096406896](https://github.com/superlucky84/lithent/actions/runs/49096406896)으로 `@lithent/router@0.5.0` OIDC·provenance 발행, 태그 생성, [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.5.0) 게시를 완료했다.
 
 - **대상 패키지**: `@lithent/router` `0.4.0 → 0.5.0` 단독. `lithent`·`lithent-concurrent` 코어(`src/`, `lithentConcurrent/src/`)는 0B 무변경이며, `ROUTER_TYPICAL` 브로틀리 크기는 `9,489 / 9,500B`(+0B)를 유지한다.
-- **템플릿 정책 (`DC-17`)**: `createLithent/{basic,express}`는 `@lithent/router ^0.4.0`으로 맞췄고, `0.5.0` 발행이 완료되었으므로 필요 시 후속 PR에서 `^0.5.0`으로 상향할 수 있다.
+- **템플릿 정책 (`DC-17`)**: `createLithent/{basic,express}`는 `@lithent/router ^0.4.0`으로 맞췄다. `0.5.0` 발행 뒤 2026-12-17 후속 PR에서 `^0.5.0`으로 상향했다.
 - **검증 요약**: `pnpm test:router` 두 코어 각 32파일 332건, `session.ts` 변이 9/9(두 코어, 전체 70건 대상 이상 0건), CI 스크립트 테스트 54/54, `verify:release` 9개 패키지 ALL PASS(`@lithent/router@0.5.0`, 브라우저 런타임/타입 미노출 확인), `plan-release` + `verify-plan-consumers` PASS, `check-scaffold` 두 코어 및 PR/발행 CI의 Chromium·Firefox·WebKit E2E 통과.
 
 ## @lithent/router 0.4.0 릴리스
