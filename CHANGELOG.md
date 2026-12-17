@@ -1,5 +1,12 @@
 # Release notes
 
+## 2026-12-17
+
+### create-lithent templates (no package release)
+
+- `basic` and `express` templates now target `@lithent/router` `^0.5.0`. The
+  template code is unchanged.
+
 ## 2026-12-16
 
 ### lithent 1.29.1 / lithent-concurrent 0.3.2
