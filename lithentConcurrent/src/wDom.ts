@@ -10,6 +10,8 @@ import {
   Component,
   LComponent,
   MountProps,
+  ComponentTag,
+  TagProps,
 } from '@/types';
 
 import { startWork, commitEffects, errParent } from '@/diff';
@@ -61,16 +63,21 @@ export const Fragment = (_props: Props, ...children: WDom[]) =>
   }) as WDom;
 
 /**
- * Element creation
+ * Element creation. A component's props are checked against the props it
+ * declares (`mount<{ title: string }>`), as in JSX.
  */
-export const h = (
-  tag: TagFunction | FragmentFunction | string,
-  props: Props,
+export const h = <T extends ComponentTag | string>(
+  tag: T,
+  props: TagProps<T>,
   ...children: MiddleStateWDomChildren
 ) => {
   const nodeParentPointer: NodePointer = { value: undefined };
   const newChildren = remakeChildren(nodeParentPointer, children);
-  const node = makeNode(tag, props || {}, newChildren);
+  const node = makeNode(
+    tag as TagFunction | FragmentFunction | string,
+    (props || {}) as Props,
+    newChildren
+  );
 
   if (!checkCustemComponentFunction(node)) {
     nodeParentPointer.value = node;

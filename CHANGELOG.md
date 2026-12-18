@@ -1,5 +1,31 @@
 # Release notes
 
+## 2026-12-17
+
+### create-lithent templates (no package release)
+
+- `basic` and `express` templates now target `@lithent/router` `^0.5.0`. The
+  template code is unchanged.
+
+## 2026-12-16
+
+### lithent 1.29.1 / lithent-concurrent 0.3.2
+
+- `h()` types: a component's props are checked against the props it
+  declares, as JSX checks them. `h(App, { title: 'Hello' })` with
+  `App = mount<{ title: string }>(...)`, as in the `lithent/ssr` README,
+  failed with TS2345, and so did every `lmount` component and function
+  components with typed props. Missing, mistyped and undeclared props are now
+  type errors.
+- Tags whose props are not known keep accepting any props: string tags,
+  components without a props type, and casts such as `h(Comp as any, props)`
+  or `h(Comp as never, props)`. Every tag accepts `key`.
+- Projects with `strictFunctionTypes` off (for example `strict: false`) could
+  pass any props to a component with a props type before. Those calls are now
+  checked too, as JSX checks them: pass the declared props, or cast the
+  component as above.
+- Types only: runtime code and bundle sizes are unchanged.
+
 ## 2026-12-13
 
 ### @lithent/router 0.5.0

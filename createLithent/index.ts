@@ -32,6 +32,10 @@ import { renderLoadingIndicator } from './loading-indicator.js';
 import { prompt } from './prompt.js';
 import { copyTemplate, CopyTemplateError } from './copy-template.js';
 
+const { version } = JSON.parse(
+  fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+);
+
 const packageManagerExecScript: Record<PackageManager, string> = {
   npm: 'npx',
   yarn: 'yarn',
@@ -61,7 +65,7 @@ interface Context {
   stdout?: typeof process.stdout;
   template?: string;
   token?: string;
-  versionRequested?: boolean;
+  versionRequested: boolean;
   overwrite?: boolean;
 }
 
@@ -69,6 +73,10 @@ export async function createLithent(argv: string[]) {
   const ctx = await getContext(argv);
   if (ctx.help) {
     printHelp(ctx);
+    return;
+  }
+  if (ctx.versionRequested) {
+    console.log(version);
     return;
   }
 
@@ -138,7 +146,7 @@ async function projectNameStep(ctx: Context) {
 async function introStep(ctx: Context) {
   log(
     `\n${color.bgWhite(` ${color.black('Lithent')} `)}  ${color.green(
-      color.bold(`v0.0.5`)
+      color.bold(`v${version}`)
     )} ${color.bold("➿ Let's build a better website...")}`
   );
 
@@ -253,6 +261,8 @@ async function getContext(argv: string[]): Promise<Context> {
       '--no-git-init': Boolean,
       '--help': Boolean,
       '-h': '--help',
+      '--version': Boolean,
+      '-V': '--version',
       '--no-color': Boolean,
       '--no-motion': Boolean,
       '--overwrite': Boolean,
@@ -263,6 +273,7 @@ async function getContext(argv: string[]): Promise<Context> {
   let {
     '--debug': debug = false,
     '--help': help = false,
+    '--version': versionRequested = false,
     '--template': template,
     '--token': token,
     '--install': install,
@@ -299,6 +310,7 @@ async function getContext(argv: string[]): Promise<Context> {
     initScript: initScript ?? (noInitScript ? false : yes),
     initScriptPath: null,
     help,
+    versionRequested,
     install: install ?? (noInstall ? false : yes),
     showInstallOutput,
     noMotion,

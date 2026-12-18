@@ -1,11 +1,30 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+// A tag that GitHub has just created can still read as missing: the record
+// job of lithent-concurrent 0.3.2 got 404 for its new tag right after the
+// create call succeeded. A missing tag is read again for about half a minute
+// before it counts as absent.
+export const tagVisibilityWindow = { attempts: 10, delayMs: 3_000 };
+
 export class GitHubReleaseApi {
-  constructor({ repository, token, fetchImpl = fetch, timeoutMs = 15_000 }) {
+  constructor({
+    repository,
+    token,
+    fetchImpl = fetch,
+    timeoutMs = 15_000,
+    tagAttempts = tagVisibilityWindow.attempts,
+    tagDelayMs = tagVisibilityWindow.delayMs,
+    wait = delay,
+  }) {
     if (!token)
       throw new Error('GitHub release recording requires a workflow token');
     this.repository = repository;
     this.token = token;
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
+    this.tagAttempts = tagAttempts;
+    this.tagDelayMs = tagDelayMs;
+    this.wait = wait;
   }
   async request(path, { method = 'GET', body } = {}) {
     const response = await this.fetchImpl(
@@ -39,6 +58,14 @@ export class GitHubReleaseApi {
       throw new Error(`Tag does not resolve to a commit: ${tag}`);
     return object.sha;
   }
+  // Read a tag that should exist again until it shows up or the window ends.
+  async waitForTag(tag) {
+    for (let attempt = 1; ; attempt++) {
+      const found = await this.tagCommit(tag);
+      if (found || attempt >= this.tagAttempts) return found;
+      await this.wait(this.tagDelayMs);
+    }
+  }
   async ensureTag(tag, revision) {
     const existing = await this.tagCommit(tag);
     if (existing) {
@@ -52,10 +79,12 @@ export class GitHubReleaseApi {
         body: { ref: 'refs/tags/' + tag, sha: revision },
       });
     } catch (error) {
-      if ((await this.tagCommit(tag)) === revision) return 'existing';
+      // The create call can fail after GitHub made the tag, or because another
+      // run made it a moment ago.
+      if ((await this.waitForTag(tag)) === revision) return 'existing';
       throw error;
     }
-    if ((await this.tagCommit(tag)) !== revision)
+    if ((await this.waitForTag(tag)) !== revision)
       throw new Error(`Release tag was not confirmed: ${tag}`);
     return 'created';
   }

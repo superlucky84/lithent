@@ -12,11 +12,11 @@ test('updated nodes release previous VDOM and detached fragment objects', async 
 
   // Run GC after the evaluation task ends: WeakRef targets survive the job
   // in which they were created, even when no ordinary reference remains.
-  await page.requestGC();
-  await page.requestGC();
-  expect(await page.evaluate(() => window.parentRetention.stats())).toEqual({
-    renders: 51,
-    spans: 1,
-    fragments: 1,
-  });
+  // WebKit may need several collections to clear unreachable WeakRef targets.
+  await expect
+    .poll(async () => {
+      await page.requestGC();
+      return page.evaluate(() => window.parentRetention.stats());
+    })
+    .toEqual({ renders: 51, spans: 1, fragments: 1 });
 });

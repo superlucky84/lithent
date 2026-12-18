@@ -167,5 +167,5 @@ Files:
 - **완료 기준 커밋**: `f52423c` (`main`, PR [#194](https://github.com/superlucky84/lithent/pull/194) 병합).
 - **발행 상태**: `@lithent/router@0.5.0` npm 발행, 태그 생성, [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.5.0) 및 문서 배포 완료 (2026-12-13, push Validate `49092693366`, Deploy docs `49092693390`, 수동 발행 Validate `49096406896`).
 - **완료**: Phase 0~7 전부 완료 (`createMemorySessionStorage` + 리뷰 보완, `createLithent` `^0.4.0` 상향, `lithentDocs` EN/KO·`skills/lithent/reference/router.md`·`packages/router/README.md` 동기화, Test Hardening·Integration Test, `@lithent/router@0.5.0` 발행).
-- **다음 단계**: 없음(필요 시 별도 후속 PR에서 `createLithent/{basic,express}` 템플릿을 `^0.5.0`으로 상향).
+- **다음 단계**: 없음. `createLithent/{basic,express}` 템플릿의 `^0.5.0` 상향은 2026-12-17 별도 후속 PR에서 완료했다.
 - **블로커**: 없음.

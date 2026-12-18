@@ -364,8 +364,8 @@ importers:
         specifier: ^0.5.0
         version: link:../../packages/lithentVite
       '@lithent/router':
-        specifier: ^0.4.0
-        version: 0.4.0(lithent@+)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
+        specifier: ^0.5.0
+        version: 0.5.0(lithent@+)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
       '@tailwindcss/vite':
         specifier: 4.3.4
         version: 4.3.4(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
@@ -403,8 +403,8 @@ importers:
   createLithent/express:
     dependencies:
       '@lithent/router':
-        specifier: ^0.4.0
-        version: 0.4.0(lithent@+)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
+        specifier: ^0.5.0
+        version: 0.5.0(lithent@+)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
       cross-env:
         specifier: ^7.0.3
         version: 7.0.3
@@ -1205,8 +1205,8 @@ packages:
   '@lit/reactive-element@2.1.2':
     resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
 
-  '@lithent/router@0.4.0':
-    resolution: {integrity: sha512-ItYRr7xjKEoSmBLIH8JNp3HxFwDF8wbmUPau5msLubMyyd81aUmX4Shn0ooDWLdl69wkqaVl1dt+si+XVHizKw==}
+  '@lithent/router@0.5.0':
+    resolution: {integrity: sha512-p2bqLKLLcFU9Q60OdxaUuhEU43Op32sEWBdHOGxuVHx89PKzuZpDOjyUobkrqMgbMnW7SV2HVfDZaySa+KUIOg==}
     hasBin: true
     peerDependencies:
       lithent: ^1.28.0
@@ -4916,13 +4916,13 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
 
-  '@lithent/router@0.4.0(lithent@+)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
+  '@lithent/router@0.5.0(lithent@+)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
     dependencies:
       lithent: link:.
     optionalDependencies:
       vite: 8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
 
-  '@lithent/router@0.4.0(lithent@+)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
+  '@lithent/router@0.5.0(lithent@+)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
     dependencies:
       lithent: link:.
     optionalDependencies:

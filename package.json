@@ -73,7 +73,7 @@
     "test:dual": "pnpm test:core && pnpm test:concurrent && pnpm test:satellites && pnpm test:satellites:concurrent && pnpm test:router",
     "test:router": "pnpm --filter @lithent/router test && LITHENT_CORE=concurrent pnpm --filter @lithent/router test",
     "test:toolchain": "pnpm --filter @lithent/hmr-parser test && pnpm --filter @lithent/lithent-mdx test && pnpm --filter @lithent/lithent-vite test && pnpm --filter @lithent/lithent-template-parser test && pnpm --filter @lithent/lithent-template-vite test",
-    "test:ci": "node --test --test-isolation=none scripts/tests/*.test.mjs",
+    "test:ci": "node --test --test-isolation=none scripts/tests/*.test.mjs && pnpm --filter create-lithent test",
     "test": "pnpm test:core && pnpm test:concurrent && pnpm --filter lithent-helper test && pnpm --filter lithent-dev-helper test && pnpm --filter @lithent/hmr-parser test && pnpm --filter @lithent/lithent-mdx test && pnpm --filter @lithent/lithent-vite test && pnpm --filter lithent-ftags test && pnpm --filter lithent-element test && pnpm --filter lithent-test test && pnpm --filter lithent-agent test && pnpm --filter lithent-live test",
     "test:lithentMdx": "pnpm --filter @lithent/lithent-mdx test",
     "test:lithentVite": "pnpm --filter @lithent/lithent-vite test",

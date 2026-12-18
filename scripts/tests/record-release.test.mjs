@@ -368,3 +368,89 @@ test('GitHub adapter confirms scoped/annotated tags, never forces conflicts, and
   });
   assert.equal(await annotated.tagCommit('lithent@1.25.6'), revision);
 });
+
+test('GitHub adapter reads a new tag again until GitHub serves it, and gives up after the window', async () => {
+  const revision = 'a'.repeat(40);
+  // createStatus: answer to the create call; createdAfter: GET answers 404
+  // this many times after a create call before the tag shows up.
+  const lagging = ({ createStatus = 201, createdAfter, createsTag = true }) => {
+    const state = { reference: null, hidden: 0, reads: 0, waits: [] };
+    state.api = new GitHubReleaseApi({
+      repository: 'superlucky84/lithent',
+      token: 'fixture-only',
+      tagAttempts: 4,
+      tagDelayMs: 25,
+      wait: async ms => {
+        state.waits.push(ms);
+      },
+      fetchImpl: async (url, options) => {
+        if (options.method === 'POST') {
+          if (createsTag) {
+            state.reference = {
+              object: { type: 'commit', sha: JSON.parse(options.body).sha },
+            };
+            state.hidden = createdAfter;
+          }
+          return {
+            status: createStatus,
+            ok: createStatus < 400,
+            json: async () => ({}),
+          };
+        }
+        state.reads++;
+        const visible = state.reference && state.hidden-- <= 0;
+        return {
+          status: visible ? 200 : 404,
+          ok: visible,
+          json: async () => state.reference,
+        };
+      },
+    });
+    return state;
+  };
+
+  const late = lagging({ createdAfter: 2 });
+  assert.equal(await late.api.ensureTag('lithent@1.0.1', revision), 'created');
+  assert.deepEqual(late.waits, [25, 25]);
+  assert.equal(late.reads, 4); // the first lookup, then three after creation
+
+  const never = lagging({ createdAfter: Infinity });
+  await assert.rejects(
+    () => never.api.ensureTag('lithent@1.0.1', revision),
+    /Release tag was not confirmed: lithent@1\.0\.1/
+  );
+  assert.deepEqual(never.waits, [25, 25, 25]);
+  assert.equal(never.reads, 5); // the first lookup, then the whole window
+
+  const raced = lagging({ createStatus: 422, createdAfter: 1 });
+  assert.equal(
+    await raced.api.ensureTag('lithent@1.0.1', revision),
+    'existing'
+  );
+  assert.deepEqual(raced.waits, [25]);
+
+  const refused = lagging({ createStatus: 403, createsTag: false });
+  await assert.rejects(
+    () => refused.api.ensureTag('lithent@1.0.1', revision),
+    /GitHub POST git\/refs: HTTP 403/
+  );
+  assert.deepEqual(refused.waits, [25, 25, 25]);
+
+  const elsewhere = lagging({ createdAfter: 1 });
+  elsewhere.api.fetchImpl = async (url, options) => {
+    if (options.method === 'POST')
+      return { status: 201, ok: true, json: async () => ({}) };
+    elsewhere.reads++;
+    const visible = elsewhere.reads > 2;
+    return {
+      status: visible ? 200 : 404,
+      ok: visible,
+      json: async () => ({ object: { type: 'commit', sha: 'b'.repeat(40) } }),
+    };
+  };
+  await assert.rejects(
+    () => elsewhere.api.ensureTag('lithent@1.0.1', revision),
+    /Release tag was not confirmed/
+  );
+  assert.deepEqual(elsewhere.waits, [25]);
+});
