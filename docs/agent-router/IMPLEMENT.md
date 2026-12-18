@@ -330,7 +330,7 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, DC-1, DC-2, DC-3, DC-4, DC
 - `pnpm test:ci` (PASS — 54/54)
 - `pnpm verify:concurrent` (PASS)
 - `pnpm verify:release` (PASS — 9 prepared packages, `lithent@1.30.0`, `@lithent/router@0.6.0`, headless `connectRouterAgent`, `registerAgentTool` 타입 추론 포함)
-- `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts` (PASS — 3 passed / 1 skipped, 0 console/network errors)
+- `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts` (PASS — 4 passed / 2 skipped, 0 console/network errors; OpenAI 호환 / Anthropic Messages 로컬 mock HTTP 서버 멀티턴 BYOK 루프 E2E 포함)
 
 ### 종료 기준 (Exit Criteria)
 - 모든 High/Medium/Low/Nit 리뷰 항목 및 재리뷰 Warning/Suggestion 반영, 회귀 테스트 통과, 전체 저장소 게이트 통과, `doc-driven-reviewer-v1` APPROVE 및 `REQUIREMENTS.md`/`DESIGN.md`/`IMPLEMENT.md`/`MANUAL_TEST_CHECKLIST.md` 동기화 완료.

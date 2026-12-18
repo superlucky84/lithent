@@ -18,7 +18,7 @@
 | M-5 | 보안 기본값(민감 필드 비노출 & 변경 액션 승인) | (1) `exposeLoaderData`를 지정하지 않은 라우트와 지정한 라우트의 `bridge.getState()`를 비교한다. (2) `DELETE`/`PATCH` 액션을 에이전트로 호출해 확인 모달에서 거절·승인을 각각 시험한다. | (1) 미지정 라우트의 `loaderData` 및 `formData` 원본은 스냅샷에 노출되지 않는다. (2) 거절 시 `REJECTED`를 반환하고 데이터가 유지되며, 승인 시에만 변경이 반영된다. | `[x]` (자동 PASS: `agent-hardening.test.tsx`, `e2e/agent-router.spec.ts`) |
 | M-6 | `isolated` 라우터 및 정리(Dispose) | 메인 라우터와 별도 `isolated` 메모리 라우터를 한 페이지에 배치한 뒤 각각 연결·이동하고 `isolated` 라우터를 언마운트/폐기한다. | 두 라우터의 상태·도구가 서로 간섭하지 않으며, 폐기 후 `isolated` 쪽 도구·상태만 제거되고 메인 라우터는 정상 유지된다. | `[x]` (자동 PASS: `agent.test.tsx`, `agent-hardening.test.tsx`, `e2e/agent-router.spec.ts`) |
 | M-7 | `agent-app` 템플릿 스캐폴드 및 Local Demo 코파일럿 | `create-lithent`로 `agent-app`을 생성해 개발/프로덕션 SSR로 실행하고 `Cmd+K` 패널을 열어 Local Demo 모드로 이동·생성·삭제(확인 모달 포함)를 실행한다. | SSR 초기 HTML이 오류 없이 하이드레이션되고, API 키 없이도 Local Demo 코파일럿이 실제 도구를 호출해 화면과 데이터를 갱신한다. | `[x]` (자동 PASS: `e2e/agent-router.spec.ts` on `createLithent/agent-app` prod SSR) |
-| M-8 | `agent-app` BYOK 실연동 (사람 수동 확인) | `Cmd+K` 패널에서 OpenAI 호환(또는 Ollama/Anthropic) 엔드포인트와 본인 API 키를 입력하고 자연어 명령으로 탐색·생성·삭제를 실행한다. | 외부 SDK 없이 `fetch` tool-calling 루프가 정상 동작하며, 파괴적 작업 전 확인 모달이 표시되고 API 키가 소스/네트워크 외부로 유출되지 않는다. | `[ ]` (사람 수동 확인 대기) |
+| M-8 | `agent-app` BYOK 실연동 (사람 수동 확인) | `Cmd+K` 패널에서 OpenAI 호환(또는 Ollama/Anthropic) 엔드포인트와 본인 API 키를 입력하고 자연어 명령으로 탐색·생성·삭제를 실행한다. | 외부 SDK 없이 `fetch` tool-calling 루프가 정상 동작하며, 파괴적 작업 전 확인 모달이 표시되고 API 키가 소스/네트워크 외부로 유출되지 않는다. | `[ ]` (프로토콜/UI·멀티턴 `fetch`·CORS·헤더·ConfirmModal·비영속 키는 로컬 mock HTTP 서버 E2E 자동 PASS; 실제 벤더 API 키 호출만 사람 수동 확인 대기) |
 
 ---
 
@@ -40,5 +40,5 @@
   - `pnpm test:ci`: PASS (54/54, `browser-config.test.mjs` `43142` 포함)
   - `pnpm verify:concurrent`: PASS
   - `pnpm verify:release`: PASS (9 prepared packages, `lithent@1.30.0`, `@lithent/router@0.6.0`, headless `connectRouterAgent` 실행 및 `registerAgentTool` 타입 추론 포함)
-  - `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts`: PASS (3 passed, 1 skipped; 동적 task ID 추출 검증 포함)
-- **수동 검증 기록**: `M-8` (실제 BYOK API 키로 OpenAI/Ollama/Anthropic 엔드포인트 호출) 출하 전 사람 확인 필요.
+  - `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts`: PASS (4 passed, 2 skipped; 동적 task ID 추출 + 로컬 mock HTTP 서버 기반 OpenAI 호환 / Anthropic Messages 멀티턴 BYOK `fetch` 루프·CORS·헤더·프로바이더 전환 초기화·ConfirmModal·비영속 키 검증 포함)
+- **수동 검증 기록**: `M-8` (실제 벤더 BYOK API 키로 외부 OpenAI/Ollama/Anthropic 엔드포인트 호출) 출하 전 사람 확인 필요.
