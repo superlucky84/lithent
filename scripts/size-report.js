@@ -17,7 +17,7 @@
  *   node scripts/size-report.js            report + enforce
  *   node scripts/size-report.js --report   report only, never fails
  */
-import { buildSync } from 'esbuild';
+import { buildSync, transformSync } from 'esbuild';
 import { readFileSync } from 'fs';
 import { brotliCompressSync, gzipSync } from 'zlib';
 
@@ -44,6 +44,8 @@ const LIVE_BUDGET = 5500;
 const LIVE_RUNTIME_BUDGET = 11000;
 /** @lithent/router DC-15 (6,000B) → DC-28 (8,500B) → DC-40 (9,500B after #162–#163: 9,158B measured). */
 const ROUTER_BUDGET = 9500;
+/** @lithent/router/agent (docs/agent-router DC-6: 2,500B → 3,500B; standalone adapter, router/lithent external). */
+const ROUTER_AGENT_BUDGET = 3500;
 const ROUTER_TYPICAL = [
   'createBrowserRouter',
   'RouterProvider',
@@ -75,6 +77,13 @@ const routerTypical = file => {
     logLevel: 'error',
   });
   return Buffer.from(outputFiles[0].contents);
+};
+
+/** Standalone `@lithent/router/agent` entry minified (router chunk & lithent external). */
+const routerAgent = file => {
+  const src = readFileSync(file, 'utf8');
+  const { code } = transformSync(src, { minify: true, loader: 'js' });
+  return Buffer.from(code);
 };
 
 const targets = [
@@ -114,6 +123,12 @@ const targets = [
     file: 'packages/router/dist/lithentRouter.mjs',
     budget: ROUTER_BUDGET,
     read: routerTypical,
+  },
+  {
+    label: '@lithent/router/agent (esbuild minify, router/lithent external)',
+    file: 'packages/router/dist/agent.mjs',
+    budget: ROUTER_AGENT_BUDGET,
+    read: routerAgent,
   },
 ];
 

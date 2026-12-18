@@ -40,6 +40,16 @@
         "default": "./dist/devtools.cjs"
       }
     },
+    "./agent": {
+      "import": {
+        "types": "./dist/agent.d.ts",
+        "default": "./dist/agent.mjs"
+      },
+      "require": {
+        "types": "./dist/agent.d.cts",
+        "default": "./dist/agent.cjs"
+      }
+    },
     "./routes": {
       "import": {
         "types": "./dist/routes.d.ts",

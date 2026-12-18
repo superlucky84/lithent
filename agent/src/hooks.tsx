@@ -209,3 +209,53 @@ export const agentState = <T,>(
     if (registry) registry.q();
   });
 };
+
+const noop = () => {};
+
+/**
+ * Imperatively register a tool on a bridge outside a component mounter
+ * (docs/agent-router DC-1). Returns an idempotent removal callback.
+ */
+export function registerAgentTool<R>(
+  bridge: AgentBridge,
+  options: Omit<AgentActionOptions<undefined, R>, 'bridge'>
+): () => void;
+export function registerAgentTool<S extends ParamSpec, R>(
+  bridge: AgentBridge,
+  options: Omit<AgentActionOptions<S, R>, 'bridge'> & { params: S }
+): () => void;
+export function registerAgentTool(
+  bridge: AgentBridge,
+  options: Omit<AgentActionOptions<ParamSpec | undefined, unknown>, 'bridge'>
+): () => void {
+  const { name, description, params, scopeId, confirm } = options;
+  const registry = registryOf(bridge);
+  if (!registry) return noop;
+  const key = fullName(name, scopeId);
+  return registry.t(
+    key,
+    tool(
+      key,
+      description,
+      params,
+      options.run as (args: Record<string, unknown>) => unknown,
+      confirm
+    )
+  );
+}
+
+/**
+ * Imperatively register a state getter on a bridge outside a component mounter
+ * (docs/agent-router DC-1). Returns an idempotent removal callback.
+ */
+export const registerAgentState = <T,>(
+  bridge: AgentBridge,
+  name: string,
+  getter: () => T,
+  options: Pick<AgentStateOptions, 'scopeId'> = {}
+): (() => void) => {
+  const registry = registryOf(bridge);
+  return registry
+    ? registry.s(fullName(name, options.scopeId), { g: getter })
+    : noop;
+};

@@ -204,13 +204,14 @@ ${color.heading("Creating a new project")}:
 
 Lithent projects are created from templates. A template can be:
 
-- a built-in template: ssr (Express), spa (Vite) or widget (Custom Element)
+- a built-in template: ssr (Express), spa (Vite), widget (Custom Element) or agent-app (SSR + Agent Router)
 - a GitHub repo shorthand, :username/:repo or :username/:repo/:directory
 - the URL of a GitHub repo (or directory within it)
 - the URL of a tarball
 - a file path to a directory of files
 - a file path to a tarball
 ${[
+  "agent-app",
   "widget",
   ":username/:repo",
   ":username/:repo/:directory",
@@ -322,19 +323,22 @@ function validatePackageManager(pkgManager: string): PackageManager {
     : 'npm';
 }
 
-type TemplateName = 'ssr' | 'spa' | 'widget';
+type TemplateName = 'ssr' | 'spa' | 'widget' | 'agent-app';
 
 const TEMPLATE_URLS: Record<TemplateName, string> = {
   ssr: 'https://github.com/superlucky84/lithent/tree/main/createLithent/express',
   spa: 'https://github.com/superlucky84/lithent/tree/main/createLithent/basic',
   widget:
     'https://github.com/superlucky84/lithent/tree/main/createLithent/widget',
+  'agent-app':
+    'https://github.com/superlucky84/lithent/tree/main/createLithent/agent-app',
 };
 
 const TEMPLATE_LABELS: Record<TemplateName, string> = {
   ssr: 'SSR (Express)',
   spa: 'SPA (Vite)',
   widget: 'Widget (Custom Element)',
+  'agent-app': 'Agent App (SSR + Router + WebMCP + Copilot)',
 };
 
 const isTemplateName = (value: string): value is TemplateName =>

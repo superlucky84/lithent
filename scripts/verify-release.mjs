@@ -143,9 +143,12 @@ const testing = await import('lithent/test');
 assert.deepEqual(Object.keys(testing).sort(), ['act', 'cleanup', 'render']);
 assert.throws(() => testing.render(base.h('p', {})), /needs a DOM/);
 const agent = await import('lithent/agent');
-assert.deepEqual(Object.keys(agent).sort(), ['AgentScope', 'agentAction', 'agentState', 'connectWebMCP', 'createAgentBridge', 'defaultAgentBridge', 'useAgentBridge']);
+assert.deepEqual(Object.keys(agent).sort(), ['AgentScope', 'agentAction', 'agentState', 'connectWebMCP', 'createAgentBridge', 'defaultAgentBridge', 'registerAgentState', 'registerAgentTool', 'useAgentBridge']);
 const bridge = agent.createAgentBridge();
 assert.equal((await bridge.callTool('missing')).error.code, 'NOT_FOUND');
+const stopTool = agent.registerAgentTool(bridge, { name: 'ping', description: 'Ping', run: () => 'pong' });
+assert.equal((await bridge.callTool('ping')).value, 'pong');
+stopTool();
 // No DOM and no WebMCP context: the opt-in adapter is a no-op.
 assert.equal(typeof agent.connectWebMCP(bridge), 'function');
 const live = await import('lithent/live');
@@ -631,6 +634,7 @@ const routerEntries = {
   vite: '@lithent/router/vite',
   node: '@lithent/router/node',
   devtools: '@lithent/router/devtools',
+  agent: '@lithent/router/agent',
 };
 const routerPaths = Object.values(routerEntries);
 const routerProbe = (load, lithent, ssr) => `
@@ -649,9 +653,13 @@ const routerProbe = (load, lithent, ssr) => `
   const router = ${load}('@lithent/router');
   const { Outlet, href, data } = router;
   const { RouterDevtools } = ${load}('@lithent/router/devtools');
+  const routerAgent = ${load}('@lithent/router/agent');
   const server = ${load}('@lithent/router/server');
   for (const name of [
     'RouterDevtools',
+    'RouterAgent',
+    'connectRouterAgent',
+    'defineRouteAgent',
     'createCookie',
     'createCookieSessionStorage',
     'createMemorySessionStorage',
@@ -684,6 +692,9 @@ const routerProbe = (load, lithent, ssr) => `
   assert.equal(loads, 2);
   assert.equal(typeof RouterDevtools, 'function');
   assert.equal(renderToString(h(RouterDevtools, { router: memory })), '');
+  assert.equal(typeof routerAgent.connectRouterAgent, 'function');
+  assert.equal(typeof routerAgent.defineRouteAgent, 'function');
+  assert.equal(renderToString(h(routerAgent.RouterAgent, { router: memory })), '');
   memory.dispose();
 
   const previous = server.createCookie('sid', { secrets: ['old'] });
@@ -840,6 +851,15 @@ const panel: devtools.RouterDevtoolsProps = { router: memory };
 devtools.RouterDevtools(panel);
 // @ts-expect-error The inspector expects a router instance.
 devtools.RouterDevtools({ router: 'report' });
+const agentHandle = agent.defineRouteAgent({
+  title: 'Home',
+  exposeLoaderData: ['title'],
+});
+const agentConn: agent.RouterAgentConnection = agent.connectRouterAgent(memory);
+agentConn.dispose();
+agent.RouterAgent({ router: memory, scopeId: 'main' });
+// @ts-expect-error connectRouterAgent expects a router instance.
+agent.connectRouterAgent('invalid');
 const cookie: server.Cookie = server.createCookie('sid', { secrets: ['key'] });
 const store: server.CookieSessionStorage = server.createCookieSessionStorage({ cookie });
 const memStore: server.SessionStorage = server.createMemorySessionStorage({ cookie, maxEntries: 500 });
@@ -867,7 +887,7 @@ vite.default({ appDirectory: 1 });
 const toRequest: (req: import('node:http').IncomingMessage) => Request = node.toRequest;
 // @ts-expect-error A missing export must not silently become any.
 router.missingExport();
-export { title, wrong, memory, handler, entries, flat, plugin, toRequest };
+export { title, wrong, memory, handler, entries, flat, plugin, toRequest, agentHandle };
 `;
 await writeFile(
   join(consumer, 'router-types.mts'),

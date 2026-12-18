@@ -80,5 +80,14 @@ export default defineConfig({
       timeout: 60_000,
       gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
     },
+    {
+      command: 'node server.js',
+      cwd: 'createLithent/agent-app',
+      env: { NODE_ENV: 'production', PORT: '43142' },
+      url: 'http://127.0.0.1:43142/',
+      reuseExistingServer: false,
+      timeout: 60_000,
+      gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
+    },
   ],
 });

@@ -59,6 +59,14 @@ const aliases = [
     find: /^bench-core-concurrent$/,
     replacement: resolve(repo, 'lithentConcurrent/dist/lithentConcurrent.mjs'),
   },
+  {
+    find: /^@lithent\/router$/,
+    replacement: resolve(repo, 'packages/router/dist/lithentRouter.mjs'),
+  },
+  {
+    find: /^@lithent\/router\/agent$/,
+    replacement: resolve(repo, 'packages/router/dist/agent.mjs'),
+  },
 ];
 
 // Every app checks the actual loaded export surface against the chosen project.

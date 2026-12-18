@@ -24,21 +24,23 @@ This command installs and runs `create-lithent`, which will guide you through th
 The CLI will prompt you for:
 
 1. **Project name**: Choose a name for your project directory
-2. **Template type**: Select one of three options:
+2. **Template type**: Select one of four options:
    - **SSR (Express)**: Server-side rendering with Express. Ideal for SEO and optimized first-load performance
    - **SPA (Vite)**: Client-side rendering with Vite. Perfect for fast development and simple deployments
    - **Widget (Custom Element)**: A widget other websites embed with one `<script>` tag and one HTML tag, whatever they are built with
+   - **Agent App (SSR + Router + WebMCP + Copilot)**: Full-stack `@lithent/router` SSR workspace wired with `@lithent/router/agent`, `lithent/agent`, WebMCP, confirmation modal, and a vendor-agnostic `Cmd+K` BYOK Copilot panel
 
 The SSR and SPA templates start with the same small recipe catalog: a counter
 written in both component styles, client-side routing, search and sorting with
 closure state, and favorites shared through a store. The widget template starts
-with a feedback card. Each template's README explains how to replace the demo
-with your own code.
+with a feedback card. The agent-app template starts with an SSR task workspace
+shared by humans, WebMCP browser agents, and a built-in Copilot. Each
+template's README explains how to replace the demo with your own code.
 
 To skip the prompts, name the template:
 
 ```bash
-npx create-lithent@latest my-widget --template widget   # or ssr, spa
+npx create-lithent@latest my-app --template agent-app   # or ssr, spa, widget
 ```
 
 ### Installation and Development

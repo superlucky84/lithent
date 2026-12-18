@@ -101,6 +101,10 @@ const stop = bridge.subscribe(event => {
   it does not apply inside. Pass the page's bridge as an `Object` prop and wrap
   the inner tree in `<AgentScope bridge={props.bridge}>`.
 - SSR: `renderToString` registers nothing (mount callbacks do not run).
+- Imperative adapters: `registerAgentTool(bridge, options)` and
+  `registerAgentState(bridge, name, getter, { scopeId? })` register tools and
+  state outside a component mounter and return idempotent cleanup functions
+  without changing `AgentBridge`'s public methods.
 - Works with `mount` and `lmount`, and with the base and concurrent cores.
 
 ## Mistakes to catch

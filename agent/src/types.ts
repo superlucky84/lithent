@@ -89,6 +89,12 @@ export type AgentStateOptions = {
   scopeId?: string;
 };
 
+/** Options for imperative `registerAgentTool(bridge, options)` (docs/agent-router DC-1). */
+export type RegisterAgentToolOptions<S extends ParamSpec | undefined, R> = Omit<
+  AgentActionOptions<S, R>,
+  'bridge'
+>;
+
 export type CreateAgentBridgeOptions = {
   /** What a second registration under a taken name does (DC-3). */
   onConflict?: 'warn' | 'error';
