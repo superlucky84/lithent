@@ -28,6 +28,74 @@ const SYSTEM_PROMPT =
   'You are an in-app assistant controlling a Lithent full-stack router application via tools. ' +
   'Use the provided tools rather than guessing. Report outcomes concisely.';
 
+const MAX_ERROR_TEXT = 300;
+
+const truncateText = (text: string, limit = MAX_ERROR_TEXT): string =>
+  text.length > limit ? `${text.slice(0, limit)}…` : text;
+
+const validateHttpEndpoint = (raw: string, fallback: string): string => {
+  const value = raw.trim() || fallback;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Invalid endpoint URL: "${value}".`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Endpoint URL must use http:// or https://.');
+  }
+  return parsed.toString();
+};
+
+const extractOutcomeError = (value: unknown): string | null => {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const actionData = record.actionData;
+  if (
+    actionData &&
+    typeof actionData === 'object' &&
+    typeof (actionData as Record<string, unknown>).error === 'string'
+  ) {
+    return (actionData as Record<string, string>).error;
+  }
+  const errors = record.errors;
+  if (errors && typeof errors === 'object') {
+    const first = Object.values(errors as Record<string, unknown>)[0];
+    if (first && typeof first === 'object') {
+      const err = first as Record<string, unknown>;
+      if (typeof err.status === 'number') {
+        const text =
+          typeof err.statusText === 'string' && err.statusText
+            ? ` ${err.statusText}`
+            : '';
+        return `HTTP ${err.status}${text}`;
+      }
+      if (typeof err.message === 'string' && err.message) {
+        return err.message;
+      }
+    }
+    if (Object.keys(errors as Record<string, unknown>).length > 0) {
+      return 'Route error occurred.';
+    }
+  }
+  return null;
+};
+
+const formatDemoResult = (
+  res: ToolCallResult,
+  okText: string,
+  failPrefix: string
+): string => {
+  if (!res.ok) {
+    return `${failPrefix} (${res.error.code}): ${res.error.message}`;
+  }
+  const outcomeErr = extractOutcomeError(res.value);
+  if (outcomeErr) {
+    return `${failPrefix}: ${outcomeErr}`;
+  }
+  return okText;
+};
+
 const runDemoPrompt = async (
   bridge: AgentBridge,
   prompt: string
@@ -48,9 +116,11 @@ const runDemoPrompt = async (
   if (openMatch) {
     const res = await call('router_navigate', { to: `/tasks/${openMatch[1]}` });
     return {
-      text: res.ok
-        ? `Opened task #${openMatch[1]}.`
-        : `Could not open task #${openMatch[1]}: ${res.error.message}`,
+      text: formatDemoResult(
+        res,
+        `Opened task #${openMatch[1]}.`,
+        `Could not open task #${openMatch[1]}`
+      ),
       steps,
     };
   }
@@ -58,7 +128,11 @@ const runDemoPrompt = async (
   if (/^(?:home|board|back|go\s+home|\/)$/i.test(input)) {
     const res = await call('router_navigate', { to: '/' });
     return {
-      text: res.ok ? 'Navigated to the task board.' : res.error.message,
+      text: formatDemoResult(
+        res,
+        'Navigated to the task board.',
+        'Navigation failed'
+      ),
       steps,
     };
   }
@@ -69,7 +143,11 @@ const runDemoPrompt = async (
     const to = status === 'all' ? '/' : `/?status=${status}`;
     const res = await call('router_navigate', { to });
     return {
-      text: res.ok ? `Filtered tasks by "${status}".` : res.error.message,
+      text: formatDemoResult(
+        res,
+        `Filtered tasks by "${status}".`,
+        'Filter failed'
+      ),
       steps,
     };
   }
@@ -79,9 +157,11 @@ const runDemoPrompt = async (
     const title = createMatch[1].trim();
     const res = await call('create_task', { title, priority: 'medium' });
     return {
-      text: res.ok
-        ? `Created task "${title}".`
-        : `Create task stopped (${res.error.code}): ${res.error.message}`,
+      text: formatDemoResult(
+        res,
+        `Created task "${title}".`,
+        'Create task stopped'
+      ),
       steps,
     };
   }
@@ -91,9 +171,11 @@ const runDemoPrompt = async (
     const status = statusMatch[1].toLowerCase();
     const res = await call('set_task_status', { status });
     return {
-      text: res.ok
-        ? `Updated task status to "${status}".`
-        : `Update stopped (${res.error.code}): ${res.error.message}`,
+      text: formatDemoResult(
+        res,
+        `Updated task status to "${status}".`,
+        'Update stopped'
+      ),
       steps,
     };
   }
@@ -101,9 +183,11 @@ const runDemoPrompt = async (
   if (lower.startsWith('delete')) {
     const res = await call('delete_task', {});
     return {
-      text: res.ok
-        ? 'Deleted the task and returned to the board.'
-        : `Delete stopped (${res.error.code}): ${res.error.message}`,
+      text: formatDemoResult(
+        res,
+        'Deleted the task and returned to the board.',
+        'Delete stopped'
+      ),
       steps,
     };
   }
@@ -134,24 +218,43 @@ const toOpenAITools = (tools: ToolDescriptor[]) =>
     },
   }));
 
+const parseToolArgs = (
+  raw: string
+):
+  | { ok: true; args: Record<string, unknown> }
+  | { ok: false; error: string } => {
+  try {
+    const parsed: unknown = JSON.parse(raw.trim() || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Tool arguments must be a JSON object.' };
+    }
+    return { ok: true, args: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false, error: 'Invalid JSON tool arguments.' };
+  }
+};
+
 const runOpenAI = async (
   bridge: AgentBridge,
   prompt: string,
   config: CopilotConfig
 ): Promise<CopilotReply> => {
-  const endpoint =
-    config.baseUrl.trim() || 'https://api.openai.com/v1/chat/completions';
+  const endpoint = validateHttpEndpoint(
+    config.baseUrl,
+    'https://api.openai.com/v1/chat/completions'
+  );
   const model = config.model.trim() || 'gpt-4o-mini';
   const steps: CopilotStep[] = [];
   const messages: Record<string, unknown>[] = [
-    {
-      role: 'system',
-      content: `${SYSTEM_PROMPT}\nCurrent state:\n${JSON.stringify(bridge.getState())}`,
-    },
+    { role: 'system', content: '' },
     { role: 'user', content: prompt },
   ];
 
   for (let turn = 0; turn < 4; turn++) {
+    messages[0] = {
+      role: 'system',
+      content: `${SYSTEM_PROMPT}\nCurrent state:\n${JSON.stringify(bridge.getState())}`,
+    };
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -159,17 +262,19 @@ const runOpenAI = async (
       headers.Authorization = `Bearer ${config.apiKey.trim()}`;
     }
 
+    const openAITools = toOpenAITools(bridge.listTools());
+    const payload: Record<string, unknown> = { model, messages };
+    if (openAITools.length > 0) payload.tools = openAITools;
+
     const res = await fetch(endpoint, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        model,
-        messages,
-        tools: toOpenAITools(bridge.listTools()),
-      }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      throw new Error(`Provider HTTP ${res.status}: ${await res.text()}`);
+      throw new Error(
+        `Provider HTTP ${res.status}: ${truncateText(await res.text())}`
+      );
     }
     const data = (await res.json()) as {
       choices?: {
@@ -197,13 +302,18 @@ const runOpenAI = async (
     });
 
     for (const tc of calls) {
+      const parsed = parseToolArgs(tc.function.arguments);
       let args: Record<string, unknown> = {};
-      try {
-        args = JSON.parse(tc.function.arguments || '{}');
-      } catch {
-        args = {};
+      let result: ToolCallResult;
+      if (!parsed.ok) {
+        result = {
+          ok: false,
+          error: { code: 'INVALID_PARAMS', message: parsed.error },
+        };
+      } else {
+        args = parsed.args;
+        result = await bridge.callTool(tc.function.name, args);
       }
-      const result = await bridge.callTool(tc.function.name, args);
       steps.push({ tool: tc.function.name, args, result });
       messages.push({
         role: 'tool',
@@ -228,8 +338,14 @@ const runAnthropic = async (
   prompt: string,
   config: CopilotConfig
 ): Promise<CopilotReply> => {
-  const endpoint =
-    config.baseUrl.trim() || 'https://api.anthropic.com/v1/messages';
+  const apiKey = config.apiKey.trim();
+  if (!apiKey) {
+    throw new Error('Anthropic API key is required.');
+  }
+  const endpoint = validateHttpEndpoint(
+    config.baseUrl,
+    'https://api.anthropic.com/v1/messages'
+  );
   const model = config.model.trim() || 'claude-3-5-sonnet-latest';
   const steps: CopilotStep[] = [];
   const messages: Record<string, unknown>[] = [
@@ -237,24 +353,29 @@ const runAnthropic = async (
   ];
 
   for (let turn = 0; turn < 4; turn++) {
+    const anthropicTools = toAnthropicTools(bridge.listTools());
+    const payload: Record<string, unknown> = {
+      model,
+      max_tokens: 1024,
+      system: `${SYSTEM_PROMPT}\nCurrent state:\n${JSON.stringify(bridge.getState())}`,
+      messages,
+    };
+    if (anthropicTools.length > 0) payload.tools = anthropicTools;
+
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': config.apiKey.trim(),
+        'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
         'anthropic-dangerous-direct-browser-access': 'true',
       },
-      body: JSON.stringify({
-        model,
-        max_tokens: 1024,
-        system: `${SYSTEM_PROMPT}\nCurrent state:\n${JSON.stringify(bridge.getState())}`,
-        tools: toAnthropicTools(bridge.listTools()),
-        messages,
-      }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      throw new Error(`Anthropic HTTP ${res.status}: ${await res.text()}`);
+      throw new Error(
+        `Anthropic HTTP ${res.status}: ${truncateText(await res.text())}`
+      );
     }
     const data = (await res.json()) as {
       content?: (

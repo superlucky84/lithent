@@ -33,6 +33,9 @@ export const loader = async ({
       priority,
     })),
     total: items.length,
+    // Demo-only marker to illustrate `exposeLoaderData` allow-listing (defense-in-depth).
+    // Note: loader return values are still serialized to the browser for SSR hydration;
+    // in production, never return real secrets or credentials from a route loader.
     internalToken: 'server-only-never-exposed',
   };
 };

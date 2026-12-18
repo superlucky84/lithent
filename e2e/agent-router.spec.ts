@@ -195,10 +195,18 @@ test.describe('agent-app SSR starter template (M-1..M-5, M-7)', () => {
       'Ship agent-router E2E'
     );
 
-    // Open newly created task #4 via Copilot -> WebMCP swaps tools to detail route.
-    await page.fill('[data-testid="copilot-input"]', 'open task 4');
+    // Open newly created task via Copilot -> WebMCP swaps tools to detail route.
+    const createdHref = await page
+      .locator('[data-testid="task-list"] a', {
+        hasText: 'Ship agent-router E2E',
+      })
+      .getAttribute('href');
+    expect(createdHref).toMatch(/^\/tasks\/\w+$/);
+    const createdId = createdHref!.replace('/tasks/', '');
+
+    await page.fill('[data-testid="copilot-input"]', `open task ${createdId}`);
     await page.click('[data-testid="copilot-submit"]');
-    await expect(page).toHaveURL(`${AGENT_APP}/tasks/4`);
+    await expect(page).toHaveURL(`${AGENT_APP}/tasks/${createdId}`);
     await expect(page.locator('[data-testid="task-title"]')).toHaveText(
       'Ship agent-router E2E'
     );
@@ -231,7 +239,7 @@ test.describe('agent-app SSR starter template (M-1..M-5, M-7)', () => {
       'done'
     );
 
-    // Delete task #4 via Copilot + Approve modal -> redirects back to board with 3 tasks.
+    // Delete the created task via Copilot + Approve modal -> redirects back to board with 3 tasks.
     await page.fill('[data-testid="copilot-input"]', 'delete task');
     await page.click('[data-testid="copilot-submit"]');
     await expect(

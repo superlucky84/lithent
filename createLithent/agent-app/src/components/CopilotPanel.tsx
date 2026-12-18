@@ -65,7 +65,7 @@ export const CopilotPanel = mount(renew => {
     renew();
 
     try {
-      const reply = await runCopilotPrompt(appAgentBridge, text, config);
+      const reply = await runCopilotPrompt(appAgentBridge, text, { ...config });
       logs = [
         ...logs,
         { id: ++seq, role: 'assistant', text: reply.text, steps: reply.steps },
@@ -164,6 +164,9 @@ export const CopilotPanel = mount(renew => {
                 onChange={(e: Event) => {
                   config.provider = (e.target as HTMLSelectElement)
                     .value as CopilotProvider;
+                  config.baseUrl = '';
+                  config.model = '';
+                  config.apiKey = '';
                   renew();
                 }}
                 class="flex-1 rounded border border-stone-300 bg-white px-2 py-1 text-xs"

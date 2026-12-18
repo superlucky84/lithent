@@ -16,6 +16,7 @@ import type {
   AgentStateOptions,
   ParamSpec,
   ParamsOf,
+  RegisterAgentToolOptions,
 } from '@/types';
 
 /** Marks an `AgentScope`'s props; a symbol survives the in-place props sync. */
@@ -38,8 +39,13 @@ const warnOnce = (key: unknown, msg: string) => {
 const fullName = (name: string, scopeId?: string) =>
   scopeId ? `${scopeId}__${name}` : name;
 
-const registryOf = (bridge: AgentBridge): Registry | undefined => {
-  const registry = (bridge as InternalBridge)[REG];
+const registryOf = (
+  bridge: AgentBridge | null | undefined
+): Registry | undefined => {
+  const registry =
+    bridge && typeof bridge === 'object'
+      ? (bridge as InternalBridge)[REG]
+      : undefined;
   if (!registry) {
     warnOnce(REG, 'bridge was not made by createAgentBridge; skipped.');
   }
@@ -218,15 +224,15 @@ const noop = () => {};
  */
 export function registerAgentTool<R>(
   bridge: AgentBridge,
-  options: Omit<AgentActionOptions<undefined, R>, 'bridge'>
+  options: RegisterAgentToolOptions<undefined, R>
 ): () => void;
 export function registerAgentTool<S extends ParamSpec, R>(
   bridge: AgentBridge,
-  options: Omit<AgentActionOptions<S, R>, 'bridge'> & { params: S }
+  options: RegisterAgentToolOptions<S, R> & { params: S }
 ): () => void;
 export function registerAgentTool(
   bridge: AgentBridge,
-  options: Omit<AgentActionOptions<ParamSpec | undefined, unknown>, 'bridge'>
+  options: RegisterAgentToolOptions<ParamSpec | undefined, unknown>
 ): () => void {
   const { name, description, params, scopeId, confirm } = options;
   const registry = registryOf(bridge);

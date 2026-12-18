@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, mount } from 'lithent';
-import { cleanup, render } from 'lithent/test';
+import { act, cleanup, render } from 'lithent/test';
 import { AgentScope, createAgentBridge } from 'lithent/agent';
 import { Outlet, RouterProvider, createMemoryRouter } from '../index';
 import {
@@ -430,6 +430,295 @@ describe('@lithent/router/agent — Phase 6 hardening', () => {
       expect(bridge.getState()).toEqual({});
     }
 
+    router.dispose();
+  });
+
+  it('blocks canonicalization bypasses, control chars, backslashes, and unsafe Path parts (H-1)', async () => {
+    let submittedAction = false;
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'tasks',
+          path: '/tasks/:id',
+          action: () => {
+            submittedAction = true;
+            return { ok: true };
+          },
+          handle: defineRouteAgent({
+            actions: [
+              {
+                name: 'bad_search_action',
+                description: 'Returns Path with control char in search',
+                method: 'GET',
+                action: () => ({ pathname: '/tasks/1', search: '?x=1\n2' }),
+              },
+              {
+                name: 'bad_hash_action',
+                description: 'Returns Path with backslash in hash',
+                method: 'GET',
+                action: () => ({ pathname: '/tasks/1', hash: '#a\\b' }),
+              },
+            ],
+          }),
+        },
+        { id: 'admin', path: '/admin' },
+      ],
+      { initialEntries: ['/tasks/1'] }
+    );
+    await router.ready();
+
+    const bridge = createAgentBridge();
+    const conn = connectRouterAgent(router, bridge, {
+      navigate: { allowRoutes: ['/tasks/:id'] },
+    });
+
+    for (const bad of [
+      './/evil.example',
+      '/\\evil.example',
+      '/tasks/1\x01',
+      '/tasks/1\t2',
+      '/tasks/../admin',
+      '/tasks/..//evil.example',
+      '../../admin',
+    ]) {
+      const res = await bridge.callTool('router_navigate', { to: bad });
+      expect(res.ok, `expected "${bad}" to be rejected`).toBe(false);
+    }
+    expect(router.state.location.pathname).toBe('/tasks/1');
+
+    // Valid relative navigation within allowRoutes succeeds cleanly.
+    const okNav = await bridge.callTool('router_navigate', {
+      to: '/tasks/1/../2',
+    });
+    expect(okNav.ok).toBe(true);
+    expect(router.state.location.pathname).toBe('/tasks/2');
+
+    // Path objects with control chars / backslashes in search or hash are rejected.
+    const badSearch = await bridge.callTool('bad_search_action');
+    expect(badSearch.ok).toBe(false);
+    const badHash = await bridge.callTool('bad_hash_action');
+    expect(badHash.ok).toBe(false);
+    expect(submittedAction).toBe(false);
+
+    conn.dispose();
+    router.dispose();
+  });
+
+  it('prevents stale pending confirm from mutating another resource when route params change (H-2)', async () => {
+    const deleted: string[] = [];
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'task',
+          path: '/tasks/:id',
+          action: ({ params }) => {
+            deleted.push(String(params.id));
+            return { deleted: params.id };
+          },
+          handle: defineRouteAgent({
+            actions: [
+              {
+                name: 'delete_task',
+                description: 'Delete current task',
+                method: 'DELETE',
+              },
+            ],
+          }),
+        },
+      ],
+      { initialEntries: ['/tasks/1'] }
+    );
+    await router.ready();
+
+    const bridge = createAgentBridge();
+    let resolveConfirm!: (ok: boolean) => void;
+    bridge.setConfirmHandler(
+      () =>
+        new Promise<boolean>(resolve => {
+          resolveConfirm = resolve;
+        })
+    );
+    const conn = connectRouterAgent(router, bridge);
+
+    // Start DELETE on /tasks/1, pause on confirm modal.
+    const pending = bridge.callTool('delete_task', {});
+    await Promise.resolve();
+
+    // User navigates to /tasks/2 (same route.id, different param).
+    await router.navigate('/tasks/2');
+
+    // Approving the stale confirmation must NOT delete /tasks/2.
+    resolveConfirm(true);
+    const res = await pending;
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(['NOT_FOUND', 'EXECUTION_ERROR']).toContain(res.error.code);
+    }
+    expect(deleted).toEqual([]);
+
+    // Even navigating back to /tasks/1 cannot resurrect an already-superseded call.
+    const pending2 = bridge.callTool('delete_task', {});
+    await Promise.resolve();
+    await router.navigate('/tasks/1');
+    await router.navigate('/tasks/2');
+    resolveConfirm(true);
+    const res2 = await pending2;
+    expect(res2.ok).toBe(false);
+    expect(deleted).toEqual([]);
+
+    conn.dispose();
+    router.dispose();
+  });
+
+  it('survives hostile thrown errors and null-prototype / sparse-array / subclass-Error snapshots (H-3, M-1)', async () => {
+    class SubTypeError extends TypeError {}
+    const subErr = new SubTypeError('nested');
+    const customNameErr = new Error('custom');
+    customNameErr.name = 'CustomOwnError';
+
+    const nullProtoData = Object.assign(Object.create(null), {
+      ok: 'yes',
+      hidden: 'no',
+    });
+    const sparse: unknown[] = [];
+    sparse[1] = 'second';
+
+    let errorGetterCalls = 0;
+    const throwingMsgErr = new Error('ignored');
+    Object.defineProperty(throwingMsgErr, 'message', {
+      get() {
+        errorGetterCalls++;
+        throw new Error('boom getter');
+      },
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'm1',
+          path: '/m1',
+          loader: () => ({
+            nullProto: nullProtoData,
+            sparse,
+            subErr,
+            customNameErr,
+          }),
+          handle: defineRouteAgent({ exposeLoaderData: true }),
+        },
+        {
+          id: 'm1pick',
+          path: '/m1pick',
+          loader: () =>
+            Object.assign(Object.create(null), {
+              ok: 'yes',
+              nested: { n: 1 },
+              hidden: 'no',
+            }),
+          handle: defineRouteAgent({
+            exposeLoaderData: ['ok', 'nested', 'nested'],
+          }),
+        },
+        {
+          id: 'errNullProto',
+          path: '/err-null-proto',
+          loader: () => {
+            throw Object.create(null);
+          },
+        },
+        {
+          id: 'errGetter',
+          path: '/err-getter',
+          loader: () => {
+            throw throwingMsgErr;
+          },
+        },
+        {
+          id: 'errStatusGetter',
+          path: '/err-status-getter',
+          loader: () => {
+            throw {
+              get status() {
+                throw new Error('hostile status getter');
+              },
+            };
+          },
+        },
+      ],
+      { initialEntries: ['/m1'] }
+    );
+    await router.ready();
+
+    const bridge = createAgentBridge();
+    const conn = connectRouterAgent(router, bridge);
+
+    const m1 = readSnap(bridge).loaderData.m1 as Record<string, unknown>;
+    expect(m1.nullProto).toEqual({ ok: 'yes', hidden: 'no' });
+    expect(m1.sparse).toEqual([null, 'second']);
+    expect(m1.subErr).toEqual({ name: 'TypeError', message: 'nested' });
+    expect(m1.customNameErr).toEqual({
+      name: 'CustomOwnError',
+      message: 'custom',
+    });
+
+    await router.navigate('/m1pick');
+    expect(readSnap(bridge).loaderData.m1pick).toEqual({
+      ok: 'yes',
+      nested: { n: 1 },
+    });
+
+    await router.navigate('/err-null-proto');
+    expect(readSnap(bridge).errors).toEqual({
+      errNullProto: { message: '[Unavailable]' },
+    });
+
+    await router.navigate('/err-getter');
+    expect(errorGetterCalls).toBe(0);
+    expect(readSnap(bridge).errors).toEqual({
+      errGetter: { message: '[Accessor]' },
+    });
+
+    await router.navigate('/err-status-getter');
+    expect(readSnap(bridge).errors).toEqual({
+      errStatusGetter: { message: '[Unavailable]' },
+    });
+
+    conn.dispose();
+    router.dispose();
+  });
+
+  it('re-attaches RouterAgent post-commit when option props change (M-2)', async () => {
+    const router = createMemoryRouter(
+      [{ id: 'home', path: '/', loader: () => ({ secret: 'x', pub: 'ok' }) }],
+      { initialEntries: ['/'] }
+    );
+    await router.ready();
+    const bridge = createAgentBridge();
+
+    let expose: Record<string, readonly string[]> | undefined;
+    let trigger!: () => void;
+    const Host = mount(renew => {
+      trigger = renew;
+      return () => (
+        <div>
+          <RouterAgent router={router} exposeLoaderData={expose} />
+        </div>
+      );
+    });
+
+    const view = render(
+      <AgentScope bridge={bridge}>
+        <Host />
+      </AgentScope>
+    );
+    expect(readSnap(bridge).loaderData).toEqual({});
+
+    await act(() => {
+      expose = { home: ['pub'] };
+      trigger();
+    });
+    expect(readSnap(bridge).loaderData).toEqual({ home: { pub: 'ok' } });
+
+    view.unmount();
     router.dispose();
   });
 });

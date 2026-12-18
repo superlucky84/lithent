@@ -122,6 +122,14 @@ Hot reload works seamlessly with MDX files.
 - A size budget that fails the build when the bundle grows past it
 - Hot reload for components
 
+### Agent App Template (SSR + Router + WebMCP + Copilot)
+
+- Full-stack Express + Vite SSR workspace powered by `@lithent/router` (`serverLoaders: true`)
+- Connected to `lithent/agent` and WebMCP (`document.modelContext`) via `@lithent/router/agent`
+- Deny-by-default `exposeLoaderData` / `exposeActionData` allow-lists keeping internal fields out of agent state
+- Shared `ConfirmModal` approval gate (`confirm: true` by default on mutating `POST`/`PATCH`/`DELETE` actions)
+- Vendor-neutral `Cmd+K` BYOK Copilot panel (OpenAI-compatible / Ollama, Anthropic Messages, plus zero-key Local Demo mode)
+
 ## Using Lithent from CDN
 
 You can use Lithent without a build step by loading it from a CDN:

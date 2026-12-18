@@ -51,9 +51,10 @@ test('browser selection sets the actual engine and keeps both core/server identi
         ...[43130, 43131].map(
           port => `http://127.0.0.1:${port}/e2e/fixtures/integration.html`
         ),
-        // The create-lithent templates (express, basic) on the router.
+        // The create-lithent templates (express, basic, agent-app) on the router.
         'http://127.0.0.1:43140/',
         'http://127.0.0.1:43141/',
+        'http://127.0.0.1:43142/',
       ]);
     } else {
       assert.equal(result.status, 1);

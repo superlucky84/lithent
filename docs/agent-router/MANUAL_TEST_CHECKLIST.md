@@ -32,4 +32,13 @@
   - `pnpm verify:concurrent`: PASS
   - `pnpm verify:release`: PASS (9 prepared packages, `@lithent/router` 8 entry points ESM/CJS/Node16/NodeNext `skipLibCheck: false`)
   - `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts`: PASS (3 passed, 1 concurrent built-template skipped; 0 console/network errors)
+- **자동화 재검증 기록 — Phase 8 리뷰 반영 후 (2026-12-18, `feat/agent-router`, Node `v24.22.1`, Google Chrome)**:
+  - `pnpm build:agent && pnpm build:router`: PASS
+  - `pnpm size`: PASS (`lithent` 4859/4900B, `lithent-concurrent` 6997/9000B, `lithent/agent` 2473/2500B, `ROUTER_TYPICAL` 9492/9500B raw 25359B 0B 변동, `@lithent/router/agent` 3483/3500B)
+  - `pnpm --filter boilerplate-agent-lithent type-check && pnpm --filter boilerplate-agent-lithent build`: PASS
+  - `pnpm test:dual`: PASS (base + concurrent 전체, Phase 8 회귀 테스트 H-1/H-2/H-3/M-1/M-2/A1/L-3/W-1/W-2 포함)
+  - `pnpm test:ci`: PASS (54/54, `browser-config.test.mjs` `43142` 포함)
+  - `pnpm verify:concurrent`: PASS
+  - `pnpm verify:release`: PASS (9 prepared packages, `lithent@1.30.0`, `@lithent/router@0.6.0`, headless `connectRouterAgent` 실행 및 `registerAgentTool` 타입 추론 포함)
+  - `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts`: PASS (3 passed, 1 skipped; 동적 task ID 추출 검증 포함)
 - **수동 검증 기록**: `M-8` (실제 BYOK API 키로 OpenAI/Ollama/Anthropic 엔드포인트 호출) 출하 전 사람 확인 필요.

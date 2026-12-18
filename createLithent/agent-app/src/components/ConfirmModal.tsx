@@ -4,7 +4,23 @@ import { appAgentBridge } from '@/agent/bridge';
 
 type PendingRequest = {
   ctx: ActionConfirmContext;
+  routePath?: string;
   resolve: (approved: boolean) => void;
+};
+
+const readCurrentRoutePath = (): string | undefined => {
+  const router = appAgentBridge.getState().router;
+  if (router && typeof router === 'object') {
+    const loc = (router as Record<string, unknown>).location;
+    if (loc && typeof loc === 'object') {
+      const pathname = (loc as Record<string, unknown>).pathname;
+      const search = (loc as Record<string, unknown>).search;
+      if (typeof pathname === 'string') {
+        return `${pathname}${typeof search === 'string' ? search : ''}`;
+      }
+    }
+  }
+  return undefined;
 };
 
 /**
@@ -12,11 +28,10 @@ type PendingRequest = {
  * Wired via `appAgentBridge.setConfirmHandler(...)`.
  */
 export const ConfirmModal = mount(renew => {
-  let pending: PendingRequest | null = null;
+  const queue: PendingRequest[] = [];
 
   const finish = (approved: boolean) => {
-    const current = pending;
-    pending = null;
+    const current = queue.shift();
     renew();
     current?.resolve(approved);
   };
@@ -24,24 +39,33 @@ export const ConfirmModal = mount(renew => {
   mountCallback(() => {
     appAgentBridge.setConfirmHandler(ctx => {
       return new Promise<boolean>(resolve => {
-        if (pending) pending.resolve(false);
-        pending = { ctx, resolve };
+        queue.push({ ctx, routePath: readCurrentRoutePath(), resolve });
         renew();
       });
     });
 
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && queue.length > 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        finish(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
     return () => {
-      if (pending) {
-        pending.resolve(false);
-        pending = null;
+      window.removeEventListener('keydown', onKeyDown, true);
+      while (queue.length > 0) {
+        queue.shift()?.resolve(false);
       }
       appAgentBridge.setConfirmHandler(null);
     };
   });
 
   return () => {
-    if (!pending) return null;
-    const { ctx } = pending;
+    const current = queue[0];
+    if (!current) return null;
+    const { ctx, routePath } = current;
 
     return (
       <div
@@ -52,11 +76,26 @@ export const ConfirmModal = mount(renew => {
         class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-xs"
       >
         <div class="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
-          <p class="text-xs font-semibold uppercase tracking-wider text-amber-600">
-            Agent Action Approval Required
-          </p>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-amber-600">
+              Agent Action Approval Required
+            </p>
+            {queue.length > 1 && (
+              <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                1 of {queue.length}
+              </span>
+            )}
+          </div>
           <h2 class="mt-1 text-lg font-bold text-stone-900">{ctx.name}</h2>
           <p class="mt-1 text-sm text-stone-600">{ctx.description}</p>
+          {routePath && (
+            <p class="mt-2 text-xs text-stone-500">
+              Target route:{' '}
+              <code class="rounded bg-stone-100 px-1.5 py-0.5 text-stone-800">
+                {routePath}
+              </code>
+            </p>
+          )}
           <pre class="mt-4 max-h-48 overflow-auto rounded-xl bg-stone-900 p-3 text-xs text-stone-100">
             {JSON.stringify(ctx.args, null, 2)}
           </pre>

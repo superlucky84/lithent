@@ -3,7 +3,7 @@
 - 이슈: [#176](https://github.com/superlucky84/lithent/issues/176)
 - 브랜치: `feat/agent-router` / 기준 커밋 `4c20432` (`main`)
 - 작성일: 2026-12-13
-- 상태: **구현 및 자동 검증 완료 (2026-12-13, Phase 0~7 완료, `M-1`~`M-7` Chromium 자동 PASS) — 사람 수동 BYOK 확인(`M-8`)·리뷰·커밋 대기**
+- 상태: **구현·리뷰 반영 및 자동 검증 완료 (2026-12-18, Phase 0~8 완료, `doc-driven-reviewer-v1` APPROVE, `M-1`~`M-7` Chromium 자동 PASS) — 사람 수동 BYOK 확인(`M-8`) 대기**
 - 문서 위치 및 코드 범위:
   - 정규 문서: `docs/agent-router/` (`REQUIREMENTS.md` → `DESIGN.md` → `IMPLEMENT.md` → `MANUAL_TEST_CHECKLIST.md`)
   - 관련 기존 문서: [../agent-ui/REQUIREMENTS.md](../agent-ui/REQUIREMENTS.md), [../router/README.md](../router/README.md), [../router/IMPLEMENT.md](../router/IMPLEMENT.md)
@@ -14,7 +14,7 @@
     - `packages/router/src/tests/`, `e2e/` → 듀얼 코어 단위·하드닝 테스트 및 Playwright E2E 검증
   - 코어 불변 범위: `src/` (`lithent` 코어), `lithentConcurrent/src/` (`lithent-concurrent` 코어), `@lithent/router` 기본 `ROUTER_TYPICAL` 런타임 경로 수정 없음
 
-> **구분 표기**: 이 문서의 요구사항(`RQ-1`~`RQ-8`)과 [DESIGN.md](./DESIGN.md)의 `DC-1`~`DC-6`은 2026-12-13 확정 설계이며, Phase 0~7 구현과 자동 검증(`M-1`~`M-7`)이 완료되었다. 실제 외부 LLM API 키를 이용한 수동 확인(`M-8`)과 코드 리뷰·커밋이 남아 있다.
+> **구분 표기**: 이 문서의 요구사항(`RQ-1`~`RQ-8`)과 [DESIGN.md](./DESIGN.md)의 `DC-1`~`DC-6`은 2026-12-13 확정 설계이며, Phase 0~8 구현·리뷰 반영과 자동 검증(`M-1`~`M-7`)이 완료되었다. 실제 외부 LLM API 키를 이용한 수동 확인(`M-8`)만 남아 있다.
 
 ---
 

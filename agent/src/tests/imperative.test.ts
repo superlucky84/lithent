@@ -202,9 +202,21 @@ describe('registerAgentTool / registerAgentState (DC-1)', () => {
       run: () => null,
     });
     const stopState = registerAgentState(fakeBridge, 'noop', () => null);
+    const stopNullTool = registerAgentTool(null as unknown as AgentBridge, {
+      name: 'noop_null',
+      description: 'Noop null',
+      run: () => null,
+    });
+    const stopUndefState = registerAgentState(
+      undefined as unknown as AgentBridge,
+      'noop_undef',
+      () => null
+    );
     expect(() => {
       stopTool();
       stopState();
+      stopNullTool();
+      stopUndefState();
     }).not.toThrow();
   });
 });

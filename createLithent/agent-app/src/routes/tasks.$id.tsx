@@ -15,6 +15,9 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   if (!task) {
     throw data(null, { status: 404, statusText: 'Task Not Found' });
   }
+  // Demo-only: `task.internalAuditNote` illustrates `exposeLoaderData` allow-listing.
+  // In production, omit real server secrets before returning from a loader because
+  // loader payloads are serialized into the SSR hydration script for the browser.
   return task;
 };
 

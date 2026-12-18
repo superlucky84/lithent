@@ -236,8 +236,14 @@ import type { WDom } from 'lithent';
 import { h, mount, deferRender, whenIdle } from 'lithent-concurrent';
 import { deferred, ldeferred, hasPendingRender } from 'lithent-concurrent/helper';
 import { render, act, cleanup } from 'lithent/test';
-import { agentAction, AgentScope, createAgentBridge } from 'lithent/agent';
-import type { ToolCallResult } from 'lithent/agent';
+import {
+  agentAction,
+  AgentScope,
+  createAgentBridge,
+  registerAgentState,
+  registerAgentTool,
+} from 'lithent/agent';
+import type { RegisterAgentToolOptions, ToolCallResult } from 'lithent/agent';
 import { mountLive, defineLiveElement } from 'lithent/live';
 import type { LiveError, LiveHandle } from 'lithent/live';
 import { sandboxRuntimeCode } from 'lithent/live/runtime';
@@ -285,7 +291,24 @@ const Agentic = baseMount(() => {
   void (() => add({ qty: 1 }));
   return () => <AgentScope bridge={createAgentBridge()}><p>agent</p></AgentScope>;
 });
-const called: Promise<ToolCallResult> = createAgentBridge().callTool('add_item', { id: 'a' });
+const impBridge = createAgentBridge();
+const impOpts = {
+  name: 'imp_add',
+  description: 'Imperative add',
+  params: { id: { type: String, required: true as const } },
+  run: ({ id }: { id: string }) => id.length,
+} satisfies RegisterAgentToolOptions<{ id: { type: StringConstructor; required: true } }, number>;
+const stopImpTool: () => void = registerAgentTool(impBridge, impOpts);
+const stopImpInferred: () => void = registerAgentTool(impBridge, {
+  name: 'imp_inferred',
+  description: 'Inferred params',
+  params: { id: { type: String, required: true }, qty: Number },
+  run: ({ id, qty }) => id.length + (qty ?? 0),
+});
+const stopImpState: () => void = registerAgentState(impBridge, 'imp', () => ({ ok: true }));
+// @ts-expect-error registerAgentTool omits bridge from options.
+void (() => registerAgentTool(impBridge, { name: 'bad', description: 'bad', bridge: impBridge, run: () => 1 }));
+const called: Promise<ToolCallResult> = impBridge.callTool('add_item', { id: 'a' });
 // lithent/live: typed options and handle; the runtime is a string.
 const startWidget = (container: HTMLElement): Promise<LiveHandle> =>
   mountLive({
@@ -298,7 +321,7 @@ const startWidget = (container: HTMLElement): Promise<LiveHandle> =>
 // @ts-expect-error code is required.
 void (() => mountLive({ container: document.body }));
 const LiveTag = defineLiveElement();
-export { List, Rows, ldeferred, whenIdle, rendered, counted, waited, Agentic, called, startWidget, LiveTag };
+export { List, Rows, ldeferred, whenIdle, rendered, counted, waited, Agentic, stopImpTool, stopImpInferred, stopImpState, called, startWidget, LiveTag };
 `
 );
 await writeFile(
@@ -637,7 +660,7 @@ const routerEntries = {
   agent: '@lithent/router/agent',
 };
 const routerPaths = Object.values(routerEntries);
-const routerProbe = (load, lithent, ssr) => `
+const routerProbe = (load, lithent, ssr, agentLib) => `
   const assert = require('node:assert/strict');
   const paths = ${JSON.stringify(routerPaths)};
   for (const path of paths) {
@@ -695,6 +718,13 @@ const routerProbe = (load, lithent, ssr) => `
   assert.equal(typeof routerAgent.connectRouterAgent, 'function');
   assert.equal(typeof routerAgent.defineRouteAgent, 'function');
   assert.equal(renderToString(h(routerAgent.RouterAgent, { router: memory })), '');
+  const agentBridge = (${agentLib}).createAgentBridge();
+  const agentConn = routerAgent.connectRouterAgent(memory, agentBridge);
+  assert.equal(agentBridge.getState().router.location.pathname, '/');
+  assert(agentBridge.listTools().some(t => t.name === 'router_navigate'));
+  agentConn.dispose();
+  assert.deepEqual(agentBridge.listTools(), []);
+  assert.deepEqual(agentBridge.getState(), {});
   memory.dispose();
 
   const previous = server.createCookie('sid', { secrets: ['old'] });
@@ -776,7 +806,7 @@ const require = createRequire(import.meta.url);
 const imported = {};
 for (const path of ${JSON.stringify(routerPaths)}) imported[path] = await import(path);
 const load = path => imported[path];
-${routerProbe('load', "await import('lithent')", "await import('lithent/ssr')")}
+${routerProbe('load', "await import('lithent')", "await import('lithent/ssr')", "await import('lithent/agent')")}
 console.log('PASS installed router (ESM): ${routerPaths.length} entry points, CommonJS parity, hooks, fallback, sessions, devtools SSR, node:http');
 `
 );
@@ -787,7 +817,7 @@ execFileSync(process.execPath, ['router.mjs'], {
 await writeFile(
   join(consumer, 'router.cjs'),
   `(async () => {
-${routerProbe('require', "require('lithent')", "require('lithent/ssr')")}
+${routerProbe('require', "require('lithent')", "require('lithent/ssr')", "require('lithent/agent')")}
   // Directory resolution bypasses exports and exercises the legacy main field.
   assert.equal(require('./node_modules/@lithent/router'), require('@lithent/router'));
   console.log('PASS installed router (CommonJS): hooks, fallback, sessions, devtools SSR, legacy main');

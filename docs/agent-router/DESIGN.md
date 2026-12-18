@@ -39,7 +39,7 @@
 
 ---
 
-## 2. 아키텍처 개요 (제안)
+## 2. 아키텍처 개요
 
 ```
 ┌───────────────────────────────────────────────────────────────────┐
@@ -69,14 +69,14 @@
 
 ### 2.1 패키지 경계 및 번들 영향
 - `@lithent/router/agent`는 `packages/router/vite.config.ts`의 별도 entry(`agent`)와 `packages/router/package.json`의 `./agent` export로 분리한다.
-- `packages/router/package.json`의 `peerDependencies`는 기존 `lithent: "^1.28.0"` → `lithent/agent` 사용 시 `^1.29.0` (또는 DC-1 확정 시 최소 버전 명시)으로 정렬한다.
-- `@lithent/router` 메인 엔트리(`src/index.ts`, `src/router.ts`)에는 어댑터 코드를 import하지 않는다. 단, `router.dispose()` 알림이 필요하면 기존 `routerInternals` WeakMap의 경량 리스너 또는 `disposed()` 검사로 `ROUTER_TYPICAL` 0B 원칙을 지킨다.
+- `packages/router/package.json`의 `peerDependencies.lithent`는 명령형 헬퍼(`registerAgentTool`, `registerAgentState`)를 포함하는 `^1.30.0`으로 정렬한다.
+- `@lithent/router` 메인 엔트리(`src/index.ts`, `src/router.ts`)에는 어댑터 코드를 import하지 않는다. `router.dispose()` 알림은 어댑터 내부 `WeakMap` 래핑으로 관찰해 `ROUTER_TYPICAL` 0B 원칙을 지킨다.
 
 ---
 
-## 3. 공개 API 계약 (제안 — DC 확정 후 고정)
+## 3. 공개 API 계약
 
-### 3.1 `lithent/agent` 명령형 등록 헬퍼 (`DC-1` 후보 A 기준)
+### 3.1 `lithent/agent` 명령형 등록 헬퍼 (`DC-1` 확정)
 ```ts
 export type RegisterAgentToolOptions<S extends ParamSpec | undefined, R> = Omit<
   AgentActionOptions<S, R>,
@@ -99,7 +99,7 @@ export function registerAgentState<T>(
   options?: Pick<AgentStateOptions, 'scopeId'>
 ): () => void;
 ```
-- `bridge`가 `createAgentBridge()` 산출물이 아니면 기존 `agentAction`/`agentState`와 동일하게 1회 경고 후 no-op cleanup을 반환한다.
+- `bridge`가 `createAgentBridge()` 산출물이 아니거나 null/비객체이면 기존 `agentAction`/`agentState`와 동일하게 1회 경고 후 no-op cleanup을 반환한다.
 - `AgentBridge` 인터페이스의 공개 메서드는 변경하지 않아 `lithent/live` 호환 테스트(`bridge-compat.test.ts`)가 그대로 유지된다.
 
 ### 3.2 `@lithent/router/agent` 공개 API
@@ -155,7 +155,7 @@ export type ConnectRouterAgentOptions = {
         name?: string;
         description?: string;
         /** 허용 경로 패턴 화이트리스트 (생략 시 라우터에 등록된 경로) */
-        allowRoutes?: readonly string[];
+        allowRoutes?: readonly RegisteredRoutePattern[];
         confirm?: boolean | ActionConfirmHandler;
       };
   /** 라우트별 handle.agent 없이 외부에서 선언할 opt-in 액션 목록 */
@@ -211,7 +211,7 @@ export function defineRouteAgent(handle: RouteAgentHandle): { agent: RouteAgentH
     { "id": "routes/tasks.$id", "pathname": "/tasks/42", "description": "Task detail" }
   ],
   "search": {
-    "routes/tasks": { "status": "open" }
+    "routes/_index": { "status": "open" }
   },
   "loaderData": {
     "routes/tasks.$id": { "id": "42", "title": "Ship agent-router", "status": "open" }
@@ -219,7 +219,7 @@ export function defineRouteAgent(handle: RouteAgentHandle): { agent: RouteAgentH
   "actionData": {},
   "errors": null,
   "availableRoutes": [
-    { "id": "routes/index", "path": "/", "description": "Task board" },
+    { "id": "routes/_index", "path": "/", "description": "Task board" },
     { "id": "routes/tasks.$id", "path": "/tasks/:id", "description": "Task detail" }
   ]
 }
@@ -228,15 +228,15 @@ export function defineRouteAgent(handle: RouteAgentHandle): { agent: RouteAgentH
 ### 4.2 보안 경계
 1. **기본 비노출(Deny-by-default)**: `exposeLoaderData` / `exposeActionData`가 설정되지 않은 라우트의 데이터는 스냅샷에 포함하지 않는다.
 2. **필드 필터링 및 안전 직렬화**:
-   - `string[]`로 허용 키를 지정하면 최상위 평면 객체에서 해당 키만 선별한다(객체가 아니면 생략).
-   - 커스텀 `getter`/접근자 부작용, 순환 참조, 과도한 깊이(최대 6단계) 및 문자열/항목 수를 제한하는 안전 복제기를 거쳐 JSON 직렬화 실패나 메모리 폭주를 방지한다(`devtools.tsx`의 안전 스냅샷 원칙 계승).
-3. **`navigation` 정제**: `navigation.state === 'submitting'`일 때 `formMethod`, `formAction`, `location.pathname`만 포함하고 `formData` 원본은 절대 발행하지 않는다.
-4. **오류 정제**: `errors`에는 스택 트레이스나 내부 객체를 노출하지 않고 `{ status, statusText }` (`ErrorResponse`) 또는 `{ message }` 요약만 발행한다.
+   - `string[]`로 허용 키를 지정하면 최상위 객체(`Object.create(null)` 포함)에서 해당 own data 키만 선별한다(배열·원시값이면 생략).
+   - 커스텀 `getter`/접근자 부작용, 순환 참조, `Object.create(null)`, 희소 배열, 과도한 깊이(최대 6단계) 및 문자열/항목 수(컨테이너별 50, 전역 250)를 제한하는 안전 복제기를 거쳐 JSON 직렬화 실패나 메모리 폭주를 방지한다(`devtools.tsx`의 안전 스냅샷 원칙 계승).
+3. **`navigation` 정제**: `navigation.state === 'submitting'`일 때 `formMethod`, `formAction`, `location.pathname`, `location.search`만 포함하고 `formData` 원본은 절대 발행하지 않는다.
+4. **오류 정제**: `errors`에는 스택 트레이스나 내부 객체, `ErrorResponse.data`를 노출하지 않고 `{ status, statusText }` (`ErrorResponse`) 또는 안전 추출된 `{ message }` 요약만 발행한다(A1 확정).
 5. **변경 액션 승인 강제**: `POST`/`PUT`/`PATCH`/`DELETE` 액션은 `confirm !== false`이면 무조건 `confirm: true`(또는 사용자 지정 핸들러)로 등록된다. `bridge.setConfirmHandler`가 미설정이면 `lithent/agent`가 `REJECTED`를 반환해 무승인 실행을 원천 차단한다.
-6. **도구 이름 검증**: 등록 시 `^[a-zA-Z0-9_-]+$` 정규식을 위반하는 이름은 경고를 남기고 등록하지 않거나 명확히 오류를 발생시켜 WebMCP/LLM 도구 호환성을 보장한다.
-7. **Navigation / Submit 레이스 안전성**:
-   - `router_navigate` 호출 시 `allowRoutes` 화이트리스트가 설정돼 있으면 `matchPath` 또는 경로 접두 검증으로 미허용 이동을 `INVALID_PARAMS` / `REJECTED`로 차단한다. 외부 URL(`https://...`, `javascript:...`, `//...`)은 항상 거부한다.
-   - 액션 실행 직전에 해당 라우트가 여전히 매칭 상태인지 확인하고, 실행 후 결과(`actionData`, 리다이렉트된 최종 `location`, 경계 오류 여부)를 구조화된 JSON으로 반환한다.
+6. **도구 이름 검증**: 등록 시 `^[a-zA-Z0-9_-]+$` 정규식을 위반하는 이름은 경고를 남기고 등록을 건너뛰어 WebMCP/LLM 도구 호환성을 보장한다.
+7. **Navigation / Submit 레이스 및 경로 정규화 안전성**:
+   - `router_navigate`와 액션 `action` 대상은 C0 제어문자(`[\x00-\x1f\x7f]`)·역슬래시(`\`)·외부 프로토콜(`https://`, `javascript:` 등)·프로토콜 상대(`//`, `.//`)를 거부하고 `new URL(..., 'http://a.invalid')`로 정규화한 `pathname`으로 `allowRoutes` 화이트리스트(`matchPath`)와 실제 `navigate`/`submit`을 일치시킨다. 미허용 이동 및 안전하지 않은 대상은 `EXECUTION_ERROR`로 차단한다.
+   - 동적 라우트 액션은 `route.id`뿐 아니라 `pathnameBase`까지 키에 포함해 파라미터 변경(`/tasks/1` → `/tasks/2`) 시 이전 리소스용 도구를 즉시 해제·무효화한다. 승인 대기 중 라우트 이탈 또는 리소스 전환이 일어나면 구 요청은 `NOT_FOUND` 또는 `EXECUTION_ERROR`로 차단된다.
 
 ---
 
@@ -245,19 +245,20 @@ export function defineRouteAgent(handle: RouteAgentHandle): { agent: RouteAgentH
 ### 5.1 앱 구조 (Express + Vite + `@lithent/router` SSR 기반)
 `createLithent/express/` 구조를 기반으로 다음을 추가한다:
 - `src/data/tasks.ts`: 서버 인메모리 Task 저장소 (목록 조회·필터, 단건 조회, 생성, 상태 토글, 삭제 — 외부 DB 불필요).
-- `src/routes/home.tsx`: `validateSearch` (상태/검색어 필터) + `loader` + `action` (`POST` 생성) + `handle: defineRouteAgent(...)` (노출할 안전 필드와 `create_task` 액션 opt-in).
-- `src/routes/task-detail.tsx`: `/tasks/:id` `loader` + `action` (`PATCH` 상태 변경, `DELETE` 삭제) + `handle: defineRouteAgent(...)` (`update_task_status`, `delete_task` — 둘 다 기본 `confirm: true`).
-- `src/agent/setup.ts`: `createAgentBridge()`, `connectRouterAgent(router, bridge)`, `connectWebMCP(bridge)` 연결(SSR no-op, 클라이언트 hydration 후 활성화).
+- `src/routes/_index.tsx`: `validateSearch` (상태/검색어 필터) + `loader` + `action` (`POST` 생성) + `handle: defineRouteAgent(...)` (노출할 안전 필드와 `create_task` 액션 opt-in).
+- `src/routes/tasks.$id.tsx`: `/tasks/:id` `loader` + `action` (`PATCH` 상태 변경, `DELETE` 삭제) + `handle: defineRouteAgent(...)` (`set_task_status`, `delete_task` — 둘 다 기본 `confirm: true`).
+- `src/agent/bridge.ts`: `appAgentBridge = createAgentBridge()`, `connectWebMCP(appAgentBridge)` 클라이언트 전용 연결(SSR no-op).
+- `src/agent/copilot.ts`: Local Demo / OpenAI 호환(Ollama 포함) / Anthropic Messages tool-calling 루프(`http(s)` URL 검증, 턴별 state 갱신, 잘못된 JSON 인자 `INVALID_PARAMS` 차단, 에러 텍스트 300자 제한).
 - `src/components/CopilotPanel.tsx`:
   - `Cmd+K` / `Ctrl+K` 단축키 및 플로팅 버튼으로 여닫는 경량 코파일럿 패널.
   - 현재 `bridge.getState()`와 `bridge.listTools()`를 실시간 표시(개발자/사용자가 에이전트 시야를 즉시 확인).
-  - **BYOK 공급자 선택**:
-    1. **Local Demo (No API key)**: 자연어/명령 예시("open task 1", "filter done", "create task ...", "delete task 1")를 실제 `bridge.callTool(...)`로 실행.
-    2. **OpenAI Compatible** (`https://api.openai.com/v1/chat/completions`, Ollama `http://localhost:11434/v1/chat/completions` 등): `tools` 스펙으로 `bridge.listTools()`를 직접 전달하는 tool-calling 루프.
-    3. **Anthropic** (`https://api.anthropic.com/v1/messages`): `tools` 스펙 변환 및 `tool_use` / `tool_result` 루프.
-  - API 키는 브라우저 메모리에만 보관(선택적으로 `sessionStorage` 저장 토글), git/서버 로그에 남기지 않음.
+  - **BYOK 공급자 선택** (전환 시 `baseUrl`/`model`/`apiKey` 자동 초기화):
+    1. **Local Demo (No API key)**: 자연어/명령 예시("open task 2", "filter open", "create task ...", "mark done", "delete task")를 실제 `bridge.callTool(...)`로 실행하고 라우트/액션 오류를 보고.
+    2. **OpenAI Compatible** (`https://api.openai.com/v1/chat/completions`, Ollama `http://localhost:11434/v1/chat/completions` 등): `tools` 스펙으로 `bridge.listTools()`를 전달하는 tool-calling 루프(도구 0개일 때 `tools` 생략).
+    3. **Anthropic** (`https://api.anthropic.com/v1/messages`): API 키 필수 검증, `tools` 스펙 변환 및 `tool_use` / `tool_result` 루프.
+  - API 키는 브라우저 메모리 상태에만 보관(영속 스토리지나 `sessionStorage` 미사용, git/서버 로그에 남기지 않음).
 - `src/components/ConfirmModal.tsx`:
-  - `bridge.setConfirmHandler(...)`에 연결된 모달. 도구 이름, 설명, 검증된 인자(`args`)를 보여주고 **승인(Approve)** / **거절(Reject)**을 처리.
+  - `bridge.setConfirmHandler(...)`에 연결된 FIFO 대기열 기반 모달. 도구 이름, 설명, 대상 라우트 컨텍스트, 검증된 인자(`args`)를 보여주고 **승인(Approve)** / **거절(Reject)** 및 `Escape`(전파 차단)을 처리.
   - WebMCP 브라우저 에이전트 호출과 `Cmd+K` 코파일럿 호출 모두 동일한 확인 모달을 거침.
 
 ### 5.2 `create-lithent` CLI 통합
@@ -273,6 +274,6 @@ export function defineRouteAgent(handle: RouteAgentHandle): { agent: RouteAgentH
 | 검증 계층 | 대상 | 확인 항목 |
 |---|---|---|
 | 단위 테스트 (base + concurrent) | `agent/` + `packages/router/src/tests/agent.test.tsx` | 스냅샷 발행·갱신, `loaderData`/`actionData` 기본 비노출·opt-in, `router_navigate`, opt-in `action` 제출, `confirm` 강제, `isolated` 라우터, `dispose` 정리, `connectWebMCP` 동기화 |
-| 하드닝 테스트 (base + concurrent) | `packages/router/src/tests/agent-hardening.test.tsx` | 외부 URL/프로토콜 주입 차단, 미승인/핸들러 부재 시 `REJECTED`, 승인 대기 중 라우트 이탈 레이스, 순환 참조/접근자/대용량 payload 방어, 잘못된 도구 이름 거부, SSR/Node import 안전성, 이중 dispose, 메모리/리스너 누수 없음 |
-| 번들 크기 게이트 | `scripts/size-report.js` | `lithent`, `lithent-concurrent`, `ROUTER_TYPICAL` 0B 변동; `lithent/agent` ≤ 2,500B; `@lithent/router/agent` ≤ 2,500B |
+| 하드닝 테스트 (base + concurrent) | `packages/router/src/tests/agent-hardening.test.tsx` | 외부 URL/프로토콜/정규화 우회·제어문자·역슬래시 차단, 미승인/핸들러 부재 시 `REJECTED`, 승인 대기 중 라우트 이탈 및 동일 `route.id` 파라미터 전환 레이스 차단, 순환 참조/접근자/null 프로토타입/희소 배열/적대적 Error/대용량 payload 방어, 잘못된 도구 이름 거부, `RouterAgent` 옵션 prop 갱신, SSR/Node import 안전성, 이중 dispose, 메모리/리스너 누수 없음 |
+| 번들 크기 게이트 | `scripts/size-report.js` | `lithent`, `lithent-concurrent`, `ROUTER_TYPICAL` 0B 변동; `lithent/agent` ≤ 2,500B; `@lithent/router/agent` ≤ 3,500B (DC-6 보정) |
 | 통합·E2E 테스트 | `e2e/agent-router.spec.ts` + 스캐폴드 검증 | 실제 Chromium에서 SSR 하이드레이션, 사람 `<Form>` + WebMCP mock + `Cmd+K` 코파일럿이 동일 라우트/액션 공유, 파괴적 액션 확인 모달 승인/거절, `agent-app` 빌드·SSR 응답 |

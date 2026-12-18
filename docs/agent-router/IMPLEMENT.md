@@ -4,7 +4,7 @@
 
 - 이슈: [#176](https://github.com/superlucky84/lithent/issues/176)
 - 브랜치: `feat/agent-router`
-- 상태: **Phase 0~7 전체 구현 및 자동 검증 완료 — 리뷰·커밋 대기**
+- 상태: **Phase 0~8 전체 구현·리뷰 반영(`doc-driven-reviewer-v1` APPROVE) 및 자동 검증 완료**
 
 ---
 
@@ -292,60 +292,84 @@ Files:
 
 ---
 
-## Phase 8 — 코드 리뷰 반영 (`doc-driven-reviewer-v1`): pending
+## Phase 8 — 코드 리뷰 반영 (`doc-driven-reviewer-v1`): done
 
-Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, DC-1, DC-4, DC-5, DC-6
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, DC-1, DC-2, DC-3, DC-4, DC-5, DC-6
 
 ### 진입 기준 (Entry Criteria)
 - Phase 7 완료 및 `doc-driven-reviewer-v1` 리뷰 완료(`REQUEST_CHANGES`).
 - 사용자 범위 결정 확정:
   - **A1**: `ErrorResponse.data`는 기본 비노출(`errors[id]`에 `{ status, statusText }`만 발행) — `DESIGN.md` §4.2 #4 엄격 준수.
-  - **A2**: 본 브랜치에서 `packages/router/package.json` `peerDependencies.lithent` → `^1.30.0`, `createLithent/agent-app/package.json` → `lithent ^1.30.0`, `@lithent/router ^0.6.0` 상향.
+  - **A2**: 본 브랜치에서 `packages/router/package.json` `peerDependencies.lithent` → `^1.30.0`, `createLithent/agent-app/package.json` → `lithent ^1.30.0`, `@lithent/router ^0.6.0` 상향(일관성을 위해 워크스페이스 `lithent` → `1.30.0`, `@lithent/router` → `0.6.0` 정렬).
   - **A3**: High + Medium + Low / Nit 전체 수정 후 재검증.
 
 ### 구현 체크리스트
-- [ ] **High**:
-  - [ ] H-1: `checkTarget`/`allowRoutes` 경로 정규화 및 우회 차단(`[\x00-\x1f\x7f\\]` 거부, `new URL(createPath(resolved), 'http://a.invalid')` 기반 origin/pathname 검증 및 정규화 경로로 `navigate`·`allowRoutes` 매칭, Path 객체 `search`/`hash` 검증 포함).
-  - [ ] H-2: 동일 `route.id`에서 파라미터 변경(`/tasks/1` → `/tasks/2`) 중 pending confirm 시 잘못된 리소스 실행 방지(`active` 키에 `pathnameBase` 포함 또는 실행 시점 스냅샷 검증).
-  - [ ] H-3: `buildSnapshot` 에러 메시지 추출(`String(e)`, `e.message` getter 예외)을 `try/catch`로 안전하게 보호.
-  - [ ] H-4: `packages/router/package.json` `peerDependencies.lithent` (`^1.30.0`) 및 `createLithent/agent-app/package.json` (`lithent ^1.30.0`, `@lithent/router ^0.6.0`) 상향.
-- [ ] **Medium**:
-  - [ ] M-1: `sanitize`/`expose`에서 `Object.create(null)` 처리, 배열 명시 인덱스 루프, `Error` own name 및 프로토타입 체인 안전 처리 + **A1** (`ErrorResponse.data` 비노출 및 관련 테스트 갱신).
-  - [ ] M-2: `RouterAgent` `updateCallback(() => () => attach(), deps)` post-commit 정리 및 옵션 prop deps 확장.
-  - [ ] M-3: `createLithent/agent-app/src/agent/copilot.ts` 턴별 state 갱신, 잘못된 JSON 인자 시 `INVALID_PARAMS` 반환, provider 전환 시 설정 초기화, `http(s)` URL 검증, Anthropic API key 빈값 체크, 에러 텍스트 300자 제한.
-  - [ ] M-4: `DESIGN.md` 문서 동기화 (§6 예산 `3,500 B`, §4.2 #4/#7, §5.1 실제 파일/액션명, §2/§3 "(제안)" 제거).
-- [ ] **Low / Nit**:
-  - [ ] L-1: `copilot.ts` Local Demo 모드에서 `errors`/`actionData.error` 보고.
-  - [ ] L-2: `ConfirmModal` FIFO 큐, `Escape` 키 처리(전파 차단), 대상 컨텍스트 표시.
-  - [ ] L-3: loader 직렬화 보안 주석 추가 및 `registryOf` null 가드.
-  - [ ] Nit: OpenAI 빈 `tools` 생략, E2E `'open task 4'` 하드코딩 제거, `verify-release.mjs`에 headless `connectRouterAgent` 실행 및 `registerAgentTool` 타입 검증 추가, `createLithent/README.md`에 Agent App Template 섹션 보강, `agent/src/hooks.tsx`에서 `RegisterAgentToolOptions` 재사용.
-- [ ] **회귀 테스트**: `packages/router/src/tests/agent-hardening.test.tsx`에 H-1/H-2/H-3 회귀 케이스 추가 및 `agent.test.tsx` A1 반영.
+- [x] **High**:
+  - [x] H-1: `resolveTarget`/`allowRoutes` 경로 정규화 및 우회 차단(`[\x00-\x1f\x7f\\]` 거부, `new URL(createPath(resolved), 'http://x')` 기반 origin/pathname 검증 및 정규화 경로로 `navigate`/`submit`·`allowRoutes` 매칭, Path 객체 `search`/`hash` 제어문자·역슬래시 검증 포함).
+  - [x] H-2: 동일 `route.id`에서 파라미터 변경(`/tasks/1` → `/tasks/2`) 중 pending confirm 시 잘못된 리소스 실행 방지(`active` 키에 `pathnameBase` 포함 + `stale` 플래그 + 실행 시점 `expectedBase` 비교 이중 방어).
+  - [x] H-3: `buildSnapshot` 에러 메시지 추출(`safeErrorMessage` + `isRouteErrorResponse` 포함 에러 루프 전체 `try/catch` 보호 — `Object.create(null)`, throwing `message`/`status` getter, `toString()` 예외 차단).
+  - [x] H-4: `package.json` (`1.30.0`), `packages/router/package.json` (`0.6.0`, `peerDependencies.lithent: "^1.30.0"`), `createLithent/agent-app/package.json` (`lithent ^1.30.0`, `@lithent/router ^0.6.0`) 상향 및 `pnpm-lock.yaml` 동기화.
+- [x] **Medium**:
+  - [x] M-1: `sanitize`/`expose`에서 `Object.create(null)` 지원(`Object.defineProperty` `enumerable`/`writable`/`configurable` own data 쓰기 — 중복 키 재정의 안전), 배열 명시 인덱스 루프(희소 배열 `null` 처리), `Error` own `name`/프로토타입 체인 탐색(`protoProp`) 및 own `message` getter 보호 + **A1** (`ErrorResponse.data` 비노출 및 `agent.test.tsx` 갱신).
+  - [x] M-2: `RouterAgent`가 `Fragment({})`를 반환하도록 보정해 Lithent `typeUpdate`에서 `updateCallback(() => attach, () => OPT_KEYS.map(...))` post-commit이 실제로 실행되도록 수정 및 모든 옵션 prop deps 확장.
+  - [x] M-3: `createLithent/agent-app/src/agent/copilot.ts` 턴별 state 갱신, 잘못된 JSON 인자 시 `callTool` 생략 및 `INVALID_PARAMS` 반환(공백 문자열 trim 허용), `CopilotPanel.tsx` provider 전환 시 `baseUrl`/`model`/`apiKey` 초기화 및 `{ ...config }` 스냅샷 전달, `http(s)` URL 검증, Anthropic API key 빈값 체크, 에러 텍스트 300자 제한.
+  - [x] M-4: `DESIGN.md`, `REQUIREMENTS.md`, `IMPLEMENT.md`, `MANUAL_TEST_CHECKLIST.md` 문서 동기화 (§6 예산 `3,500 B`, §4.2 #4/#7, §5.1 실제 파일/액션명, "(제안)" 제거, 상단 Phase 0~8 배너 정렬).
+- [x] **Low / Nit & 재리뷰 후속 (W-1~W-3, S-1~S-3)**:
+  - [x] L-1: `copilot.ts` Local Demo 모드에서 `errors`/`actionData.error` 감지 및 보고.
+  - [x] L-2: `ConfirmModal.tsx` FIFO 큐, capture-phase `Escape` 키 처리(전파 차단), 대상 라우트 컨텍스트 표시.
+  - [x] L-3: `agent-app` `_index.tsx`/`tasks.$id.tsx` loader SSR 직렬화 보안 주석 추가 및 `agent/src/hooks.tsx` `registryOf` null/비객체 가드.
+  - [x] Nit: OpenAI/Anthropic 빈 `tools` 생략, `e2e/agent-router.spec.ts` `'open task 4'` 하드코딩 및 주석 제거(생성된 링크 href에서 동적 ID 추출), `scripts/verify-release.mjs`에 headless `connectRouterAgent` 실행 및 `registerAgentTool`/`RegisterAgentToolOptions` 타입 검증 추가, `createLithent/README.md`에 Agent App Template 섹션 추가, `agent/src/hooks.tsx`에서 `RegisterAgentToolOptions` 재사용, `scripts/tests/browser-config.test.mjs`에 `43142` 서버 URL 반영.
+  - [x] 재리뷰(`doc-driven-reviewer-v1`, **APPROVE**) 후속 W-1(`defProp` `writable`/`configurable`), W-2(`isRouteErrorResponse` `try/catch`), W-3(문서 상단 배너·`Refs:` `DC-2, DC-3`), S-1(`{ ...config }`), S-2(`raw.trim()`), S-3(E2E 주석) 반영 완료.
+- [x] **회귀 테스트**: `packages/router/src/tests/agent-hardening.test.tsx`에 H-1/H-2/H-3/M-1/M-2/W-1/W-2 회귀 케이스 추가, `agent.test.tsx` A1 반영, `agent/src/tests/imperative.test.ts` L-3 null 가드 테스트 추가.
 
 ### 베이스라인 테스트
-- `pnpm build:agent && pnpm build:router`
-- `pnpm test:dual`, `pnpm test:ci`, `pnpm size`, `pnpm verify:release`
-- `pnpm --filter boilerplate-agent-lithent type-check && pnpm --filter boilerplate-agent-lithent build`
-- `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts`
+- `pnpm build:agent && pnpm build:router` (PASS)
+- `pnpm size` (PASS — `lithent/agent` `2473 / 2500 B`, `@lithent/router/agent` `3483 / 3500 B`, `ROUTER_TYPICAL` raw `25359 B` / `9492 / 9500 B` 0B 변동)
+- `pnpm --filter boilerplate-agent-lithent type-check && pnpm --filter boilerplate-agent-lithent build` (PASS)
+- `pnpm test:dual` (PASS — base + concurrent 전체)
+- `pnpm test:ci` (PASS — 54/54)
+- `pnpm verify:concurrent` (PASS)
+- `pnpm verify:release` (PASS — 9 prepared packages, `lithent@1.30.0`, `@lithent/router@0.6.0`, headless `connectRouterAgent`, `registerAgentTool` 타입 추론 포함)
+- `LITHENT_CHROME=/usr/bin/google-chrome pnpm exec playwright test e2e/agent-router.spec.ts` (PASS — 3 passed / 1 skipped, 0 console/network errors)
 
 ### 종료 기준 (Exit Criteria)
-- 모든 High/Medium/Low/Nit 리뷰 항목 수정, 회귀 테스트 통과, 전체 저장소 게이트 통과 및 `DESIGN.md`/`IMPLEMENT.md`/`MANUAL_TEST_CHECKLIST.md` 동기화 완료.
+- 모든 High/Medium/Low/Nit 리뷰 항목 및 재리뷰 Warning/Suggestion 반영, 회귀 테스트 통과, 전체 저장소 게이트 통과, `doc-driven-reviewer-v1` APPROVE 및 `REQUIREMENTS.md`/`DESIGN.md`/`IMPLEMENT.md`/`MANUAL_TEST_CHECKLIST.md` 동기화 완료.
+
+Files:
+- `package.json` (modified)
+- `pnpm-lock.yaml` (modified)
+- `agent/src/hooks.tsx` (modified)
+- `agent/src/tests/imperative.test.ts` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/src/agent.tsx` (modified)
+- `packages/router/src/tests/agent.test.tsx` (modified)
+- `packages/router/src/tests/agent-hardening.test.tsx` (modified)
+- `createLithent/README.md` (modified)
+- `createLithent/agent-app/package.json` (modified)
+- `createLithent/agent-app/src/agent/copilot.ts` (modified)
+- `createLithent/agent-app/src/components/ConfirmModal.tsx` (modified)
+- `createLithent/agent-app/src/components/CopilotPanel.tsx` (modified)
+- `createLithent/agent-app/src/routes/_index.tsx` (modified)
+- `createLithent/agent-app/src/routes/tasks.$id.tsx` (modified)
+- `e2e/agent-router.spec.ts` (modified)
+- `scripts/tests/browser-config.test.mjs` (modified)
+- `scripts/verify-release.mjs` (modified)
+- `docs/agent-router/REQUIREMENTS.md` (modified)
+- `docs/agent-router/DESIGN.md` (modified)
+- `docs/agent-router/IMPLEMENT.md` (modified)
+- `docs/agent-router/MANUAL_TEST_CHECKLIST.md` (modified)
 
 ---
 
 ## Handoff
 
-- **완료 기준 커밋**: `feat/agent-router` 브랜치 (base `main` `4c20432`), Phase 0~7 구현·검증 체크포인트 커밋/푸시 대상
+- **완료 기준 커밋**: `feat/agent-router` 브랜치 (Phase 0~7 `328bce0` + Phase 8 리뷰 반영 커밋/푸시 및 `main` 대상 PR 생성 대상)
 - **완료 항목**:
-  - Phase 0: `DC-1`~`DC-6` 확정 및 문서 동기화, Node `24.22.1` + `pnpm install` 환경 기준선 검증
-  - Phase 1: `lithent/agent` 명령형 헬퍼 `registerAgentTool`·`registerAgentState` 추가 (`2461 / 2500 B`, `AgentBridge` 계약 유지)
-  - Phase 2–3: `@lithent/router/agent` (`connectRouterAgent`, `RouterAgent`, `defineRouteAgent`) 구현 — deny-by-default 스냅샷, `router_navigate` + `allowRoutes`, 동적 opt-in 라우트 액션, 변경 메서드 기본 `confirm: true`, `isolated`/`scopeId`, 자동 dispose, WebMCP 동기화 (`3125 / 3500 B`, `ROUTER_TYPICAL` raw `25359 B` 0B 변동)
-  - Phase 4: `createLithent/agent-app/` SSR 풀스택 템플릿(`serverLoaders: true`, Task Board, `ConfirmModal`, `Cmd+K` 벤더 중립 BYOK/Local Demo 코파일럿) 및 `create-lithent --template agent-app` CLI 등록
-  - Phase 5: `scripts/size-report.js`, `scripts/verify-release.mjs`(8개 라우터 엔트리포인트 ESM/CJS/d.ts/d.cts), README·스킬 문서 정비
-  - Phase 6: `agent-hardening.test.tsx` 하드닝 및 대형 배열 형제 필드 굶김 결함 수정
-  - Phase 7: `e2e/agent-router.spec.ts` 듀얼 코어 + `agent-app` 프로덕션 SSR Playwright E2E 및 전체 저장소 게이트 통과
-  - 리뷰: `doc-driven-reviewer-v1` 리뷰 완료(`REQUEST_CHANGES`), 사용자 수정 범위 결정 확정(A1/A2/A3)
+  - Phase 0~7: 구현 및 전체 검증 완료 (커밋 `328bce0`)
+  - Phase 8: `doc-driven-reviewer-v1` 피드백 전체(H-1~H-4, M-1~M-4, L-1~L-3, Nit) + 사용자 결정 A1/A2/A3 + 재리뷰(`APPROVE`) 후속 W-1~W-3/S-1~S-3 반영, 회귀 테스트 추가 및 전체 저장소 게이트·Playwright E2E 재검증 통과 (`lithent/agent` `2473/2500 B`, `@lithent/router/agent` `3483/3500 B`, `ROUTER_TYPICAL` `25359 B` 0B 변동)
 - **남은 사항 / 블로커**:
-  - Phase 8 리뷰 반영 (H-1~H-4, M-1~M-4, L-1~L-3, Nit 전체 수정 + 회귀 테스트 + 재검증)
   - `M-8` (실제 BYOK API 키로 OpenAI/Ollama/Anthropic 엔드포인트 호출) 사람 수동 확인
-- **다음 단계**: Phase 8 리뷰 항목(H-1~H-4, M-1~M-4, L/Nit) 구현 및 회귀 테스트/전체 게이트 재검증 후 재리뷰·PR 생성.
+- **다음 단계**: PR 리뷰·머지 및 릴리즈 시점에 `M-8` 수동 확인.
+
+
 

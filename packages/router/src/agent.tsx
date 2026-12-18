@@ -1,4 +1,5 @@
 import {
+  Fragment,
   getComponentKey,
   mount,
   mountCallback,
@@ -172,13 +173,34 @@ export type RouterAgentSnapshot = {
 const ownDesc = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.prototype.hasOwnProperty;
 const VALID_NAME = /^[a-zA-Z0-9_-]+$/;
-const UNSAFE_URL = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/\/|\\)|[\r\n\0]/;
+const CTRL_OR_BS = /[\x00-\x1f\x7f\\]/;
+const UNSAFE_PROTO = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/\/)/;
+const BASE_ORIGIN = 'http://x';
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object';
+
+const defProp = (o: Record<string, unknown>, k: string, value: unknown) =>
+  Object.defineProperty(o, k, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 
 const ownProp = (o: object, k: PropertyKey): [boolean, unknown] => {
   const d = ownDesc(o, k);
   return d && 'value' in d ? [true, d.value] : [false, '[Accessor]'];
+};
+
+const protoProp = (o: object, k: string): [boolean, unknown] => {
+  for (
+    let cur: object | null = o, i = 0;
+    cur && i < 8;
+    i++, cur = Object.getPrototypeOf(cur)
+  ) {
+    if (ownDesc(cur, k)) return ownProp(cur, k);
+  }
+  return [false, undefined];
 };
 
 /** Helper to attach typed `handle.agent` metadata to a route module or object. */
@@ -194,14 +216,44 @@ const readHandle = (handle: unknown): RouteAgentHandle | undefined => {
 
 const validName = (name: string): boolean => {
   if (VALID_NAME.test(name)) return true;
-  console.warn(`[@lithent/router/agent] invalid name "${name}"; skipped.`);
+  console.warn(`[@lithent/router/agent] invalid name "${name}"`);
   return false;
 };
 
-const checkTarget = (raw: string): string => {
+const badTarget = (raw: string): never => {
+  throw Error(`Unsafe target "${raw}"`);
+};
+
+const checkRaw = (raw: string): string => {
   const s = raw.trim();
-  if (!s || UNSAFE_URL.test(s)) throw Error(`Unsafe target "${raw}".`);
+  if (CTRL_OR_BS.test(raw) || UNSAFE_PROTO.test(s)) badTarget(raw);
   return s;
+};
+
+/** Validate and canonicalize an internal route target (H-1). */
+const resolveTarget = (target: To, fromPathname: string) => {
+  const cleaned: To =
+    typeof target === 'string'
+      ? checkRaw(target) || badTarget(target)
+      : target.pathname !== undefined
+        ? { ...target, pathname: checkRaw(target.pathname) }
+        : target;
+  const pathStr = createPath(resolvePath(cleaned, fromPathname));
+  if (CTRL_OR_BS.test(pathStr) || UNSAFE_PROTO.test(pathStr)) badTarget(pathStr);
+  let url: URL;
+  try {
+    url = new URL(pathStr, BASE_ORIGIN);
+  } catch {
+    return badTarget(pathStr);
+  }
+  if (
+    url.origin !== BASE_ORIGIN ||
+    url.pathname[0] !== '/' ||
+    url.pathname[1] === '/'
+  ) {
+    badTarget(pathStr);
+  }
+  return { pathname: url.pathname, search: url.search, hash: url.hash };
 };
 
 /** Safe JSON-ready clone: bounded depth/size, zero getter/toJSON execution (DC-2). */
@@ -229,6 +281,23 @@ const sanitize = (value: unknown): unknown => {
         : 'Invalid Date';
     }
     seen.add(o);
+    if (Array.isArray(o)) {
+      const arr: unknown[] = [];
+      for (let i = 0; i < o.length; i++) {
+        if (i >= 50 || --left < 0) {
+          arr.push('… truncated');
+          break;
+        }
+        if (!(i in o)) {
+          arr.push(null);
+          continue;
+        }
+        const [ok, val] = ownProp(o, i);
+        arr.push(ok ? visit(val, depth - 1) : val);
+      }
+      seen.delete(o);
+      return arr;
+    }
     if (o instanceof Map || o instanceof Set) {
       const items: unknown[] = [];
       const isMap = o instanceof Map;
@@ -247,10 +316,12 @@ const sanitize = (value: unknown): unknown => {
     }
     const out: Record<string, unknown> = {};
     if (o instanceof Error) {
-      const [nok, nv] = ownProp(Object.getPrototypeOf(o), 'name');
+      const [nok, nv] = protoProp(o, 'name');
       out.name = nok && typeof nv === 'string' ? visit(nv, depth - 1) : 'Error';
-      const [mok, mv] = ownProp(o, 'message');
-      if (mok) out.message = visit(mv, depth - 1);
+      if (ownDesc(o, 'message')) {
+        const [mok, mv] = ownProp(o, 'message');
+        out.message = mok ? visit(mv, depth - 1) : mv;
+      }
     }
     let count = 0;
     for (const k of Object.keys(o)) {
@@ -259,14 +330,25 @@ const sanitize = (value: unknown): unknown => {
         break;
       }
       const [ok, val] = ownProp(o, k);
-      out[k] = ok ? visit(val, depth - 1) : val;
+      defProp(out, k, ok ? visit(val, depth - 1) : val);
     }
     seen.delete(o);
-    return Array.isArray(o) ? Object.values(out) : out;
+    return out;
   };
 
   try {
     return visit(value, 6);
+  } catch {
+    return '[Unavailable]';
+  }
+};
+
+const safeErrorMessage = (e: unknown): unknown => {
+  if (e instanceof Error) {
+    return ownDesc(e, 'message') ? ownProp(e, 'message')[1] : '';
+  }
+  try {
+    return String(e);
   } catch {
     return '[Unavailable]';
   }
@@ -303,7 +385,7 @@ const expose = (
     for (const k of policy) {
       if (!hasOwn.call(raw, k)) continue;
       const [ok, val] = ownProp(raw, k);
-      out[k] = ok ? sanitize(val) : val;
+      defProp(out, k, ok ? sanitize(val) : val);
     }
     dest[id] = out;
   }
@@ -390,17 +472,19 @@ const buildSnapshot = (
     errors = {};
     for (const id of Object.keys(state.errors)) {
       const e = state.errors[id];
-      if (isRouteErrorResponse(e)) {
-        const entry: Record<string, unknown> = {
-          status: e.status,
-          statusText: e.statusText,
-        };
-        if (e.data !== undefined) entry.data = sanitize(e.data);
-        errors[id] = entry;
-      } else {
-        errors[id] = {
-          message: sanitize(e instanceof Error ? e.message : String(e)),
-        };
+      try {
+        if (isRouteErrorResponse(e)) {
+          errors[id] = {
+            status: e.status,
+            statusText: sanitize(e.statusText),
+          };
+        } else {
+          errors[id] = {
+            message: sanitize(safeErrorMessage(e)),
+          };
+        }
+      } catch {
+        errors[id] = { message: '[Unavailable]' };
       }
     }
   }
@@ -500,6 +584,7 @@ export const connectRouterAgent = (
   let disposed = false;
 
   const snap = () => buildSnapshot(router, options);
+  const curPath = () => appLocation(router, router.state.location).pathname;
   const baseResult = (next: RouterAgentSnapshot) => ({
     location: next.location,
     params: next.params,
@@ -520,11 +605,13 @@ export const connectRouterAgent = (
   const addAction = (
     spec: RouteAgentActionSpec,
     routeId?: string,
-    requireActive = false
+    requireActive = false,
+    expectedBase?: string
   ) => {
     if (!validName(spec.name)) return;
     const method = (spec.method || 'POST').toUpperCase() as Uppercase<FormMethod>;
     const mut = method !== 'GET';
+    let stale = false;
     const toolOpts: Record<string, unknown> = {
       name: spec.name,
       description: spec.description,
@@ -534,16 +621,22 @@ export const connectRouterAgent = (
         const match: DataRouteMatch | undefined = routeId
           ? router.state.matches.find(m => m.route.id === routeId)
           : undefined;
-        if (requireActive && routeId && !match) {
-          throw Error(`Route "${routeId}" is no longer active.`);
+        if (
+          stale ||
+          (requireActive &&
+            routeId &&
+            (!match ||
+              (expectedBase !== undefined &&
+                match.pathnameBase !== expectedBase)))
+        ) {
+          throw Error(`Route "${routeId || spec.name}" is no longer active.`);
         }
+        const fromPath = match ? match.pathname : curPath();
         const target =
           typeof spec.action === 'function'
             ? spec.action(args, {
                 params: match ? match.params : paramsOf(router.state),
-                pathname: match
-                  ? match.pathname
-                  : appLocation(router, router.state.location).pathname,
+                pathname: fromPath,
               })
             : spec.action !== undefined
               ? spec.action
@@ -552,13 +645,15 @@ export const connectRouterAgent = (
                   ? { pathname: match.pathnameBase || '/', search: '?index' }
                   : match.pathnameBase || '/'
                 : undefined;
-        if (typeof target === 'string') checkTarget(target);
-        else if (target?.pathname) checkTarget(target.pathname);
+        const checkedAction =
+          target !== undefined
+            ? createPath(resolveTarget(target, fromPath))
+            : undefined;
 
         await submit(
           router,
           spec.toFormData ? spec.toFormData(args) : toPayload(args),
-          { method, action: target, encType: spec.encType }
+          { method, action: checkedAction, encType: spec.encType }
         );
 
         const next = snap();
@@ -574,10 +669,14 @@ export const connectRouterAgent = (
     };
     if (spec.params) toolOpts.params = spec.params;
     if (scopeId) toolOpts.scopeId = scopeId;
-    return registerAgentTool(
+    const unreg = registerAgentTool(
       bridge,
       toolOpts as Parameters<typeof registerAgentTool>[1]
     );
+    return () => {
+      stale = true;
+      unreg();
+    };
   };
 
   if (options.navigate !== false) {
@@ -602,10 +701,7 @@ export const connectRouterAgent = (
         },
         run: async ({ to, replace }: { to: string; replace?: boolean }) => {
           if (disposed) throw Error('Router agent disposed.');
-          const resolved = resolvePath(
-            checkTarget(to),
-            appLocation(router, router.state.location).pathname
-          );
+          const resolved = resolveTarget(to, curPath());
           if (allowed && !allowed.some(p => matchPath(p, resolved.pathname))) {
             throw Error(`Navigation to "${resolved.pathname}" not allowed.`);
           }
@@ -633,11 +729,15 @@ export const connectRouterAgent = (
     if (disposed) return;
     const next = new Map<
       string,
-      { routeId: string; spec: RouteAgentActionSpec }
+      { routeId: string; pathnameBase: string; spec: RouteAgentActionSpec }
     >();
     for (const m of router.state.matches) {
       for (const spec of readHandle(m.route.handle)?.actions || []) {
-        next.set(`${m.route.id}\0${spec.name}`, { routeId: m.route.id, spec });
+        next.set(`${m.route.id}\0${m.pathnameBase}\0${spec.name}`, {
+          routeId: m.route.id,
+          pathnameBase: m.pathnameBase,
+          spec,
+        });
       }
     }
     for (const [k, entry] of active) {
@@ -646,9 +746,9 @@ export const connectRouterAgent = (
         entry.stop();
       }
     }
-    for (const [k, { routeId, spec }] of next) {
+    for (const [k, { routeId, pathnameBase, spec }] of next) {
       if (active.has(k)) continue;
-      const stop = addAction(spec, routeId, true);
+      const stop = addAction(spec, routeId, true, pathnameBase);
       if (stop) active.set(k, { spec, stop });
     }
   };
@@ -693,6 +793,19 @@ export const connectRouterAgent = (
   };
 };
 
+const OPT_KEYS = [
+  'router',
+  'bridge',
+  'scopeId',
+  'stateName',
+  'navigate',
+  'actions',
+  'exposeLoaderData',
+  'exposeActionData',
+  'exposeSearch',
+  'exposeRoutes',
+] as const;
+
 /**
  * Declarative wrapper around `connectRouterAgent`. Resolves the nearest
  * `RouterProvider` and `AgentScope` when omitted. Renders nothing during SSR.
@@ -709,16 +822,13 @@ export const RouterAgent = /*#__PURE__*/ mount<RouterAgentProps>(
       conn = undefined;
       const router = props.router ?? context?.router ?? componentRouter(key);
       if (!router) return;
-      const { router: _r, bridge, ...options } = props;
-      conn = connectRouterAgent(router, bridge ?? scopeBridge, options);
+      conn = connectRouterAgent(router, props.bridge ?? scopeBridge, props);
     };
 
-    updateCallback(attach, () => [
-      props.router,
-      props.bridge,
-      props.scopeId,
-      props.stateName,
-    ]);
+    updateCallback(
+      () => attach,
+      () => OPT_KEYS.map(k => props[k])
+    );
 
     mountCallback(() => {
       attach();
@@ -728,6 +838,6 @@ export const RouterAgent = /*#__PURE__*/ mount<RouterAgentProps>(
       };
     });
 
-    return () => null;
+    return () => Fragment({});
   }
 );

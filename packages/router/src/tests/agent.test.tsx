@@ -227,13 +227,14 @@ describe('@lithent/router/agent — Phase 2 state snapshots & lifecycle', () => 
     expect(readRouterState(bridge).navigation).toEqual({ state: 'idle' });
 
     await router.navigate('/broken');
-    expect(readRouterState(bridge).errors).toEqual({
+    const brokenErrors = readRouterState(bridge).errors;
+    expect(brokenErrors).toEqual({
       broken: {
         status: 404,
         statusText: 'Not Found',
-        data: { detail: 'missing' },
       },
     });
+    expect(JSON.stringify(brokenErrors)).not.toContain('missing');
 
     conn.dispose();
     router.dispose();
