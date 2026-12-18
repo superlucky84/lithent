@@ -18,6 +18,7 @@ packages:
   - 'createLithent/express'
   - 'createLithent/basic'
   - 'createLithent/widget'
+  - 'createLithent/agent-app'
   - 'showcase/widget-compare'
   - 'packages/hmrParser'
   - 'packages/lithentVite'
@@ -35,3 +36,5 @@ allowBuilds:
   '@tailwindcss/oxide': true
   esbuild: true
   msw: false
+minimumReleaseAgeExclude:
+  - '@lithent/router@0.4.0'

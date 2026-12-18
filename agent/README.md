@@ -125,3 +125,28 @@ defineElement('order-panel', Panel, { props: { bridge: Object } });
 
 document.querySelector('order-panel').bridge = bridge;
 ```
+
+## Imperative Adapter Registration
+
+For framework adapters outside a component mounter (such as `@lithent/router/agent`),
+use `registerAgentTool` and `registerAgentState`. Both return idempotent cleanup
+functions without altering `AgentBridge`'s public method surface:
+
+```ts
+import {
+  createAgentBridge,
+  registerAgentState,
+  registerAgentTool,
+} from 'lithent/agent';
+
+const bridge = createAgentBridge();
+const stopState = registerAgentState(bridge, 'session', () => ({ ready: true }));
+const stopTool = registerAgentTool(bridge, {
+  name: 'refresh',
+  description: 'Refresh data',
+  run: () => ({ ok: true }),
+});
+
+stopTool();
+stopState();
+```

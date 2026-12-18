@@ -222,6 +222,7 @@ const Status = mount(() => {
     server memory (single-process/dev/test) and puts only a random session ID in
     the cookie, with snapshot isolation, TTL expiry, LRU eviction, and fixation
     protection.
+- **Agent & WebMCP adapter (`@lithent/router/agent`)**: opt-in `connectRouterAgent(router, bridge?, options?)`, `<RouterAgent />`, and `defineRouteAgent(handle)` publish active route snapshots (`location`, `params`, validated `search`, `navigation`, opt-in `loaderData`/`actionData`) into `lithent/agent`'s `AgentBridge`, register `router_navigate` and active opt-in route actions (`POST`/`PUT`/`PATCH`/`DELETE` default to `confirm: true`), support `isolated` routers via `scopeId`, and clean up on unmount or `router.dispose()` (0B when unused).
 - **Node servers**: `toRequest(req, res)` / `sendResponse(res, response)` from
   `@lithent/router/node`.
 - **Concurrent core**: on `lithent-concurrent`, alias the core for the whole
@@ -232,4 +233,4 @@ const Status = mount(() => {
   both cores: a screen of thousands of rows still pauses once. Suggest drawing
   such lists in parts or virtual scrolling.
 
-Templates: `create-lithent` basic (data mode) and express (framework mode, SSR).
+Templates: `create-lithent` basic (data mode), express (framework mode, SSR), widget (Custom Element), and `agent-app` (SSR + `@lithent/router/agent` + WebMCP + Cmd+K BYOK Copilot).

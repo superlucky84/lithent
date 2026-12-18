@@ -58,6 +58,8 @@ export default defineConfig({
         // serializeHydrationData (docs/router DESIGN §9.1).
         server: resolve(import.meta.dirname, 'src/server.tsx'),
         devtools: resolve(import.meta.dirname, 'src/devtools.tsx'),
+        // `@lithent/router/agent`: AgentBridge & WebMCP adapter (docs/agent-router).
+        agent: resolve(import.meta.dirname, 'src/agent.tsx'),
         // `@lithent/router/routes` and `@lithent/router/vite`: the routes.ts
         // helpers and the Vite plugin (DESIGN §10).
         routes: resolve(import.meta.dirname, 'src/routes.ts'),

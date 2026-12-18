@@ -16,6 +16,7 @@ import type {
   AgentStateOptions,
   ParamSpec,
   ParamsOf,
+  RegisterAgentToolOptions,
 } from '@/types';
 
 /** Marks an `AgentScope`'s props; a symbol survives the in-place props sync. */
@@ -38,8 +39,13 @@ const warnOnce = (key: unknown, msg: string) => {
 const fullName = (name: string, scopeId?: string) =>
   scopeId ? `${scopeId}__${name}` : name;
 
-const registryOf = (bridge: AgentBridge): Registry | undefined => {
-  const registry = (bridge as InternalBridge)[REG];
+const registryOf = (
+  bridge: AgentBridge | null | undefined
+): Registry | undefined => {
+  const registry =
+    bridge && typeof bridge === 'object'
+      ? (bridge as InternalBridge)[REG]
+      : undefined;
   if (!registry) {
     warnOnce(REG, 'bridge was not made by createAgentBridge; skipped.');
   }
@@ -208,4 +214,54 @@ export const agentState = <T,>(
   updateCallback(() => () => {
     if (registry) registry.q();
   });
+};
+
+const noop = () => {};
+
+/**
+ * Imperatively register a tool on a bridge outside a component mounter
+ * (docs/agent-router DC-1). Returns an idempotent removal callback.
+ */
+export function registerAgentTool<R>(
+  bridge: AgentBridge,
+  options: RegisterAgentToolOptions<undefined, R>
+): () => void;
+export function registerAgentTool<S extends ParamSpec, R>(
+  bridge: AgentBridge,
+  options: RegisterAgentToolOptions<S, R> & { params: S }
+): () => void;
+export function registerAgentTool(
+  bridge: AgentBridge,
+  options: RegisterAgentToolOptions<ParamSpec | undefined, unknown>
+): () => void {
+  const { name, description, params, scopeId, confirm } = options;
+  const registry = registryOf(bridge);
+  if (!registry) return noop;
+  const key = fullName(name, scopeId);
+  return registry.t(
+    key,
+    tool(
+      key,
+      description,
+      params,
+      options.run as (args: Record<string, unknown>) => unknown,
+      confirm
+    )
+  );
+}
+
+/**
+ * Imperatively register a state getter on a bridge outside a component mounter
+ * (docs/agent-router DC-1). Returns an idempotent removal callback.
+ */
+export const registerAgentState = <T,>(
+  bridge: AgentBridge,
+  name: string,
+  getter: () => T,
+  options: Pick<AgentStateOptions, 'scopeId'> = {}
+): (() => void) => {
+  const registry = registryOf(bridge);
+  return registry
+    ? registry.s(fullName(name, options.scopeId), { g: getter })
+    : noop;
 };

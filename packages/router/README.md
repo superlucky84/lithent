@@ -686,6 +686,44 @@ warnings or re-execution, and tree-shakes to **0B** when unused.
 - `flatRoutes()` takes only `.tsx .ts .jsx .js .md .mdx` files as routes.
 - Not yet: `<Await>` and streaming SSR.
 
+## Agent & WebMCP Integration (`@lithent/router/agent`)
+
+Connect any `@lithent/router` instance to `lithent/agent` and browser WebMCP
+(`document.modelContext`) without touching the core router bundle (0B when
+unused):
+
+```tsx
+import { createBrowserRouter } from '@lithent/router';
+import { connectRouterAgent, defineRouteAgent } from '@lithent/router/agent';
+import { connectWebMCP, createAgentBridge } from 'lithent/agent';
+
+export const handle = defineRouteAgent({
+  title: 'Task Detail',
+  exposeLoaderData: ['id', 'title', 'status'], // deny-by-default
+  actions: [
+    {
+      name: 'delete_task',
+      description: 'Delete the current task',
+      method: 'DELETE', // requires confirm by default
+    },
+  ],
+});
+
+const bridge = createAgentBridge();
+bridge.setConfirmHandler(ctx => window.confirm(`Run ${ctx.name}?`));
+
+const conn = connectRouterAgent(router, bridge);
+const stopMcp = connectWebMCP(bridge);
+```
+
+- `loaderData` and `actionData` stay hidden unless explicitly opted in via
+  `handle.agent.exposeLoaderData` / `exposeActionData` or adapter options.
+- Mutating methods (`POST`, `PUT`, `PATCH`, `DELETE`) default to `confirm: true`
+  so unapproved destructive calls return `REJECTED`.
+- Use `scopeId` (or a dedicated bridge) for `isolated` routers; calling
+  `conn.dispose()`, unmounting `<RouterAgent />`, or calling `router.dispose()`
+  cleans up all subscriptions, states, and tools.
+
 ## Entry points
 
 | Path                        | Runs in         | Contents                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -693,6 +731,7 @@ warnings or re-execution, and tree-shakes to **0B** when unused.
 | `@lithent/router`           | browser, server | routers (`createBrowserRouter`, `createMemoryRouter`, `createHashRouter`), `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `href`, `redirect`, `data`, `isRouteErrorResponse`, `useFetcher`, `useFetchers`, `useBlocker`, `useViewTransitionState`, `createContext`, `RouterContextProvider`, `Meta`, `Links`, `ScrollRestoration`, `Scripts`, `useRevalidator`, `useBeforeUnload`, other hooks, `createRouterHooks` |
 | `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage`                                                                                                                                                                                                                                                                    |
 | `@lithent/router/devtools`  | browser (dev)   | `RouterDevtools`, `RouterDevtoolsProps`                                                                                                                                                                                                                                                                                                                                                                                               |
+| `@lithent/router/agent`     | browser, server | `connectRouterAgent`, `RouterAgent`, `defineRouteAgent` — opt-in `lithent/agent` + WebMCP adapter (deny-by-default `loaderData`/`actionData`, mutating actions require `confirm` by default, 0B when unused)                                                                                                                                                                                                                         |
 | `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                                                                      |
