@@ -13,7 +13,8 @@ Refs: DC-53, DC-54, DC-55, DC-56, DC-57, DC-58, DC-59
 - [x] 문서 4종 초안 작성, 라우터 문서 안내에 연결.
 - [x] `DC-53` 확정(2026-12-17): 컴포넌트 `<RouterAgent />`, `@lithent/router/agent`.
 - [x] `DC-54` 확정(2026-12-17): 라우터 0.6.0에서 peer `lithent ^1.29.0`.
-- [ ] `DC-55`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
+- [x] `DC-55` 확정(2026-12-21): 상태 `router`, 기본은 URL과 라우터 동작의 값만, `loaderData`·`actionData`는 라우트 `handle.agent`의 고르는 함수로만 공개.
+- [ ] `DC-56`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
 
 - 진입 조건: 없음.
 - 종료 조건: 모든 `DC`가 확정되고 Phase 1~9의 범위·파일·검증이 결정에 맞게 갱신됨.
@@ -25,8 +26,9 @@ Refs: RQ-43, RQ-45, RQ-46, RQ-47, DC-53, DC-54, DC-55, M-30
 - [ ] `packages/router/package.json`의 peer `lithent`를 `^1.29.0`으로 올림(`DC-54`).
 - [ ] 새 진입점 `@lithent/router/agent`와 `<RouterAgent router? bridge? scopeId? />`(`DC-53`), package exports·빌드·타입 선언(`.d.ts`/`.d.cts`).
 - [ ] 루트 `Layout`에 둔 `<RouterAgent />`가 SSR 렌더와 hydration에서 화면을 바꾸지 않고 서버에서는 아무것도 등록하지 않음을 테스트.
-- [ ] 라우터 스냅샷을 상태로 공개하고 이동·재검증 때 갱신. 허용하지 않은 `loaderData`·`actionData`는 공개하지 않음(`DC-55`).
-- [ ] 단위 테스트(두 코어): 기본 공개 필드, 허용 필드만 노출, 갱신 시점, 해제 뒤 상태 제거.
+- [ ] 상태 `router`(`scopeId`가 있으면 `${scopeId}__router`)로 [DESIGN의 `RouterAgentState`](./DESIGN.md#2-결정-목록)를 공개하고 라우터 상태가 바뀔 때 알림(`DC-55`). `location`은 basename을 뺀 앱 경로, 첫 로드 전 `navigation`은 `'loading'`.
+- [ ] `handle.agent.loaderData`·`actionData` 고르는 함수와 `RouterAgentHandle` 타입. 함수가 아닌 값은 무시, 결과는 라우트와 데이터 참조별로 기억, 실패한 필드만 `{ __agentStateError }`와 한 번 경고.
+- [ ] 단위 테스트(두 코어): 기본 공개 필드, `location.state`·오류 내용·고르지 않은 데이터가 나오지 않음, 고르는 함수 결과만 노출, 같은 데이터로 다시 부르지 않음, 실패 격리, 갱신 시점, 해제 뒤 상태 제거.
 
 - 진입 조건: Phase 0 완료.
 - 기준 테스트: 기존 `pnpm test:router` 전부 통과(회귀 없음).
@@ -107,6 +109,6 @@ Refs: DC-59
 ## Handoff
 
 - 기준 커밋: `2368a8c` (`main`).
-- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`·`DC-54` 확정(Phase 0 일부).
-- 다음 단계: `DC-55`(공개 상태의 범위와 허용 방식)부터 사용자와 하나씩 확정.
+- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`~`DC-55` 확정(Phase 0 일부).
+- 다음 단계: `DC-56`(이동 도구의 이름과 입력)부터 사용자와 하나씩 확정.
 - 블로커: 없음.

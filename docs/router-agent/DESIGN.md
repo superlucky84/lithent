@@ -2,7 +2,7 @@
 
 [라우터 문서](../router/README.md) · [요구사항](./REQUIREMENTS.md) · [구현](./IMPLEMENT.md) · [수동 검증](./MANUAL_TEST_CHECKLIST.md)
 
-- 상태: **설계 중** — `DC-53`·`DC-54` 확정(2026-12-17). `DC-55`~`DC-59`는 `TBD`. 결정은 하나씩 사용자와 확정하고, 확정한 결정과 근거를 이 문서와 영향을 받는 문서에 함께 기록한다.
+- 상태: **설계 중** — `DC-53`·`DC-54` 확정(2026-12-17), `DC-55` 확정(2026-12-21). `DC-56`~`DC-59`는 `TBD`. 결정은 하나씩 사용자와 확정하고, 확정한 결정과 근거를 이 문서와 영향을 받는 문서에 함께 기록한다.
 
 ## 1. 조사한 현재 동작 (2026-12-17, `2368a8c`)
 
@@ -49,7 +49,69 @@
   - **버린 대안**:
     - peer를 `^1.28.0`으로 두고 agent 진입점만 1.29 이상이 필요하다고 문서에 적기: 주의사항이 남고 어기면 빌드 오류로만 드러난다.
     - 새 진입점이 `lithent/agent`를 import하지 않고 `agentAction`·`agentState`를 prop으로 넘겨받기: 사용법이 어색하고 앱이 매번 넘겨야 한다.
-- [ ] **DC-55 (`TBD`, RQ-43·45, M-30) 공개 상태의 범위와 허용 방식** — 기본 공개 필드(`location`·`params`·`search`·`navigation.state`·매치된 라우트 id 등), `loaderData`·`actionData`를 허용하는 위치(라우트 `handle`, 라우트 모듈 export, 어댑터 설정)와 단위(라우트 전체/필드 목록/선택 함수), JSON으로 만들 수 없는 값의 처리.
+- [x] **DC-55 (확정 — 사용자, 2026-12-21, RQ-43·45, M-30) 기본은 URL과 라우터 동작에서 나오는 값만, `loaderData`·`actionData`는 라우트 `handle.agent`의 고르는 함수로만 공개한다**
+
+  - **확정안**:
+
+    - **상태 이름**: `router` 하나로 등록한다. `scopeId`가 있으면 `lithent/agent`의 규칙대로 `${scopeId}__router`가 된다.
+    - **기본 공개 필드**: 에이전트가 주소창과 화면에서 이미 알 수 있는 값만 둔다.
+
+      ```ts
+      type RouterAgentState = {
+        /** 앱 경로: basename을 뺀 값. 이동 도구(DC-56)가 같은 형태를 받는다. */
+        location: { pathname: string; search: string; hash: string };
+        /** 가장 깊은 매치의 params. */
+        params: Record<string, string | undefined>;
+        /** 첫 위치의 loader가 끝나기 전(`initialized: false`)에는 'loading'. */
+        navigation: 'idle' | 'loading' | 'submitting';
+        /** 바깥 라우트부터 현재 매치 순서. */
+        matches: Array<{
+          id: string;
+          /** `validateSearch` 결과. 그 함수가 있는 라우트에만 있다. */
+          search?: unknown;
+          /** `handle.agent.loaderData`가 고른 값. */
+          loaderData?: unknown;
+          /** `handle.agent.actionData`가 고른 값. */
+          actionData?: unknown;
+        }>;
+        /** 오류 화면을 그리는 라우트. 오류 내용은 넣지 않고, `ErrorResponse`면 status만 넣는다. */
+        errors: Array<{ id: string; status?: number }>;
+      };
+      ```
+
+    - **공개하지 않는 값**: `location.state`(앱 내부 값이고 JSON이 아닐 수 있다), 오류 객체와 메시지(서버 정보가 섞일 수 있다), `handle.agent`가 고르지 않은 `loaderData`·`actionData`, `navigation`의 제출 데이터(`formData`).
+    - **허용 방식**: 라우트의 `handle.agent`에 고르는 함수를 둔다. 프레임워크 모드에서는 라우트 모듈의 `export const handle`에 그대로 쓴다(`split-route`가 `handle`을 클라이언트 번들에 남긴다).
+
+      ```ts
+      import type { RouterAgentHandle } from '@lithent/router/agent';
+
+      export const handle = {
+        agent: {
+          loaderData: d => ({ title: d.title, count: d.items.length }),
+          actionData: d => ({ ok: d.ok }),
+        } satisfies RouterAgentHandle<LoaderData, ActionData>,
+      };
+      ```
+
+      - 함수만 받는다. `handle`이 객체가 아니거나 `agent`·각 필드가 함수가 아니면 그 값은 공개하지 않는다.
+      - 함수는 현재 매치에 있는 라우트에서, 그 라우트의 데이터가 있을 때만 부른다. `undefined`를 돌려주면 필드를 넣지 않는다.
+      - 결과는 라우트와 데이터 참조별로 기억한다. 같은 데이터로는 함수를 다시 부르지 않는다.
+      - 고르는 함수는 에이전트에게 보이는 범위만 줄인다. 브라우저로 보내는 데이터는 지금처럼 loader가 정한다(문서에 적는다).
+
+    - **JSON 처리**: `lithent/agent`와 같은 JSON 규칙을 쓴다(`bigint`는 문자열, `undefined`·함수는 빠지고 `Date`는 문자열). 고르는 함수가 예외를 던지거나 결과를 JSON으로 만들 수 없으면 그 필드만 `{ __agentStateError: message }`로 바꾸고 라우트·필드마다 한 번 경고한다. 나머지 필드와 다른 라우트는 그대로 공개한다(`lithent/agent` DC-12와 같은 형태를 필드 단위로 적용).
+    - **갱신 시점**: 라우터 상태가 바뀔 때(이동 시작·완료, 재검증, action 결과, 오류)마다 `<RouterAgent />`가 변경을 알린다. JSON이 같으면 `lithent/agent`가 변경으로 치지 않는다.
+
+  - **근거**:
+    - 공개 여부를 데이터를 만드는 라우트 옆에서 정하므로, 라우트를 옮기거나 이름을 바꿔도 설정이 어긋나지 않는다.
+    - 고르는 함수는 이름 바꾸기, 개수만 보이기, 중첩 값 일부 고르기를 모두 표현하고, 라우트의 데이터 타입으로 검사된다.
+    - 기본 공개 필드는 URL과 라우터 동작에서만 나오므로 앱이 아무것도 설정하지 않아도 데이터가 새지 않는다(RQ-45).
+    - 이미 있는 `handle`을 쓰므로 라우트 타입, vite 플러그인, `split-route`를 바꾸지 않는다.
+  - **버린 대안**:
+    - B. `<RouterAgent data={{ 'routes/recipes': d => ... }} />`처럼 라우트 id를 키로 한 중앙 설정: 프레임워크 모드의 id는 파일 이름에서 만들어져 파일을 옮기면 키가 조용히 어긋난다.
+    - C. 공개할 필드 이름 목록: 계산한 값이나 중첩 값 일부를 표현할 수 없고, 상위 필드 이름 하나로 그 아래 전체가 공개되기 쉽다.
+    - 라우트 모듈의 별도 export(`export const agent`): vite 플러그인과 `split-route`가 그 export를 라우트 객체와 클라이언트 번들에 옮기도록 바꿔야 한다.
+  - **검증**: M-30.
+
 - [ ] **DC-56 (`TBD`, RQ-44, M-31) 이동 도구의 이름과 입력** — 도구 이름(브리지 이름 규칙 `^[a-zA-Z0-9_-]+$`), 자유 경로 문자열을 받을지 등록된 라우트 패턴과 params만 받을지, 외부 URL·`basename` 밖 경로 거부, `replace` 등 옵션.
 - [ ] **DC-57 (`TBD`, RQ-44·45, M-32) action 도구와 승인 정책** — 어떤 라우트 action을 도구로 만들지(허용 목록), 입력 스키마를 어디서 얻을지, 이동 제출(`submit`)과 fetcher 제출 중 무엇을 쓸지, 변경 메서드의 기본 `confirm`과 그 해제 방법, 결과(`actionData`·오류·리다이렉트)를 에이전트에 돌려주는 형태.
 - [ ] **DC-58 (`TBD`, RQ-49, M-34) `agent-app` 템플릿의 범위와 시점** — 어댑터와 같은 작업에서 만들지 분리할지, 코파일럿 패널(BYOK, 공급자 호환 엔드포인트)의 범위, `create-lithent` CLI의 템플릿 목록 변경과 `create-lithent` 릴리스 여부, 키 보관 방식(브라우저 저장소 사용 여부)과 보안 안내.
