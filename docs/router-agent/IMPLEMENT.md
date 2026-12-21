@@ -16,10 +16,11 @@ Refs: DC-53, DC-54, DC-55, DC-56, DC-57, DC-58, DC-59
 - [x] `DC-55` 확정(2026-12-21): 상태 `router`, 기본은 URL과 라우터 동작의 값만, `loaderData`·`actionData`는 라우트 `handle.agent`의 고르는 함수로만 공개.
 - [x] `DC-56` 확정(2026-12-21): 도구 `navigate`, 입력 `{ to, replace? }`(앱 경로), 형식·최종 URL 두 단계 검사, 결과는 이동 뒤 상태.
 - [x] `DC-57` 확정(2026-12-21): `handle.agent.actions`, 매치된 동안만 등록, fetcher 제출, 기본 `confirm: true`, 결과는 고른 `actionData`와 이후 상태.
-- [ ] `DC-58`·`DC-59`를 하나씩 확정하고 각 문서에 기록.
+- [x] `DC-58` 확정(2026-12-21): 템플릿은 라우터 0.6.0 발행 뒤 별도 PR(Phase 9), 코파일럿 요청은 템플릿 서버가 보내고 키는 서버 `.env`에만.
+- [ ] `DC-59`를 확정하고 각 문서에 기록.
 
 - 진입 조건: 없음.
-- 종료 조건: 모든 `DC`가 확정되고 Phase 1~9의 범위·파일·검증이 결정에 맞게 갱신됨.
+- 종료 조건: 모든 `DC`가 확정되고 Phase 1~9의 범위·파일·검증이 결정에 맞게 갱신됨. Phase 9(템플릿)는 라우터 발행 뒤 별도 PR이다.
 
 ## Phase 1 — 진입점 골격과 상태 공개: planned
 
@@ -81,41 +82,52 @@ Refs: RQ-43, RQ-44, RQ-45, RQ-46
 - 진입 조건: Phase 4 완료.
 - 종료 조건: 문서의 예제가 실제 API로 컴파일됨.
 
-## Phase 6 — `agent-app` 템플릿: planned (`DC-58`에서 범위·시점 확정)
-
-Refs: RQ-49, DC-58, M-34
-
-- [ ] `DC-58` 확정 후 작성.
-
-## Phase 7 — Test Hardening: planned
+## Phase 6 — Test Hardening: planned
 
 Refs: RQ-45, RQ-46, RQ-47, RQ-48
 
 - [ ] 보안 경계(허용하지 않은 데이터 누출, 승인 우회, 경로 탈출), 경계값, 구독·등록 누수를 두 코어에서 검사.
 - [ ] 핵심 분기에 대한 변이 검사(조건을 바꾸면 테스트가 실패하는지).
 
-- 진입 조건: Phase 1~5(와 Phase 6이 같은 작업이면 6) 완료.
+- 진입 조건: Phase 1~5 완료.
 - 종료 조건: 하드닝 테스트 통과, 찾은 결함 수정.
 
-## Phase 8 — Integration Test: planned
+## Phase 7 — Integration Test: planned
 
-Refs: RQ-48, M-30, M-31, M-32, M-33, M-34, M-35
+Refs: RQ-48, M-30, M-31, M-32, M-33, M-35
 
 - [ ] Playwright E2E(base·concurrent): 상태 공개, WebMCP 도구로 이동·action 호출, 승인 모달, isolated.
 - [ ] 저장소 전체 게이트: `pnpm build`, `pnpm test:dual`, `pnpm test:toolchain`, `pnpm size`, `pnpm verify:concurrent`, `pnpm verify:release`, `pnpm test:e2e`.
 
-- 진입 조건: Phase 7 완료.
+- 진입 조건: Phase 6 완료.
 - 종료 조건: 모든 게이트 통과, 수동 검증 항목 결과 기록.
 
-## Phase 9 — 릴리스 준비: planned
+## Phase 8 — 릴리스 준비: planned
 
-Refs: DC-59
+Refs: DC-54, DC-59
 
 - [ ] 버전 반영, `CHANGELOG.md`·`RELEASING.md`, PR.
+
+- 진입 조건: Phase 7 완료.
+- 종료 조건: `@lithent/router` 0.6.0 발행과 발행 기록.
+
+## Phase 9 — `agent-app` 템플릿 (라우터 0.6.0 발행 뒤 별도 PR): planned
+
+Refs: RQ-49, DC-54, DC-58, M-34
+
+- [ ] 시작 전 사용자와 정할 것: 공개 배포에서 `/api/copilot` 보호 방식(`DC-58`).
+- [ ] `createLithent/express`를 바탕으로 `createLithent/agent`: `@lithent/router ^0.6.0`, `lithent ^1.29.0`, 루트 `Layout`의 `<RouterAgent />`와 `connectWebMCP`, 라우트 `handle.agent`, 승인 모달.
+- [ ] 코파일럿: `Cmd+K` 패널, 서버 경로 `/api/copilot`(OpenAI 호환 Chat Completions·Anthropic Messages를 `fetch`로), `.env.example`과 `.env` 무시, 키 없을 때 안내, 도구 호출 반복 상한.
+- [ ] 같은 PR에서 `createLithent/{basic,express}`의 `lithent ^1.29.0`, `@lithent/router ^0.6.0` 상향(`DC-54`).
+- [ ] CLI: `createLithent/index.ts` 템플릿 이름 `agent`, 도움말, `cli.test.mjs`, `create-lithent` 0.6.0 발행 준비.
+- [ ] 검증: `check-scaffold`(base·concurrent), 작업 공간 밖 설치·빌드·SSR 응답, 브라우저에 키가 없음(네트워크·저장소), M-34.
+
+- 진입 조건: Phase 8 완료(`@lithent/router` 0.6.0 npm 발행).
+- 종료 조건: 템플릿 PR 병합, `create-lithent` 발행 기록.
 
 ## Handoff
 
 - 기준 커밋: `2368a8c` (`main`).
-- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`~`DC-57` 확정(Phase 0 일부).
-- 다음 단계: `DC-58`(`agent-app` 템플릿의 범위와 시점)을 사용자와 확정.
+- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`~`DC-58` 확정(Phase 0 일부).
+- 다음 단계: `DC-59`(크기 예산과 릴리스)를 사용자와 확정.
 - 블로커: 없음.
