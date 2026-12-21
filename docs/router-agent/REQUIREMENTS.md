@@ -6,7 +6,7 @@
 
 - 브랜치: `claude/router-agent-179752876820624` / 기준 커밋 `2368a8c` (`main`, `@lithent/router@0.5.0`, `lithent@1.29.1`)
 - 작성일: 2026-12-17
-- 상태: **설계 중** — 요구사항은 이슈 #176의 확정 요청이다. `DC-53`(컴포넌트 `<RouterAgent />`, `@lithent/router/agent`)과 `DC-54`(라우터 peer `lithent ^1.29.0`)는 2026-12-17, `DC-55`(기본은 URL과 라우터 동작의 값만, 데이터는 라우트 `handle.agent`의 고르는 함수로만 공개)와 `DC-56`(이동 도구 `navigate`는 앱 경로 문자열 `to`와 `replace`만 받음)은 2026-12-21 확정했고 `DC-57`~`DC-59`는 `TBD`다. 코드는 아직 없다.
+- 상태: **설계 중** — 요구사항은 이슈 #176의 확정 요청이다. `DC-53`(컴포넌트 `<RouterAgent />`, `@lithent/router/agent`)과 `DC-54`(라우터 peer `lithent ^1.29.0`)는 2026-12-17, `DC-55`(기본은 URL과 라우터 동작의 값만, 데이터는 라우트 `handle.agent`의 고르는 함수로만 공개)와 `DC-56`(이동 도구 `navigate`는 앱 경로 문자열 `to`와 `replace`만 받음)과 `DC-57`(action 도구는 라우트 `handle.agent.actions`로 밝히고 매치된 동안만 등록, fetcher 제출, 기본 승인)은 2026-12-21 확정했고 `DC-58`·`DC-59`는 `TBD`다. 코드는 아직 없다.
 - 문서 위치와 코드 범위:
   - 정규 문서: `docs/router-agent/` (`docs/router/IMPLEMENT.md`의 "후속 라우터 연계 작업은 별도 기능 폴더로 시작한다"에 따름). ID는 라우터 문서 번호를 잇는다(`RQ-43`~, `DC-53`~, `M-30`~).
   - 코드 범위(`DC-53` 확정): `packages/router/src/`의 새 선택 진입점 `@lithent/router/agent`(컴포넌트 `<RouterAgent />`), `packages/router/package.json` exports, 테스트, `packages/router/README.md`, 문서 사이트 라우터 가이드, `skills/lithent/reference/router.md`. 템플릿은 `DC-58`에서 범위를 정한다(`createLithent/`).

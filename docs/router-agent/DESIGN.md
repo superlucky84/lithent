@@ -2,7 +2,7 @@
 
 [라우터 문서](../router/README.md) · [요구사항](./REQUIREMENTS.md) · [구현](./IMPLEMENT.md) · [수동 검증](./MANUAL_TEST_CHECKLIST.md)
 
-- 상태: **설계 중** — `DC-53`·`DC-54` 확정(2026-12-17), `DC-55`·`DC-56` 확정(2026-12-21). `DC-57`~`DC-59`는 `TBD`. 결정은 하나씩 사용자와 확정하고, 확정한 결정과 근거를 이 문서와 영향을 받는 문서에 함께 기록한다.
+- 상태: **설계 중** — `DC-53`·`DC-54` 확정(2026-12-17), `DC-55`~`DC-57` 확정(2026-12-21). `DC-58`·`DC-59`는 `TBD`. 결정은 하나씩 사용자와 확정하고, 확정한 결정과 근거를 이 문서와 영향을 받는 문서에 함께 기록한다.
 
 ## 1. 조사한 현재 동작 (2026-12-17, `2368a8c`)
 
@@ -131,7 +131,67 @@
     - B. 라우트 패턴과 params(`{ route: '/recipes/:id', params }`): 등록된 라우트로만 가지만, 에이전트가 상태의 경로를 패턴과 params로 나눠야 하고 `*`·선택 세그먼트와 패턴 목록 스키마 때문에 코드가 늘어난다.
     - C. A와 B를 모두 받기: 같은 일을 하는 방법이 둘이 되고 코드가 가장 크다.
   - **검증**: M-31.
-- [ ] **DC-57 (`TBD`, RQ-44·45, M-32) action 도구와 승인 정책** — 어떤 라우트 action을 도구로 만들지(허용 목록), 입력 스키마를 어디서 얻을지, 이동 제출(`submit`)과 fetcher 제출 중 무엇을 쓸지, 변경 메서드의 기본 `confirm`과 그 해제 방법, 결과(`actionData`·오류·리다이렉트)를 에이전트에 돌려주는 형태.
+- [x] **DC-57 (확정 — 사용자, 2026-12-21, RQ-44·45, M-32) action 도구는 라우트 `handle.agent.actions`로 밝히고, 매치된 동안만 등록하고, fetcher로 제출하고, 기본으로 승인을 거친다**
+
+  - **확정안**:
+
+    - **선언**: 라우트의 `handle.agent.actions`에 도구 이름을 키로 적는다(`DC-55`의 `handle.agent`와 같은 자리).
+
+      ```ts
+      import type { RouterAgentHandle } from '@lithent/router/agent';
+
+      export const handle = {
+        agent: {
+          actions: {
+            add_recipe: {
+              description: 'Add a recipe',
+              params: { title: { type: String, required: true } },
+            },
+            delete_recipe: {
+              description: 'Delete this recipe',
+              method: 'delete',
+              fields: { intent: 'delete' },
+            },
+          },
+          actionData: d => ({ ok: d.ok }),
+        } satisfies RouterAgentHandle<LoaderData, ActionData>,
+      };
+      ```
+
+      ```ts
+      type RouterAgentAction = {
+        description: string;
+        /** `lithent/agent`의 ParamSpec. Object 타입은 받지 않는다(폼 필드로 정확히 옮길 수 없다). */
+        params?: ParamSpec;
+        /** 고정 폼 필드. 한 action이 여러 일을 `intent` 같은 필드로 나누는 패턴용. */
+        fields?: Record<string, string>;
+        /** 기본 'post'. 'get'은 받지 않는다(GET 제출은 이동이다). */
+        method?: 'post' | 'put' | 'patch' | 'delete';
+        /** 기본 true. `false`를 적어야만 승인 없이 실행된다. 함수면 그 함수가 결정한다. */
+        confirm?: boolean | ActionConfirmHandler;
+      };
+      ```
+
+    - **이름**: 키가 도구 이름이다. `scopeId`가 있으면 `${scopeId}__이름`이다. 프레임워크 모드의 라우트 id(`routes/recipes.$id`)는 도구 이름 규칙(`^[a-zA-Z0-9_-]+$`)에 맞지 않아 자동 이름은 만들지 않는다. 규칙에 맞지 않는 이름은 경고하고 등록하지 않는다. 함께 매치되는 라우트끼리나 `navigate`와 이름이 겹치면 `lithent/agent`의 이름 충돌 규칙(`onConflict`)을 따른다.
+    - **등록 시점**: 그 라우트가 현재 매치에 있는 동안만 도구로 둔다. `<RouterAgent />`가 그리는 key 있는 자식 컴포넌트(화면에 아무것도 그리지 않음)의 mounter에서 `agentAction`으로 등록하고, 매치에서 빠지면 해제된다(`DC-53`). 프레임워크 모드의 라우트 모듈은 `lazy: () => import()`라 매치되지 않은 라우트의 `handle`은 아직 없으므로, 매치와 상관없이 늘 등록하는 방식은 모든 모듈을 미리 불러오지 않고는 정확할 수 없다.
+    - **제출 대상**: 그 매치의 `pathname`(index 라우트면 `?index`를 붙임)으로 보낸다. 라우트 params는 현재 URL에서 오므로 에이전트가 넘기지 않는다. 라우트에 action(`action`·`clientAction`·`hasServerAction`)이 없거나, 라우터의 action 선택 규칙(`findActionMatch`)으로 그 주소가 이 라우트의 action에 닿지 않으면 경고하고 등록하지 않는다.
+    - **입력 변환**: 브리지가 `params`를 검사한 값을 폼 필드로 바꾼다(라우터 제출은 폼 데이터만 보낸다). 문자열은 그대로, 숫자·불리언은 `String()`, 배열은 같은 이름의 필드 여러 개로 바꾼다. 배열 항목이 문자열·숫자·불리언이 아니면 `EXECUTION_ERROR`다. `fields`는 마지막에 덮어써서 에이전트가 바꿀 수 없다.
+    - **제출 방식**: fetcher로 제출한다. 화면을 이동하지 않고 action을 부르며, 끝나면 라우터가 페이지 데이터를 다시 읽는다. action이 리다이렉트하면 라우터가 이동한다.
+    - **승인**: 모든 action 도구는 데이터를 바꾸는 요청이므로 기본 `confirm: true`다(RQ-45). 승인은 `lithent/agent`의 흐름 그대로 에이전트의 `callTool`에만 적용되고, 사람의 폼 제출은 지금처럼 묻지 않는다. 거절하면 제출하지 않고 `REJECTED`가 돌아온다.
+    - **결과**: 성공하면 `{ actionData?, state }`를 돌려준다. `actionData`는 `DC-55`의 `handle.agent.actionData`가 고른 값이고, 고르는 함수가 없으면 넣지 않는다. `state`는 재검증과 리다이렉트 이동이 끝난 뒤의 `RouterAgentState`다. action이 오류를 던져 오류 화면이 뜨면 `EXECUTION_ERROR`이고, 메시지에는 오류 내용 대신 실패했다는 것과 `ErrorResponse`의 status만 적는다(`DC-55`와 같은 이유).
+    - **정확한 끝맺음**: 도구 호출은 결과나 `EXECUTION_ERROR` 중 하나로 반드시 끝난다. 제출 도중 라우트가 매치에서 빠져도 끝나지 않고 남지 않게 한다(fetcher를 어느 컴포넌트가 가질지는 Phase 3에서 정하고 테스트한다. 지금 fetcher는 가진 컴포넌트가 언마운트되면 요청을 중단한다).
+
+  - **근거**:
+    - 도구가 사람이 지금 화면에서 할 수 있는 일과 같고, 라우트 params를 에이전트가 넘길 필요가 없다.
+    - 공개 여부를 action을 가진 라우트 옆에서 정한다(`DC-55`와 같은 이유).
+    - fetcher 제출이면 action의 반환값을 도구 결과로 바로 돌려줄 수 있다.
+    - 승인을 끄려면 라우트마다 `confirm: false`를 적어야 해서 기본값이 안전하다.
+  - **버린 대안**:
+    - B. 화면을 이동하는 제출(`submit`): action의 반환값이 이동한 페이지의 상태로만 남고, 리다이렉트하면 에이전트가 결과를 직접 받지 못한다.
+    - C. 매치와 상관없이 모든 라우트의 action을 늘 등록: 프레임워크 모드에서는 매치되지 않은 라우트의 `handle`이 없어 정확할 수 없고, 에이전트가 URL params까지 넘겨야 한다.
+    - 메서드에 따라 승인 기본값을 다르게(예: `DELETE`만): action 요청은 모두 데이터를 바꾸므로 나눌 근거가 없다.
+  - **검증**: M-32.
+
 - [ ] **DC-58 (`TBD`, RQ-49, M-34) `agent-app` 템플릿의 범위와 시점** — 어댑터와 같은 작업에서 만들지 분리할지, 코파일럿 패널(BYOK, 공급자 호환 엔드포인트)의 범위, `create-lithent` CLI의 템플릿 목록 변경과 `create-lithent` 릴리스 여부, 키 보관 방식(브라우저 저장소 사용 여부)과 보안 안내.
 - [ ] **DC-59 (`TBD`, RQ-47, M-35) 크기 예산과 릴리스** — 새 진입점의 Brotli 예산과 `pnpm size` 등재, `@lithent/router` 버전(새 공개 진입점이므로 minor 제안: 0.5.0 → 0.6.0), `verify:release`의 공개 경로 목록.
 

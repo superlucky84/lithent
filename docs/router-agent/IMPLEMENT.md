@@ -15,7 +15,8 @@ Refs: DC-53, DC-54, DC-55, DC-56, DC-57, DC-58, DC-59
 - [x] `DC-54` 확정(2026-12-17): 라우터 0.6.0에서 peer `lithent ^1.29.0`.
 - [x] `DC-55` 확정(2026-12-21): 상태 `router`, 기본은 URL과 라우터 동작의 값만, `loaderData`·`actionData`는 라우트 `handle.agent`의 고르는 함수로만 공개.
 - [x] `DC-56` 확정(2026-12-21): 도구 `navigate`, 입력 `{ to, replace? }`(앱 경로), 형식·최종 URL 두 단계 검사, 결과는 이동 뒤 상태.
-- [ ] `DC-57`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
+- [x] `DC-57` 확정(2026-12-21): `handle.agent.actions`, 매치된 동안만 등록, fetcher 제출, 기본 `confirm: true`, 결과는 고른 `actionData`와 이후 상태.
+- [ ] `DC-58`·`DC-59`를 하나씩 확정하고 각 문서에 기록.
 
 - 진입 조건: 없음.
 - 종료 조건: 모든 `DC`가 확정되고 Phase 1~9의 범위·파일·검증이 결정에 맞게 갱신됨.
@@ -51,9 +52,12 @@ Refs: RQ-44, RQ-45, DC-56, M-31
 
 Refs: RQ-44, RQ-45, DC-57, M-32
 
-- [ ] 허용한 라우트 action·폼 제출을 도구로 등록(`DC-57`).
-- [ ] 변경 메서드의 기본 `confirm`, 해제 옵션, 결과·오류 반환 형식.
-- [ ] 단위 테스트(두 코어): 승인·거절(`REJECTED`)·action 오류·리다이렉트.
+- [ ] `RouterAgentAction` 타입과 `handle.agent.actions` 읽기, 매치된 라우트마다 key 있는 자식 컴포넌트에서 `agentAction` 등록·해제(`DC-57`).
+- [ ] 이름 규칙 검사, action 없음·`findActionMatch`로 닿지 않는 라우트는 경고하고 건너뜀, index 라우트의 `?index`.
+- [ ] `params` → 폼 필드 변환(배열은 여러 필드, 객체 항목은 `EXECUTION_ERROR`), `fields`가 마지막에 덮어씀, `method` 기본 `'post'`.
+- [ ] fetcher 제출, 기본 `confirm: true`와 `confirm: false`·함수, 결과 `{ actionData?, state }`, 오류는 status만 담은 `EXECUTION_ERROR`.
+- [ ] 제출 도중 라우트가 매치에서 빠져도 호출이 결과나 `EXECUTION_ERROR`로 끝나도록 fetcher 소유 위치를 정함.
+- [ ] 단위 테스트(두 코어): 매치에 따른 등록·해제, 승인·거절(`REJECTED`, 서버 action 미실행), `confirm: false`, 사람의 폼 제출은 묻지 않음, 입력 변환과 `fields` 덮어쓰기, `actionData` 고르기, action 오류, 리다이렉트, 제출 도중 이탈, 이름 충돌.
 
 - 진입 조건: Phase 2 완료.
 - 종료 조건: 새 테스트 통과, 공통 게이트 통과.
@@ -112,6 +116,6 @@ Refs: DC-59
 ## Handoff
 
 - 기준 커밋: `2368a8c` (`main`).
-- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`~`DC-56` 확정(Phase 0 일부).
-- 다음 단계: `DC-57`(action 도구와 승인 정책)부터 사용자와 하나씩 확정.
+- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`~`DC-57` 확정(Phase 0 일부).
+- 다음 단계: `DC-58`(`agent-app` 템플릿의 범위와 시점)을 사용자와 확정.
 - 블로커: 없음.
