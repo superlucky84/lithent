@@ -115,7 +115,7 @@ Refs: DC-54, DC-59
 
 Refs: RQ-49, DC-54, DC-58, M-34
 
-- [ ] 시작 전 사용자와 정할 것: 공개 배포에서 `/api/copilot` 보호 방식(`DC-58`).
+- [ ] 시작 전 사용자와 정할 것: `/api/copilot`의 인증 방식(방향은 인증, 후보는 라우터 쿠키 세션 로그인)과 요청 한도 여부(`DC-58`).
 - [ ] `createLithent/express`를 바탕으로 `createLithent/agent`: `@lithent/router ^0.6.0`, `lithent ^1.29.0`, 루트 `Layout`의 `<RouterAgent />`와 `connectWebMCP`, 라우트 `handle.agent`, 승인 모달.
 - [ ] 코파일럿: `Cmd+K` 패널, 서버 경로 `/api/copilot`(OpenAI 호환 Chat Completions·Anthropic Messages를 `fetch`로), `.env.example`과 `.env` 무시, 키 없을 때 안내, 도구 호출 반복 상한.
 - [ ] 같은 PR에서 `createLithent/{basic,express}`의 `lithent ^1.29.0`, `@lithent/router ^0.6.0` 상향(`DC-54`).
