@@ -14,7 +14,8 @@ Refs: DC-53, DC-54, DC-55, DC-56, DC-57, DC-58, DC-59
 - [x] `DC-53` 확정(2026-12-17): 컴포넌트 `<RouterAgent />`, `@lithent/router/agent`.
 - [x] `DC-54` 확정(2026-12-17): 라우터 0.6.0에서 peer `lithent ^1.29.0`.
 - [x] `DC-55` 확정(2026-12-21): 상태 `router`, 기본은 URL과 라우터 동작의 값만, `loaderData`·`actionData`는 라우트 `handle.agent`의 고르는 함수로만 공개.
-- [ ] `DC-56`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
+- [x] `DC-56` 확정(2026-12-21): 도구 `navigate`, 입력 `{ to, replace? }`(앱 경로), 형식·최종 URL 두 단계 검사, 결과는 이동 뒤 상태.
+- [ ] `DC-57`~`DC-59`를 하나씩 확정하고 각 문서에 기록.
 
 - 진입 조건: 없음.
 - 종료 조건: 모든 `DC`가 확정되고 Phase 1~9의 범위·파일·검증이 결정에 맞게 갱신됨.
@@ -38,8 +39,10 @@ Refs: RQ-43, RQ-45, RQ-46, RQ-47, DC-53, DC-54, DC-55, M-30
 
 Refs: RQ-44, RQ-45, DC-56, M-31
 
-- [ ] `navigate` 도구 등록과 입력 검사(`DC-56`), 외부 URL·basename 밖 경로 거부.
-- [ ] 단위 테스트(두 코어): 성공·잘못된 입력(`INVALID_PARAMS`)·거부된 경로.
+- [ ] `navigate` 도구 등록(`scopeId`가 있으면 `${scopeId}__navigate`), 입력 `{ to: String(필수), replace: Boolean }`, 라우트 패턴 목록을 넣은 설명(`DC-56`).
+- [ ] 경로 검사 두 단계: 형식(`/` 하나로 시작, 역슬래시·ASCII 제어 문자·`.`·`..` 세그먼트 거부)과 최종 URL(같은 origin, `basename` 안).
+- [ ] 결과: 이동이 끝난 뒤의 `RouterAgentState`. 차단기로 이동이 시작되지 않으면 `EXECUTION_ERROR`.
+- [ ] 단위 테스트(두 코어): 성공과 `replace`, `to` 누락·타입 오류(`INVALID_PARAMS`), 거부된 경로(`//host`, `http:`, 상대 경로, `\`, 줄바꿈·탭, `/../`, basename 밖)는 `EXECUTION_ERROR`이고 위치가 그대로, 없는 경로는 `errors`에 404, 차단기, 끼어든 이동, 설명의 패턴 목록.
 
 - 진입 조건: Phase 1 완료.
 - 종료 조건: 새 테스트 통과, 공통 게이트 통과.
@@ -109,6 +112,6 @@ Refs: DC-59
 ## Handoff
 
 - 기준 커밋: `2368a8c` (`main`).
-- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`~`DC-55` 확정(Phase 0 일부).
-- 다음 단계: `DC-56`(이동 도구의 이름과 입력)부터 사용자와 하나씩 확정.
+- 완료: 이슈·API 조사, 문서 4종 초안, `DC-53`~`DC-56` 확정(Phase 0 일부).
+- 다음 단계: `DC-57`(action 도구와 승인 정책)부터 사용자와 하나씩 확정.
 - 블로커: 없음.
