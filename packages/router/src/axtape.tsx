@@ -1,0 +1,1277 @@
+import * as lithentCore from 'lithent';
+import {
+  Fragment,
+  componentMap,
+  getComponentKey,
+  mount,
+  mountCallback,
+  nextTick,
+  updateCallback,
+} from 'lithent';
+import type { CompKey, ComponentInfo } from 'lithent';
+import { useAgentBridge } from 'lithent/agent';
+import type { AgentBridge, ToolCallResult } from 'lithent/agent';
+import { inspectBlockers } from './blocker';
+import { componentRouter } from './components';
+import { currentContext } from './context';
+import { inspectFetchers } from './fetcher';
+import type { Location } from './history';
+import { createPath } from './path';
+import { routerInternals } from './router';
+import type { Router, RouterInternals } from './router';
+
+export interface LithentRenewRecord {
+  t: number;
+  component: string;
+  reason: string;
+}
+
+export interface LithentFetcherBrief {
+  key: string;
+  state: string;
+  formAction?: string;
+}
+
+export interface LithentBlockerBrief {
+  state: string;
+  destination?: string;
+}
+
+export interface LithentStablePending {
+  navigationState?: string;
+  fetchers?: LithentFetcherBrief[];
+  blockers?: LithentBlockerBrief[];
+  viewTransitionActive?: boolean;
+  concurrentPending?: boolean;
+}
+
+export interface LithentStableResult {
+  settled: boolean;
+  blocked?: boolean;
+  reason?: string;
+  pending?: LithentStablePending;
+}
+
+export interface LithentAgentStateDiff {
+  added: string[];
+  removed: string[];
+  changed: Record<string, { before: unknown; after: unknown }>;
+}
+
+export interface LithentRouterTurnSnapshot {
+  before: string;
+  after: string;
+  navigated: boolean;
+  navigationState: string;
+  blockerIntercepted: boolean;
+  blockers: LithentBlockerBrief[];
+  inFlightFetchers: LithentFetcherBrief[];
+  viewTransitionActive: boolean;
+  actionData: Record<string, unknown> | null;
+  errors: Record<string, unknown> | null;
+}
+
+export interface LithentTurnTrace {
+  tool?: {
+    name: string;
+    ok: boolean;
+    value?: unknown;
+    error?: unknown;
+  };
+  durationMs: number;
+  settled: boolean;
+  blocked?: boolean;
+  reason?: string;
+  pending?: LithentStablePending;
+  router?: LithentRouterTurnSnapshot;
+  agentStateDiff?: LithentAgentStateDiff;
+  renews: LithentRenewRecord[];
+}
+
+export interface LithentAdapterTraceSnapshot {
+  recentRenews: LithentRenewRecord[];
+  pendingConcurrent: boolean;
+  router?: {
+    location: string;
+    navigationState: string;
+    inFlightFetchers: LithentFetcherBrief[];
+    blockers: LithentBlockerBrief[];
+    viewTransitionActive: boolean;
+  };
+  lastTurnTrace?: LithentTurnTrace;
+}
+
+/** Structural match to `@axtape/core`'s `AxTapeAdapter` without requiring a runtime dep on `@axtape/core`. */
+export interface LithentAxtapeAdapter {
+  name: 'lithent';
+  waitForStable: (timeoutMs?: number) => Promise<LithentStableResult>;
+  captureTurnTrace: () => LithentAdapterTraceSnapshot;
+}
+
+export interface LithentAxtapeOptions {
+  router?: Router;
+  bridge?: AgentBridge;
+  /** Auto-register into `window.__AXTAPE__.registerAdapter()` when present (default: true). */
+  autoRegister?: boolean;
+  /** Expose active dev handle on `window.__LITHENT_AXTAPE__` for `#179` MCP bridge (default: true). */
+  exposeGlobalHandle?: boolean;
+  /** Automatically trace component `renew()` calls via `componentMap` (default: true). */
+  traceRenews?: boolean;
+  /** Default settle timeout for `waitForStable()` in ms (default: 2000). */
+  defaultTimeoutMs?: number;
+  /** Max renew records retained in ring buffer (default: 60). */
+  maxRenews?: number;
+  /** Refuse mutating semantic actions when true (default: false). */
+  readOnly?: boolean;
+  /** Internal test escape hatch for verifying prod guard behavior (default: false). */
+  allowInProd?: boolean;
+}
+
+export interface CallSemanticActionOptions {
+  timeoutMs?: number;
+  readOnly?: boolean;
+}
+
+export interface LithentAxtapeConnection {
+  readonly active: boolean;
+  readonly adapter: LithentAxtapeAdapter;
+  readonly router?: Router;
+  readonly bridge?: AgentBridge;
+  waitForStable: (timeoutMs?: number) => Promise<LithentStableResult>;
+  callSemanticAction: (
+    name: string,
+    args?: Record<string, unknown>,
+    options?: CallSemanticActionOptions
+  ) => Promise<{ result: ToolCallResult; trace: LithentTurnTrace }>;
+  getLatestTrace: () => LithentTurnTrace | null;
+  clear: () => void;
+  dispose: () => void;
+}
+
+export type LithentAxtapeProps = LithentAxtapeOptions;
+
+interface WindowWithAxtape {
+  __AXTAPE__?: {
+    registerAdapter?: (adapter: LithentAxtapeAdapter) => () => void;
+  };
+  __LITHENT_AXTAPE__?: LithentAxtapeConnection;
+}
+
+type ConcurrentExports = {
+  whenIdle?: () => Promise<void>;
+  hasPending?: () => boolean;
+};
+
+const concurrentCore = lithentCore as unknown as ConcurrentExports;
+
+const isProductionEnv = (): boolean => {
+  try {
+    return process.env.NODE_ENV === 'production';
+  } catch {
+    return false;
+  }
+};
+
+/** Circular-, BigInt-, non-finite-, Error-, and throwing-getter-safe sanitizer for trace payloads. */
+const safeSnapshot = (value: unknown, maxDepth = 6): unknown => {
+  const seen = new WeakSet<object>();
+  let remaining = 120;
+
+  const visit = (v: unknown, depth: number): unknown => {
+    if (v === null || v === undefined) return v;
+    if (typeof v === 'string') {
+      return v.length > 512 ? `${v.slice(0, 512)}…` : v;
+    }
+    if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'bigint') return `${v}n`;
+    if (typeof v === 'function') return '[Function]';
+    if (typeof v === 'symbol') return String(v);
+    if (typeof v !== 'object') return String(v);
+    if (seen.has(v)) return '[Circular]';
+    if (depth <= 0) return '…';
+    if (v instanceof Date) {
+      const ms = Date.prototype.getTime.call(v);
+      return Number.isFinite(ms)
+        ? Date.prototype.toISOString.call(v)
+        : 'Invalid Date';
+    }
+    seen.add(v);
+    if (Array.isArray(v)) {
+      const arr: unknown[] = [];
+      for (let i = 0; i < v.length; i++) {
+        if (--remaining < 0) {
+          arr.push('…');
+          break;
+        }
+        try {
+          const desc = Object.getOwnPropertyDescriptor(v, i);
+          arr.push(
+            desc && 'value' in desc
+              ? visit(desc.value, depth - 1)
+              : '[Accessor]'
+          );
+        } catch {
+          arr.push('[Unavailable]');
+        }
+      }
+      seen.delete(v);
+      return arr;
+    }
+    const out: Record<string, unknown> = {};
+    if (v instanceof Error) {
+      const nameDesc = Object.getOwnPropertyDescriptor(v, 'name');
+      const protoNameDesc = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(v) || {},
+        'name'
+      );
+      const msgDesc = Object.getOwnPropertyDescriptor(v, 'message');
+      out.name =
+        nameDesc && 'value' in nameDesc
+          ? String(nameDesc.value)
+          : protoNameDesc && 'value' in protoNameDesc
+            ? String(protoNameDesc.value)
+            : 'Error';
+      if (msgDesc && 'value' in msgDesc) {
+        out.message = visit(msgDesc.value, depth - 1);
+      }
+    }
+    let keys: string[] = [];
+    try {
+      keys = Object.keys(v);
+    } catch {
+      seen.delete(v);
+      return '[Unavailable]';
+    }
+    for (const key of keys) {
+      if (--remaining < 0) {
+        out['…'] = 'truncated';
+        break;
+      }
+      try {
+        const desc = Object.getOwnPropertyDescriptor(v, key);
+        out[key] =
+          desc && 'value' in desc ? visit(desc.value, depth - 1) : '[Accessor]';
+      } catch {
+        out[key] = '[Unavailable]';
+      }
+    }
+    seen.delete(v);
+    return out;
+  };
+
+  try {
+    return visit(value, maxDepth);
+  } catch {
+    return '[Unavailable]';
+  }
+};
+
+const safeJsonOfSnapshot = (snap: unknown): string => {
+  try {
+    return JSON.stringify(snap) ?? 'null';
+  } catch {
+    return '"[Unserializable]"';
+  }
+};
+
+const safeOwnValue = (obj: Record<string, unknown>, key: string): unknown => {
+  try {
+    const desc = Object.getOwnPropertyDescriptor(obj, key);
+    return desc && 'value' in desc ? desc.value : '[Accessor]';
+  } catch {
+    return '[Unavailable]';
+  }
+};
+
+const diffAgentState = (
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): LithentAgentStateDiff => {
+  const added: string[] = [];
+  const removed: string[] = [];
+  const changed: Record<string, { before: unknown; after: unknown }> = {};
+
+  let beforeKeys: string[] = [];
+  let afterKeys: string[] = [];
+  try {
+    beforeKeys = Object.keys(before);
+  } catch {
+    beforeKeys = [];
+  }
+  try {
+    afterKeys = Object.keys(after);
+  } catch {
+    afterKeys = [];
+  }
+
+  for (const key of afterKeys) {
+    if (!Object.prototype.hasOwnProperty.call(before, key)) {
+      added.push(key);
+    } else {
+      const beforeSnap = safeSnapshot(safeOwnValue(before, key));
+      const afterSnap = safeSnapshot(safeOwnValue(after, key));
+      if (safeJsonOfSnapshot(beforeSnap) !== safeJsonOfSnapshot(afterSnap)) {
+        changed[key] = { before: beforeSnap, after: afterSnap };
+      }
+    }
+  }
+  for (const key of beforeKeys) {
+    if (!Object.prototype.hasOwnProperty.call(after, key)) {
+      removed.push(key);
+    }
+  }
+
+  return { added, removed, changed };
+};
+
+// ---------------------------------------------------------------------------
+// Reference-counted, core-untouched automatic `renew()` tracer via componentMap
+// ---------------------------------------------------------------------------
+
+type RenewListener = (component: string, reason: string) => void;
+
+interface ActionToken {
+  label: string;
+}
+
+const renewListeners = new Set<RenewListener>();
+const reasonProviders = new Set<() => string | undefined>();
+const activeActionStack: ActionToken[] = [];
+const instrumentedInfos = new WeakSet<ComponentInfo>();
+let componentMapPatched = false;
+let prevSetDescriptor: PropertyDescriptor | undefined;
+let prevGetDescriptor: PropertyDescriptor | undefined;
+
+const extractCallerFrame = (): string => {
+  const stack = new Error().stack;
+  if (!stack) return 'renew()';
+  const lines = stack.split('\n').slice(1);
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (
+      !line ||
+      line.includes('axtape.') ||
+      line.includes('extractCallerFrame') ||
+      line.includes('emitRenew') ||
+      line.includes('componentUpdate') ||
+      line.includes('redraw.') ||
+      line.includes('lithent.mjs') ||
+      line.includes('lithentConcurrent')
+    ) {
+      continue;
+    }
+    const fnMatch = line.match(/^at\s+([^\s(]+)/);
+    const fn = fnMatch?.[1]?.replace(/^Object\./, '');
+    if (fn && fn !== 'renew' && fn !== 'up') {
+      return fn.slice(0, 64);
+    }
+  }
+  return 'renew()';
+};
+
+const resolveRenewReason = (): string => {
+  if (activeActionStack.length > 0) {
+    return activeActionStack[activeActionStack.length - 1]!.label;
+  }
+  for (const provide of reasonProviders) {
+    const r = provide();
+    if (r) return r;
+  }
+  return extractCallerFrame();
+};
+
+const resolvedNames = new WeakMap<ComponentInfo, string>();
+
+const isSafeMountThunk = (ctor: Function): boolean => {
+  try {
+    const src = Function.prototype.toString.call(ctor).trim();
+    // `mount(fn)` and `lmount(fn)` produce tiny thunks `(_p, _c) => fn` or
+    // `(_p, _c) => { lmountComponentSet.add(fn); return fn; }` with no DOM/JSX work.
+    if (src.length > 140) return false;
+    if (
+      /\b(?:h|jsx|jsxs|createElement|render|fetch|document|window|new\s)\b/.test(
+        src
+      )
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const resolveComponentName = (info: ComponentInfo): string => {
+  const cached = resolvedNames.get(info);
+  if (cached) return cached;
+
+  const ctor = info.ctor ?? (info.vd?.value?.ctor as ComponentInfo['ctor']);
+  let name =
+    (ctor as { displayName?: string; name?: string } | undefined)
+      ?.displayName ||
+    ctor?.name ||
+    '';
+
+  if (!name && typeof ctor === 'function' && isSafeMountThunk(ctor)) {
+    try {
+      const inner = ctor({}, []);
+      if (typeof inner === 'function') {
+        name =
+          (inner as { displayName?: string; name?: string }).displayName ||
+          inner.name ||
+          '';
+      }
+    } catch {
+      // ignore custom tag functions that expect specific props
+    }
+  }
+
+  const finalName = name || 'Anonymous';
+  resolvedNames.set(info, finalName);
+  return finalName;
+};
+
+const emitRenew = (info: ComponentInfo) => {
+  if (renewListeners.size === 0) return;
+  const name = resolveComponentName(info);
+  const reason = resolveRenewReason();
+  for (const listener of renewListeners) {
+    try {
+      listener(name, reason);
+    } catch {
+      // isolate listener errors
+    }
+  }
+};
+
+const instrumentComponentInfo = (info: ComponentInfo) => {
+  if (!info || typeof info !== 'object' || instrumentedInfos.has(info)) return;
+  instrumentedInfos.add(info);
+
+  const wrapUp = (fn: () => void): (() => void) => {
+    if (typeof fn !== 'function') return fn;
+    return function wrappedRenewUp(this: unknown) {
+      emitRenew(info);
+      return fn.call(this);
+    };
+  };
+
+  let wrappedUp = wrapUp(info.up);
+  Object.defineProperty(info, 'up', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return wrappedUp;
+    },
+    set(nextFn: () => void) {
+      wrappedUp = wrapUp(nextFn);
+    },
+  });
+};
+
+const retainRenewTracer = (listener: RenewListener): (() => void) => {
+  renewListeners.add(listener);
+  if (!componentMapPatched) {
+    prevSetDescriptor = Object.getOwnPropertyDescriptor(componentMap, 'set');
+    prevGetDescriptor = Object.getOwnPropertyDescriptor(componentMap, 'get');
+    const origSet = componentMap.set;
+    const origGet = componentMap.get;
+
+    Object.defineProperty(componentMap, 'set', {
+      configurable: true,
+      writable: true,
+      value(compKey: CompKey, info: ComponentInfo) {
+        instrumentComponentInfo(info);
+        return origSet.call(this, compKey, info);
+      },
+    });
+    // Also lazily instrument already-mounted components on `componentMap.get`
+    // so `<LithentAxtape />` (mounted in `mountCallback`) and post-render
+    // `connectLithentAxtape()` capture initial-tree `renew()` calls too.
+    Object.defineProperty(componentMap, 'get', {
+      configurable: true,
+      writable: true,
+      value(compKey: CompKey) {
+        const info = origGet.call(this, compKey);
+        if (info) instrumentComponentInfo(info);
+        return info;
+      },
+    });
+    componentMapPatched = true;
+  }
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    renewListeners.delete(listener);
+    if (renewListeners.size === 0 && componentMapPatched) {
+      if (prevSetDescriptor) {
+        Object.defineProperty(componentMap, 'set', prevSetDescriptor);
+      } else {
+        delete (componentMap as unknown as { set?: unknown }).set;
+      }
+      if (prevGetDescriptor) {
+        Object.defineProperty(componentMap, 'get', prevGetDescriptor);
+      } else {
+        delete (componentMap as unknown as { get?: unknown }).get;
+      }
+      prevSetDescriptor = undefined;
+      prevGetDescriptor = undefined;
+      componentMapPatched = false;
+    }
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Reference-counted router dispose observer (works regardless of NODE_ENV)
+// ---------------------------------------------------------------------------
+
+interface RouterDisposeHook {
+  listeners: Set<() => void>;
+  disposed: boolean;
+  restore: () => void;
+}
+
+const disposedRouters = new WeakSet<Router>();
+const routerDisposeHooks = new WeakMap<Router, RouterDisposeHook>();
+
+const isRouterDisposed = (router: Router): boolean =>
+  disposedRouters.has(router) ||
+  Boolean(routerInternals.get(router)?.inspect?.disposed());
+
+const retainRouterDisposeObserver = (
+  router: Router,
+  onDispose: () => void
+): (() => void) => {
+  if (isRouterDisposed(router)) return () => {};
+
+  let hook = routerDisposeHooks.get(router);
+  if (!hook) {
+    const origDispose = router.dispose;
+    const listeners = new Set<() => void>();
+    const created: RouterDisposeHook = {
+      listeners,
+      disposed: false,
+      restore: () => {
+        if (!created.disposed && router.dispose === wrappedDispose) {
+          router.dispose = origDispose;
+        }
+        routerDisposeHooks.delete(router);
+      },
+    };
+    const wrappedDispose = () => {
+      if (!created.disposed) {
+        created.disposed = true;
+        disposedRouters.add(router);
+        for (const fn of Array.from(listeners)) {
+          try {
+            fn();
+          } catch {
+            // isolate dispose listener errors
+          }
+        }
+        listeners.clear();
+        routerDisposeHooks.delete(router);
+      }
+      origDispose.call(router);
+    };
+    router.dispose = wrappedDispose;
+    routerDisposeHooks.set(router, created);
+    hook = created;
+  }
+
+  hook.listeners.add(onDispose);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    hook.listeners.delete(onDispose);
+    if (hook.listeners.size === 0 && !hook.disposed) {
+      hook.restore();
+    }
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Reference-counted ViewTransition observer via routerInternals.v chaining
+// ---------------------------------------------------------------------------
+
+interface ViewTransitionTracker {
+  activeLocation: Location | null;
+  subscribers: Set<() => void>;
+  refCount: number;
+  restore: () => void;
+}
+
+const vtTrackers = new WeakMap<Router, ViewTransitionTracker>();
+
+const retainViewTransitionTracker = (
+  router: Router,
+  onChange: () => void
+): { isActive: () => boolean; reset: () => void; release: () => void } => {
+  const internals = routerInternals.get(router);
+  if (!internals) {
+    return { isActive: () => false, reset: () => {}, release: () => {} };
+  }
+
+  let tracker = vtTrackers.get(router);
+  if (!tracker) {
+    let upstream: RouterInternals['v'] = internals.v;
+    const subscribers = new Set<() => void>();
+    const created: ViewTransitionTracker = {
+      activeLocation: null,
+      subscribers,
+      refCount: 0,
+      restore: () => {
+        Object.defineProperty(internals, 'v', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: upstream,
+        });
+        vtTrackers.delete(router);
+      },
+    };
+
+    const chained = (loc: Location | null) => {
+      created.activeLocation = loc;
+      try {
+        upstream?.(loc);
+      } finally {
+        created.subscribers.forEach(fn => {
+          try {
+            fn();
+          } catch {
+            // ignore
+          }
+        });
+      }
+    };
+
+    Object.defineProperty(internals, 'v', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return chained;
+      },
+      set(nextHandler: RouterInternals['v']) {
+        upstream = nextHandler === chained ? upstream : nextHandler;
+      },
+    });
+
+    vtTrackers.set(router, created);
+    tracker = created;
+  }
+
+  tracker.refCount += 1;
+  tracker.subscribers.add(onChange);
+
+  let released = false;
+  return {
+    isActive: () =>
+      Boolean(
+        !isRouterDisposed(router) && tracker && tracker.activeLocation !== null
+      ),
+    reset: () => {
+      if (tracker) tracker.activeLocation = null;
+    },
+    release: () => {
+      if (released) return;
+      released = true;
+      tracker.subscribers.delete(onChange);
+      tracker.refCount -= 1;
+      if (tracker.refCount <= 0) {
+        tracker.restore();
+      }
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Global handle stack (restores prior active connection on out-of-order dispose)
+// ---------------------------------------------------------------------------
+
+const globalHandleStack: LithentAxtapeConnection[] = [];
+
+const syncGlobalHandle = () => {
+  if (typeof window === 'undefined') return;
+  const win = window as unknown as WindowWithAxtape;
+  if (globalHandleStack.length > 0) {
+    win.__LITHENT_AXTAPE__ = globalHandleStack[globalHandleStack.length - 1];
+  } else {
+    delete win.__LITHENT_AXTAPE__;
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Router inspection helpers
+// ---------------------------------------------------------------------------
+
+const readInFlightFetchers = (router: Router): LithentFetcherBrief[] =>
+  inspectFetchers(router)
+    .filter(f => f.state !== 'idle')
+    .map(f => ({
+      key: f.key,
+      state: f.state,
+      ...(f.formAction ? { formAction: f.formAction } : {}),
+    }));
+
+const readBlockers = (router: Router): LithentBlockerBrief[] =>
+  inspectBlockers(router)
+    .filter(b => b.state !== 'unblocked')
+    .map(b => ({
+      state: b.state,
+      ...(b.destination ? { destination: b.destination } : {}),
+    }));
+
+const blockedSignature = (blockers: LithentBlockerBrief[]): string[] =>
+  blockers
+    .filter(b => b.state === 'blocked')
+    .map(b => b.destination ?? '')
+    .sort();
+
+const hasNewlyBlockedEntry = (before: string[], after: string[]): boolean => {
+  if (after.length === 0) return false;
+  if (after.length > before.length) return true;
+  // Detect a destination change (e.g., blocked on a different target than before)
+  for (let i = 0; i < after.length; i++) {
+    if (after[i] !== before[i]) return true;
+  }
+  return false;
+};
+
+const flushScrollRestoration = async (): Promise<void> => {
+  await nextTick();
+  // ScrollRestoration schedules apply() in Promise.resolve().then(...) inside updateCallback
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+const createNoopConnection = (
+  options: LithentAxtapeOptions
+): LithentAxtapeConnection => {
+  const adapter: LithentAxtapeAdapter = {
+    name: 'lithent',
+    waitForStable: async () => ({ settled: true }),
+    captureTurnTrace: () => ({
+      recentRenews: [],
+      pendingConcurrent: false,
+    }),
+  };
+  return {
+    active: false,
+    adapter,
+    router: options.router,
+    bridge: options.bridge,
+    waitForStable: adapter.waitForStable,
+    callSemanticAction: async () => ({
+      result: {
+        ok: false,
+        error: {
+          code: 'REJECTED',
+          message: '@lithent/router/axtape is disabled in production.',
+        },
+      },
+      trace: { durationMs: 0, settled: true, renews: [] },
+    }),
+    getLatestTrace: () => null,
+    clear: () => {},
+    dispose: () => {},
+  };
+};
+
+/**
+ * Automatically wires Lithent (`nextTick`, `lithent-concurrent` `whenIdle`/`hasPending`,
+ * zero-touch `componentMap` `renew()` tracing), `@lithent/router` (navigation, fetchers,
+ * blockers, view transitions, `ScrollRestoration`), and `lithent/agent` causal turn traces
+ * into `@axtape/core`.
+ *
+ * Strictly dev-only: returns a no-op connection when `NODE_ENV === 'production'`.
+ */
+export const connectLithentAxtape = (
+  options: LithentAxtapeOptions = {}
+): LithentAxtapeConnection => {
+  if (isProductionEnv() && !options.allowInProd) {
+    return createNoopConnection(options);
+  }
+
+  const { router, bridge } = options;
+  const defaultTimeoutMs = options.defaultTimeoutMs ?? 2000;
+  const maxRenews = Math.max(1, options.maxRenews ?? 60);
+  const defaultReadOnly = Boolean(options.readOnly);
+  const startTs = Date.now();
+
+  const renews: LithentRenewRecord[] = [];
+  let totalRenewCount = 0;
+  let lastTurnTrace: LithentTurnTrace | null = null;
+  let disposed = false;
+
+  const pushRenew = (component: string, reason: string) => {
+    totalRenewCount += 1;
+    if (renews.length >= maxRenews) renews.shift();
+    renews.push({ t: Date.now() - startTs, component, reason });
+  };
+
+  const releaseRenew =
+    options.traceRenews !== false ? retainRenewTracer(pushRenew) : () => {};
+
+  const routerReasonProvider = (): string | undefined => {
+    if (!router || isRouterDisposed(router)) return undefined;
+    const nav = router.state.navigation;
+    if (nav.state !== 'idle') {
+      return `router:${nav.state}:${createPath(nav.location)}`;
+    }
+    return undefined;
+  };
+  if (router) reasonProviders.add(routerReasonProvider);
+
+  const stableCheckListeners = new Set<() => void>();
+  const notifyStableCheck = () => {
+    stableCheckListeners.forEach(fn => fn());
+  };
+
+  const vtHandle = router
+    ? retainViewTransitionTracker(router, notifyStableCheck)
+    : { isActive: () => false, reset: () => {}, release: () => {} };
+
+  const releaseRouterDispose = router
+    ? retainRouterDisposeObserver(router, () => {
+        vtHandle.reset();
+        notifyStableCheck();
+      })
+    : () => {};
+
+  const unsubRouter = router ? router.subscribe(notifyStableCheck) : () => {};
+
+  const computePending = (): {
+    hasBlockingWork: boolean;
+    blocked: boolean;
+    pending: LithentStablePending;
+  } => {
+    const pending: LithentStablePending = {};
+    let hasBlockingWork = false;
+    let blocked = false;
+
+    const concurrentPending = Boolean(concurrentCore.hasPending?.());
+    if (concurrentPending) {
+      pending.concurrentPending = true;
+      hasBlockingWork = true;
+    }
+
+    if (router && !isRouterDisposed(router)) {
+      const navState = router.state.navigation.state;
+      if (navState !== 'idle') {
+        pending.navigationState = navState;
+        hasBlockingWork = true;
+      }
+
+      const fetchers = readInFlightFetchers(router);
+      if (fetchers.length > 0) {
+        pending.fetchers = fetchers;
+        hasBlockingWork = true;
+      }
+
+      const blockers = readBlockers(router);
+      if (blockers.length > 0) {
+        pending.blockers = blockers;
+        if (blockers.some(b => b.state === 'proceeding')) {
+          hasBlockingWork = true;
+        }
+        if (blockers.some(b => b.state === 'blocked')) {
+          blocked = true;
+        }
+      }
+
+      if (vtHandle.isActive()) {
+        pending.viewTransitionActive = true;
+        hasBlockingWork = true;
+      }
+    }
+
+    return { hasBlockingWork, blocked, pending };
+  };
+
+  const waitForStable = async (
+    timeoutMs = defaultTimeoutMs
+  ): Promise<LithentStableResult> => {
+    if (disposed) {
+      return { settled: true };
+    }
+    const deadline = Date.now() + Math.max(10, timeoutMs);
+
+    const raceWithDeadline = async <T,>(p: Promise<T>): Promise<boolean> => {
+      const left = deadline - Date.now();
+      if (left <= 0) return false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timed = new Promise<false>(resolve => {
+        timer = setTimeout(() => resolve(false), left);
+      });
+      try {
+        const res = await Promise.race([p.then(() => true), timed]);
+        return res;
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    };
+
+    while (!disposed) {
+      // 1. Flush concurrent scheduler + nextTick
+      if (concurrentCore.whenIdle) {
+        const ok = await raceWithDeadline(concurrentCore.whenIdle());
+        if (!ok || disposed) break;
+      }
+      const tickOk = await raceWithDeadline(nextTick());
+      if (!tickOk || disposed) break;
+
+      // 2. Check router navigation, fetchers, proceeding blockers, view transitions
+      const snap = computePending();
+      if (!snap.hasBlockingWork) {
+        // 3. Drain ScrollRestoration microtask flush & re-verify
+        const scrollOk = await raceWithDeadline(flushScrollRestoration());
+        if (!scrollOk || disposed) break;
+        const afterScroll = computePending();
+        if (!afterScroll.hasBlockingWork) {
+          if (afterScroll.blocked) {
+            return {
+              settled: true,
+              blocked: true,
+              reason: 'Navigation intercepted by an active useBlocker.',
+              pending: afterScroll.pending,
+            };
+          }
+          return { settled: true };
+        }
+      }
+
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+
+      await new Promise<void>(resolve => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(pollTimer);
+          stableCheckListeners.delete(finish);
+          resolve();
+        };
+        stableCheckListeners.add(finish);
+        const pollTimer = setTimeout(finish, Math.min(16, remaining));
+      });
+    }
+
+    if (disposed) {
+      return { settled: true };
+    }
+
+    const finalSnap = computePending();
+    const parts: string[] = [];
+    if (finalSnap.pending.concurrentPending) parts.push('lithent-concurrent');
+    if (finalSnap.pending.navigationState)
+      parts.push(`navigation=${finalSnap.pending.navigationState}`);
+    if (finalSnap.pending.fetchers?.length)
+      parts.push(`fetchers=${finalSnap.pending.fetchers.length}`);
+    if (finalSnap.pending.blockers?.length)
+      parts.push(`blockers=${finalSnap.pending.blockers.length}`);
+    if (finalSnap.pending.viewTransitionActive) parts.push('viewTransition');
+
+    return {
+      settled: false,
+      ...(finalSnap.blocked ? { blocked: true } : {}),
+      reason: `Lithent did not settle within ${timeoutMs}ms${parts.length ? ` (pending: ${parts.join(', ')})` : ''}.`,
+      pending: finalSnap.pending,
+    };
+  };
+
+  const captureTurnTrace = (): LithentAdapterTraceSnapshot => {
+    const routerSummary =
+      router && !isRouterDisposed(router)
+        ? {
+            location: createPath(router.state.location),
+            navigationState: router.state.navigation.state,
+            inFlightFetchers: readInFlightFetchers(router),
+            blockers: readBlockers(router),
+            viewTransitionActive: vtHandle.isActive(),
+          }
+        : undefined;
+
+    return {
+      recentRenews: renews.slice(),
+      pendingConcurrent: Boolean(concurrentCore.hasPending?.()),
+      ...(routerSummary ? { router: routerSummary } : {}),
+      ...(lastTurnTrace ? { lastTurnTrace } : {}),
+    };
+  };
+
+  const adapter: LithentAxtapeAdapter = {
+    name: 'lithent',
+    waitForStable,
+    captureTurnTrace,
+  };
+
+  const callSemanticAction = async (
+    name: string,
+    args: Record<string, unknown> = {},
+    callOptions: CallSemanticActionOptions = {}
+  ): Promise<{ result: ToolCallResult; trace: LithentTurnTrace }> => {
+    const t0 = Date.now();
+    const readOnly = callOptions.readOnly ?? defaultReadOnly;
+
+    if (disposed) {
+      const result: ToolCallResult = {
+        ok: false,
+        error: {
+          code: 'REJECTED',
+          message: 'Lithent axtape connection has been disposed.',
+        },
+      };
+      const trace: LithentTurnTrace = {
+        tool: { name, ok: false, error: result.error },
+        durationMs: 0,
+        settled: true,
+        renews: [],
+      };
+      return { result, trace };
+    }
+
+    if (!bridge) {
+      const result: ToolCallResult = {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message:
+            'No AgentBridge was provided to connectLithentAxtape({ bridge }).',
+        },
+      };
+      const trace: LithentTurnTrace = {
+        tool: { name, ok: false, error: result.error },
+        durationMs: 0,
+        settled: true,
+        renews: [],
+      };
+      return { result, trace };
+    }
+
+    if (readOnly) {
+      const result: ToolCallResult = {
+        ok: false,
+        error: {
+          code: 'REJECTED',
+          message: `Tool "${name}" blocked because readOnly mode is enabled.`,
+        },
+      };
+      const trace: LithentTurnTrace = {
+        tool: { name, ok: false, error: result.error },
+        durationMs: Date.now() - t0,
+        settled: true,
+        renews: [],
+      };
+      lastTurnTrace = trace;
+      return { result, trace };
+    }
+
+    const beforeLocation =
+      router && !isRouterDisposed(router)
+        ? createPath(router.state.location)
+        : undefined;
+    const beforeBlockedSigs =
+      router && !isRouterDisposed(router)
+        ? blockedSignature(readBlockers(router))
+        : [];
+    const beforeState = bridge.getState();
+    const startTotalRenews = totalRenewCount;
+
+    const actionToken: ActionToken = { label: `agent:${name}` };
+    activeActionStack.push(actionToken);
+    let result: ToolCallResult;
+    let stable: LithentStableResult;
+    try {
+      result = await bridge.callTool(name, args);
+      stable = await waitForStable(callOptions.timeoutMs ?? defaultTimeoutMs);
+    } finally {
+      const idx = activeActionStack.lastIndexOf(actionToken);
+      if (idx >= 0) activeActionStack.splice(idx, 1);
+    }
+
+    const afterState = bridge.getState();
+    const turnCount = Math.min(
+      totalRenewCount - startTotalRenews,
+      renews.length
+    );
+    const turnRenews = turnCount > 0 ? renews.slice(-turnCount) : [];
+
+    let routerTrace: LithentRouterTurnSnapshot | undefined;
+    if (router && !isRouterDisposed(router)) {
+      const afterLocation = createPath(router.state.location);
+      const blockers = readBlockers(router);
+      const afterBlockedSigs = blockedSignature(blockers);
+      routerTrace = {
+        before: beforeLocation ?? afterLocation,
+        after: afterLocation,
+        navigated:
+          beforeLocation !== undefined && beforeLocation !== afterLocation,
+        navigationState: router.state.navigation.state,
+        blockerIntercepted: hasNewlyBlockedEntry(
+          beforeBlockedSigs,
+          afterBlockedSigs
+        ),
+        blockers,
+        inFlightFetchers: readInFlightFetchers(router),
+        viewTransitionActive: vtHandle.isActive(),
+        actionData: router.state.actionData
+          ? (safeSnapshot(router.state.actionData) as Record<string, unknown>)
+          : null,
+        errors: router.state.errors
+          ? (safeSnapshot(router.state.errors) as Record<string, unknown>)
+          : null,
+      };
+    }
+
+    const trace: LithentTurnTrace = {
+      tool: {
+        name,
+        ok: result.ok,
+        ...(result.ok
+          ? { value: safeSnapshot(result.value) }
+          : { error: safeSnapshot(result.error) }),
+      },
+      durationMs: Date.now() - t0,
+      settled: stable.settled,
+      ...(stable.blocked ? { blocked: true } : {}),
+      ...(stable.reason ? { reason: stable.reason } : {}),
+      ...(stable.pending ? { pending: stable.pending } : {}),
+      ...(routerTrace ? { router: routerTrace } : {}),
+      agentStateDiff: diffAgentState(beforeState, afterState),
+      renews: turnRenews,
+    };
+
+    lastTurnTrace = trace;
+    return { result, trace };
+  };
+
+  let unregisterAxtape: (() => void) | null = null;
+  let attachRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const tryRegisterWithAxtape = (attemptsLeft: number) => {
+    if (disposed || unregisterAxtape || typeof window === 'undefined') return;
+    const win = window as unknown as WindowWithAxtape;
+    if (typeof win.__AXTAPE__?.registerAdapter === 'function') {
+      unregisterAxtape = win.__AXTAPE__.registerAdapter(adapter);
+      return;
+    }
+    if (attemptsLeft > 0) {
+      attachRetryTimer = setTimeout(() => {
+        attachRetryTimer = null;
+        tryRegisterWithAxtape(attemptsLeft - 1);
+      }, 50);
+    }
+  };
+
+  if (options.autoRegister !== false) {
+    tryRegisterWithAxtape(40);
+  }
+
+  const exposeGlobal = options.exposeGlobalHandle !== false;
+
+  const connection: LithentAxtapeConnection = {
+    get active() {
+      return !disposed;
+    },
+    adapter,
+    router,
+    bridge,
+    waitForStable,
+    callSemanticAction,
+    getLatestTrace: () => lastTurnTrace,
+    clear: () => {
+      renews.length = 0;
+      lastTurnTrace = null;
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      if (attachRetryTimer !== null) {
+        clearTimeout(attachRetryTimer);
+        attachRetryTimer = null;
+      }
+      unregisterAxtape?.();
+      unregisterAxtape = null;
+      unsubRouter();
+      releaseRouterDispose();
+      vtHandle.release();
+      if (router) reasonProviders.delete(routerReasonProvider);
+      releaseRenew();
+      // Wake any active waitForStable callers before clearing listeners so pollTimers clear immediately
+      notifyStableCheck();
+      stableCheckListeners.clear();
+      if (exposeGlobal) {
+        const idx = globalHandleStack.lastIndexOf(connection);
+        if (idx >= 0) globalHandleStack.splice(idx, 1);
+        syncGlobalHandle();
+      }
+    },
+  };
+
+  if (exposeGlobal && typeof window !== 'undefined') {
+    globalHandleStack.push(connection);
+    syncGlobalHandle();
+  }
+
+  return connection;
+};
+
+const OPT_KEYS = [
+  'router',
+  'bridge',
+  'autoRegister',
+  'exposeGlobalHandle',
+  'traceRenews',
+  'defaultTimeoutMs',
+  'maxRenews',
+  'readOnly',
+  'allowInProd',
+] as const;
+
+/**
+ * Declarative dev-only wrapper around `connectLithentAxtape`.
+ * Automatically resolves the nearest `RouterProvider` and `AgentScope` when omitted.
+ * Renders nothing and is a no-op during SSR or when `NODE_ENV === 'production'`.
+ */
+export const LithentAxtape = /*#__PURE__*/ mount<LithentAxtapeProps>(
+  (_renew, props) => {
+    const key = getComponentKey() as CompKey;
+    const context = currentContext();
+    const scopeBridge = useAgentBridge();
+    let conn: LithentAxtapeConnection | undefined;
+
+    const attach = () => {
+      conn?.dispose();
+      conn = undefined;
+      if (typeof window === 'undefined') return;
+      const router =
+        props.router ?? context?.router ?? componentRouter(key) ?? undefined;
+      conn = connectLithentAxtape({
+        ...props,
+        router,
+        bridge: props.bridge ?? scopeBridge,
+      });
+    };
+
+    updateCallback(
+      () => attach,
+      () => OPT_KEYS.map(k => props[k])
+    );
+
+    mountCallback(() => {
+      attach();
+      return () => {
+        conn?.dispose();
+        conn = undefined;
+      };
+    });
+
+    return () => Fragment({});
+  }
+);

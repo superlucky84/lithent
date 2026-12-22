@@ -50,6 +50,16 @@
         "default": "./dist/agent.cjs"
       }
     },
+    "./axtape": {
+      "import": {
+        "types": "./dist/axtape.d.ts",
+        "default": "./dist/axtape.mjs"
+      },
+      "require": {
+        "types": "./dist/axtape.d.cts",
+        "default": "./dist/axtape.cjs"
+      }
+    },
     "./routes": {
       "import": {
         "types": "./dist/routes.d.ts",

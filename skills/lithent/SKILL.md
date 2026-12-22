@@ -557,7 +557,7 @@ import { renderToString, hydration } from 'lithent/ssr';
 // Custom Elements
 import { defineElement, emit } from 'lithent/element';
 
-// AI agents
+// AI agents & dev-only axtape adapter
 import {
   agentAction,
   agentState,
@@ -566,6 +566,7 @@ import {
   useAgentBridge,
   connectWebMCP,
 } from 'lithent/agent';
+import { LithentAxtape, connectLithentAxtape } from '@lithent/router/axtape';
 
 // Generative UI widgets
 import { mountLive, defineLiveElement } from 'lithent/live';
@@ -584,5 +585,5 @@ import { lTag } from 'lithent/tag';
 ## Additional materials (optional)
 
 - `constraints/` (rules, mistakes, troubleshooting)
-- `reference/` (props types, children types, lstore inference, events, concurrent, element, agent, live, test, router)
+- `reference/` (props types, children types, lstore inference, events, concurrent, element, agent, axtape, live, test, router)
 - `examples/` (quick examples)
