@@ -1,0 +1,130 @@
+# DESIGN — `vite-agent-mcp` (`@lithent/lithent-vite` Dev-Server MCP Bridge)
+
+[요구사항](./REQUIREMENTS.md) · [구현 계획](./IMPLEMENT.md) · [수동 검증](./MANUAL_TEST_CHECKLIST.md)
+
+---
+
+## 1. 아키텍처 개요
+
+```text
+Local AI Agent (Claude Code / Codex / Cursor / Antigravity)
+   │  (A) Streamable HTTP: POST http://127.0.0.1:<port>/__lithent_mcp
+   │  (B) stdio CLI: npx lithent-agent-mcp --url http://127.0.0.1:<port>/__lithent_mcp
+   ▼
+┌────────────────────────────────────────────────────────────────────┐
+│  @lithent/lithent-vite (apply: 'serve' — dev-only, 0 B in prod)    │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │ server.middlewares: /__lithent_mcp (JSON-RPC 2.0 MCP Server) │  │
+│  │  • Loopback remoteAddress + Origin + Host + 1 MiB body guard │  │
+│  │  • Server-side readOnly enforcement                          │  │
+│  │  • Multi-tab ClientRegistry + RPC correlation + timeout      │  │
+│  └──────────────────────────┬───────────────────────────────────┘  │
+│                             │ server.ws (Vite HMR WebSocket)       │
+│                             │ works in standalone & middlewareMode │
+└─────────────────────────────┼──────────────────────────────────────┘
+                              ▼
+┌────────────────────────────────────────────────────────────────────┐
+│  Browser Tab (virtual module injected via transformIndexHtml)      │
+│  • import.meta.hot.on('lithent:agent-mcp:rpc', ...)                │
+│  • import.meta.hot.send('lithent:agent-mcp:hello|event|result|bye')│
+│  • Dynamic bridge discovery (supports async router.ready() init):  │
+│      1. window.__LITHENT_AXTAPE__ (#182: bridge + callSemanticAction│
+│         + getLatestTrace + adapter.captureTurnTrace)               │
+│      2. window.__lithentAgentBridge (or configured bridgeGlobal)   │
+│      3. window.__LITHENT_AGENT_MCP__.registerBridge(bridge)        │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 2. 설계 결정 (`DC-*`)
+
+### DC-1 (Standalone Vite & Express `middlewareMode: true` 단일 전송 계층)
+- **배경**: `createLithent/agent-app/server.js`와 `createLithent/express/server.js`는 `createServer({ server: { middlewareMode: true }, appType: 'custom' })`로 Vite를 생성해 `app.use(vite.middlewares)`와 `vite.transformIndexHtml(req.originalUrl, html)`만 호출한다. 이 모드에서 `server.httpServer`는 `null`이다.
+- **결정**:
+  - `server.httpServer.on('upgrade', ...)` 같은 자체 WebSocket 업그레이드를 사용하지 않는다.
+  - 대신 Vite가 두 모드 모두에서 제공하는 `server.ws` (`NormalizedHotChannel` / `WebSocketServer`) + 브라우저 `import.meta.hot` 커스텀 이벤트를 RPC 전송 계층으로 사용한다.
+  - HTTP MCP 엔드포인트는 `server.middlewares.use(endpointPath, ...)`에 등록해 standalone Vite 서버와 Express `app.use(vite.middlewares)` 양쪽에서 `server.js` 수정 없이 동일하게 서빙한다.
+  - 브라우저 개발 클라이언트는 `transformIndexHtml` 훅이 `<script type="module" src="/@lithent-agent-mcp/client"></script>` 태그를 주입하고, `resolveId`/`load` 훅이 가상 모듈(`\0virtual:lithent-agent-mcp/client`)을 반환한다.
+
+### DC-2 (엄격한 개발 전용 `apply: 'serve'` 및 0 B 프로덕션 보장)
+- **결정**:
+  - `lithentAgentMcpPlugin(options?)`는 `apply: 'serve'`를 선언한다.
+  - `lithentVitePlugin({ agentMcp })`에서 `agentMcp`가 `true` 또는 옵션 객체일 때만 `lithentAgentMcpPlugin(...)`을 플러그인 배열에 추가한다. 기본값은 `false`(opt-in)이다.
+  - `vite build` 실행 시 `apply: 'serve'` 플러그인은 Vite 파이프라인에서 제외되므로 가상 모듈 코드·미들웨어·브릿지 코드가 프로덕션 번들에 0 B 포함된다.
+  - `lithent` 및 `lithent-concurrent` 코어 패키지는 일절 수정하지 않는다.
+
+### DC-3 (`#182` 인과 트레이스 우선 연동 + `AgentBridge` 독립 폴백)
+- **결정**: 브라우저 개발 클라이언트는 매 RPC 및 주기적/지연 어태치먼트 시점에 아래 우선순위로 브릿지와 `#182` 핸들을 동적 탐색한다 (`agent-app`처럼 `router.ready().then(() => initRouterAgent(router))`가 비동기로 실행되는 경우에도 자동 연결):
+  1. `window.__LITHENT_AXTAPE__` (`active === true`):
+     - `bridge`는 `axtape.bridge ?? fallbackBridge`.
+     - `callTool` 실행 시 `axtape.callSemanticAction(name, args, { timeoutMs, readOnly })`를 호출하여 `{ result, trace }` (`traceSource: 'axtape'`)를 반환한다.
+     - `getTrace` 요청 시 `axtape.getLatestTrace()`와 `axtape.adapter.captureTurnTrace()`를 반환한다.
+  2. 명시적 등록 브릿지(`window.__LITHENT_AGENT_MCP__.registerBridge(bridge)`) 또는 전역 변수(`window[bridgeGlobal]`, 기본 `'__lithentAgentBridge'`).
+     - `callTool` 실행 시 `readOnly`를 먼저 검사한 뒤 `bridge.callTool(name, args)`를 직접 호출하여 `confirm` 정책과 파라미터 검증을 그대로 거친다.
+     - 실행 전/후 `bridge.getState()`의 키 단위 diff(`added`, `removed`, `changed`)와 `durationMs`를 계산해 경량 폴백 `trace` (`traceSource: 'bridge'`)를 반환한다.
+- **라이브 구독 (`bridge.subscribe`)**: 브릿지가 탐색되면 `bridge.subscribe(event)`를 등록해 `tools-changed`/`state-changed` 발생 시 `lithent:agent-mcp:event` 메시지로 메타데이터(도구 개수, 변경된 상태 키, 타임스탬프)를 서버의 탭별 유한 링 버퍼(최대 20건)에 동기화한다. 브릿지 교체 또는 HMR dispose 시 기존 구독을 해제한다.
+
+### DC-4 (MCP 프로토콜 및 도구 스키마 — `lithent/agent` 집중)
+- **프로토콜**: JSON-RPC 2.0 기반 MCP (`protocolVersion: '2025-03-26'`, 요청 버전 협상 지원). 지원 메서드:
+  - `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`
+- **HTTP 전송 (`/__lithent_mcp`)**:
+  - `POST`: JSON-RPC 요청은 `200 application/json` 응답, `id`가 없는 notification은 `202` 빈 응답, JSON 파싱 오류는 `-32700` Parse Error 반환.
+  - `GET`: `Accept`에 `text/event-stream`이 포함되면 `405 Method Not Allowed`(무상태 Streamable HTTP 규약), 일반 `GET`이면 `{ ok: true, name, version, path, readOnly, clients }` 상태 JSON 반환.
+  - 그 외 HTTP 메서드는 `405`.
+- **5개 MCP 도구 (DOM 프로브 제외)**:
+  1. `lithent_list_clients` (`{}`)
+  2. `lithent_list_tools` (`{ clientId?: string }`)
+  3. `lithent_get_state` (`{ clientId?: string; includeEvents?: boolean }`)
+  4. `lithent_call_tool` (`{ name: string; args?: Record<string, unknown>; clientId?: string; timeoutMs?: number }`)
+  5. `lithent_get_trace` (`{ clientId?: string }`)
+- **결과 직렬화**: 모든 도구 응답은 `content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }]`와 함께 MCP `structuredContent: payload`를 포함하며, 도구 실행이 실패/거부되면 `isError: true`를 설정한다. 직렬화 시 순환 참조나 `BigInt`/`Error`가 있어도 안전하게 JSON 변환한다.
+
+### DC-5 (보안 경계: Loopback-Only + Origin/Host 검증 + `readOnly` + Body 상한)
+- **Loopback 검증**: `req.socket?.remoteAddress`만 검사한다 (`X-Forwarded-For`나 Express `trust proxy`는 무시). 허용 주소는 `127.0.0.1`, `::1`, `::ffff:127.0.0.1`뿐이며, `allowNonLocalhost: true`가 명시되지 않은 한 그 외 주소는 HTTP `403`으로 차단한다.
+- **`Origin` 검증**: `Origin` 헤더가 존재하면 URL 파싱 후 hostname이 `localhost`, `127.0.0.1`, `[::1]`/`::1`인 경우만 허용하고 그 외(브라우저 cross-origin CSRF)는 HTTP `403`으로 차단한다. (`Origin` 헤더가 없는 로컬 CLI/stdio 요청은 loopback TCP 검증으로 보호.)
+- **`Host` 검증 (DNS rebinding 차단)**: `Host` 헤더가 존재하면 hostname이 `localhost`, `127.0.0.1`, `[::1]`/`::1`인 경우만 허용하고 그 외는 HTTP `403`으로 차단한다.
+- **요청 크기 제한**: `maxBodyBytes`(기본 `1_048_576` = 1 MiB) 초과 시 스트림 읽기를 중단하고 HTTP `413` 반환.
+- **`readOnly` 강제**: `options.readOnly === true`이면 `lithent_call_tool` 호출 시 브라우저로 RPC를 전송하지 않고 즉시 `{ ok: false, readOnly: true, result: { ok: false, error: { code: 'REJECTED', message: '...' } }, trace: null }` (`isError: true`) 반환.
+
+### DC-6 (멀티탭 식별·HMR 재연결·대기 RPC 정리)
+- 브라우저 탭은 `sessionStorage.getItem('__lithent_agent_mcp_tab_id__')`로 탭 고유 `tabId`를 유지한다.
+- 서버는 `tabId`를 `clientId`로 사용하여 동일 탭의 HMR 재연결이나 페이지 리로드 시 기존 레코드의 `wsClient`를 교체한다. 이전 소켓에 묶여 있던 미완료 RPC는 즉시 `CLIENT_RECONNECTED` 에러로 정리하여 타임아웃 대기를 방지한다.
+- 소켓 `close` 이벤트 및 브라우저 `pagehide`/`import.meta.hot.dispose` 시 전송하는 `lithent:agent-mcp:bye`를 수신하면 해당 소켓이 현재 활성 소켓과 일치할 때만 레코드를 제거하고 대기 중인 RPC를 `CLIENT_DISCONNECTED`로 즉시 reject한다.
+- `clientId`가 생략되면 가장 최근에 활동(`lastSeenAt`)한 브릿지 보유 탭을 우선 선택하고, 브릿지 보유 탭이 없으면 가장 최근 연결 탭을 선택한다. 연결된 탭이 없으면 명확한 `NO_CLIENT` 에러를 반환한다.
+
+### DC-7 (얇은 stdio MCP 브릿지 & 무-Node-내장 코어 빌드 호환)
+- `packages/lithentVite/vite.config.ts`는 `src/index.ts`를 `es`, `umd`, `cjs` 3개 포맷으로 단일 엔트리 빌드한다 (`scripts/verify-release.mjs`가 ESM/CJS export 키 파리티와 타입 선언을 검증).
+- 따라서 `src/agentMcp.ts`와 `src/mcpStdio.ts`는 런타임 `node:*` import를 사용하지 않고(타입만 `import type` 사용, UUID는 `globalThis.crypto?.randomUUID?.()` + fallback, stdio 라인 파싱은 순수 버퍼링, HTTP 전송은 표준 `fetch` 주입 가능), 모든 포맷과 `.d.ts`/`.d.cts`가 경고 없이 빌드되도록 한다.
+- 별도 실행 가능한 CLI `packages/lithentVite/bin/lithent-agent-mcp.mjs`는 `../dist/index.mjs`에서 `createAgentMcpStdioHandler`를 가져와 `process.stdin`/`process.stdout`과 `--url`/`--port`/`--path` 인자를 연결한다 (`package.json`의 `bin` 및 `files`에 등록).
+
+---
+
+## 3. 공개 API 표면
+
+```ts
+export interface LithentAgentMcpOptions {
+  /** MCP Streamable HTTP endpoint path (default: '/__lithent_mcp') */
+  path?: string;
+  /** Reject all `lithent_call_tool` mutations at the bridge layer (default: false) */
+  readOnly?: boolean;
+  /** Default timeout in ms for browser RPC calls (default: 15000) */
+  callTimeoutMs?: number;
+  /** Window global fallback property name for AgentBridge (default: '__lithentAgentBridge') */
+  bridgeGlobal?: string;
+  /** Allow non-loopback HTTP access (default: false — loopback only) */
+  allowNonLocalhost?: boolean;
+  /** Max JSON-RPC HTTP body bytes (default: 1048576) */
+  maxBodyBytes?: number;
+}
+
+// 1) Opt-in option on existing plugin
+lithentVitePlugin({ agentMcp: true | LithentAgentMcpOptions })
+
+// 2) Standalone dev-only companion plugin
+lithentAgentMcpPlugin(options?: LithentAgentMcpOptions): Plugin
+
+// 3) Programmatic hub & stdio bridge helpers (also used by CLI & tests)
+createAgentMcpHub(options?: LithentAgentMcpOptions): AgentMcpHub
+createAgentMcpStdioHandler(options?: AgentMcpStdioOptions): AgentMcpStdioController
+```

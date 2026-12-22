@@ -1,0 +1,1683 @@
+import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createNodeHttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { build, createServer as createViteServer } from 'vite';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  createAgentBridge,
+  registerAgentState,
+  registerAgentTool,
+} from 'lithent/agent';
+import {
+  AGENT_MCP_VIRTUAL_URL,
+  AGENT_MCP_WS_EVENTS,
+  createAgentMcpHub,
+  generateAgentMcpClientCode,
+  isAllowedHostHeader,
+  isAllowedOriginHeader,
+  isLoopbackAddress,
+  lithentAgentMcpPlugin,
+  type AgentMcpHttpRequestLike,
+  type AgentMcpHttpResponseLike,
+  type AgentMcpWsChannelLike,
+  type AgentMcpWsClientLike,
+  type JsonRpcResponse,
+} from '../agentMcp';
+import { createAgentMcpStdioHandler } from '../mcpStdio';
+import { lithentVitePlugin } from '../plugin';
+
+class MockWsSocket extends EventEmitter {}
+
+class MockWsClient implements AgentMcpWsClientLike {
+  readonly socket = new MockWsSocket();
+  readonly sent: Array<{ event: string; payload: unknown }> = [];
+  private readonly handlers = new Map<
+    string,
+    Set<(payload: unknown) => void>
+  >();
+
+  send(event: string, payload?: unknown): void {
+    this.sent.push({ event, payload });
+    const listeners = this.handlers.get(event);
+    if (listeners) {
+      for (const fn of [...listeners]) {
+        fn(payload);
+      }
+    }
+  }
+
+  onServerEvent(event: string, listener: (payload: unknown) => void): void {
+    let set = this.handlers.get(event);
+    if (!set) {
+      set = new Set();
+      this.handlers.set(event, set);
+    }
+    set.add(listener);
+  }
+
+  offServerEvent(event: string, listener: (payload: unknown) => void): void {
+    this.handlers.get(event)?.delete(listener);
+  }
+
+  close(): void {
+    this.socket.emit('close');
+  }
+}
+
+class MockWsChannel implements AgentMcpWsChannelLike {
+  private readonly listeners = new Map<
+    string,
+    Set<(data: unknown, client: AgentMcpWsClientLike) => void>
+  >();
+
+  on(
+    event: string,
+    listener: (data: unknown, client: AgentMcpWsClientLike) => void
+  ): void {
+    let set = this.listeners.get(event);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(event, set);
+    }
+    set.add(listener);
+  }
+
+  off(event: string, listener: (...args: unknown[]) => void): void {
+    this.listeners
+      .get(event)
+      ?.delete(
+        listener as (data: unknown, client: AgentMcpWsClientLike) => void
+      );
+  }
+
+  emitFromClient(
+    event: string,
+    data: unknown,
+    client: AgentMcpWsClientLike
+  ): void {
+    const set = this.listeners.get(event);
+    if (!set) return;
+    for (const fn of [...set]) {
+      fn(data, client);
+    }
+  }
+}
+
+const createMockHttpCall = async (
+  hub: ReturnType<typeof createAgentMcpHub>,
+  options: {
+    method?: string;
+    url?: string;
+    headers?: Record<string, string>;
+    remoteAddress?: string;
+    body?: string;
+  }
+) => {
+  const reqEmitter = new EventEmitter();
+  const req: AgentMcpHttpRequestLike = {
+    method: options.method ?? 'POST',
+    url: options.url ?? '/__lithent_mcp',
+    headers: options.headers ?? { host: '127.0.0.1:5173' },
+    socket: {
+      remoteAddress:
+        'remoteAddress' in options ? options.remoteAddress : '127.0.0.1',
+    },
+    on(event, listener) {
+      reqEmitter.on(event, listener);
+      return reqEmitter;
+    },
+  };
+
+  const responseHeaders: Record<string, string> = {};
+  let responseBody = '';
+  const res: AgentMcpHttpResponseLike = {
+    statusCode: 200,
+    setHeader(name, value) {
+      responseHeaders[name.toLowerCase()] = value;
+    },
+    end(chunk?: string) {
+      if (chunk) responseBody += chunk;
+    },
+  };
+
+  const handledPromise = hub.handleHttpRequest(req, res);
+  if (options.body !== undefined) {
+    reqEmitter.emit('data', options.body);
+  }
+  reqEmitter.emit('end');
+
+  const handled = await handledPromise;
+  return {
+    handled,
+    status: res.statusCode,
+    headers: responseHeaders,
+    body: responseBody,
+    json: () => (responseBody ? JSON.parse(responseBody) : null),
+  };
+};
+
+interface BrowserHarness {
+  windowObj: Record<string, unknown>;
+  wsClient: MockWsClient;
+  dispose: () => void;
+  triggerWsReconnect: () => void;
+  triggerPageHide: () => void;
+}
+
+const mountGeneratedBrowserClient = (
+  wsChannel: MockWsChannel,
+  options: {
+    readOnly?: boolean;
+    bridgeGlobal?: string;
+    href?: string;
+    title?: string;
+    initialTabId?: string;
+  } = {}
+): BrowserHarness => {
+  const code = generateAgentMcpClientCode({
+    readOnly: options.readOnly ?? false,
+    bridgeGlobal: options.bridgeGlobal ?? '__lithentAgentBridge',
+  }).replace('import.meta.hot', '__hotArg__');
+
+  const wsClient = new MockWsClient();
+  const storageMap = new Map<string, string>();
+  if (options.initialTabId) {
+    storageMap.set('__lithent_agent_mcp_tab_id__', options.initialTabId);
+  }
+
+  const pageListeners = new Map<string, Set<() => void>>();
+  const disposeCallbacks: Array<() => void> = [];
+  const intervals = new Set<ReturnType<typeof setInterval>>();
+
+  const windowObj: Record<string, unknown> = {
+    location: { href: options.href ?? 'http://localhost:5173/dashboard' },
+    sessionStorage: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value);
+      },
+    },
+    addEventListener: (event: string, listener: () => void) => {
+      let set = pageListeners.get(event);
+      if (!set) {
+        set = new Set();
+        pageListeners.set(event, set);
+      }
+      set.add(listener);
+    },
+    removeEventListener: (event: string, listener: () => void) => {
+      pageListeners.get(event)?.delete(listener);
+    },
+    setInterval: (fn: () => void, ms: number) => {
+      const id = setInterval(fn, ms);
+      if (typeof id === 'object' && id !== null && 'unref' in id) {
+        (id as { unref?: () => void }).unref?.();
+      }
+      intervals.add(id);
+      return id;
+    },
+    clearInterval: (id: ReturnType<typeof setInterval>) => {
+      clearInterval(id);
+      intervals.delete(id);
+    },
+  };
+
+  const documentObj = { title: options.title ?? 'Lithent Dev App' };
+
+  const hot = {
+    on(event: string, listener: (payload: unknown) => void) {
+      wsClient.onServerEvent(event, listener);
+    },
+    off(event: string, listener: (payload: unknown) => void) {
+      wsClient.offServerEvent(event, listener);
+    },
+    send(event: string, payload: unknown) {
+      wsChannel.emitFromClient(event, payload, wsClient);
+    },
+    dispose(cb: () => void) {
+      disposeCallbacks.push(cb);
+    },
+  };
+
+  const runner = new Function('__hotArg__', 'window', 'document', code) as (
+    hotArg: typeof hot,
+    win: Record<string, unknown>,
+    doc: { title: string }
+  ) => void;
+  runner(hot, windowObj, documentObj);
+
+  return {
+    windowObj,
+    wsClient,
+    dispose: () => {
+      for (const cb of disposeCallbacks.splice(0, disposeCallbacks.length)) {
+        cb();
+      }
+      for (const id of intervals) {
+        clearInterval(id);
+      }
+      intervals.clear();
+    },
+    triggerWsReconnect: () => {
+      wsClient.send('vite:ws:connect', {});
+    },
+    triggerPageHide: () => {
+      for (const listener of pageListeners.get('pagehide') ?? []) {
+        listener();
+      }
+    },
+  };
+};
+
+describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0, tempDirs.length)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  describe('MCP JSON-RPC 2.0 protocol and tool surface', () => {
+    it('supports initialize, notifications/initialized, ping, and exposes only lithent/agent + #182 trace tools', async () => {
+      const hub = createAgentMcpHub();
+
+      const initRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-03-26' },
+      })) as JsonRpcResponse;
+      expect(initRes.error).toBeUndefined();
+      expect(initRes.result).toMatchObject({
+        protocolVersion: '2025-03-26',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'lithent-agent-mcp' },
+      });
+
+      const notifRes = await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        method: 'notifications/initialized',
+      });
+      expect(notifRes).toBeNull();
+
+      const pingRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'ping',
+      })) as JsonRpcResponse;
+      expect(pingRes.result).toEqual({});
+
+      const listRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/list',
+      })) as JsonRpcResponse;
+      const tools = (listRes.result as { tools: Array<{ name: string }> })
+        .tools;
+      expect(tools.map(t => t.name)).toEqual([
+        'lithent_list_clients',
+        'lithent_list_tools',
+        'lithent_get_state',
+        'lithent_call_tool',
+        'lithent_get_trace',
+      ]);
+      // Verify zero DOM probe duplication from @axtape/core.
+      expect(tools.some(t => t.name.includes('layout'))).toBe(false);
+      expect(tools.some(t => t.name.includes('scroll'))).toBe(false);
+
+      const unknownMethod = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'resources/list',
+      })) as JsonRpcResponse;
+      expect(unknownMethod.error?.code).toBe(-32601);
+
+      const unknownTool = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: { name: 'axtape_layout_audit', arguments: {} },
+      })) as JsonRpcResponse;
+      expect(unknownTool.error?.code).toBe(-32602);
+
+      hub.dispose();
+    });
+
+    it('validates lithent_call_tool parameters and handles JSON-RPC batches cleanly', async () => {
+      const hub = createAgentMcpHub();
+
+      const missingName = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'lithent_call_tool', arguments: {} },
+      })) as JsonRpcResponse;
+      expect(missingName.error?.code).toBe(-32602);
+
+      const badArgs = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'counter', args: ['not-an-object'] },
+        },
+      })) as JsonRpcResponse;
+      expect(badArgs.error?.code).toBe(-32602);
+
+      const batch = await createMockHttpCall(hub, {
+        body: JSON.stringify([
+          { jsonrpc: '2.0', id: 'a', method: 'ping' },
+          { jsonrpc: '2.0', method: 'notifications/initialized' },
+        ]),
+      });
+      expect(batch.status).toBe(200);
+      expect(batch.json()).toEqual([{ jsonrpc: '2.0', id: 'a', result: {} }]);
+
+      const invalidJson = await createMockHttpCall(hub, {
+        body: '{not-valid-json',
+      });
+      expect(invalidJson.status).toBe(400);
+      expect(invalidJson.json().error.code).toBe(-32700);
+
+      hub.dispose();
+    });
+  });
+
+  describe('security hardening (loopback, Origin, Host, body cap, readOnly)', () => {
+    it('validates loopback addresses, Host headers, and Origin headers strictly', () => {
+      expect(isLoopbackAddress('127.0.0.1')).toBe(true);
+      expect(isLoopbackAddress('::1')).toBe(true);
+      expect(isLoopbackAddress('::ffff:127.0.0.1')).toBe(true);
+      expect(isLoopbackAddress('192.168.0.10')).toBe(false);
+      expect(isLoopbackAddress(undefined)).toBe(false);
+
+      expect(isAllowedOriginHeader(undefined)).toBe(true);
+      expect(isAllowedOriginHeader('http://localhost:5173')).toBe(true);
+      expect(isAllowedOriginHeader('http://127.0.0.1:3000')).toBe(true);
+      expect(isAllowedOriginHeader('http://[::1]:3000')).toBe(true);
+      expect(isAllowedOriginHeader('https://evil.example')).toBe(false);
+      expect(isAllowedOriginHeader('http://localhost.evil.com')).toBe(false);
+      expect(isAllowedOriginHeader('http://user@localhost:5173')).toBe(false);
+      expect(isAllowedOriginHeader('http://localhost:5173/path')).toBe(false);
+      expect(isAllowedOriginHeader('null')).toBe(false);
+
+      expect(isAllowedHostHeader('localhost:5173')).toBe(true);
+      expect(isAllowedHostHeader('127.0.0.1:3000')).toBe(true);
+      expect(isAllowedHostHeader('[::1]:3000')).toBe(true);
+      expect(isAllowedHostHeader('evil.example:5173')).toBe(false);
+      expect(isAllowedHostHeader('127.0.0.1.evil.example')).toBe(false);
+      expect(isAllowedHostHeader('evil@localhost:5173')).toBe(false);
+      expect(isAllowedHostHeader('localhost/evil')).toBe(false);
+    });
+
+    it('rejects non-loopback remoteAddress, untrusted Origin/Host, oversized bodies, and SSE GET', async () => {
+      const hub = createAgentMcpHub({ maxBodyBytes: 64 });
+
+      const remoteDenied = await createMockHttpCall(hub, {
+        remoteAddress: '10.0.0.42',
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+      expect(remoteDenied.status).toBe(403);
+
+      const originDenied = await createMockHttpCall(hub, {
+        headers: {
+          host: '127.0.0.1:5173',
+          origin: 'https://attacker.example',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+      expect(originDenied.status).toBe(403);
+
+      const hostDenied = await createMockHttpCall(hub, {
+        headers: { host: 'rebinding.attacker.example:5173' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+      expect(hostDenied.status).toBe(403);
+
+      const tooLarge = await createMockHttpCall(hub, {
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'ping',
+          params: { pad: 'x'.repeat(200) },
+        }),
+      });
+      expect(tooLarge.status).toBe(413);
+
+      const sseGet = await createMockHttpCall(hub, {
+        method: 'GET',
+        headers: {
+          host: '127.0.0.1:5173',
+          accept: 'text/event-stream',
+        },
+      });
+      expect(sseGet.status).toBe(405);
+
+      const statusGet = await createMockHttpCall(hub, {
+        method: 'GET',
+        headers: { host: '127.0.0.1:5173' },
+      });
+      expect(statusGet.status).toBe(200);
+      expect(statusGet.json()).toMatchObject({
+        ok: true,
+        path: '/__lithent_mcp',
+        clients: 0,
+      });
+
+      hub.dispose();
+    });
+
+    it('blocks lithent_call_tool server-side in readOnly mode before any browser RPC', async () => {
+      const hub = createAgentMcpHub({ readOnly: true });
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+      const client = new MockWsClient();
+      ws.emitFromClient(
+        AGENT_MCP_WS_EVENTS.HELLO,
+        {
+          tabId: 'tab_ro',
+          url: 'http://localhost:5173/',
+          title: 'App',
+          hasBridge: true,
+          hasAxtape: false,
+          bridgeSource: 'global',
+          toolCount: 1,
+        },
+        client
+      );
+
+      const res = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'delete_all', args: {} },
+        },
+      })) as JsonRpcResponse;
+
+      const result = res.result as {
+        isError?: boolean;
+        structuredContent: {
+          readOnly: boolean;
+          result: { ok: boolean; error: { code: string } };
+        };
+      };
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent.readOnly).toBe(true);
+      expect(result.structuredContent.result.error.code).toBe('REJECTED');
+      // Crucially, zero WS messages were sent to the browser!
+      expect(client.sent).toHaveLength(0);
+
+      hub.dispose();
+    });
+  });
+
+  describe('multi-tab tracking, HMR reconnect, and disconnect cleanup', () => {
+    it('routes by clientId, prefers bridged tabs by default, replaces same tabId on reconnect, and rejects dangling RPCs', async () => {
+      const hub = createAgentMcpHub({ callTimeoutMs: 5000 });
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+
+      const tabNoBridge = new MockWsClient();
+      const tabBridgedV1 = new MockWsClient();
+      const tabBridgedV2 = new MockWsClient();
+
+      ws.emitFromClient(
+        AGENT_MCP_WS_EVENTS.HELLO,
+        {
+          tabId: 'tab_empty',
+          url: 'http://localhost:5173/about',
+          title: 'About',
+          hasBridge: false,
+          hasAxtape: false,
+          bridgeSource: 'none',
+          toolCount: 0,
+        },
+        tabNoBridge
+      );
+
+      ws.emitFromClient(
+        AGENT_MCP_WS_EVENTS.HELLO,
+        {
+          tabId: 'tab_main',
+          url: 'http://localhost:5173/tasks',
+          title: 'Tasks',
+          hasBridge: true,
+          hasAxtape: true,
+          bridgeSource: 'axtape',
+          toolCount: 3,
+        },
+        tabBridgedV1
+      );
+
+      const listClients = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'lithent_list_clients', arguments: {} },
+      })) as JsonRpcResponse;
+      const listPayload = (
+        listClients.result as {
+          structuredContent: {
+            defaultClientId: string;
+            clients: Array<{ clientId: string }>;
+          };
+        }
+      ).structuredContent;
+      expect(listPayload.defaultClientId).toBe('tab_main');
+      expect(listPayload.clients).toHaveLength(2);
+
+      // Start an in-flight RPC on tabBridgedV1, then reconnect same tabId on tabBridgedV2.
+      const pendingCall = hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_get_state',
+          arguments: { clientId: 'tab_main' },
+        },
+      });
+
+      ws.emitFromClient(
+        AGENT_MCP_WS_EVENTS.HELLO,
+        {
+          tabId: 'tab_main',
+          url: 'http://localhost:5173/tasks?reloaded=1',
+          title: 'Tasks',
+          hasBridge: true,
+          hasAxtape: true,
+          bridgeSource: 'axtape',
+          toolCount: 3,
+        },
+        tabBridgedV2
+      );
+
+      const reconnectRes = (await pendingCall) as JsonRpcResponse;
+      expect(
+        (
+          reconnectRes.result as {
+            isError: boolean;
+            structuredContent: { error: { code: string } };
+          }
+        ).structuredContent.error.code
+      ).toBe('CLIENT_RECONNECTED');
+      expect(hub.listClients()).toHaveLength(2);
+
+      // Closing the OLD socket must not remove the newly reconnected tab_main.
+      tabBridgedV1.close();
+      expect(hub.listClients().map(c => c.clientId)).toContain('tab_main');
+
+      // Start a new RPC on tabBridgedV2 and disconnect it -> immediate CLIENT_DISCONNECTED.
+      const disconnectCall = hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_get_state',
+          arguments: { clientId: 'tab_main' },
+        },
+      });
+      tabBridgedV2.close();
+
+      const disconnectRes = (await disconnectCall) as JsonRpcResponse;
+      expect(
+        (
+          disconnectRes.result as {
+            isError: boolean;
+            structuredContent: { error: { code: string } };
+          }
+        ).structuredContent.error.code
+      ).toBe('CLIENT_DISCONNECTED');
+      expect(hub.listClients().map(c => c.clientId)).toEqual(['tab_empty']);
+
+      // Explicit unknown clientId reports CLIENT_NOT_FOUND cleanly.
+      const missingRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_list_tools',
+          arguments: { clientId: 'tab_missing' },
+        },
+      })) as JsonRpcResponse;
+      expect(
+        (
+          missingRes.result as {
+            isError: boolean;
+            structuredContent: { error: { code: string } };
+          }
+        ).structuredContent.error.code
+      ).toBe('CLIENT_NOT_FOUND');
+
+      hub.dispose();
+    });
+  });
+
+  describe('generated browser client with lithent/agent + #182 causal traces', () => {
+    it('bridges window.__lithentAgentBridge, respects confirm policies, records subscribe events, and computes agentStateDiff', async () => {
+      const hub = createAgentMcpHub();
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+
+      const browser = mountGeneratedBrowserClient(ws, {
+        initialTabId: 'tab_agent_bridge',
+        href: 'http://localhost:3000/tasks',
+      });
+
+      const bridge = createAgentBridge();
+      let count = 1;
+      const deleteSpy = vi.fn(() => {
+        count = 0;
+        bridge.notifyStateChange('count');
+        return { cleared: true };
+      });
+
+      registerAgentState(bridge, 'count', () => count);
+      registerAgentTool(bridge, {
+        name: 'increment',
+        description: 'Increment counter',
+        params: { delta: { type: Number, required: true } },
+        run: ({ delta }) => {
+          count += delta;
+          bridge.notifyStateChange('count');
+          return { count };
+        },
+      });
+      registerAgentTool(bridge, {
+        name: 'reset_all',
+        description: 'Reset counter to zero',
+        confirm: true,
+        run: deleteSpy,
+      });
+
+      // Simulate asynchronous late attachment (like createLithent/agent-app after router.ready()).
+      browser.windowObj.__lithentAgentBridge = bridge;
+
+      const listToolsRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'lithent_list_tools', arguments: {} },
+      })) as JsonRpcResponse;
+      const toolsPayload = (
+        listToolsRes.result as {
+          structuredContent: {
+            bridgeSource: string;
+            tools: Array<{ name: string; requiresConfirm?: boolean }>;
+          };
+        }
+      ).structuredContent;
+      expect(toolsPayload.bridgeSource).toBe('global');
+      expect(toolsPayload.tools).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'increment' }),
+          expect.objectContaining({ name: 'reset_all', requiresConfirm: true }),
+        ])
+      );
+
+      // confirm: true rejected when handler returns false -> run() never called.
+      bridge.setConfirmHandler(async () => false);
+      const rejectedCall = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'reset_all', args: {} },
+        },
+      })) as JsonRpcResponse;
+      const rejectedPayload = rejectedCall.result as {
+        isError: boolean;
+        structuredContent: {
+          traceSource: string;
+          result: { ok: boolean; error: { code: string } };
+        };
+      };
+      expect(rejectedPayload.isError).toBe(true);
+      expect(rejectedPayload.structuredContent.result.error.code).toBe(
+        'REJECTED'
+      );
+      expect(deleteSpy).not.toHaveBeenCalled();
+
+      // Normal tool execution computes agentStateDiff and triggers bridge.subscribe event.
+      const incCall = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'increment', args: { delta: 4 } },
+        },
+      })) as JsonRpcResponse;
+      const incPayload = incCall.result as {
+        isError?: boolean;
+        structuredContent: {
+          traceSource: string;
+          result: { ok: boolean; value: { count: number } };
+          trace: {
+            agentStateDiff: {
+              changed: Record<string, { before: unknown; after: unknown }>;
+            };
+          };
+        };
+      };
+      expect(incPayload.isError).toBeUndefined();
+      expect(incPayload.structuredContent.traceSource).toBe('bridge');
+      expect(incPayload.structuredContent.result).toEqual({
+        ok: true,
+        value: { count: 5 },
+      });
+      expect(incPayload.structuredContent.trace.agentStateDiff.changed).toEqual(
+        {
+          count: { before: 1, after: 5 },
+        }
+      );
+
+      // Approved confirm: true executes cleanly.
+      bridge.setConfirmHandler(async () => true);
+      const approvedCall = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'reset_all', args: {} },
+        },
+      })) as JsonRpcResponse;
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          approvedCall.result as {
+            structuredContent: { result: { ok: boolean; value: unknown } };
+          }
+        ).structuredContent.result
+      ).toEqual({ ok: true, value: { cleared: true } });
+
+      // lithent_get_state returns updated state + recorded bridge subscribe events.
+      const stateRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: { name: 'lithent_get_state', arguments: {} },
+      })) as JsonRpcResponse;
+      const statePayload = (
+        stateRes.result as {
+          structuredContent: {
+            state: Record<string, unknown>;
+            recentEvents: Array<{ type: string; name?: string }>;
+          };
+        }
+      ).structuredContent;
+      expect(statePayload.state).toEqual({ count: 0 });
+      expect(
+        statePayload.recentEvents.some(
+          ev => ev.type === 'state-changed' && ev.name === 'count'
+        )
+      ).toBe(true);
+
+      // Without #182, lithent_get_trace reports hasAxtape: false with guidance hint.
+      const traceRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 6,
+        method: 'tools/call',
+        params: { name: 'lithent_get_trace', arguments: {} },
+      })) as JsonRpcResponse;
+      expect(
+        (
+          traceRes.result as {
+            structuredContent: { hasAxtape: boolean; hint: string };
+          }
+        ).structuredContent
+      ).toMatchObject({
+        hasAxtape: false,
+        hint: expect.stringContaining('@lithent/router/axtape'),
+      });
+
+      // Disposing HMR module unregisters tab cleanly via bye.
+      browser.dispose();
+      expect(hub.listClients()).toHaveLength(0);
+
+      bridge.dispose();
+      hub.dispose();
+    });
+
+    it('coordinates with #182 window.__LITHENT_AXTAPE__ to return router/blocker/actionData/renew causal traces', async () => {
+      const hub = createAgentMcpHub();
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+
+      const bridge = createAgentBridge();
+      registerAgentTool(bridge, {
+        name: 'router_navigate',
+        description: 'Navigate router',
+        params: { to: { type: String, required: true } },
+        run: ({ to }) => ({ to }),
+      });
+
+      const sampleTrace = {
+        tool: { name: 'router_navigate', ok: true, value: { to: '/settings' } },
+        durationMs: 14,
+        settled: true,
+        blocked: true,
+        router: {
+          before: '/tasks',
+          after: '/tasks',
+          navigated: false,
+          navigationState: 'idle',
+          blockerIntercepted: true,
+          blockers: [{ state: 'blocked', destination: '/settings' }],
+          inFlightFetchers: [],
+          viewTransitionActive: false,
+          actionData: { draftSaved: false },
+          errors: null,
+        },
+        agentStateDiff: {
+          added: [],
+          removed: [],
+          changed: { route: { before: '/tasks', after: '/tasks' } },
+        },
+        renews: [
+          {
+            t: 1234,
+            component: 'LeaveGuardModal',
+            reason: 'action:router_navigate',
+          },
+        ],
+      };
+
+      const callSemanticAction = vi.fn(async () => ({
+        result: { ok: true as const, value: { to: '/settings' } },
+        trace: sampleTrace,
+      }));
+
+      const browser = mountGeneratedBrowserClient(ws, {
+        initialTabId: 'tab_axtape',
+        href: 'http://localhost:3000/tasks',
+      });
+      browser.windowObj.__LITHENT_AXTAPE__ = {
+        active: true,
+        bridge,
+        callSemanticAction,
+        getLatestTrace: () => sampleTrace,
+        adapter: {
+          name: 'lithent',
+          captureTurnTrace: () => ({
+            recentRenews: sampleTrace.renews,
+            pendingConcurrent: false,
+            router: {
+              location: '/tasks',
+              navigationState: 'idle',
+              inFlightFetchers: [],
+              blockers: sampleTrace.router.blockers,
+              viewTransitionActive: false,
+            },
+            lastTurnTrace: sampleTrace,
+          }),
+        },
+      };
+
+      const callRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: {
+            name: 'router_navigate',
+            args: { to: '/settings' },
+            timeoutMs: 3000,
+          },
+        },
+      })) as JsonRpcResponse;
+
+      // C-3: must NOT pass readOnly: false, so axtape's own readOnly policy stays intact.
+      expect(callSemanticAction).toHaveBeenCalledWith(
+        'router_navigate',
+        { to: '/settings' },
+        { timeoutMs: 3000 }
+      );
+      const payload = (
+        callRes.result as {
+          structuredContent: {
+            traceSource: string;
+            hasAxtape: boolean;
+            trace: typeof sampleTrace;
+          };
+        }
+      ).structuredContent;
+      expect(payload.traceSource).toBe('axtape');
+      expect(payload.hasAxtape).toBe(true);
+      expect(payload.trace.router.blockerIntercepted).toBe(true);
+      expect(payload.trace.router.actionData).toEqual({ draftSaved: false });
+      expect(payload.trace.renews[0].component).toBe('LeaveGuardModal');
+
+      const getTraceRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'lithent_get_trace', arguments: {} },
+      })) as JsonRpcResponse;
+      const getTraceContent = getTraceRes.result as {
+        content: Array<{ text: string }>;
+        structuredContent: {
+          hasAxtape: boolean;
+          latestTrace: typeof sampleTrace;
+          snapshot: {
+            pendingConcurrent: boolean;
+            lastTurnTrace: typeof sampleTrace;
+            recentRenews: typeof sampleTrace.renews;
+          };
+        };
+      };
+      // C-2: shared references between latestTrace and snapshot must NOT become "[Circular]".
+      expect(getTraceContent.structuredContent).toMatchObject({
+        hasAxtape: true,
+        latestTrace: sampleTrace,
+        snapshot: {
+          pendingConcurrent: false,
+          lastTurnTrace: sampleTrace,
+          recentRenews: sampleTrace.renews,
+        },
+      });
+      expect(getTraceContent.content[0].text).not.toContain('[Circular]');
+
+      browser.dispose();
+      bridge.dispose();
+      hub.dispose();
+    });
+  });
+
+  describe('real Vite 8 integration: standalone, Express middlewareMode, prod 0 B, and stdio bridge', () => {
+    const createTempApp = () => {
+      const dir = mkdtempSync(join(tmpdir(), 'lithent-vite-mcp-'));
+      tempDirs.push(dir);
+      writeFileSync(
+        join(dir, 'index.html'),
+        '<!doctype html><html><head><title>App</title></head><body><div id="app"></div><script type="module" src="/main.js"></script></body></html>'
+      );
+      writeFileSync(
+        join(dir, 'main.js'),
+        'export const appTitle = "Lithent Prod Safe"; document.title = appTitle;\n'
+      );
+      return dir;
+    };
+
+    it('works in standalone Vite dev server and serves /__lithent_mcp + stdio bridge over real HTTP', async () => {
+      const root = createTempApp();
+      const server = await createViteServer({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        server: {
+          host: '127.0.0.1',
+          port: 0,
+        },
+        plugins: [lithentVitePlugin({ agentMcp: true })],
+      });
+
+      try {
+        await server.listen();
+        const address = server.httpServer?.address() as AddressInfo;
+        const baseUrl = `http://127.0.0.1:${address.port}`;
+
+        const html = await server.transformIndexHtml(
+          '/',
+          '<html><head></head><body></body></html>'
+        );
+        expect(html).toContain(AGENT_MCP_VIRTUAL_URL);
+
+        const transformed = await server.transformRequest(
+          AGENT_MCP_VIRTUAL_URL
+        );
+        expect(transformed?.code).toContain('lithent:agent-mcp:hello');
+        expect(transformed?.code).toContain('__LITHENT_AXTAPE__');
+
+        // Real HTTP MCP initialize & tools/list
+        const initHttp = await fetch(`${baseUrl}/__lithent_mcp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: { protocolVersion: '2025-03-26' },
+          }),
+        });
+        expect(initHttp.status).toBe(200);
+        const initJson = (await initHttp.json()) as JsonRpcResponse;
+        expect(initJson.result).toMatchObject({
+          serverInfo: { name: 'lithent-agent-mcp' },
+        });
+
+        // Untrusted Origin rejected over real HTTP
+        const evilOrigin = await fetch(`${baseUrl}/__lithent_mcp`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://evil.example',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' }),
+        });
+        expect(evilOrigin.status).toBe(403);
+
+        // Stdio MCP handler forwarding to live standalone Vite /__lithent_mcp
+        const stdin = new EventEmitter();
+        const stdoutLines: string[] = [];
+        const stdio = createAgentMcpStdioHandler({
+          url: `${baseUrl}/__lithent_mcp`,
+          input: stdin,
+          output: {
+            write: chunk => {
+              stdoutLines.push(chunk);
+            },
+          },
+        });
+
+        stdin.emit('data', '{malformed-json\n');
+        stdin.emit(
+          'data',
+          `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`
+        );
+        stdin.emit(
+          'data',
+          `${JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'tools/list' })}\n`
+        );
+        stdin.emit('end');
+        await stdio.whenClosed();
+
+        const parsedOutputs = stdoutLines.map(line => JSON.parse(line));
+        expect(parsedOutputs).toHaveLength(2);
+        expect(parsedOutputs[0].error.code).toBe(-32700);
+        expect(parsedOutputs[1].id).toBe(10);
+        expect(
+          parsedOutputs[1].result.tools.map((t: { name: string }) => t.name)
+        ).toContain('lithent_call_tool');
+      } finally {
+        await server.close();
+      }
+    });
+
+    it('works in Express-style middlewareMode: true (server.httpServer === null) without server.js changes', async () => {
+      const root = createTempApp();
+      const vite = await createViteServer({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        appType: 'custom',
+        server: {
+          middlewareMode: true,
+          hmr: false,
+        },
+        plugins: [lithentAgentMcpPlugin({ readOnly: true })],
+      });
+
+      expect(vite.httpServer).toBeNull();
+
+      const httpServer = createNodeHttpServer((req, res) => {
+        vite.middlewares(req, res, () => {
+          res.statusCode = 404;
+          res.end('Not found');
+        });
+      });
+
+      await new Promise<void>(resolve =>
+        httpServer.listen(0, '127.0.0.1', () => resolve())
+      );
+
+      try {
+        const address = httpServer.address() as AddressInfo;
+        const baseUrl = `http://127.0.0.1:${address.port}`;
+
+        const html = await vite.transformIndexHtml(
+          '/ssr-route',
+          '<html><head></head><body><div>SSR</div></body></html>'
+        );
+        expect(html).toContain(AGENT_MCP_VIRTUAL_URL);
+
+        const statusRes = await fetch(`${baseUrl}/__lithent_mcp`);
+        expect(statusRes.status).toBe(200);
+        expect(await statusRes.json()).toMatchObject({
+          ok: true,
+          readOnly: true,
+          clients: 0,
+        });
+
+        const callRes = await fetch(`${baseUrl}/__lithent_mcp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 99,
+            method: 'tools/call',
+            params: {
+              name: 'lithent_call_tool',
+              arguments: { name: 'router_navigate', args: { to: '/x' } },
+            },
+          }),
+        });
+        expect(callRes.status).toBe(200);
+        const callJson = (await callRes.json()) as JsonRpcResponse;
+        expect(
+          (
+            callJson.result as {
+              isError: boolean;
+              structuredContent: {
+                readOnly: boolean;
+                result: { error: { code: string } };
+              };
+            }
+          ).structuredContent.result.error.code
+        ).toBe('REJECTED');
+      } finally {
+        await new Promise<void>(resolve => httpServer.close(() => resolve()));
+        await vite.close();
+      }
+    });
+
+    it('emits 0 B of MCP bridge or virtual client code in production vite build', async () => {
+      const root = createTempApp();
+      const output = await build({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [lithentVitePlugin({ agentMcp: true })],
+        build: {
+          write: false,
+          minify: false,
+        },
+      });
+
+      const bundles = Array.isArray(output) ? output : [output];
+      const emittedTexts: string[] = [];
+      for (const item of bundles) {
+        if ('output' in item && Array.isArray(item.output)) {
+          for (const chunk of item.output) {
+            if (chunk.type === 'chunk') {
+              emittedTexts.push(chunk.code);
+            } else if (typeof chunk.source === 'string') {
+              emittedTexts.push(chunk.source);
+            }
+          }
+        }
+      }
+
+      const combined = emittedTexts.join('\n');
+      expect(combined).toContain('Lithent Prod Safe');
+      expect(combined).not.toContain('__lithent_mcp');
+      expect(combined).not.toContain('lithent:agent-mcp');
+      expect(combined).not.toContain('__LITHENT_AGENT_MCP__');
+      expect(combined).not.toContain(AGENT_MCP_VIRTUAL_URL);
+    });
+
+    it('handles pre-parsed Express req.body without hanging and supports registerBridge + circular/BigInt state', async () => {
+      const hub = createAgentMcpHub({ maxBodyBytes: 128 });
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+
+      // Simulate an Express app that mounted express.json() before vite.middlewares.
+      const preParsedReq: AgentMcpHttpRequestLike = {
+        method: 'POST',
+        url: '/__lithent_mcp',
+        headers: { host: '127.0.0.1:3000' },
+        socket: { remoteAddress: '127.0.0.1' },
+        readableEnded: true,
+        body: { jsonrpc: '2.0', id: 7, method: 'ping' },
+        on() {
+          return this;
+        },
+      };
+      let rawOut = '';
+      const preParsedRes: AgentMcpHttpResponseLike = {
+        statusCode: 200,
+        setHeader() {
+          return this;
+        },
+        end(chunk?: string) {
+          if (chunk) rawOut += chunk;
+        },
+      };
+      const handled = await hub.handleHttpRequest(preParsedReq, preParsedRes);
+      expect(handled).toBe(true);
+      expect(preParsedRes.statusCode).toBe(200);
+      expect(JSON.parse(rawOut)).toEqual({ jsonrpc: '2.0', id: 7, result: {} });
+
+      // Oversized pre-parsed body still enforces maxBodyBytes (413).
+      const bigReq: AgentMcpHttpRequestLike = {
+        ...preParsedReq,
+        body: {
+          jsonrpc: '2.0',
+          id: 8,
+          method: 'ping',
+          params: { big: 'a'.repeat(300) },
+        },
+      };
+      const bigRes: AgentMcpHttpResponseLike = {
+        statusCode: 200,
+        setHeader() {
+          return this;
+        },
+        end() {
+          return this;
+        },
+      };
+      await hub.handleHttpRequest(bigReq, bigRes);
+      expect(bigRes.statusCode).toBe(413);
+
+      // registerBridge + circular/BigInt values in tool return payload serialize safely.
+      const browser = mountGeneratedBrowserClient(ws, {
+        initialTabId: 'tab_registered',
+      });
+      const bridge = createAgentBridge();
+      registerAgentState(bridge, 'status', () => 'ready');
+      registerAgentTool(bridge, {
+        name: 'inspect_graph',
+        description: 'Return circular + BigInt structure',
+        run: () => {
+          const circular: Record<string, unknown> = { label: 'node', big: 42n };
+          circular.self = circular;
+          return circular;
+        },
+      });
+
+      const handle = browser.windowObj.__LITHENT_AGENT_MCP__ as {
+        registerBridge: (b: unknown) => () => void;
+      };
+      const unregister = handle.registerBridge(bridge);
+
+      const callRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'inspect_graph', args: {} },
+        },
+      })) as JsonRpcResponse;
+      const callPayload = (
+        callRes.result as {
+          structuredContent: {
+            bridgeSource: string;
+            result: {
+              ok: boolean;
+              value: { label: string; big: string; self: string };
+            };
+          };
+        }
+      ).structuredContent;
+      expect(callPayload.bridgeSource).toBe('registered');
+      expect(callPayload.result).toEqual({
+        ok: true,
+        value: {
+          label: 'node',
+          big: '42',
+          self: '[Circular]',
+        },
+      });
+
+      unregister();
+      const afterUnregister = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: { name: 'lithent_list_tools', arguments: {} },
+      })) as JsonRpcResponse;
+      expect(
+        (
+          afterUnregister.result as {
+            isError: boolean;
+            structuredContent: { error: { code: string } };
+          }
+        ).structuredContent.error.code
+      ).toBe('NO_BRIDGE');
+
+      browser.dispose();
+      bridge.dispose();
+      hub.dispose();
+    });
+  });
+
+  describe('review regressions (C-1..C-4, W-1..W-6, timeout & dispose)', () => {
+    it('C-1 & W-2: handles real Node PassThrough end->close without aborting in-flight HTTP and preserves JSON-RPC id on HTTP 403/413/500', async () => {
+      // C-1: real Node PassThrough emits 'end' followed immediately by 'close'.
+      const pass = new PassThrough();
+      const outputs: string[] = [];
+      const stdio = createAgentMcpStdioHandler({
+        url: 'http://127.0.0.1:5173/__lithent_mcp',
+        input: pass,
+        output: { write: chunk => outputs.push(chunk) },
+        fetchImpl: async (_url, init) => {
+          await new Promise(resolveDelay => setTimeout(resolveDelay, 25));
+          expect(init?.signal?.aborted).toBe(false);
+          const body = JSON.parse(init?.body ?? '{}');
+          if (body.id === 1) {
+            return {
+              status: 200,
+              ok: true,
+              text: async () =>
+                JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: 1,
+                  result: { pong: true },
+                }),
+            };
+          }
+          if (body.id === 2) {
+            // HTTP 403 returning id: null must be rewritten to caller's id: 2.
+            return {
+              status: 403,
+              ok: false,
+              text: async () =>
+                JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: null,
+                  error: { code: -32003, message: 'Forbidden' },
+                }),
+            };
+          }
+          // Non-JSON-RPC Express 500 JSON must be wrapped into JSON-RPC error with caller id.
+          return {
+            status: 500,
+            ok: false,
+            text: async () => JSON.stringify({ error: 'Upstream boom' }),
+          };
+        },
+      });
+
+      pass.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })}\n`
+      );
+      pass.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' })}\n`
+      );
+      pass.end(
+        `${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'ping' })}\n`
+      );
+      await stdio.whenClosed();
+
+      const parsed = outputs
+        .map(line => JSON.parse(line))
+        .sort((a, b) => a.id - b.id);
+      expect(parsed).toEqual([
+        { jsonrpc: '2.0', id: 1, result: { pong: true } },
+        {
+          jsonrpc: '2.0',
+          id: 2,
+          error: { code: -32003, message: 'Forbidden' },
+        },
+        {
+          jsonrpc: '2.0',
+          id: 3,
+          error: {
+            code: -32000,
+            message:
+              'MCP HTTP endpoint returned non-JSON-RPC payload (HTTP 500)',
+          },
+        },
+      ]);
+    });
+
+    it('C-2: preserves shared DAG references in bridge trace.tool.value/error and handles Invalid Date and throwing getters', async () => {
+      const hub = createAgentMcpHub();
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+      const browser = mountGeneratedBrowserClient(ws, {
+        initialTabId: 'tab_dag',
+      });
+
+      const bridge = createAgentBridge();
+      registerAgentTool(bridge, {
+        name: 'shared_payload',
+        description: 'Return shared DAG, invalid date, and throwing getter',
+        run: () => {
+          const shared = { id: 'item-1', tags: ['a', 'b'] };
+          const obj: Record<string, unknown> = {
+            first: shared,
+            second: shared,
+            badDate: new Date(Number.NaN),
+          };
+          Object.defineProperty(obj, 'broken', {
+            enumerable: true,
+            get() {
+              throw new Error('getter boom');
+            },
+          });
+          return obj;
+        },
+      });
+      browser.windowObj.__lithentAgentBridge = bridge;
+
+      const res = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'shared_payload', args: {} },
+        },
+      })) as JsonRpcResponse;
+      const toolRes = res.result as {
+        content: Array<{ text: string }>;
+        structuredContent: {
+          result: { ok: boolean; value: Record<string, unknown> };
+          trace: { tool: { ok: boolean; value: Record<string, unknown> } };
+        };
+      };
+
+      const expectedValue = {
+        first: { id: 'item-1', tags: ['a', 'b'] },
+        second: { id: 'item-1', tags: ['a', 'b'] },
+        badDate: 'Invalid Date',
+        broken: '[Unreadable]',
+      };
+      expect(toolRes.structuredContent.result.value).toEqual(expectedValue);
+      // Critically, trace.tool.value shares the same object reference as result.value and must NOT become "[Circular]".
+      expect(toolRes.structuredContent.trace.tool.value).toEqual(expectedValue);
+      expect(toolRes.content[0].text).not.toContain('[Circular]');
+
+      browser.dispose();
+      bridge.dispose();
+      hub.dispose();
+    });
+
+    it('C-4: falls back to window.__lithentAgentBridge when #182 axtape is active without a bridge', async () => {
+      const hub = createAgentMcpHub();
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+
+      const bridge = createAgentBridge();
+      registerAgentTool(bridge, {
+        name: 'ping_tool',
+        description: 'Ping',
+        run: () => ({ pong: true }),
+      });
+
+      const callSemanticAction = vi.fn(async () => ({
+        result: {
+          ok: false as const,
+          error: { code: 'NOT_FOUND', message: 'No AgentBridge' },
+        },
+        trace: null,
+      }));
+
+      const browser = mountGeneratedBrowserClient(ws, {
+        initialTabId: 'tab_axtape_no_bridge',
+      });
+      // Simulate connectLithentAxtape({ router }) without bridge + window.__lithentAgentBridge
+      browser.windowObj.__LITHENT_AXTAPE__ = {
+        active: true,
+        bridge: undefined,
+        callSemanticAction,
+      };
+      browser.windowObj.__lithentAgentBridge = bridge;
+
+      const res = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'lithent_call_tool',
+          arguments: { name: 'ping_tool', args: {} },
+        },
+      })) as JsonRpcResponse;
+
+      expect(callSemanticAction).not.toHaveBeenCalled();
+      const payload = (
+        res.result as {
+          isError?: boolean;
+          structuredContent: {
+            bridgeSource: string;
+            hasAxtape: boolean;
+            traceSource: string;
+            result: { ok: boolean; value: { pong: boolean } };
+          };
+        }
+      ).structuredContent;
+      expect(payload.bridgeSource).toBe('global');
+      expect(payload.hasAxtape).toBe(true);
+      expect(payload.traceSource).toBe('bridge');
+      expect(payload.result).toEqual({ ok: true, value: { pong: true } });
+
+      browser.dispose();
+      bridge.dispose();
+      hub.dispose();
+    });
+
+    it('W-1, W-3, W-5, W-6, TIMEOUT & BRIDGE_DISPOSED: validates empty/duplicate headers, aborted body, agentMcp: null, timeout, and dispose', async () => {
+      // W-5: empty strings are NOT absent headers
+      expect(isAllowedOriginHeader('')).toBe(false);
+      expect(isAllowedHostHeader('')).toBe(false);
+
+      // W-6: agentMcp: null does not crash in JS configs
+      const nullPlugin = lithentVitePlugin({
+        agentMcp: null as unknown as boolean,
+      });
+      expect(Array.isArray(nullPlugin)).toBe(false);
+
+      // W-5: mixed-case header & duplicate conflicting Host header array -> 403
+      const hub = createAgentMcpHub({ callTimeoutMs: 120 });
+      const conflictingHost = await createMockHttpCall(hub, {
+        headers: {
+          Host: '127.0.0.1:5173',
+          host: 'evil.example:5173',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+      expect(conflictingHost.status).toBe(403);
+
+      // W-3: aborted request stream settles cleanly with 400
+      const abortEmitter = new EventEmitter();
+      const abortReq: AgentMcpHttpRequestLike = {
+        method: 'POST',
+        url: '/__lithent_mcp',
+        headers: { host: '127.0.0.1:5173' },
+        socket: { remoteAddress: '127.0.0.1' },
+        on(event, listener) {
+          abortEmitter.on(event, listener);
+          return abortEmitter;
+        },
+        off(event, listener) {
+          abortEmitter.off(event, listener);
+          return abortEmitter;
+        },
+      };
+      const abortRes: AgentMcpHttpResponseLike = {
+        statusCode: 200,
+        setHeader() {
+          return this;
+        },
+        end() {
+          return this;
+        },
+      };
+      const abortPromise = hub.handleHttpRequest(abortReq, abortRes);
+      abortEmitter.emit('close');
+      await abortPromise;
+      expect(abortRes.statusCode).toBe(400);
+
+      // TIMEOUT & BRIDGE_DISPOSED on unresponsive WS client
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+      const silentClient = new MockWsClient();
+      ws.emitFromClient(
+        AGENT_MCP_WS_EVENTS.HELLO,
+        {
+          tabId: 'tab_silent',
+          url: 'http://localhost:5173/',
+          title: 'Silent',
+          hasBridge: true,
+          hasAxtape: false,
+          bridgeSource: 'global',
+          toolCount: 1,
+        },
+        silentClient
+      );
+
+      const timeoutRes = (await hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'lithent_list_tools', arguments: {} },
+      })) as JsonRpcResponse;
+      expect(
+        (
+          timeoutRes.result as {
+            isError: boolean;
+            structuredContent: { error: { code: string } };
+          }
+        ).structuredContent.error.code
+      ).toBe('TIMEOUT');
+
+      const pendingDispose = hub.handleJsonRpc({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'lithent_get_state', arguments: {} },
+      });
+      hub.dispose();
+      const disposeRes = (await pendingDispose) as JsonRpcResponse;
+      expect(
+        (
+          disposeRes.result as {
+            isError: boolean;
+            structuredContent: { error: { code: string } };
+          }
+        ).structuredContent.error.code
+      ).toBe('BRIDGE_DISPOSED');
+    });
+
+    it('W-4: CLI validates --port, --url protocol, and --flag=value flags cleanly', () => {
+      const cliPath = resolve(
+        import.meta.dirname,
+        '../../bin/lithent-agent-mcp.mjs'
+      );
+      const help = execFileSync(process.execPath, [cliPath, '--help'], {
+        encoding: 'utf8',
+      });
+      expect(help).toContain('Usage: lithent-agent-mcp');
+
+      expect(() =>
+        execFileSync(process.execPath, [cliPath, '--port=notanumber'], {
+          stdio: 'pipe',
+        })
+      ).toThrow();
+
+      expect(() =>
+        execFileSync(
+          process.execPath,
+          [cliPath, '--url=ftp://127.0.0.1:5173'],
+          {
+            stdio: 'pipe',
+          }
+        )
+      ).toThrow();
+    });
+  });
+});

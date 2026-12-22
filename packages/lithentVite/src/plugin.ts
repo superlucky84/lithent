@@ -7,6 +7,8 @@ import {
   type MarkerTransformOptions,
 } from '@lithent/hmr-parser';
 
+import { lithentAgentMcpPlugin, type LithentAgentMcpOptions } from './agentMcp';
+
 export interface LithentVitePluginOptions {
   /**
    * Files to transform. By default the app's own source files: files under
@@ -21,6 +23,12 @@ export interface LithentVitePluginOptions {
   devtoolsInProd?: boolean;
   jsxImportSource?: string;
   template?: boolean | LithentTemplateViteOptions;
+  /**
+   * Enable the dev-only MCP bridge exposing `lithent/agent` (and `#182`
+   * `@lithent/router/axtape` causal traces) to local AI coding agents.
+   * Strictly `apply: 'serve'` (0 B in production builds).
+   */
+  agentMcp?: boolean | LithentAgentMcpOptions;
 }
 
 /**
@@ -219,14 +227,34 @@ export const lithentVitePlugin = (
     },
   };
 
-  if (!templateEnabled) {
+  const agentMcpOptions =
+    options.agentMcp !== null && typeof options.agentMcp === 'object'
+      ? options.agentMcp
+      : undefined;
+  const agentMcpEnabled =
+    options.agentMcp === true || agentMcpOptions !== undefined;
+  const agentMcpPlugin = agentMcpEnabled
+    ? lithentAgentMcpPlugin(agentMcpOptions)
+    : null;
+
+  if (!templateEnabled && !agentMcpPlugin) {
     return plugin;
   }
 
-  const templatePluginOption = lithentTemplateVite(templateOptions);
-  return Array.isArray(templatePluginOption)
-    ? [...templatePluginOption, plugin]
-    : [templatePluginOption, plugin];
+  const plugins: PluginOption[] = [];
+  if (templateEnabled) {
+    const templatePluginOption = lithentTemplateVite(templateOptions);
+    if (Array.isArray(templatePluginOption)) {
+      plugins.push(...templatePluginOption);
+    } else {
+      plugins.push(templatePluginOption);
+    }
+  }
+  plugins.push(plugin);
+  if (agentMcpPlugin) {
+    plugins.push(agentMcpPlugin);
+  }
+  return plugins;
 };
 
 export default lithentVitePlugin;

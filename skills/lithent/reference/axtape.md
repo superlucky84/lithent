@@ -78,3 +78,28 @@ Once connected, `axtape_get_latest_tape`, `axtape_wait_for_tape`, and `axtape_ac
 2. **Inspect anomalies + Lithent trace first**: check `tape.anomalies` (`CLICK_OCCLUDED`, `CLIPPED_INTERACTIVE`, `HANGING_REQUEST`, `HTTP_ERROR`, `UNCAUGHT_ERROR`) and `tape.adapterTraces.lithent` (`router.blockers`, `router.inFlightFetchers`, `recentRenews`, `lastTurnTrace`).
 3. **Root-cause CSS/layout issues**: call `axtape_layout_audit`, `axtape_inspect_styles`, or `axtape_scroll_map` instead of dumping DOM HTML.
 4. **Verify fixes semantically**: trigger `lithent/agent` actions or `axtape_act_and_trace`, confirm `settled: true`, `blockerIntercepted: false`, and zero anomalies, then export a Playwright regression test with `npx @axtape/core repro <tape.json> --export-test ...`.
+
+---
+
+## 4. Direct `lithent/agent` MCP Bridge (`@lithent/lithent-vite`)
+
+To let local AI coding agents call your app's `lithent/agent` tools directly (without duplicating `@axtape/core`'s DOM probes), enable `agentMcp` on `@lithent/lithent-vite`:
+
+```ts
+// vite.config.ts (works in both standalone Vite and Express middlewareMode: true)
+import { defineConfig } from 'vite';
+import lithentVitePlugin from '@lithent/lithent-vite';
+
+export default defineConfig({
+  plugins: [
+    lithentVitePlugin({
+      agentMcp: true, // or { readOnly: true, path: '/__lithent_mcp' }
+    }),
+  ],
+});
+```
+
+- **Dev-only (`apply: 'serve'`)**: 0 B in `vite build`, loopback-only (`127.0.0.1` / `::1`) by default, respects `confirm` policies and optional `readOnly: true`.
+- **MCP endpoint**: `http://127.0.0.1:<port>/__lithent_mcp` (Streamable HTTP) or stdio bridge via `npx lithent-agent-mcp --url http://127.0.0.1:<port>/__lithent_mcp`.
+- **Tools**: `lithent_list_clients`, `lithent_list_tools`, `lithent_get_state`, `lithent_call_tool` (returns `@lithent/router/axtape` `LithentTurnTrace` automatically when `<LithentAxtape />` / `connectLithentAxtape` is active), and `lithent_get_trace`.
+

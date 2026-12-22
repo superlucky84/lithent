@@ -221,6 +221,71 @@ interface LithentVitePluginOptions {
    * Pass `true` to use defaults or provide the underlying template plugin options.
    */
   template?: boolean | LithentTemplateViteOptions;
+
+  /**
+   * Enable the dev-only MCP bridge exposing `lithent/agent` (and `#182`
+   * `@lithent/router/axtape` causal traces) to local AI coding agents.
+   * Strictly `apply: 'serve'` (0 B in production builds).
+   */
+  agentMcp?: boolean | LithentAgentMcpOptions;
+}
+```
+
+### Dev-Server MCP Bridge (`agentMcp` / `lithentAgentMcpPlugin`)
+
+Expose the running browser's `lithent/agent` `AgentBridge` (`listTools`, `getState`, `callTool`, `subscribe`) — and `@lithent/router/axtape` causal turn traces when connected — directly to local AI coding agents (Claude Code, Codex CLI, Cursor, Antigravity) over MCP during development.
+
+- **Strictly dev-only (`apply: 'serve'`)**: emits **0 B** in production `vite build`.
+- **Loopback-only by default**: rejects non-loopback `remoteAddress`, untrusted `Origin`, and DNS-rebinding `Host` headers with HTTP `403`.
+- **Approval & read-only safe**: preserves `lithent/agent` `confirm` policies and supports server-enforced `readOnly: true`.
+- **Works in both standalone Vite and Express `middlewareMode: true`**: piggybacks on Vite's `server.ws` + `server.middlewares` + `transformIndexHtml`, so SSR templates (`createLithent/agent-app`, `createLithent/express`) work with zero changes to `server.js`.
+
+```typescript
+// vite.config.ts
+import { defineConfig } from 'vite';
+import lithentVitePlugin from '@lithent/lithent-vite';
+
+export default defineConfig({
+  plugins: [
+    lithentVitePlugin({
+      agentMcp: true,
+      // Or with options:
+      // agentMcp: {
+      //   path: '/__lithent_mcp',
+      //   readOnly: false,
+      //   callTimeoutMs: 15000,
+      //   bridgeGlobal: '__lithentAgentBridge',
+      //   allowNonLocalhost: false,
+      //   maxBodyBytes: 1_048_576,
+      // },
+    }),
+  ],
+});
+```
+
+You can also register the standalone companion plugin directly via `lithentAgentMcpPlugin(options?)`.
+
+**MCP Tools Exposed (`/__lithent_mcp`):**
+
+- `lithent_list_clients` — list connected dev browser tabs (`clientId`, `url`, `hasBridge`, `hasAxtape`, `toolCount`)
+- `lithent_list_tools` — list `AgentBridge.listTools()` (preserving `inputSchema` and `requiresConfirm`)
+- `lithent_get_state` — read `AgentBridge.getState()` + recent `tools-changed` / `state-changed` subscription events
+- `lithent_call_tool` — invoke a semantic tool (respects `readOnly` & `confirm`; returns `#182` `LithentTurnTrace` when `@lithent/router/axtape` is active, or `agentStateDiff` fallback otherwise)
+- `lithent_get_trace` — read latest `@lithent/router/axtape` causal trace & router/renew snapshot
+
+**Connecting Local AI Coding Agents:**
+
+- **Streamable HTTP**: point your MCP client to `http://127.0.0.1:5173/__lithent_mcp` (or port `3000` for Express SSR templates).
+- **Stdio CLI bridge**:
+
+```json
+{
+  "mcpServers": {
+    "lithent-agent": {
+      "command": "npx",
+      "args": ["lithent-agent-mcp", "--url", "http://127.0.0.1:5173/__lithent_mcp"]
+    }
+  }
 }
 ```
 
