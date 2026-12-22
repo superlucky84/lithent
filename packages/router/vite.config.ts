@@ -60,6 +60,8 @@ export default defineConfig({
         devtools: resolve(import.meta.dirname, 'src/devtools.tsx'),
         // `@lithent/router/agent`: AgentBridge & WebMCP adapter (docs/agent-router).
         agent: resolve(import.meta.dirname, 'src/agent.tsx'),
+        // `@lithent/router/axtape`: dev-only Lithent × @axtape/core adapter (docs/ax-runtime).
+        axtape: resolve(import.meta.dirname, 'src/axtape.tsx'),
         // `@lithent/router/routes` and `@lithent/router/vite`: the routes.ts
         // helpers and the Vite plugin (DESIGN §10).
         routes: resolve(import.meta.dirname, 'src/routes.ts'),
