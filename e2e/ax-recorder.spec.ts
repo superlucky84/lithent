@@ -116,6 +116,15 @@ const tapeOf = (page: Page) =>
   page.evaluate(() => window.recorderFixture.tape()) as Promise<RecorderTapeV1>;
 const traceOf = (tape: RecorderTapeV1) =>
   tape.adapterTraces!.lithent as LithentRecorderTrace;
+/** Waits for the position and for the next frame, which brings its event. */
+const scrolledTo = async (page: Page, y: number) => {
+  await expect
+    .poll(() => page.evaluate(() => Math.round(window.scrollY)))
+    .toBe(y);
+  await page.evaluate(
+    () => new Promise(done => requestAnimationFrame(() => done(null)))
+  );
+};
 const isLoader = (event: LithentRecorderEvent): event is RecordedRouteCall =>
   event.kind === 'loader';
 
@@ -266,13 +275,9 @@ test('records back, the restored scroll position, and no typed or passed value',
     document.getElementById('home')!.click();
   });
   await expect(page.locator('#email')).toBeVisible();
+  await scrolledTo(page, 0);
   await page.goBack();
-  await expect
-    .poll(() => page.evaluate(() => Math.round(window.scrollY)))
-    .toBe(1500);
-  await page.evaluate(
-    () => new Promise(done => requestAnimationFrame(() => done(null)))
-  );
+  await scrolledTo(page, 1500);
 
   const tape = await tapeOf(page);
   const { events } = traceOf(tape);
