@@ -1,5 +1,23 @@
 # Release notes
 
+## 2026-12-23
+
+### @lithent/lithent-vite 0.6.0
+
+- New opt-in dev-server MCP bridge (#179): `lithentVitePlugin({ agentMcp: true })`
+  or `lithentAgentMcpPlugin()` lets local coding agents list and call the
+  running page's `lithent/agent` tools and read its state, over
+  `/__lithent_mcp` or the `lithent-agent-mcp` stdio command. It works in
+  standalone Vite and in Express `middlewareMode`, returns
+  `@lithent/router/axtape` traces when connected, accepts loopback requests
+  only, and adds nothing to production builds.
+- A tool that needs approval (`confirm`) has no server timeout once the page
+  starts it. The call ends when the user rejects it, the approved tool
+  finishes, or the tab or dev server closes. Other tools keep
+  `callTimeoutMs`.
+- The page never starts a tool after its call has failed. An error says
+  whether the tool did not start or may have run.
+
 ## 2026-12-17
 
 ### create-lithent templates (no package release)

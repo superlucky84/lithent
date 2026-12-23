@@ -237,7 +237,7 @@ Expose the running browser's `lithent/agent` `AgentBridge` (`listTools`, `getSta
 
 - **Strictly dev-only (`apply: 'serve'`)**: emits **0 B** in production `vite build`.
 - **Loopback-only by default**: rejects non-loopback `remoteAddress`, untrusted `Origin`, and DNS-rebinding `Host` headers with HTTP `403`.
-- **Approval & read-only safe**: preserves `lithent/agent` `confirm` policies and supports server-enforced `readOnly: true`.
+- **Approval & read-only safe**: preserves `lithent/agent` `confirm` policies and supports server-enforced `readOnly: true`. A `requiresConfirm` tool has no server timeout once the page starts it: the call ends when the user rejects it, the approved tool finishes, or the tab reloads or closes. `callTimeoutMs` and `timeoutMs` do not limit how long an approved tool runs.
 - **Works in both standalone Vite and Express `middlewareMode: true`**: piggybacks on Vite's `server.ws` + `server.middlewares` + `transformIndexHtml`, so SSR templates (`createLithent/agent-app`, `createLithent/express`) work with zero changes to `server.js`.
 
 ```typescript
@@ -272,6 +272,8 @@ You can also register the standalone companion plugin directly via `lithentAgent
 - `lithent_get_state` — read `AgentBridge.getState()` + recent `tools-changed` / `state-changed` subscription events
 - `lithent_call_tool` — invoke a semantic tool (respects `readOnly` & `confirm`; returns `#182` `LithentTurnTrace` when `@lithent/router/axtape` is active, or `agentStateDiff` fallback otherwise)
 - `lithent_get_trace` — read latest `@lithent/router/axtape` causal trace & router/renew snapshot
+
+**Timeouts:** `callTimeoutMs` and the `timeoutMs` argument of `lithent_call_tool` limit tools without `requiresConfirm`. A timeout does not stop a tool that has started. An error says whether the tool did not start or may have run; in the second case the agent should read `lithent_get_state` before it calls the tool again. Your MCP client may have its own tool timeout; raise it if approvals take longer, because the action still runs if you approve it after the client gave up.
 
 **Connecting Local AI Coding Agents:**
 

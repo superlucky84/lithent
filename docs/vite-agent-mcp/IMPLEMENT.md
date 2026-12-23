@@ -100,7 +100,37 @@ Refs: RQ-7, DC-2, DC-7
 
 ---
 
+## Phase 5 — 승인 대기를 타임아웃에서 제외 (`@lithent/lithent-vite` 0.6.0)
+Refs: RQ-8, DC-8
+
+- **Entry Criteria**: Phase 4 완료, PR [#206](https://github.com/superlucky84/lithent/pull/206) 병합 (`5cd95ef`).
+- **Tasks**:
+  - [x] 브라우저 클라이언트가 도구를 시작하기 전에 서버의 허가를 받고(`start` / `start-reply`), 서버는 `requiresConfirm` 도구를 허가할 때 그 RPC의 타이머를 끈다.
+  - [x] RPC 리스너가 Promise를 돌려주지 않게 해, 승인 창이 다른 호출과 HMR을 막지 않게 한다.
+  - [x] 결과를 기다리는 HTTP 응답에 15초마다 줄바꿈을 보내 Node `fetch`의 5분 제한을 피한다(`no-transform`으로 압축 미들웨어의 버퍼링 방지).
+  - [x] `lithent_call_tool` 에러에 도구가 시작되지 않았는지, 실행됐을 수 있는지를 적는다.
+  - [x] Vite 종료·재시작 전에 대기 중인 호출에 답하고, 서버마다 허브를 따로 둔다.
+  - [x] stdio CLI: 응답 없이 끊긴 `lithent_call_tool`에 같은 안내를 붙이고, stdin이 닫힌 뒤에는 130초까지만 기다린다.
+  - [x] `doc-driven-reviewer-v1` 리뷰(2026-12-23, Critical 1, Warning 4, Suggestion 5) 반영. 복제한 탭의 `tabId` 충돌은 고치지 않고 DC-8의 한계로 적었다.
+  - [x] `MANUAL_TEST_CHECKLIST.md` M-2의 없는 도구 이름(`router_back`) 수정, M-6 추가.
+  - [x] 버전 `0.6.0`(`package.json`, MCP `serverInfo`)과 CHANGELOG. 템플릿의 `^0.5.0` 범위는 발행 뒤 올린다(라우터 DC-17).
+- **Files**:
+  - modified: `CHANGELOG.md`
+  - modified: `docs/vite-agent-mcp/DESIGN.md`
+  - modified: `docs/vite-agent-mcp/IMPLEMENT.md`
+  - modified: `docs/vite-agent-mcp/MANUAL_TEST_CHECKLIST.md`
+  - modified: `docs/vite-agent-mcp/REQUIREMENTS.md`
+  - modified: `packages/lithentVite/README.md`
+  - modified: `packages/lithentVite/package.json`
+  - modified: `packages/lithentVite/src/agentMcp.ts`
+  - modified: `packages/lithentVite/src/mcpStdio.ts`
+  - modified: `packages/lithentVite/src/tests/agent-mcp.test.ts`
+  - modified: `skills/lithent/reference/axtape.md`
+- **Exit Criteria**: `test:toolchain`, `size`, 린트, 빌드 통과와 실제 브라우저에서 5분을 넘긴 승인 확인 (M-6).
+
+---
+
 ## Current Handoff
-- **Status**: Phase 0–4 구현, `doc-driven-reviewer-v1` 리뷰 반영 및 전체 검증 완료. 커밋/푸시 및 PR 오픈 진행.
-- **Branch**: `feat/vite-agent-mcp` (branched from `main` `d5348ab`).
-- **Next Action**: PR 병합 후 `#179` 완료.
+- **Status**: Phase 0–4는 PR #206으로 `main`에 병합(`5cd95ef`), `#179` 종료. Phase 5 구현·검증 완료.
+- **Branch**: `claude/inspiring-mayer-aalttk` (branched from `main` `5cd95ef`).
+- **Next Action**: Phase 5 병합 뒤 `@lithent/lithent-vite` 0.6.0 발행, 그 뒤 템플릿 의존성 상향.

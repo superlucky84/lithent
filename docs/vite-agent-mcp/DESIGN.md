@@ -26,7 +26,7 @@ Local AI Agent (Claude Code / Codex / Cursor / Antigravity)
 ┌────────────────────────────────────────────────────────────────────┐
 │  Browser Tab (virtual module injected via transformIndexHtml)      │
 │  • import.meta.hot.on('lithent:agent-mcp:rpc', ...)                │
-│  • import.meta.hot.send('lithent:agent-mcp:hello|event|result|bye')│
+│  • hot.send('lithent:agent-mcp:hello|event|start|result|bye')      │
 │  • Dynamic bridge discovery (supports async router.ready() init):  │
 │      1. window.__LITHENT_AXTAPE__ (#182: bridge + callSemanticAction│
 │         + getLatestTrace + adapter.captureTurnTrace)               │
@@ -90,13 +90,27 @@ Local AI Agent (Claude Code / Codex / Cursor / Antigravity)
 ### DC-6 (멀티탭 식별·HMR 재연결·대기 RPC 정리)
 - 브라우저 탭은 `sessionStorage.getItem('__lithent_agent_mcp_tab_id__')`로 탭 고유 `tabId`를 유지한다.
 - 서버는 `tabId`를 `clientId`로 사용하여 동일 탭의 HMR 재연결이나 페이지 리로드 시 기존 레코드의 `wsClient`를 교체한다. 이전 소켓에 묶여 있던 미완료 RPC는 즉시 `CLIENT_RECONNECTED` 에러로 정리하여 타임아웃 대기를 방지한다.
-- 소켓 `close` 이벤트 및 브라우저 `pagehide`/`import.meta.hot.dispose` 시 전송하는 `lithent:agent-mcp:bye`를 수신하면 해당 소켓이 현재 활성 소켓과 일치할 때만 레코드를 제거하고 대기 중인 RPC를 `CLIENT_DISCONNECTED`로 즉시 reject한다.
+- 소켓 `close` 이벤트 및 브라우저 `pagehide`/`import.meta.hot.dispose` 시 전송하는 `lithent:agent-mcp:bye`를 수신하면 해당 소켓이 현재 활성 소켓과 일치할 때만 레코드를 제거하고 대기 중인 RPC를 `CLIENT_DISCONNECTED`로 즉시 reject한다. 타이머를 끈 승인 대기 호출도 이 규칙으로 정리된다.
 - `clientId`가 생략되면 가장 최근에 활동(`lastSeenAt`)한 브릿지 보유 탭을 우선 선택하고, 브릿지 보유 탭이 없으면 가장 최근 연결 탭을 선택한다. 연결된 탭이 없으면 명확한 `NO_CLIENT` 에러를 반환한다.
 
 ### DC-7 (얇은 stdio MCP 브릿지 & 무-Node-내장 코어 빌드 호환)
 - `packages/lithentVite/vite.config.ts`는 `src/index.ts`를 `es`, `umd`, `cjs` 3개 포맷으로 단일 엔트리 빌드한다 (`scripts/verify-release.mjs`가 ESM/CJS export 키 파리티와 타입 선언을 검증).
 - 따라서 `src/agentMcp.ts`와 `src/mcpStdio.ts`는 런타임 `node:*` import를 사용하지 않고(타입만 `import type` 사용, UUID는 `globalThis.crypto?.randomUUID?.()` + fallback, stdio 라인 파싱은 순수 버퍼링, HTTP 전송은 표준 `fetch` 주입 가능), 모든 포맷과 `.d.ts`/`.d.cts`가 경고 없이 빌드되도록 한다.
 - 별도 실행 가능한 CLI `packages/lithentVite/bin/lithent-agent-mcp.mjs`는 `../dist/index.mjs`에서 `createAgentMcpStdioHandler`를 가져와 `process.stdin`/`process.stdout`과 `--url`/`--port`/`--path` 인자를 연결한다 (`package.json`의 `bin` 및 `files`에 등록).
+
+### DC-8 (승인 대기는 타임아웃에서 제외)
+- **배경** (2026-12-23, 실제 Chromium 확인): 승인 창이 떠 있는 동안에도 RPC 타이머(기본 15초 + 여유 2초)가 돌아 에이전트는 `TIMEOUT`을 받았고, 그 뒤 사용자가 승인하면 액션이 실행됐다. 에이전트가 실패로 알고 다시 호출하면 같은 작업이 두 번 실행될 수 있다.
+- **결정 1 (시작 허가)**: 브라우저 클라이언트는 도구를 시작하기 전에 `lithent:agent-mcp:start`(`requestId`, `awaitsApproval`)를 보내고, 서버의 `lithent:agent-mcp:start-reply`가 `ok: true`일 때만 시작한다. 서버는 같은 소켓의 대기 중인 `call_tool` RPC에만 허가한다. 페이지가 멈춰 있다가(네이티브 `confirm()`, 디버거, 긴 작업) 늦게 받은 호출은 이미 `TIMEOUT`으로 끝났으므로 시작되지 않는다. 답을 받기 전에 연결이 끊기면 재연결 때 시작하지 않은 것으로 정리한다.
+- **결정 2 (타이머)**: `requiresConfirm` 도구를 허가하면 서버는 그 타이머를 끈다. 이 호출은 브라우저의 결과, 탭 종료·재연결, 서버 종료·재시작 중 하나로 끝난다. 그 밖의 도구는 기존 타임아웃을 유지한다.
+- **결정 3 (메시지 순서)**: Vite 클라이언트는 메시지를 하나씩 처리하고 리스너가 돌려준 Promise를 기다린다. RPC 리스너는 Promise를 돌려주지 않는다. 돌려주면 승인 창 하나가 같은 탭의 다른 호출과 HMR을 모두 막는다.
+- **HTTP 연결 유지**: Node `fetch`(stdio CLI와 대부분의 MCP 클라이언트)는 응답이 5분 동안 조용하면 끊는다. 서버는 결과를 기다리는 `POST` 응답에 15초마다 줄바꿈을 보낸다. JSON 파서는 앞쪽 공백을 무시하므로 본문은 그대로 유효한 JSON이다. 압축 미들웨어가 이 바이트를 모아 두지 않도록 `Cache-Control`에 `no-transform`을 넣는다.
+- **에러 메시지**: 허가 전에 끝난 호출은 "시작되지 않았다", 허가 뒤에 끝난 호출은 "실행됐거나 나중에 실행될 수 있으니 `lithent_get_state`를 먼저 확인하라"고 적는다. 에러 코드가 아니라 허가 여부로 나눈다.
+- **서버 종료·재시작**: Vite는 닫을 때 열린 연결을 바로 끊는다. 플러그인은 `server.close()`와 `server.restart()`를 감싸 대기 중인 호출에 먼저 답하고, 전송이 끝나기를 최대 1초 기다린다. 재시작은 새 서버를 먼저 만들므로 허브는 플러그인이 아니라 서버마다 하나씩 둔다. 답을 받지 못하고 연결이 끊기면 stdio CLI가 같은 안내를 붙인다(연결 자체가 거부된 경우는 제외).
+- **stdio CLI 수명**: stdin이 닫히면 진행 중인 호출을 130초까지만 기다린다. 최대 호출 타임아웃(120초)보다 길어서 `echo ... | lithent-agent-mcp`의 응답은 잘리지 않는다.
+- **남는 한계**:
+  - MCP 클라이언트가 자체 타임아웃으로 먼저 포기하면 서버는 승인 창을 취소할 수 없다. README에 클라이언트 타임아웃을 늘리도록 안내한다.
+  - `AgentBridge`는 승인 시점을 알려주지 않으므로 승인 뒤의 실행 시간에도 제한이 없다. `lithent/agent`에 취소 API를 추가하는 안은 크기 여유(2473/2500 B)와 코어 무변경 원칙 때문에 택하지 않았다.
+  - 탭을 복제하거나 `window.open`으로 열면 `sessionStorage`가 복사돼 두 탭의 `tabId`가 같다. 나중에 연결한 탭이 앞 탭의 대기 중인 호출을 `CLIENT_RECONNECTED`로 끝내고, 앞 탭의 승인 창은 그대로 남는다. 에러에는 실행됐을 수 있다는 안내가 붙는다.
 
 ---
 
@@ -108,7 +122,7 @@ export interface LithentAgentMcpOptions {
   path?: string;
   /** Reject all `lithent_call_tool` mutations at the bridge layer (default: false) */
   readOnly?: boolean;
-  /** Default timeout in ms for browser RPC calls (default: 15000) */
+  /** Default timeout in ms for browser RPC calls (default: 15000); none for `requiresConfirm` tools once started (DC-8) */
   callTimeoutMs?: number;
   /** Window global fallback property name for AgentBridge (default: '__lithentAgentBridge') */
   bridgeGlobal?: string;
