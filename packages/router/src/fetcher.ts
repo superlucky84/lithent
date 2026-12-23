@@ -25,6 +25,7 @@ import {
 import type { RouteContext } from './context';
 import { ErrorResponse, notFound } from './errors';
 import { createLocation } from './history';
+import type { Location } from './history';
 import { createPath, resolvePath } from './path';
 import { RouterContextProvider } from './route-context';
 import {
@@ -87,6 +88,9 @@ export type FetcherFormProps = {
 
 type FetcherRecord = {
   key: string;
+  /** Where the current load or submission goes, and whether it failed (`watchFetchers`). */
+  target?: Location;
+  failed?: boolean;
   snapshot: FetcherSnapshot;
   controller: AbortController | null;
   refs: number;
@@ -188,6 +192,19 @@ export const inspectFetchers = (router: Router): FetcherSnapshot[] => {
   return store ? listSnapshots(store) : [];
 };
 
+/** Called on every change of a fetcher, with all of them (`@lithent/router/recorder`). */
+export const watchFetchers = (
+  router: Router,
+  listener: (records: ReadonlyMap<string, Readonly<FetcherRecord>>) => void
+) => {
+  const store = getStore(router);
+  const update = () => listener(store.entries);
+  store.allListeners.add(update);
+  return () => {
+    store.allListeners.delete(update);
+  };
+};
+
 const hasAnyLoader = (r: DataRoute) =>
   !!(r.loader || r.clientLoader || r.hasServerLoader);
 
@@ -209,6 +226,7 @@ const errorBoundaryIdFor = (
 
 const beginFetcherOp = (rec: FetcherRecord): AbortController => {
   if (rec.controller) rec.controller.abort();
+  rec.failed = false;
   return (rec.controller = new AbortController());
 };
 
@@ -313,6 +331,7 @@ const runFetcherLoad = async (
   const own = beginFetcherOp(rec);
 
   const targetLocation = createLocation(resolveTarget(targetTo));
+  rec.target = targetLocation;
   const formAction =
     appPathname(router.basename, targetLocation) + targetLocation.search;
 
@@ -325,6 +344,7 @@ const runFetcherLoad = async (
 
   const emitError = (error: unknown, bId: string) => {
     clearFetcherOp(rec, own);
+    rec.failed = true;
     setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
     emit({ errors: { [bId]: error } }, true);
   };
@@ -564,6 +584,7 @@ const runFetcherSubmit = async (
 
   const rec = ensureRecord(store, key);
   const own = beginFetcherOp(rec);
+  rec.target = targetLocation;
 
   setRecordSnapshot(store, rec, {
     key,
@@ -574,6 +595,7 @@ const runFetcherSubmit = async (
 
   const emitError = (error: unknown, bId: string) => {
     clearFetcherOp(rec, own);
+    rec.failed = true;
     setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
     emit({ errors: { [bId]: error } }, true);
   };

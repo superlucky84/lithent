@@ -62,6 +62,8 @@ export default defineConfig({
         agent: resolve(import.meta.dirname, 'src/agent.tsx'),
         // `@lithent/router/axtape`: dev-only Lithent × @axtape/core adapter (docs/ax-runtime).
         axtape: resolve(import.meta.dirname, 'src/axtape.tsx'),
+        // `@lithent/router/recorder`: production event recording (docs/ax-recorder).
+        recorder: resolve(import.meta.dirname, 'src/recorder.ts'),
         // `@lithent/router/routes` and `@lithent/router/vite`: the routes.ts
         // helpers and the Vite plugin (DESIGN §10).
         routes: resolve(import.meta.dirname, 'src/routes.ts'),
@@ -78,7 +80,15 @@ export default defineConfig({
       external: [/^lithent(\/.*)?$/, /^vite$/, /^node:/],
       // `@lithent/router/vite` has a default export (the plugin) and named
       // constants; CommonJS callers read `.default`.
-      output: { exports: 'named' },
+      output: {
+        exports: 'named',
+        // The router and all it uses stay in one shared chunk. Otherwise an
+        // entry point that reaches only a part of it (recorder) splits the
+        // chunk, which costs every app 32 B Brotli.
+        codeSplitting: {
+          groups: [{ name: 'components', test: /src\/components\.tsx$/ }],
+        },
+      },
     },
   },
   test: {

@@ -53,6 +53,12 @@ type BlockerStore = {
 // navigation blockers tree-shake this module to 0B (DC-38, #162).
 let stores: WeakMap<Router, BlockerStore> | undefined;
 
+/** Called with the location of a blocked navigation (`@lithent/router/recorder`). */
+export const blockWatchers = /*#__PURE__*/ new WeakMap<
+  Router,
+  (location: Location) => void
+>();
+
 /** No predicates or controls escape to the inspector. */
 export const inspectBlockers = (router: Router) =>
   Array.from(stores?.get(router)?.entries ?? [], ({ state, location }) => ({
@@ -183,6 +189,7 @@ const getStore = (router: Router): BlockerStore | null => {
       entry.location = nextAppLocation;
       entry.renew();
     });
+    blockWatchers.get(router)?.(location);
     return true;
   };
 

@@ -46,6 +46,8 @@ const LIVE_RUNTIME_BUDGET = 11000;
 const ROUTER_BUDGET = 9500;
 /** @lithent/router/agent (docs/agent-router DC-6: 2,500B → 3,500B; standalone adapter, router/lithent external). */
 const ROUTER_AGENT_BUDGET = 3500;
+/** The typical set with @lithent/router/recorder (docs/ax-recorder DC-2): 11,376B when set. */
+const ROUTER_RECORDER_BUDGET = 11500;
 const ROUTER_TYPICAL = [
   'createBrowserRouter',
   'RouterProvider',
@@ -62,11 +64,11 @@ const ROUTER_TYPICAL = [
 ];
 
 /** The router's typical app set, bundled and minified like an app would. */
-const routerTypical = file => {
+const routerTypical = (file, extra = '') => {
   readFileSync(file); // not built: reported below
   const { outputFiles } = buildSync({
     stdin: {
-      contents: `export { ${ROUTER_TYPICAL.join(', ')} } from './${file}';`,
+      contents: `export { ${ROUTER_TYPICAL.join(', ')} } from './${file}';${extra}`,
       resolveDir: process.cwd(),
     },
     bundle: true,
@@ -78,6 +80,13 @@ const routerTypical = file => {
   });
   return Buffer.from(outputFiles[0].contents);
 };
+
+/** The same set in an app that records with `@lithent/router/recorder`. */
+const routerRecorder = file =>
+  routerTypical(
+    'packages/router/dist/lithentRouter.mjs',
+    `export { createLithentRecorder } from './${file}';`
+  );
 
 /** Standalone `@lithent/router/agent` entry minified (router chunk & lithent external). */
 const routerAgent = file => {
@@ -129,6 +138,12 @@ const targets = [
     file: 'packages/router/dist/agent.mjs',
     budget: ROUTER_AGENT_BUDGET,
     read: routerAgent,
+  },
+  {
+    label: '@lithent/router typical set + recorder (lithent external)',
+    file: 'packages/router/dist/recorder.mjs',
+    budget: ROUTER_RECORDER_BUDGET,
+    read: routerRecorder,
   },
 ];
 
