@@ -67,16 +67,19 @@ Refs: RQ-1, RQ-4, RQ-5, RQ-6, DC-2, DC-3, DC-4, DC-7
 
 - [x] 서브패스 진입점과 타입, 유한 링 버퍼, `captureTurnTrace`, `connect`, `clear`, `dispose`를 만들었다.
 - [x] 이동, loader·action, fetcher, 차단, 스크롤, `agentAction`을 설계 5장대로 남긴다.
-- [x] `pnpm size`에 한도(11,500 B)를 더하고, `pnpm verify:release`가 설치된 패키지의 진입점·타입·0 B를 본다.
+- [x] `pnpm size`에 한도(11,700 B)를 더하고, `pnpm verify:release`가 설치된 패키지의 진입점·타입·0 B를 본다.
 - [x] `pnpm verify:release`의 0 B 검사를 고쳤다. 압축기는 같은 코드에도 다른 짧은 이름을 붙일 수 있어서, 이름을 그대로 둔 코드가 같은지와 압축한 크기가 같은지를 따로 본다.
-- **확인**: 기본 라우터 번들 9,485 B(전 9,492 B), 두 코어는 그대로다.
+- [x] `pnpm size`의 라우터 측정을 두 단계(묶기 → 압축)로 바꿨다. 같은 코드가 30 B쯤 다르게 재어지던 문제가 없어졌다(설계 DC-2).
+- **확인**: 기본 라우터 번들 9,487 B(같은 방법으로 잰 `main`은 9,519 B), 두 코어는 그대로다.
 
 Files:
 
 - `packages/router/package.json` (modified)
 - `packages/router/src/blocker.ts` (modified)
+- `packages/router/src/components.tsx` (modified)
 - `packages/router/src/fetcher.ts` (modified)
 - `packages/router/src/recorder.ts` (added)
+- `packages/router/src/router.ts` (modified)
 - `packages/router/src/tests/recorder.test.tsx` (added)
 - `packages/router/vite.config.ts` (modified)
 - `scripts/size-report.js` (modified)
@@ -100,8 +103,9 @@ Refs: RQ-4, RQ-5, RQ-6, DC-3, DC-7
 
 - [x] 표식 문자열을 데이터·폼·도구 인자·쿼리·에러 메시지에 넣고 테이프 어디에도 없는지 확인한다.
 - [x] 버퍼 한도, 라우터 여러 개, 해시 라우터, 해제, `@lithent/router/axtape`와 함께 쓰는 경우, 서버에서 import하는 경우를 확인한다.
-- [x] 구현의 핵심 줄 45개를 하나씩 되돌리면 모두 테스트가 실패한다.
-- **확인**: 라우터 테스트가 두 코어에서 통과한다(새 테스트 35개).
+- [x] 구현의 핵심 줄 66개를 하나씩 되돌리면 모두 테스트가 실패한다.
+- [x] 마지막에 한 번에 한 리뷰(2026-12-23)의 지적을 모두 고치고 테스트를 더했다: 긴 에러 메시지에 화면이 멈춤, 에러 메시지로 쿼리 값과 응답 내용이 남음, 녹화기의 예외가 앱으로 나감, 늦은 뷰 전환이 없던 이동을 남김, 버린 라우터를 붙잡음, 리다이렉트로 끝난 fetcher가 코어마다 다르게 기록됨, 같은 `FormData`의 두 제출이 하나로 합쳐짐.
+- **확인**: 라우터 테스트가 두 코어에서 통과한다(새 테스트 49개).
 
 Files:
 

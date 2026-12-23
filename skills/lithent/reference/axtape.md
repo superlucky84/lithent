@@ -130,9 +130,9 @@ export const router = lithent.connect(createBrowserRouter, routes);
 
 - Make the router with `lithent.connect(create, routes, options)`, after `recorder.start()`. The first loaders run while the router is being made.
 - Pass `bridge` to record tools called on a `lithent/agent` bridge. Use `<ErrorBoundary onError={lithent.capture}>` for boundaries outside the router.
-- Values never enter the tape: only names, states, times and masked paths.
+- Values never enter the tape: only names, states, times, masked paths and masked error messages. Keep secrets out of paths and out of the messages of your own errors.
 
-Read `tape.adapterTraces.lithent.events` for `navigation`, `loader`, `clientLoader`, `action`, `clientAction`, `fetcher`, `blocked`, `scroll`, `agentAction` and `error` entries. `at - Date.parse(tape.startedAt)` is the time on the tape's own timeline (`t`). `done` is the order in which tasks finished: when a call that started earlier has the higher `done`, its response arrived late. No `result` means that it was still running.
+Read `tape.adapterTraces.lithent.events` for `navigation`, `loader`, `clientLoader`, `action`, `clientAction`, `fetcher`, `blocked`, `scroll`, `agentAction` and `error` entries. `at - Date.parse(tape.startedAt)` is the time on the tape's own timeline (`t`). `done` is the order in which tasks finished: when a call that started earlier has the higher `done`, its response arrived late. No `result` means that it was still running. A navigation is `replaced` when a newer one or a redirect took over; the next `navigation` entry shows where it went. Loaders and actions that run on the server are not among these entries: look for the `fetch` of their data in `tape.events`.
 
 **Fixing a race** (wrong or old text on the page, no error):
 

@@ -86,13 +86,15 @@ export type FetcherFormProps = {
   [attribute: string]: unknown;
 };
 
-type FetcherRecord = {
+/** One load or submission. `outcome` is known before the run ends (`watchFetchers`). */
+export type FetcherRun = AbortController & { outcome?: 'ok' | 'error' };
+
+export type FetcherRecord = {
   key: string;
-  /** Where the current load or submission goes, and whether it failed (`watchFetchers`). */
+  /** Where the current load or submission goes (`watchFetchers`). */
   target?: Location;
-  failed?: boolean;
   snapshot: FetcherSnapshot;
-  controller: AbortController | null;
+  controller: FetcherRun | null;
   refs: number;
   touched: boolean;
   listeners: Set<() => void>;
@@ -198,11 +200,7 @@ export const watchFetchers = (
   listener: (records: ReadonlyMap<string, Readonly<FetcherRecord>>) => void
 ) => {
   const store = getStore(router);
-  const update = () => listener(store.entries);
-  store.allListeners.add(update);
-  return () => {
-    store.allListeners.delete(update);
-  };
+  store.allListeners.add(() => listener(store.entries));
 };
 
 const hasAnyLoader = (r: DataRoute) =>
@@ -224,9 +222,8 @@ const errorBoundaryIdFor = (
     : targetMatches[boundaryIndex(targetMatches, targetIndex)].route.id;
 };
 
-const beginFetcherOp = (rec: FetcherRecord): AbortController => {
+const beginFetcherOp = (rec: FetcherRecord): FetcherRun => {
   if (rec.controller) rec.controller.abort();
-  rec.failed = false;
   return (rec.controller = new AbortController());
 };
 
@@ -254,13 +251,15 @@ const handleFetcherRedirect = async (
   router: Router,
   store: FetcherStore,
   rec: FetcherRecord,
-  own: AbortController,
+  own: FetcherRun,
   redirect: Response,
   targetLocation: ReturnType<typeof createLocation>,
   submission?: NavigationSubmission
 ): Promise<void> => {
   const internal = routerInternals.get(router)!;
   const { h: history, s: startNavigation } = internal;
+  // It did its work, also when the redirect unmounts and aborts this fetcher.
+  own.outcome = 'ok';
   const url = redirectUrl(
     redirect,
     router.basename,
@@ -344,7 +343,7 @@ const runFetcherLoad = async (
 
   const emitError = (error: unknown, bId: string) => {
     clearFetcherOp(rec, own);
-    rec.failed = true;
+    own.outcome = 'error';
     setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
     emit({ errors: { [bId]: error } }, true);
   };
@@ -595,7 +594,7 @@ const runFetcherSubmit = async (
 
   const emitError = (error: unknown, bId: string) => {
     clearFetcherOp(rec, own);
-    rec.failed = true;
+    own.outcome = 'error';
     setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
     emit({ errors: { [bId]: error } }, true);
   };

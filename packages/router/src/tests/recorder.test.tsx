@@ -429,6 +429,61 @@ describe('navigations, loaders, and actions', () => {
     }
   });
 
+  it('adds no navigation when a view transition delivers old news', async () => {
+    const updates: (() => unknown)[] = [];
+    const doc = document as unknown as Record<string, unknown>;
+    doc.startViewTransition = (update: () => unknown) => {
+      updates.push(update);
+      return {};
+    };
+    try {
+      const lithent = recorder();
+      const router = lithent.connect(createMemoryRouter, [
+        { id: 'home', path: '/' },
+        { id: 'a', path: '/a' },
+        { id: 'b', path: '/b' },
+        { id: 'c', path: '/c' },
+      ]);
+      await router.navigate('/a', { viewTransition: true });
+      await router.navigate('/b');
+      await updates[0]();
+      await router.navigate('/c');
+      expect(
+        eventsOf(lithent, 'navigation').map(e => [e.path, e.result])
+      ).toEqual([
+        ['/', 'ok'],
+        ['/a', 'ok'],
+        ['/b', 'ok'],
+        ['/c', 'ok'],
+      ]);
+    } finally {
+      delete doc.startViewTransition;
+    }
+  });
+
+  it('keeps two submissions of the same form data apart', async () => {
+    const answers = [deferred<string>(), deferred<string>()];
+    let calls = 0;
+    const lithent = recorder();
+    const router = lithent.connect(createMemoryRouter, [
+      { id: 'home', path: '/', action: () => answers[calls++].promise },
+    ]);
+    await router.ready();
+    lithent.clear();
+    const form = new FormData();
+    form.set('a', '1');
+    const first = submit(router, form, { method: 'post' });
+    const second = submit(router, form, { method: 'post' });
+    answers[1].resolve('second');
+    await second;
+    answers[0].resolve('first');
+    await first;
+    expect(eventsOf(lithent, 'navigation').map(e => e.result)).toEqual([
+      'replaced',
+      'ok',
+    ]);
+  });
+
   it('starts a query builder once, not once per reader', async () => {
     let queries = 0;
     const lithent = recorder();
@@ -595,6 +650,38 @@ describe('fetchers, blockers, and scrolling', () => {
       'error',
       'ok',
     ]);
+  });
+
+  it('records a saved submission whose redirect left the page', async () => {
+    const lithent = recorder();
+    const { fetcher, router } = withFetcher(
+      lithent,
+      [
+        { id: 'save', path: '/save', action: () => redirect('/done') },
+        { id: 'done', path: '/done', loader: async () => 'done' },
+      ],
+      { key: 'save' }
+    );
+    await fetcher().submit({ a: '1' }, { method: 'post', action: '/save' });
+    await settled();
+    expect(router.state.location.pathname).toBe('/done');
+    expect(eventsOf(lithent, 'fetcher').map(e => e.result)).toEqual(['ok']);
+  });
+
+  it('leaves the fetchers of a key that is not a string alone', async () => {
+    const failed = vi.spyOn(console, 'error');
+    const lithent = recorder();
+    const { fetcher } = withFetcher(
+      lithent,
+      [{ id: 'api', path: '/api', loader: () => 'data' }],
+      { key: 42 as unknown as string }
+    );
+    await fetcher().load('/api');
+    expect([fetcher().state, fetcher().data]).toEqual(['idle', 'data']);
+    expect(eventsOf(lithent, 'fetcher')).toMatchObject([
+      { key: '42', result: 'ok' },
+    ]);
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it('ends a fetcher whose component is gone', async () => {
@@ -1013,6 +1100,16 @@ describe('privacy, limits, and teardown', () => {
             throw { mark };
           },
         },
+        {
+          id: 'loop',
+          path: '/loop',
+          loader: ({ request }) => redirect(request.url),
+        },
+        {
+          id: 'json',
+          path: '/json',
+          loader: () => JSON.parse(`${mark} is not JSON`),
+        },
       ],
       { initialEntries: [`/?token=${mark}#${mark}`] }
     );
@@ -1029,6 +1126,18 @@ describe('privacy, limits, and teardown', () => {
     await router.navigate('/fail/7');
     await router.navigate('/fail/%E0%A4%A'); // not valid encoding
     lithent.capture(new Error('sent to jane@example.com with Bearer abc.def'));
+    await router.navigate(`/loop?token=${mark}`);
+    expect(String(router.state.errors!.loop)).toContain(mark);
+    await router.navigate('/json');
+    const app = [
+      `GET https://api.example.com/find?q=${mark}&mail=jane%40example.com: 500`,
+      `GET /find#${mark}`,
+      `no answer to find?q=${mark}`,
+      `Bad JSON: Unexpected token 'M', "${mark} "Kim"" is not valid JSON`,
+      `about jane%40example.com`,
+    ];
+    app.forEach(message => lithent.capture(new Error(message)));
+    lithent.capture(new SyntaxError(`Cannot convert ${mark} to a BigInt`));
 
     const tape = JSON.stringify(lithent.captureTurnTrace());
     expect(tape).not.toContain(mark);
@@ -1042,9 +1151,42 @@ describe('privacy, limits, and teardown', () => {
       '/fail/7',
       '/fail/[REDACTED]',
       'sent to [REDACTED] with [REDACTED]',
+      'Too many redirects',
+      '"SyntaxError"',
+      'GET https://api.example.com/find 500',
+      '"Error: GET /find"',
+      '"Error: no answer to find"',
+      'Bad JSON: Unexpected token … is not valid JSON',
     ])
       expect(tape).toContain(kept);
   });
+
+  it.each([
+    ['a data URL', `Cannot decode data:x;base64,${'iVBORw0K'.repeat(25000)}`],
+    ['digits', '1'.repeat(200000)],
+    ['text', 'not found '.repeat(20000)],
+    ['quotes', `JSON ${'"'.repeat(200000)}`],
+  ])('does not hold the page up for a long message: %s', (_name, message) => {
+    const lithent = recorder();
+    const before = performance.now();
+    lithent.capture(new Error(message));
+    expect(performance.now() - before).toBeLessThan(200);
+    const [{ message: kept }] = eventsOf(lithent, 'error');
+    expect(kept).toMatch(/^Error:/);
+    expect(kept.length).toBeLessThanOrEqual(160);
+  });
+
+  it.each(['jane@example.com', '+82 10 1234 5678', 'Bearer abcdef0123456'])(
+    'keeps no part of what the cut goes through: %s',
+    secret => {
+      const lithent = recorder();
+      // Four masked words, so that the end of the cut text is on the tape.
+      const fill = `${'a'.repeat(102)}@mail.example.com `.repeat(4);
+      lithent.capture(new Error(`${fill}${secret} ${fill}`));
+      const [{ message }] = eventsOf(lithent, 'error');
+      expect(message).toMatch(/^Error: (\[REDACTED\] ?){4}(Bearer)?…$/);
+    }
+  );
 
   it('discards the oldest events beyond maxEvents', async () => {
     const lithent = recorder({ maxEvents: 3 });
@@ -1103,6 +1245,54 @@ describe('privacy, limits, and teardown', () => {
     expect((await dev.adapter.waitForStable(1_000)).settled).toBe(true);
     dev.dispose();
     expect(bridge.callTool).toBe(callTool);
+  });
+
+  it('ends what was running when a router is disposed', async () => {
+    const lithent = recorder();
+    let fetcher!: Fetcher;
+    const Home = mount(() => {
+      fetcher = useFetcher();
+      return () => <p>{fetcher.state}</p>;
+    });
+    const never = deferred<string>();
+    const router = lithent.connect(createMemoryRouter, [
+      { id: 'home', path: '/', Component: Home as never },
+      { id: 'slow', path: '/slow', loader: () => never.promise },
+    ]);
+    render(<RouterProvider router={router} />);
+    await router.ready();
+    void fetcher.load('/slow');
+    void router.navigate('/slow');
+    router.dispose();
+    never.resolve('late');
+    await settled();
+    expect(
+      lithent
+        .captureTurnTrace()
+        .events.map(e => [e.kind, 'result' in e && e.result])
+    ).toEqual([
+      ['navigation', 'ok'],
+      ['fetcher', 'aborted'],
+      ['loader', 'aborted'],
+      ['navigation', 'aborted'],
+      ['loader', 'aborted'],
+    ]);
+  });
+
+  it('keeps its own failure away from the router', async () => {
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const lithent = recorder();
+    const router = lithent.connect(createMemoryRouter, [
+      { id: 'home', path: '/' },
+      { id: 'page', path: '/page', loader: async () => 'data' },
+    ]);
+    await router.ready();
+    vi.spyOn(URLSearchParams.prototype, 'keys').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    await router.navigate('/page');
+    expect(router.state.loaderData).toEqual({ page: 'data' });
+    expect(failed).toHaveBeenCalled();
   });
 
   it('records several routers and stops at dispose', async () => {

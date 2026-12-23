@@ -82,9 +82,9 @@ export default defineConfig({
       // constants; CommonJS callers read `.default`.
       output: {
         exports: 'named',
-        // The router and all it uses stay in one shared chunk. Otherwise an
-        // entry point that reaches only a part of it (recorder) splits the
-        // chunk, which costs every app 32 B Brotli.
+        // The router and all it uses stay in one shared chunk. Otherwise the
+        // recorder, which uses a part of it, makes two that every entry point
+        // imports from.
         codeSplitting: {
           groups: [{ name: 'components', test: /src\/components\.tsx$/ }],
         },

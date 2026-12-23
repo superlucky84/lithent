@@ -754,14 +754,19 @@ calls its first loaders while it is being made, so this is how they are
 recorded too.
 
 - **What is recorded**: navigations, every `loader`, `clientLoader`, `action`
-  and `clientAction` call, fetchers, blocked navigations, scroll positions and
-  errors. Pass `bridge` to add the tools an agent calls on a `lithent/agent`
-  bridge. Each entry has its start (`at`), duration (`ms`), `result`, and
-  `done`, the order in which it finished. An entry without a `result` was
-  still running.
+  and `clientAction` call in the browser, fetchers, blocked navigations, scroll
+  positions and errors. Pass `bridge` to add the tools an agent calls on a
+  `lithent/agent` bridge. Each entry has its start (`at`), duration (`ms`),
+  `result`, and `done`, the order in which it finished. An entry without a
+  `result` was still running. A loader or action that runs on the server is on
+  the tape as the `fetch` of its data, in the tape's own `network` events.
 - **What is not recorded**: values. Loader and form data, query values and tool
-  arguments never enter the buffer; only their names do. Emails, phone numbers,
-  card numbers and tokens are masked in paths and error messages.
+  arguments never enter the buffer; only their names do.
+- **Paths and error messages are recorded.** Emails, phone numbers, card
+  numbers, JWTs and `Bearer` or `Basic` credentials are masked in them, and
+  messages lose the queries of their URLs and what follows 160 characters. Any
+  other text stays: a path like `/reset/<token>`, or a value that your code
+  writes into an error message.
 - **`onError`** is called once per error that a route's error view shows. It is
   not called for a 4xx response, such as the 404 of an unknown address. For an
   `ErrorBoundary` from `lithent/helper`, pass `onError={lithent.capture}`.
@@ -794,7 +799,7 @@ waits for a timer runs at its local speed.
 | `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage`                                                                                                                                                                                                                                                                    |
 | `@lithent/router/devtools`  | browser (dev)   | `RouterDevtools`, `RouterDevtoolsProps`                                                                                                                                                                                                                                                                                                                                                                                               |
 | `@lithent/router/agent`     | browser, server | `connectRouterAgent`, `RouterAgent`, `defineRouteAgent` — opt-in `lithent/agent` + WebMCP adapter (deny-by-default `loaderData`/`actionData`, mutating actions require `confirm` by default, 0B when unused)                                                                                                                                                                                                                          |
-| `@lithent/router/recorder`  | browser         | `createLithentRecorder` — records router and agent events for `@axtape/core` tapes in production, without values (about 1.9 kB Brotli when used, 0B when unused)                                                                                                                                                                                                                                                                      |
+| `@lithent/router/recorder`  | browser         | `createLithentRecorder` — records router and agent events for `@axtape/core` tapes in production, without values (about 2 kB Brotli when used, 0B when unused)                                                                                                                                                                                                                                                                        |
 | `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                                                                      |

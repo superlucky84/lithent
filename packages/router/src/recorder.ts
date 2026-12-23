@@ -7,6 +7,7 @@ import {
   isRouteErrorResponse,
 } from './errors';
 import { watchFetchers } from './fetcher';
+import type { FetcherRecord, FetcherRun } from './fetcher';
 import type { Action, Location } from './history';
 import { toDataRoutes } from './router';
 import type {
@@ -41,7 +42,8 @@ type Place = {
   query?: string[];
 };
 
-export type RecordedNavigation = Task<'ok' | 'error' | 'replaced'> &
+/** `replaced`: another navigation or a redirect took over. `aborted`: the router was disposed. */
+export type RecordedNavigation = Task<'ok' | 'error' | 'replaced' | 'aborted'> &
   Place & {
     kind: 'navigation';
     /** Set for a form or data submission. */
@@ -82,6 +84,10 @@ export type RecordedScroll = {
 export type RecordedError = {
   at: number;
   kind: 'error';
+  /**
+   * Masked, without the queries of its URLs, and at most 160 characters. For a
+   * `SyntaxError` only the name, because its text repeats the data.
+   */
   message: string;
   route?: string;
   status?: number;
@@ -133,17 +139,29 @@ export type LithentRecorder = {
   dispose(): void;
 };
 
-/** The same patterns as `@axtape/core/recorder`. */
+/** The same patterns as `@axtape/core/recorder`, and an encoded `@`. */
 const PII = [
-  /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
+  /[a-zA-Z0-9._%+-]+(?:@|%40)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
   /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+\b/gi,
   /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
   /\b(?:\d[ -]*?){13,19}\b/g,
   /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{4}\b/g,
 ];
 
+/**
+ * The patterns take quadratic time on one long word, such as a data URL. What
+ * the cut left of a word or a number goes too: no pattern would know it.
+ */
+const cut = (text: string) =>
+  text.length > 500
+    ? text
+        .slice(0, 500)
+        .replace(/[^\s/]*$/, '')
+        .replace(/[\d\s().+-]*$/, '') + '…'
+    : text;
+
 const mask = (text: string) =>
-  PII.reduce((masked, re) => masked.replace(re, '[REDACTED]'), text).slice(
+  PII.reduce((masked, re) => masked.replace(re, '[REDACTED]'), cut(text)).slice(
     0,
     160
   );
@@ -177,11 +195,21 @@ const statusOf = (value: unknown) =>
 
 const messageOf = (error: unknown) => {
   if (statusOf(error)) return (error as Response).statusText || '';
+  let text: string;
   try {
-    return String(error);
+    text = String(error);
   } catch {
     return typeof error;
   }
+  // `JSON.parse`, `BigInt` and `RegExp` repeat the data that they cannot read,
+  // and apps put the message of `JSON.parse` into their own.
+  if (/^SyntaxError/.test(text)) return 'SyntaxError';
+  if (/JSON/.test(text)) text = text.replace(/["'`].*["'`]/s, '…');
+  // The query and the hash of a URL.
+  return cut(text).replace(
+    /(\/[^\s"'`<>?#]*)[?#][^\s"'`<>]*|\?[^\s"'`<>?=]*=[^\s"'`<>]*/g,
+    '$1'
+  );
 };
 
 const ROUTE_CALLS = [
@@ -198,6 +226,7 @@ export const createLithentRecorder = ({
   onError,
   maxEvents = 100,
 }: LithentRecorderOptions = {}): LithentRecorder => {
+  // Only what is not a router's own: a router can be collected before `dispose`.
   const cleanups: (() => void)[] = [];
   const reported = new WeakSet<object>();
   let events: LithentRecorderEvent[] = [];
@@ -205,6 +234,18 @@ export const createLithentRecorder = ({
   let finished = 0;
   let disposed = false;
   let watchesScroll = false;
+
+  /** The app goes on as if there were no recorder, also when the recorder fails. */
+  const safely =
+    <Args extends unknown[]>(run: (...args: Args) => void) =>
+    (...args: Args) => {
+      if (disposed) return;
+      try {
+        run(...args);
+      } catch (error) {
+        console.error(error);
+      }
+    };
 
   const push = <E extends LithentRecorderEvent>(event: Omit<E, 'at'>): E => {
     const recorded = { at: Date.now(), ...event } as E;
@@ -227,8 +268,7 @@ export const createLithentRecorder = ({
       done: ++finished,
     });
 
-  const capture = (error: unknown, route?: string) => {
-    if (disposed) return;
+  const capture = safely((error: unknown, route?: string) => {
     if (error && typeof error === 'object') {
       if (reported.has(error)) return;
       reported.add(error);
@@ -246,7 +286,7 @@ export const createLithentRecorder = ({
         .then(() => onError(error))
         .catch(e => console.error(e));
     }
-  };
+  });
 
   const watchCall = (
     kind: RecordedRouteCall['kind'],
@@ -256,7 +296,7 @@ export const createLithentRecorder = ({
     const watched = function (this: unknown, args: { request: Request }) {
       if (disposed) return run.call(this, args);
       const event = push<RecordedRouteCall>({ kind, route });
-      const end = (value: unknown, failed?: boolean) => {
+      const end = safely((value: unknown, failed?: boolean) => {
         const status = statusOf(value);
         finish(
           event,
@@ -269,7 +309,7 @@ export const createLithentRecorder = ({
                 : 'ok',
           status ? { status } : undefined
         );
-      };
+      });
       const fail = (error: unknown) => end(error, true);
       let value: unknown;
       try {
@@ -282,7 +322,7 @@ export const createLithentRecorder = ({
         // The same promise for a promise. A query builder runs its query each
         // time `then` is called: the router gets the promise of this one call.
         const promise = Promise.resolve(value);
-        promise.then(end, fail);
+        promise.then(value => end(value), fail);
         return promise;
       }
       end(value);
@@ -334,7 +374,9 @@ export const createLithentRecorder = ({
       location,
     });
 
-    const observe = (state: RouterState) => {
+    const observe = () => {
+      // Not the state of the call: a view transition can deliver it late.
+      const { state } = router;
       const { navigation, location } = state;
       const moved = location !== shown;
       const end = ({ event }: Current) => {
@@ -359,7 +401,9 @@ export const createLithentRecorder = ({
         if (
           current &&
           (current.location === navigation.location ||
-            (formData && current.formData === formData))
+            (navigation.state === 'loading' &&
+              formData &&
+              current.formData === formData))
         ) {
           // The reload after an action belongs to its submission.
           current.location = navigation.location;
@@ -368,9 +412,8 @@ export const createLithentRecorder = ({
           current = start(navigation.location, formMethod);
           current.formData = formData;
         }
-      } else if (current && state === router.state) {
-        // It ended where it was: the first load, or an action that failed. With
-        // a view transition an older state can arrive after a newer one.
+      } else if (current) {
+        // It ended where it was: the first load, or an action that failed.
         end(current);
       }
 
@@ -383,50 +426,47 @@ export const createLithentRecorder = ({
       }
     };
 
-    observe(router.state);
-    cleanups.push(router.subscribe(observe));
+    const watch = safely(observe);
+    watch();
+    router.subscribe(watch);
+    return () => {
+      if (current) finish(current.event, 'aborted');
+      current = null;
+    };
   };
 
   const watchFetcherRuns = (router: Router) => {
     const running = new Map<
       string,
-      { event: RecordedFetcher; controller: AbortController }
+      { event: RecordedFetcher; run: FetcherRun }
     >();
-    cleanups.push(
-      watchFetchers(router, records => {
-        running.forEach(({ event, controller }, key) => {
-          const record = records.get(key);
-          if (record && record.controller === controller) return;
-          running.delete(key);
-          finish(
-            event,
-            controller.signal.aborted
-              ? 'aborted'
-              : record && record.failed
-                ? 'error'
-                : 'ok'
-          );
+    const observe = (records: ReadonlyMap<string, FetcherRecord>) => {
+      running.forEach(({ event, run }, key) => {
+        if (records.get(key)?.controller === run) return;
+        running.delete(key);
+        finish(event, run.outcome || (run.signal.aborted ? 'aborted' : 'ok'));
+      });
+      records.forEach(({ controller, target, snapshot }, key) => {
+        if (!controller || !target || running.has(key)) return;
+        running.set(key, {
+          run: controller,
+          event: push<RecordedFetcher>({
+            kind: 'fetcher',
+            key: mask(String(key)),
+            method: snapshot.formMethod || 'GET',
+            ...placeOf(target),
+          }),
         });
-        records.forEach(({ controller, target, snapshot }, key) => {
-          if (!controller || !target || running.has(key)) return;
-          running.set(key, {
-            controller,
-            event: push<RecordedFetcher>({
-              kind: 'fetcher',
-              key: mask(key),
-              method: snapshot.formMethod || 'GET',
-              ...placeOf(target),
-            }),
-          });
-        });
-      })
-    );
+      });
+    };
+    watchFetchers(router, safely(observe));
+    return () => observe(new Map());
   };
 
   const watchScroll = () => {
     if (watchesScroll || typeof window === 'undefined') return;
     watchesScroll = true;
-    const onScroll = () => {
+    const onScroll = safely(() => {
       const last = events.length - 1;
       // The first position (what a restoration did) and the last one stay.
       if (
@@ -439,7 +479,7 @@ export const createLithentRecorder = ({
         x: Math.round(window.scrollX),
         y: Math.round(window.scrollY),
       });
-    };
+    });
     window.addEventListener('scroll', onScroll, { passive: true });
     cleanups.push(() => window.removeEventListener('scroll', onScroll));
   };
@@ -491,16 +531,21 @@ export const createLithentRecorder = ({
       const first = push<RecordedNavigation>({ kind: 'navigation', path: '' });
       const router = create(watched, ...rest);
       renderErrorHandlers.set(router, error => capture(error));
-      blockWatchers.set(router, location =>
-        push<RecordedBlock>({ kind: 'blocked', ...placeOf(location) })
+      blockWatchers.set(
+        router,
+        safely(location => {
+          push<RecordedBlock>({ kind: 'blocked', ...placeOf(location) });
+        })
       );
-      cleanups.push(() => {
-        renderErrorHandlers.delete(router);
-        blockWatchers.delete(router);
-      });
-      watchFetcherRuns(router);
+      const endFetchers = watchFetcherRuns(router);
+      const endNavigation = watchNavigation(router, first);
+      const { dispose } = router;
+      router.dispose = () => {
+        dispose();
+        safely(endFetchers)();
+        safely(endNavigation)();
+      };
       watchScroll();
-      watchNavigation(router, first);
       return router;
     },
     capture: error => capture(error),

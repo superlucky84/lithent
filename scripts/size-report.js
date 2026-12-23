@@ -46,8 +46,8 @@ const LIVE_RUNTIME_BUDGET = 11000;
 const ROUTER_BUDGET = 9500;
 /** @lithent/router/agent (docs/agent-router DC-6: 2,500B → 3,500B; standalone adapter, router/lithent external). */
 const ROUTER_AGENT_BUDGET = 3500;
-/** The typical set with @lithent/router/recorder (docs/ax-recorder DC-2): 11,376B when set. */
-const ROUTER_RECORDER_BUDGET = 11500;
+/** The typical set with @lithent/router/recorder (docs/ax-recorder DC-2). */
+const ROUTER_RECORDER_BUDGET = 11700;
 const ROUTER_TYPICAL = [
   'createBrowserRouter',
   'RouterProvider',
@@ -63,7 +63,11 @@ const ROUTER_TYPICAL = [
   'ScrollRestoration',
 ];
 
-/** The router's typical app set, bundled and minified like an app would. */
+/**
+ * The router's typical app set, bundled and minified like an app would. In two
+ * steps: in one, the names that the build gave to the imports of its chunks
+ * change the short names and with them the size, by 30B for the same code.
+ */
 const routerTypical = (file, extra = '') => {
   readFileSync(file); // not built: reported below
   const { outputFiles } = buildSync({
@@ -72,13 +76,16 @@ const routerTypical = (file, extra = '') => {
       resolveDir: process.cwd(),
     },
     bundle: true,
-    minify: true,
     format: 'esm',
     external: ['lithent', 'lithent/*'],
     write: false,
     logLevel: 'error',
   });
-  return Buffer.from(outputFiles[0].contents);
+  const { code } = transformSync(outputFiles[0].text, {
+    minify: true,
+    format: 'esm',
+  });
+  return Buffer.from(code);
 };
 
 /** The same set in an app that records with `@lithent/router/recorder`. */

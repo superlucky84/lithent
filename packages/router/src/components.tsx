@@ -24,7 +24,7 @@ import {
 import type { RouteContext } from './context';
 import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
-import { hasAnyLoader, serverRendered } from './router';
+import { hasAnyLoader, hydrates, serverRendered } from './router';
 import type {
   ActionData,
   DataRoute,
@@ -71,7 +71,7 @@ export const isRouteLoading = (
   !state.initialized &&
   (!!route.lazy ||
     (serverRendered.has(router)
-      ? !!route.clientLoader?.hydrate
+      ? hydrates(route)
       : !!(hasAnyLoader(route) && !(route.id in state.loaderData))));
 
 /** Keep ready ancestors, but never mount a component without its loader data.
