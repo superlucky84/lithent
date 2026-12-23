@@ -17,16 +17,21 @@ Files:
 - `docs/ax-recorder/MANUAL_TEST_CHECKLIST.md` (added)
 - `docs/ax-recorder/REQUIREMENTS.md` (added)
 
-## Phase 1 — axtape: 테이프에 시작 시각과 시작 주소
+## Phase 1 — axtape: 테이프에 시작 시각과 시작 주소: done
 
 Refs: RQ-1, RQ-2, RQ-5, DC-4, DC-8
 
-- **시작 조건**: axtape 저장소의 쓰기 권한과 작업 브랜치.
-- [ ] axtape `docs/`에 요구사항·결정·단계를 더한다(설계 6장을 옮긴다).
-- [ ] 녹화기가 `startedAt`, `startUrl`을 내보낸다. 버퍼에서 밀려난 이벤트가 있으면 테이프에서 알 수 있게 한다.
-- [ ] 겹치는 코드를 줄여 2,500 B 한도를 지킨다. 한도는 올리지 않는다.
-- **기본 테스트**: 앱 안에서 이동한 뒤 내보낸 테이프의 시작 주소, 주소의 쿼리 값이 가려지는지, 크기, 이전 형식의 테이프를 그대로 읽는지.
-- **완료 조건**: axtape `pnpm test` 통과, `recorder.min.js`가 2,500 B 이하.
+axtape `docs/IMPLEMENT.md`의 Phase 17이 정본이다(브랜치 `feat/race-replay`).
+
+- [x] axtape `docs/`에 요구사항(`RQ-25`–`RQ-27`), 결정(`DC-16`–`DC-18`), 단계(17–19)를 더했다.
+- [x] 녹화기와 개발용 관찰기가 `startedAt`, `startUrl`을 내보내고, 밀려난 이벤트가 있으면 `droppedEvents`를 더한다.
+- [x] 녹화기 크기는 2,548 B로 한도 2,560 B 안이다. 한도는 올리지 않았다.
+- **확인**: axtape 단위 82개, 브라우저 14개 통과. 핵심 줄 11개를 하나씩 되돌리면 모두 테스트가 실패한다.
+
+Files:
+
+- `docs/ax-recorder/DESIGN.md` (modified)
+- `docs/ax-recorder/IMPLEMENT.md` (modified)
 
 ## Phase 2 — axtape: 경쟁 상태 재생과 판정
 
@@ -93,7 +98,7 @@ Refs: RQ-1, RQ-2, RQ-3, M-1, M-2, M-3, M-4
 
 ## Current Handoff
 
-- **완료**: Phase 0.
-- **다음**: Phase 1. axtape 저장소에 쓸 수 있어야 하므로 사용자에게 권한과 브랜치를 확인한다.
+- **완료**: Phase 0, Phase 1.
+- **다음**: Phase 2 (axtape 저장소의 Phase 18, 브랜치 `feat/race-replay`).
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3e7dda0`에서 시작).
