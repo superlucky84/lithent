@@ -38,20 +38,44 @@ class MockWsClient implements AgentMcpWsClientLike {
   readonly sent: Array<{ event: string; payload: unknown }> = [];
   private readonly handlers = new Map<
     string,
-    Set<(payload: unknown) => void>
+    Set<(payload: unknown) => unknown>
   >();
+  private readonly queue: Array<{ event: string; payload: unknown }> = [];
+  private busy = false;
+  private blocked = false;
 
   send(event: string, payload?: unknown): void {
     this.sent.push({ event, payload });
-    const listeners = this.handlers.get(event);
-    if (listeners) {
-      for (const fn of [...listeners]) {
-        fn(payload);
-      }
-    }
+    this.queue.push({ event, payload });
+    this.deliverNext();
   }
 
-  onServerEvent(event: string, listener: (payload: unknown) => void): void {
+  /** Hold messages back, like a page whose main thread is blocked. */
+  blockPage(): void {
+    this.blocked = true;
+  }
+
+  unblockPage(): void {
+    this.blocked = false;
+    this.deliverNext();
+  }
+
+  /** Like Vite's client: one message at a time, each listener awaited. */
+  private deliverNext(): void {
+    if (this.busy || this.blocked) return;
+    const message = this.queue.shift();
+    if (!message) return;
+    this.busy = true;
+    const listeners = [...(this.handlers.get(message.event) ?? [])];
+    void Promise.allSettled(listeners.map(fn => fn(message.payload))).then(
+      () => {
+        this.busy = false;
+        this.deliverNext();
+      }
+    );
+  }
+
+  onServerEvent(event: string, listener: (payload: unknown) => unknown): void {
     let set = this.handlers.get(event);
     if (!set) {
       set = new Set();
@@ -60,7 +84,7 @@ class MockWsClient implements AgentMcpWsClientLike {
     set.add(listener);
   }
 
-  offServerEvent(event: string, listener: (payload: unknown) => void): void {
+  offServerEvent(event: string, listener: (payload: unknown) => unknown): void {
     this.handlers.get(event)?.delete(listener);
   }
 
@@ -1701,13 +1725,11 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
         confirm: true,
         run,
       });
-      let decide: (approved: boolean) => void = () => {
-        throw new Error('The approval dialog is not open');
-      };
+      const dialogs: Array<(approved: boolean) => void> = [];
       bridge.setConfirmHandler(
         () =>
           new Promise<boolean>(resolve => {
-            decide = resolve;
+            dialogs.push(resolve);
           })
       );
       if (options.axtape) {
@@ -1728,7 +1750,12 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
         browser,
         bridge,
         run,
-        decide: (approved: boolean) => decide(approved),
+        dialogs,
+        decide: (approved: boolean) => {
+          const dialog = dialogs.shift();
+          if (!dialog) throw new Error('The approval dialog is not open');
+          dialog(approved);
+        },
         close: () => {
           browser.dispose();
           bridge.dispose();
@@ -1827,7 +1854,133 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
       t.close();
     });
 
-    it('ignores approval signals from another tab and for calls that read', async () => {
+    it('answers other calls while an approval dialog is open', async () => {
+      const t = setup();
+      const plain = vi.fn(() => 'done');
+      registerAgentTool(t.bridge, {
+        name: 'refresh',
+        description: 'Refresh',
+        run: plain,
+      });
+      const first = t.hub.handleJsonRpc(
+        callRequest('lithent_call_tool', { name: 'delete_task', args: {} })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.dialogs).toHaveLength(1);
+
+      const second = t.hub.handleJsonRpc(
+        callRequest('lithent_call_tool', { name: 'delete_task', args: {} })
+      );
+      const other = t.hub.handleJsonRpc(
+        callRequest('lithent_call_tool', { name: 'refresh', args: {} })
+      );
+      const read = t.hub.handleJsonRpc(callRequest('lithent_get_state'));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(t.dialogs).toHaveLength(2);
+      expect(payloadOf(await other).result).toEqual({
+        ok: true,
+        value: 'done',
+      });
+      expect(payloadOf(await read).error).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      t.decide(true);
+      expect(payloadOf(await first).result?.ok).toBe(true);
+      t.decide(false);
+      expect(payloadOf(await second).result?.error?.code).toBe('REJECTED');
+      expect(t.run).toHaveBeenCalledTimes(1);
+      t.close();
+    });
+
+    it.each(['delete_task', 'refresh'])(
+      'never starts %s when the page receives the call after the timeout',
+      async name => {
+        const t = setup();
+        const plain = vi.fn();
+        registerAgentTool(t.bridge, {
+          name: 'refresh',
+          description: 'Refresh',
+          run: plain,
+        });
+        t.browser.wsClient.blockPage();
+        const call = t.hub.handleJsonRpc(
+          callRequest('lithent_call_tool', { name, args: {} })
+        );
+        await vi.advanceTimersByTimeAsync(4_000);
+        const { error } = payloadOf(await call);
+        expect(error?.code).toBe('TIMEOUT');
+        expect(error?.message).toContain('The tool did not start.');
+        expect(error?.message).not.toContain('may still run');
+
+        t.browser.wsClient.unblockPage();
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(t.dialogs).toHaveLength(0);
+        expect(t.run).not.toHaveBeenCalled();
+        expect(plain).not.toHaveBeenCalled();
+        t.close();
+      }
+    );
+
+    it('does not start a tool when the connection is lost before the server agrees', async () => {
+      const ws = new MockWsChannel();
+      const starts: string[] = [];
+      ws.on(AGENT_MCP_WS_EVENTS.START, data => {
+        starts.push((data as { requestId: string }).requestId);
+      });
+      const browser = mountGeneratedBrowserClient(ws);
+      const bridge = createAgentBridge();
+      const run = vi.fn();
+      registerAgentTool(bridge, { name: 'refresh', description: 'R', run });
+      browser.windowObj.__lithentAgentBridge = bridge;
+      const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+      const call = (requestId: string) =>
+        browser.wsClient.send(AGENT_MCP_WS_EVENTS.RPC, {
+          requestId,
+          method: 'call_tool',
+          params: { name: 'refresh' },
+        });
+      const agree = (requestId: string) =>
+        browser.wsClient.send(AGENT_MCP_WS_EVENTS.START_REPLY, {
+          requestId,
+          ok: true,
+        });
+
+      call('rpc_lost');
+      await flush();
+      browser.triggerWsReconnect();
+      await flush();
+      agree('rpc_lost');
+      await flush();
+      expect(run).not.toHaveBeenCalled();
+
+      call('rpc_ok');
+      await flush();
+      agree('rpc_ok');
+      await flush();
+      expect(starts).toEqual(['rpc_lost', 'rpc_ok']);
+      expect(run).toHaveBeenCalledTimes(1);
+      browser.dispose();
+      bridge.dispose();
+    });
+
+    it('says the outcome is unknown when a started call breaks in the page', async () => {
+      const t = setup({ axtape: true });
+      (
+        t.browser.windowObj.__LITHENT_AXTAPE__ as Record<string, unknown>
+      ).callSemanticAction = async () => {
+        throw new Error('trace failed');
+      };
+      const { error } = payloadOf(
+        await t.hub.handleJsonRpc(
+          callRequest('lithent_call_tool', { name: 'delete_task', args: {} })
+        )
+      );
+      expect(error?.code).toBe('CLIENT_ERROR');
+      expect(error?.message).toContain('trace failed. The tool may have run');
+      t.close();
+    });
+
+    it('refuses to start calls of another tab, unknown calls and calls that read', async () => {
       vi.useFakeTimers();
       const hub = createAgentMcpHub({ callTimeoutMs: 1_000 });
       const ws = new MockWsChannel();
@@ -1840,29 +1993,40 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
         silent
       );
       const lastRequestId = () =>
-        (silent.sent.at(-1)?.payload as { requestId: string }).requestId;
-      const signal = (requestId: unknown, client: MockWsClient) =>
+        (
+          silent.sent.filter(m => m.event === AGENT_MCP_WS_EVENTS.RPC).at(-1)
+            ?.payload as { requestId: string }
+        ).requestId;
+      const start = (requestId: unknown, client: MockWsClient) =>
         ws.emitFromClient(
-          AGENT_MCP_WS_EVENTS.AWAITING_APPROVAL,
-          { requestId },
+          AGENT_MCP_WS_EVENTS.START,
+          { requestId, awaitsApproval: true },
           client
         );
+      const replies = (client: MockWsClient) =>
+        client.sent
+          .filter(m => m.event === AGENT_MCP_WS_EVENTS.START_REPLY)
+          .map(m => (m.payload as { ok: boolean }).ok);
 
       const call = hub.handleJsonRpc(
         callRequest('lithent_call_tool', { name: 'delete_task' })
       );
-      signal(lastRequestId(), other);
-      signal('rpc_unknown', silent);
-      signal(undefined, silent);
+      start(lastRequestId(), other);
+      expect(replies(other)).toEqual([false]);
+      start('rpc_unknown', silent);
+      start(undefined, silent);
       const read = hub.handleJsonRpc(callRequest('lithent_get_state'));
-      signal(lastRequestId(), silent);
+      start(lastRequestId(), silent);
+      expect(replies(silent)).toEqual([false, false]);
 
       await vi.advanceTimersByTimeAsync(4_000);
-      expect(payloadOf(await call).error?.code).toBe('TIMEOUT');
+      const callError = payloadOf(await call).error;
+      expect(callError?.code).toBe('TIMEOUT');
+      expect(callError?.message).toContain('The tool did not start.');
       const readError = payloadOf(await read).error;
       expect(readError?.code).toBe('TIMEOUT');
-      expect(readError?.message).not.toContain('may still run');
-      hub.dispose();
+      expect(readError?.message).not.toContain('The tool');
+      void hub.dispose();
     });
 
     it('sends whitespace while an HTTP response waits, and the body stays valid JSON', async () => {
@@ -1870,12 +2034,14 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
       const request = new EventEmitter();
       const response = new EventEmitter();
       const chunks: string[] = [];
+      const headers = new Map<string, string>();
       let status = 0;
       let ended = false;
       const res: AgentMcpHttpResponseLike = {
         statusCode: 200,
-        setHeader: () => {
+        setHeader: (name, value) => {
           if (chunks.length > 0) throw new Error('ERR_HTTP_HEADERS_SENT');
+          headers.set(name, value);
         },
         write: chunk => {
           status ||= res.statusCode;
@@ -1910,6 +2076,8 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
       expect(chunks.length).toBeGreaterThanOrEqual(20);
       expect(status).toBe(200);
+      // Without `no-transform`, compression middleware buffers the whitespace.
+      expect(headers.get('Cache-Control')).toContain('no-transform');
       expect(ended).toBe(false);
 
       t.decide(true);
@@ -1955,6 +2123,152 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
       t.decide(false);
       await handled;
       t.close();
+    });
+  });
+
+  describe('calls cut off outside the page', () => {
+    const callLine = (id: number) => ({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name: 'lithent_call_tool', arguments: { name: 'delete_task' } },
+    });
+
+    it.each(['close', 'restart'] as const)(
+      'answers a started call before Vite drops the connection on %s()',
+      async how => {
+        const root = mkdtempSync(join(tmpdir(), 'lithent-agent-mcp-'));
+        tempDirs.push(root);
+        const server = await createViteServer({
+          root,
+          configFile: false,
+          logLevel: 'silent',
+          server: { host: '127.0.0.1', port: 0 },
+          plugins: [lithentVitePlugin({ agentMcp: true })],
+        });
+        const sockets: WebSocket[] = [];
+        // A page that starts every call and never answers it.
+        const openPage = async () => {
+          const { port } = server.httpServer?.address() as AddressInfo;
+          const socket = new WebSocket(
+            `ws://127.0.0.1:${port}/?token=${server.config.webSocketToken}`,
+            'vite-hmr'
+          );
+          sockets.push(socket);
+          const send = (event: string, data: object) =>
+            socket.send(JSON.stringify({ type: 'custom', event, data }));
+          const started = new Promise<void>(resolve => {
+            socket.addEventListener('message', message => {
+              const { event, data } = JSON.parse(String(message.data));
+              if (event === AGENT_MCP_WS_EVENTS.RPC) {
+                send(AGENT_MCP_WS_EVENTS.START, {
+                  requestId: data.requestId,
+                  awaitsApproval: true,
+                });
+              }
+              if (event === AGENT_MCP_WS_EVENTS.START_REPLY && data.ok) {
+                resolve();
+              }
+            });
+          });
+          await new Promise(resolve => {
+            socket.addEventListener('open', resolve, { once: true });
+          });
+          send(AGENT_MCP_WS_EVENTS.HELLO, { tabId: 'tab', hasBridge: true });
+          const url = `http://127.0.0.1:${port}/__lithent_mcp`;
+          await vi.waitFor(async () => {
+            const status = await (await fetch(url)).json();
+            expect(status.clients).toBe(1);
+          });
+          return { url, started };
+        };
+        const cutOff = async () => {
+          const { url, started } = await openPage();
+          const answer = fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(callLine(1)),
+          }).then(res => res.json());
+          await started;
+          await server[how]();
+          const { error } = (await answer).result.structuredContent;
+          expect(error.code).toBe('BRIDGE_DISPOSED');
+          expect(error.message).toContain('may have run or may still run');
+        };
+
+        try {
+          await server.listen();
+          await cutOff();
+          // The restarted server has a bridge of its own.
+          if (how === 'restart') await cutOff();
+        } finally {
+          for (const socket of sockets) socket.close();
+          await server.close();
+        }
+      }
+    );
+
+    const runStdio = (
+      fetchImpl: Parameters<typeof createAgentMcpStdioHandler>[0]['fetchImpl']
+    ) => {
+      const input = new EventEmitter();
+      const lines: string[] = [];
+      const stdio = createAgentMcpStdioHandler({
+        input,
+        output: { write: chunk => lines.push(chunk) },
+        fetchImpl,
+      });
+      return {
+        send: (message: object) =>
+          input.emit('data', `${JSON.stringify(message)}\n`),
+        end: () => input.emit('end'),
+        closed: stdio.whenClosed(),
+        messages: () =>
+          lines.map(line => JSON.parse(line).error.message as string),
+      };
+    };
+
+    it.each([
+      { code: 'ECONNRESET', sent: true },
+      { code: 'ECONNREFUSED', sent: false },
+    ])(
+      'the CLI says whether the tool may have run after $code',
+      async ({ code, sent }) => {
+        const cli = runStdio(() =>
+          Promise.reject(new TypeError('fetch failed', { cause: { code } }))
+        );
+        cli.send(callLine(1));
+        cli.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+        cli.end();
+        await cli.closed;
+        const [call, list] = cli.messages();
+        expect(call).toContain('fetch failed');
+        expect(call.includes('may have run or may still run')).toBe(sent);
+        expect(list).not.toContain('may have run');
+      }
+    );
+
+    it('the CLI does not wait for an approval forever after stdin ends', async () => {
+      vi.useFakeTimers();
+      const cli = runStdio(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new Error('aborted'))
+            );
+          })
+      );
+      cli.send(callLine(1));
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      cli.end();
+      // Longer than the longest call timeout.
+      await vi.advanceTimersByTimeAsync(125_000);
+      expect(cli.messages()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await cli.closed;
+      expect(cli.messages()).toEqual([
+        expect.stringMatching(/stdin ended .* may have run or may still run/),
+      ]);
     });
   });
 

@@ -102,5 +102,5 @@ export default defineConfig({
 - **Dev-only (`apply: 'serve'`)**: 0 B in `vite build`, loopback-only (`127.0.0.1` / `::1`) by default, respects `confirm` policies and optional `readOnly: true`.
 - **MCP endpoint**: `http://127.0.0.1:<port>/__lithent_mcp` (Streamable HTTP) or stdio bridge via `npx lithent-agent-mcp --url http://127.0.0.1:<port>/__lithent_mcp`.
 - **Tools**: `lithent_list_clients`, `lithent_list_tools`, `lithent_get_state`, `lithent_call_tool` (returns `@lithent/router/axtape` `LithentTurnTrace` automatically when `<LithentAxtape />` / `connectLithentAxtape` is active), and `lithent_get_trace`.
-- **Approval and timeouts**: a `requiresConfirm` tool answers when the user approves or rejects it in the browser, with no server timeout. Other tools stop waiting after `timeoutMs` (default 15 s) but may still finish, so read `lithent_get_state` before calling one again after `TIMEOUT`.
+- **Approval and timeouts**: a call to a `requiresConfirm` tool ends when the user rejects it or the approved tool finishes, with no server timeout. Calls to other tools end after `timeoutMs` (default 15 s). An error says whether the tool did not start or may have run; in the second case read `lithent_get_state` before calling it again.
 

@@ -18,26 +18,25 @@ const SERVER_NAME = 'lithent-agent-mcp';
 const SERVER_VERSION = '0.6.0';
 const MAX_CLIENT_EVENTS = 20;
 const MIN_CALL_TIMEOUT_MS = 100;
-const MAX_CALL_TIMEOUT_MS = 120_000;
+export const MAX_CALL_TIMEOUT_MS = 120_000;
 /**
  * How often a waiting HTTP response sends a byte. Node's `fetch` (the stdio
  * CLI, most MCP clients) drops a response that stays silent for 5 minutes.
  */
 const KEEP_ALIVE_INTERVAL_MS = 15_000;
-/** The call left the server, and these do not tell whether the tool ran. */
-const OUTCOME_UNKNOWN_CODES = new Set([
-  'TIMEOUT',
-  'CLIENT_DISCONNECTED',
-  'CLIENT_RECONNECTED',
-  'BRIDGE_DISPOSED',
-]);
+/** Longest wait for cancelled calls to be written before the server closes. */
+const FLUSH_TIMEOUT_MS = 1_000;
+/** Ends an error for a tool call that started but has no known result. */
+export const OUTCOME_UNKNOWN_NOTE =
+  'The tool may have run or may still run: check lithent_get_state before calling it again.';
 
 export const AGENT_MCP_WS_EVENTS = {
   HELLO: 'lithent:agent-mcp:hello',
   BYE: 'lithent:agent-mcp:bye',
   EVENT: 'lithent:agent-mcp:event',
   RPC: 'lithent:agent-mcp:rpc',
-  AWAITING_APPROVAL: 'lithent:agent-mcp:awaiting-approval',
+  START: 'lithent:agent-mcp:start',
+  START_REPLY: 'lithent:agent-mcp:start-reply',
   RESULT: 'lithent:agent-mcp:result',
 } as const;
 
@@ -47,8 +46,9 @@ export interface LithentAgentMcpOptions {
   /** Reject all `lithent_call_tool` mutations at the bridge layer (default: false). */
   readOnly?: boolean;
   /**
-   * Default timeout in ms for browser RPC calls (default: 15000). Calls to
-   * `requiresConfirm` tools have none: they wait for the user's decision.
+   * Default timeout in ms for browser RPC calls (default: 15000). A
+   * `requiresConfirm` tool has none once the page starts it: the call ends
+   * when the user rejects it or the approved tool finishes.
    */
   callTimeoutMs?: number;
   /** Window global fallback property name for AgentBridge (default: '__lithentAgentBridge'). */
@@ -138,7 +138,7 @@ export interface AgentMcpHttpResponseLike {
   statusCode: number;
   setHeader(name: string, value: string): unknown;
   write?(chunk: string): unknown;
-  once?(event: 'close', listener: () => void): unknown;
+  once?(event: 'close' | 'finish', listener: () => void): unknown;
   end(body?: string): unknown;
 }
 
@@ -154,7 +154,10 @@ export interface AgentMcpHub {
     res: AgentMcpHttpResponseLike
   ): Promise<boolean>;
   createMiddleware(): Connect.NextHandleFunction;
-  dispose(): void;
+  /** Answer every waiting call with an error; resolves once those are sent. */
+  cancelPendingCalls(message: string): Promise<void>;
+  /** Cancel the waiting calls and forget every tab. */
+  dispose(): Promise<void>;
 }
 
 interface InternalClientRecord extends AgentMcpClientInfo {
@@ -168,11 +171,15 @@ interface PendingRpc {
   method: string;
   clientId: string;
   wsClient: AgentMcpWsClientLike;
-  /** Unset while the user decides on a `requiresConfirm` tool. */
+  /** The page asked to start the tool and was told to. */
+  started: boolean;
+  /** Unset once a `requiresConfirm` tool starts. */
   timer?: ReturnType<typeof setTimeout>;
   resolve: (value: unknown) => void;
-  reject: (error: Error & { code?: string }) => void;
+  reject: (error: RpcError) => void;
 }
+
+type RpcError = Error & { code?: string; started?: boolean };
 
 interface RpcHelloPayload {
   tabId?: unknown;
@@ -269,7 +276,7 @@ const MCP_TOOLS = [
   {
     name: 'lithent_call_tool',
     description:
-      'Invoke a registered lithent/agent semantic tool in the running browser tab. Respects readOnly mode and confirm policies: a requiresConfirm tool answers once the user approves or rejects it in the browser, however long that takes. Returns @lithent/router/axtape (#182) causal traces (router transitions, blockers, actionData, agentStateDiff, renews) when attached.',
+      'Invoke a registered lithent/agent semantic tool in the running browser tab. Respects readOnly mode and confirm policies: a call to a requiresConfirm tool ends when the user rejects it or the approved tool finishes, however long that takes. Returns @lithent/router/axtape (#182) causal traces (router transitions, blockers, actionData, agentStateDiff, renews) when attached.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -289,7 +296,7 @@ const MCP_TOOLS = [
         timeoutMs: {
           type: 'number',
           description:
-            'Optional timeout in ms for tool execution and router settle (100..120000). Does not limit requiresConfirm tools, which wait for the user.',
+            'Optional timeout in ms for tool execution and router settle (100..120000). Does not limit requiresConfirm tools once the page has started them.',
         },
       },
       required: ['name'],
@@ -662,7 +669,9 @@ const readRequestBody = (
 const startJson = (res: AgentMcpHttpResponseLike, status: number): void => {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  // `no-transform` keeps a compression middleware from buffering the
+  // keep-alive bytes.
+  res.setHeader('Cache-Control', 'no-store, no-transform');
 };
 
 const writeJson = (
@@ -837,6 +846,28 @@ if (typeof window !== 'undefined' && __hot__) {
         }
       }
       return { added, removed, changed };
+    };
+
+    // The server may have given up on a call before it got here (a blocked or
+    // paused page). A tool starts only if the server still waits for it.
+    const startReplies = new Map();
+
+    const mayStart = (requestId, awaitsApproval) =>
+      new Promise(resolve => {
+        startReplies.set(requestId, resolve);
+        hot.send(EVENTS.START, { requestId, awaitsApproval });
+      });
+
+    const onStartReply = payload => {
+      const reply = payload && startReplies.get(payload.requestId);
+      if (!reply) return;
+      startReplies.delete(payload.requestId);
+      reply(payload.ok === true);
+    };
+
+    const refuseStarts = () => {
+      for (const reply of startReplies.values()) reply(false);
+      startReplies.clear();
     };
 
     const requiresConfirm = (bridge, name) => {
@@ -1024,11 +1055,18 @@ if (typeof window !== 'undefined' && __hot__) {
             return;
           }
 
-          // A person decides when this call ends. Stop the server's timer
-          // before the tool starts, so it never reports a timeout for an
-          // action that is approved and runs later.
-          if (bridge && requiresConfirm(bridge, toolName)) {
-            hot.send(EVENTS.AWAITING_APPROVAL, { requestId });
+          if (!bridge) {
+            replyErr(
+              'NO_BRIDGE',
+              'No Lithent AgentBridge found in this tab. Expose window.' +
+                config.bridgeGlobal +
+                ', connect @lithent/router/axtape, or call window.__LITHENT_AGENT_MCP__.registerBridge(bridge).'
+            );
+            return;
+          }
+
+          if (!(await mayStart(requestId, requiresConfirm(bridge, toolName)))) {
+            return;
           }
 
           if (
@@ -1050,16 +1088,6 @@ if (typeof window !== 'undefined' && __hot__) {
               result,
               trace,
             });
-            return;
-          }
-
-          if (!bridge) {
-            replyErr(
-              'NO_BRIDGE',
-              'No Lithent AgentBridge found in this tab. Expose window.' +
-                config.bridgeGlobal +
-                ', connect @lithent/router/axtape, or call window.__LITHENT_AGENT_MCP__.registerBridge(bridge).'
-            );
             return;
           }
 
@@ -1129,7 +1157,15 @@ if (typeof window !== 'undefined' && __hot__) {
       }
     };
 
+    // Vite handles one message at a time and waits for the promise a listener
+    // returns. A call can wait for the user, so do not return its promise:
+    // it would hold back every later call and HMR update.
+    const onRpc = payload => {
+      handleRpc(payload).catch(() => {});
+    };
+
     const onWsConnect = () => {
+      refuseStarts();
       ensureBridgeSubscribed();
       sendHello(true);
     };
@@ -1162,6 +1198,7 @@ if (typeof window !== 'undefined' && __hot__) {
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      refuseStarts();
       if (pollTimer !== null && typeof window.clearInterval === 'function') {
         window.clearInterval(pollTimer);
       }
@@ -1177,7 +1214,8 @@ if (typeof window !== 'undefined' && __hot__) {
         window.removeEventListener('pageshow', onPageShow);
       }
       if (typeof hot.off === 'function') {
-        hot.off(EVENTS.RPC, handleRpc);
+        hot.off(EVENTS.RPC, onRpc);
+        hot.off(EVENTS.START_REPLY, onStartReply);
         hot.off('vite:ws:connect', onWsConnect);
       }
       try {
@@ -1208,7 +1246,8 @@ if (typeof window !== 'undefined' && __hot__) {
       _cleanup: cleanup,
     };
 
-    hot.on(EVENTS.RPC, handleRpc);
+    hot.on(EVENTS.RPC, onRpc);
+    hot.on(EVENTS.START_REPLY, onStartReply);
     hot.on('vite:ws:connect', onWsConnect);
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('pagehide', onPageHide);
@@ -1245,6 +1284,7 @@ export const createAgentMcpHub = (
   const clients = new Map<string, InternalClientRecord>();
   const pendingRpcs = new Map<string, PendingRpc>();
   const wsCleanups: Array<() => void> = [];
+  const openResponses = new Set<Promise<void>>();
 
   const rejectPendingForSocket = (
     clientId: string,
@@ -1422,7 +1462,7 @@ export const createAgentMcpHub = (
       const requestId = createUniqueId('rpc');
       const timer = setTimeout(() => {
         pendingRpcs.delete(requestId);
-        reject(
+        pending.reject(
           makeError(
             'TIMEOUT',
             `Browser RPC "${method}" to client "${client.clientId}" timed out after ${timeoutMs}ms`
@@ -1433,15 +1473,18 @@ export const createAgentMcpHub = (
         (timer as { unref?: () => void }).unref?.();
       }
 
-      pendingRpcs.set(requestId, {
+      const pending: PendingRpc = {
         requestId,
         method,
         clientId: client.clientId,
         wsClient: client.wsClient,
+        started: false,
         timer,
         resolve,
-        reject,
-      });
+        reject: error =>
+          reject(Object.assign(error, { started: pending.started })),
+      };
+      pendingRpcs.set(requestId, pending);
 
       try {
         client.wsClient.send(AGENT_MCP_WS_EVENTS.RPC, {
@@ -1452,7 +1495,7 @@ export const createAgentMcpHub = (
       } catch (err) {
         clearTimeout(timer);
         pendingRpcs.delete(requestId);
-        reject(
+        pending.reject(
           makeError(
             'SEND_FAILED',
             err instanceof Error ? err.message : 'Failed to send browser RPC'
@@ -1504,17 +1547,23 @@ export const createAgentMcpHub = (
       );
     };
 
-    const onAwaitingApproval = (
-      data: unknown,
-      wsClient: AgentMcpWsClientLike
-    ) => {
+    const onStart = (data: unknown, wsClient: AgentMcpWsClientLike) => {
       if (!isPlainObject(data) || typeof data.requestId !== 'string') return;
       const pending = pendingRpcs.get(data.requestId);
-      if (pending?.wsClient !== wsClient || pending.method !== 'call_tool') {
-        return;
+      const ok =
+        pending?.wsClient === wsClient && pending.method === 'call_tool';
+      if (ok) {
+        pending.started = true;
+        // A person decides when this call ends.
+        if (data.awaitsApproval === true) {
+          clearTimeout(pending.timer);
+          pending.timer = undefined;
+        }
       }
-      clearTimeout(pending.timer);
-      pending.timer = undefined;
+      wsClient.send(AGENT_MCP_WS_EVENTS.START_REPLY, {
+        requestId: data.requestId,
+        ok,
+      });
     };
 
     const onResult = (data: unknown, wsClient: AgentMcpWsClientLike) => {
@@ -1549,7 +1598,7 @@ export const createAgentMcpHub = (
     ws.on(AGENT_MCP_WS_EVENTS.HELLO, onHello);
     ws.on(AGENT_MCP_WS_EVENTS.EVENT, onEvent);
     ws.on(AGENT_MCP_WS_EVENTS.BYE, onBye);
-    ws.on(AGENT_MCP_WS_EVENTS.AWAITING_APPROVAL, onAwaitingApproval);
+    ws.on(AGENT_MCP_WS_EVENTS.START, onStart);
     ws.on(AGENT_MCP_WS_EVENTS.RESULT, onResult);
 
     const detach = () => {
@@ -1563,8 +1612,8 @@ export const createAgentMcpHub = (
       );
       ws.off?.(AGENT_MCP_WS_EVENTS.BYE, onBye as (...args: unknown[]) => void);
       ws.off?.(
-        AGENT_MCP_WS_EVENTS.AWAITING_APPROVAL,
-        onAwaitingApproval as (...args: unknown[]) => void
+        AGENT_MCP_WS_EVENTS.START,
+        onStart as (...args: unknown[]) => void
       );
       ws.off?.(
         AGENT_MCP_WS_EVENTS.RESULT,
@@ -1818,8 +1867,7 @@ export const createAgentMcpHub = (
           ),
         };
       } catch (err) {
-        const code = (err as { code?: string }).code ?? 'RPC_ERROR';
-        const message = err instanceof Error ? err.message : String(err);
+        const { code = 'RPC_ERROR', message, started } = err as RpcError;
         return {
           ok: true,
           result: makeToolResponse(
@@ -1828,9 +1876,9 @@ export const createAgentMcpHub = (
               clientId: target.client.clientId,
               error: {
                 code,
-                message: OUTCOME_UNKNOWN_CODES.has(code)
-                  ? `${message}. The tool may have run or may still run: check lithent_get_state before calling it again.`
-                  : message,
+                message: `${message.replace(/\.$/, '')}. ${
+                  started ? OUTCOME_UNKNOWN_NOTE : 'The tool did not start.'
+                }`,
               },
             },
             true
@@ -2117,6 +2165,16 @@ export const createAgentMcpHub = (
       return true;
     }
 
+    if (res.once) {
+      const sent = new Promise<void>(resolve => {
+        res.once?.('finish', resolve);
+        res.once?.('close', resolve);
+      }).then(() => {
+        openResponses.delete(sent);
+      });
+      openResponses.add(sent);
+    }
+
     let headersSent = false;
     const settle = async <T>(work: Promise<T>): Promise<T> => {
       const stop = keepJsonAlive(res);
@@ -2178,21 +2236,35 @@ export const createAgentMcpHub = (
     };
   };
 
-  const dispose = (): void => {
-    for (const detach of wsCleanups.splice(0, wsCleanups.length)) {
-      detach();
-    }
+  const cancelPendingCalls = async (message: string): Promise<void> => {
     for (const [requestId, pending] of pendingRpcs.entries()) {
       clearTimeout(pending.timer);
       pendingRpcs.delete(requestId);
-      pending.reject(
-        makeError('BRIDGE_DISPOSED', 'Lithent agent MCP bridge was disposed')
-      );
+      pending.reject(makeError('BRIDGE_DISPOSED', message));
     }
+    if (openResponses.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(openResponses),
+      new Promise(resolve => {
+        timer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
+
+  const dispose = (): Promise<void> => {
+    for (const detach of wsCleanups.splice(0, wsCleanups.length)) {
+      detach();
+    }
+    const cancelled = cancelPendingCalls(
+      'Lithent agent MCP bridge was disposed'
+    );
     for (const record of clients.values()) {
       detachCloseListener(record);
     }
     clients.clear();
+    return cancelled;
   };
 
   return {
@@ -2204,6 +2276,7 @@ export const createAgentMcpHub = (
     handleJsonRpc,
     handleHttpRequest,
     createMiddleware,
+    cancelPendingCalls,
     dispose,
   };
 };
@@ -2211,22 +2284,28 @@ export const createAgentMcpHub = (
 export const lithentAgentMcpPlugin = (
   options: LithentAgentMcpOptions = {}
 ): Plugin => {
-  const hub = createAgentMcpHub(options);
-  const clientCode = generateAgentMcpClientCode({
-    readOnly: hub.readOnly,
-    bridgeGlobal: hub.bridgeGlobal,
-  });
+  const clientCode = generateAgentMcpClientCode(createAgentMcpHub(options));
 
+  // One hub per server: `server.restart()` sets up the new server before it
+  // closes the old one, and may do so with this same plugin object.
   const attachServer = (server: ViteDevServer) => {
+    const hub = createAgentMcpHub(options);
     hub.attachWs(server.ws as unknown as AgentMcpWsChannelLike);
     server.middlewares.use(hub.createMiddleware());
     server.httpServer?.once('close', () => {
-      hub.dispose();
+      void hub.dispose();
     });
-    const originalClose = server.close.bind(server);
+
+    // Vite drops open connections as soon as it closes, so answer first.
+    const close = server.close.bind(server);
     server.close = async () => {
-      hub.dispose();
-      await originalClose();
+      await hub.dispose();
+      await close();
+    };
+    const restart = server.restart.bind(server);
+    server.restart = async forceOptimize => {
+      await hub.cancelPendingCalls('The Vite dev server is restarting');
+      await restart(forceOptimize);
     };
   };
 
@@ -2263,9 +2342,6 @@ export const lithentAgentMcpPlugin = (
     },
     configureServer(server) {
       attachServer(server);
-    },
-    closeBundle() {
-      hub.dispose();
     },
   };
 };

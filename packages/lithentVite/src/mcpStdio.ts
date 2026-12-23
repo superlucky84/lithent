@@ -1,4 +1,8 @@
-import { DEFAULT_AGENT_MCP_PATH } from './agentMcp';
+import {
+  DEFAULT_AGENT_MCP_PATH,
+  MAX_CALL_TIMEOUT_MS,
+  OUTCOME_UNKNOWN_NOTE,
+} from './agentMcp';
 
 export interface AgentMcpStdioReadable {
   on(event: string, listener: (...args: unknown[]) => void): unknown;
@@ -47,6 +51,13 @@ export interface AgentMcpStdioController {
 }
 
 const DEFAULT_STDIO_URL = `http://127.0.0.1:5173${DEFAULT_AGENT_MCP_PATH}`;
+/**
+ * How long calls may finish after stdin ends. It is longer than any call
+ * timeout, so `echo ... | lithent-agent-mcp` still prints the answer.
+ */
+const STDIN_END_GRACE_MS = MAX_CALL_TIMEOUT_MS + 10_000;
+/** The request cannot have reached the server. */
+const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND']);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -64,6 +75,19 @@ const extractId = (parsed: unknown): string | number | null => {
 
 const hasOwnId = (parsed: unknown): boolean =>
   isPlainObject(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'id');
+
+const callsLithentTool = (parsed: unknown): boolean =>
+  Array.isArray(parsed)
+    ? parsed.some(callsLithentTool)
+    : isPlainObject(parsed) &&
+      parsed.method === 'tools/call' &&
+      isPlainObject(parsed.params) &&
+      parsed.params.name === 'lithent_call_tool';
+
+const wasNotSent = (err: unknown): boolean =>
+  NOT_SENT_CODES.has(
+    (err as { cause?: { code?: string } } | null)?.cause?.code ?? ''
+  );
 
 const isJsonRpcResponseObject = (
   value: unknown
@@ -207,17 +231,21 @@ export const createAgentMcpStdioHandler = (
         },
       });
     } catch (err) {
-      if (stopped || controller.signal.aborted) return;
+      if (stopped) return;
       if (expectResponse) {
+        const reason = controller.signal.aborted
+          ? 'stdin ended before the call finished'
+          : `Failed to reach Lithent Vite MCP endpoint at ${url}: ${
+              err instanceof Error ? err.message : String(err)
+            }`;
+        const outcome =
+          callsLithentTool(parsed) && !wasNotSent(err)
+            ? `. ${OUTCOME_UNKNOWN_NOTE}`
+            : '';
         writeLine({
           jsonrpc: '2.0',
           id: requestId,
-          error: {
-            code: -32000,
-            message: `Failed to reach Lithent Vite MCP endpoint at ${url}: ${
-              err instanceof Error ? err.message : String(err)
-            }`,
-          },
+          error: { code: -32000, message: reason + outcome },
         });
       } else {
         options.errorOutput?.write(
@@ -267,7 +295,15 @@ export const createAgentMcpStdioHandler = (
     if (tail.trim()) {
       enqueueLine(tail);
     }
+    // A call can wait for the user without limit, but the MCP host that would
+    // read the answer is usually gone. Do not outlive it.
+    const grace = setTimeout(() => {
+      for (const controller of activeControllers) {
+        controller.abort();
+      }
+    }, STDIN_END_GRACE_MS);
     void Promise.allSettled(Array.from(inflight)).then(() => {
+      clearTimeout(grace);
       stop();
     });
   };

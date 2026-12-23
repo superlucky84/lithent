@@ -11,10 +11,12 @@
   standalone Vite and in Express `middlewareMode`, returns
   `@lithent/router/axtape` traces when connected, accepts loopback requests
   only, and adds nothing to production builds.
-- A call to a tool that needs approval (`confirm`) has no server timeout. It
-  answers when the user approves or rejects it, or the tab closes. Other
-  tools keep `callTimeoutMs`; an error that cannot tell whether the tool ran
-  says so.
+- A tool that needs approval (`confirm`) has no server timeout once the page
+  starts it. The call ends when the user rejects it, the approved tool
+  finishes, or the tab or dev server closes. Other tools keep
+  `callTimeoutMs`.
+- The page never starts a tool after its call has failed. An error says
+  whether the tool did not start or may have run.
 
 ## 2026-12-17
 
