@@ -13,7 +13,7 @@
 ## M-2. Express SSR `middlewareMode: true` (`createLithent/agent-app`) 확인
 1. `createLithent/agent-app/vite.config.js`에 `lithentVitePlugin({ agentMcp: true })` 설정 (`server.js` 무수정).
 2. `pnpm dev` 실행 후 `http://localhost:3000` 접속.
-3. `curl -s http://127.0.0.1:3000/__lithent_mcp`가 응답하고 `lithent_list_tools`가 `@lithent/router/agent` 도구(`router_navigate`, `router_back` 등)를 반환하는지 확인.
+3. `curl -s http://127.0.0.1:3000/__lithent_mcp`가 응답하고 `lithent_list_tools`가 `@lithent/router/agent` 도구(`router_navigate`)와 현재 라우트의 액션(`create_task` 등)을 반환하는지 확인.
 4. `confirm: true` 도구 호출 시 앱의 ConfirmModal이 표시되고, 거부하면 `{ ok: false, error: { code: 'REJECTED' } }`, 승인하면 `{ ok: true, ... }`가 반환되는지 확인.
 
 ## M-3. `#182` (`@lithent/router/axtape`) 인과 트레이스 연동 확인
@@ -29,3 +29,16 @@
 ## M-5. 프로덕션 빌드 0 B & stdio 브릿지 확인
 1. `pnpm build` 실행 후 `dist/` 산출물에서 `__lithent_mcp` / `lithent-agent-mcp` 문자열 검색 시 0건 확인.
 2. `npx lithent-agent-mcp --url http://127.0.0.1:3000/__lithent_mcp`에 JSON-RPC `initialize` 및 `tools/list`를 stdin으로 전달 시 stdout에 정상 JSON-RPC 응답 출력 확인.
+
+## M-6. 늦은 승인 확인 (RQ-8)
+1. M-2 구성에서 `lithent-agent-mcp` CLI로 `confirm: true` 도구를 `timeoutMs: 1000`과 함께 호출한다.
+2. 승인 창을 5분 넘게 그대로 두고, 그동안 CLI가 아무 응답도 출력하지 않는지 확인한다.
+3. 승인하면 `{ ok: true, ... }`가 한 번 출력되고 액션도 한 번만 실행되는지 확인한다.
+4. 승인 창이 떠 있을 때 탭을 닫으면 `CLIENT_DISCONNECTED`와 함께 `lithent_get_state`를 먼저 확인하라는 안내가 오는지 확인한다.
+
+---
+
+## 실행 기록
+
+- **2026-12-23, M-1~M-5** (`f4055f9`, Chromium, Node 22): 모두 통과. `createLithent/basic`에는 `AgentBridge`가 없어 M-1은 임시 도구를 등록해 확인했다. 이때 승인 대기 중 `TIMEOUT` 응답 뒤에도 액션이 실행되는 문제를 찾아 RQ-8·DC-8을 추가했다.
+- **2026-12-23, M-6 1~3** (Phase 5, Chromium, Node 22, 실제 CLI): 25초와 330초 뒤 승인 모두 통과. 같은 CLI로 330초 동안 응답하지 않는 서버를 호출하면 301초에 `fetch failed`로 끊겼다. 4번은 단위 테스트로만 확인했다.

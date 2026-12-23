@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createNodeHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -278,6 +278,7 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
+    vi.useRealTimers();
     for (const dir of tempDirs.splice(0, tempDirs.length)) {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1679,5 +1680,291 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
         )
       ).toThrow();
     });
+  });
+
+  describe('requiresConfirm tools wait for the user', () => {
+    const MINUTE = 60_000;
+
+    const setup = (options: { axtape?: boolean } = {}) => {
+      vi.useFakeTimers();
+      const hub = createAgentMcpHub({ callTimeoutMs: 1_000 });
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+      const browser = mountGeneratedBrowserClient(ws, {
+        initialTabId: 'tab_approval',
+      });
+      const bridge = createAgentBridge();
+      const run = vi.fn(() => 'deleted');
+      registerAgentTool(bridge, {
+        name: 'delete_task',
+        description: 'Delete a task',
+        confirm: true,
+        run,
+      });
+      let decide: (approved: boolean) => void = () => {
+        throw new Error('The approval dialog is not open');
+      };
+      bridge.setConfirmHandler(
+        () =>
+          new Promise<boolean>(resolve => {
+            decide = resolve;
+          })
+      );
+      if (options.axtape) {
+        browser.windowObj.__LITHENT_AXTAPE__ = {
+          active: true,
+          bridge,
+          callSemanticAction: async (name: string, args: object) => ({
+            result: await bridge.callTool(name, { ...args }),
+            trace: { renews: [] },
+          }),
+        };
+      } else {
+        browser.windowObj.__lithentAgentBridge = bridge;
+      }
+      return {
+        hub,
+        ws,
+        browser,
+        bridge,
+        run,
+        decide: (approved: boolean) => decide(approved),
+        close: () => {
+          browser.dispose();
+          bridge.dispose();
+          hub.dispose();
+        },
+      };
+    };
+
+    const callRequest = (name: string, args: object = {}) => ({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    });
+
+    const payloadOf = (response: JsonRpcResponse | null) =>
+      (
+        response?.result as {
+          structuredContent: {
+            traceSource?: string;
+            result?: { ok: boolean; value?: unknown; error?: { code: string } };
+            error?: { code: string; message: string };
+          };
+        }
+      ).structuredContent;
+
+    it.each([
+      { axtape: false, approved: true },
+      { axtape: false, approved: false },
+      { axtape: true, approved: true },
+      { axtape: true, approved: false },
+    ])(
+      'answers with the decision made long after the timeout (axtape: $axtape, approved: $approved)',
+      async ({ axtape, approved }) => {
+        const t = setup({ axtape });
+        const settled = vi.fn();
+        const call = t.hub.handleJsonRpc(
+          callRequest('lithent_call_tool', {
+            name: 'delete_task',
+            args: {},
+            timeoutMs: 100,
+          })
+        );
+        void call.then(settled);
+
+        await vi.advanceTimersByTimeAsync(10 * MINUTE);
+        expect(settled).not.toHaveBeenCalled();
+        expect(t.run).not.toHaveBeenCalled();
+
+        t.decide(approved);
+        const payload = payloadOf(await call);
+        expect(payload.traceSource).toBe(axtape ? 'axtape' : 'bridge');
+        if (approved) {
+          expect(payload.result).toEqual({ ok: true, value: 'deleted' });
+          expect(t.run).toHaveBeenCalledTimes(1);
+        } else {
+          expect(payload.result?.error?.code).toBe('REJECTED');
+          expect(t.run).not.toHaveBeenCalled();
+        }
+        t.close();
+      }
+    );
+
+    it('stops waiting when the tab closes and says the outcome is unknown', async () => {
+      const t = setup();
+      const call = t.hub.handleJsonRpc(
+        callRequest('lithent_call_tool', { name: 'delete_task', args: {} })
+      );
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      t.browser.wsClient.close();
+      const { error } = payloadOf(await call);
+      expect(error?.code).toBe('CLIENT_DISCONNECTED');
+      expect(error?.message).toContain('may have run or may still run');
+      t.close();
+    });
+
+    it('keeps the timeout for other tools, and tells the agent the tool may still run', async () => {
+      const t = setup();
+      let finish: () => void = () => {};
+      registerAgentTool(t.bridge, {
+        name: 'slow_export',
+        description: 'Export slowly',
+        run: () =>
+          new Promise<void>(resolve => {
+            finish = resolve;
+          }),
+      });
+      const call = t.hub.handleJsonRpc(
+        callRequest('lithent_call_tool', { name: 'slow_export', args: {} })
+      );
+      await vi.advanceTimersByTimeAsync(3_000);
+      const { error } = payloadOf(await call);
+      expect(error?.code).toBe('TIMEOUT');
+      expect(error?.message).toContain('may have run or may still run');
+      finish();
+      t.close();
+    });
+
+    it('ignores approval signals from another tab and for calls that read', async () => {
+      vi.useFakeTimers();
+      const hub = createAgentMcpHub({ callTimeoutMs: 1_000 });
+      const ws = new MockWsChannel();
+      hub.attachWs(ws);
+      const silent = new MockWsClient();
+      const other = new MockWsClient();
+      ws.emitFromClient(
+        AGENT_MCP_WS_EVENTS.HELLO,
+        { tabId: 'tab_silent', hasBridge: true },
+        silent
+      );
+      const lastRequestId = () =>
+        (silent.sent.at(-1)?.payload as { requestId: string }).requestId;
+      const signal = (requestId: unknown, client: MockWsClient) =>
+        ws.emitFromClient(
+          AGENT_MCP_WS_EVENTS.AWAITING_APPROVAL,
+          { requestId },
+          client
+        );
+
+      const call = hub.handleJsonRpc(
+        callRequest('lithent_call_tool', { name: 'delete_task' })
+      );
+      signal(lastRequestId(), other);
+      signal('rpc_unknown', silent);
+      signal(undefined, silent);
+      const read = hub.handleJsonRpc(callRequest('lithent_get_state'));
+      signal(lastRequestId(), silent);
+
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(payloadOf(await call).error?.code).toBe('TIMEOUT');
+      const readError = payloadOf(await read).error;
+      expect(readError?.code).toBe('TIMEOUT');
+      expect(readError?.message).not.toContain('may still run');
+      hub.dispose();
+    });
+
+    it('sends whitespace while an HTTP response waits, and the body stays valid JSON', async () => {
+      const t = setup();
+      const request = new EventEmitter();
+      const response = new EventEmitter();
+      const chunks: string[] = [];
+      let status = 0;
+      let ended = false;
+      const res: AgentMcpHttpResponseLike = {
+        statusCode: 200,
+        setHeader: () => {
+          if (chunks.length > 0) throw new Error('ERR_HTTP_HEADERS_SENT');
+        },
+        write: chunk => {
+          status ||= res.statusCode;
+          chunks.push(chunk);
+        },
+        once: (event, listener) => response.once(event, listener),
+        end: chunk => {
+          if (chunk) chunks.push(chunk);
+          ended = true;
+        },
+      };
+      const handled = t.hub.handleHttpRequest(
+        {
+          method: 'POST',
+          url: '/__lithent_mcp',
+          headers: { host: '127.0.0.1:5173' },
+          socket: { remoteAddress: '127.0.0.1' },
+          on: (event, listener) => request.on(event, listener),
+        },
+        res
+      );
+      request.emit(
+        'data',
+        JSON.stringify(
+          callRequest('lithent_call_tool', { name: 'delete_task', args: {} })
+        )
+      );
+      request.emit('end');
+
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(chunks).toEqual([]);
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(chunks.length).toBeGreaterThanOrEqual(20);
+      expect(status).toBe(200);
+      expect(ended).toBe(false);
+
+      t.decide(true);
+      await handled;
+      expect(ended).toBe(true);
+      expect(payloadOf(JSON.parse(chunks.join(''))).result).toEqual({
+        ok: true,
+        value: 'deleted',
+      });
+      const sent = chunks.length;
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(chunks).toHaveLength(sent);
+      t.close();
+    });
+
+    it('stops sending whitespace once the MCP client disconnects', async () => {
+      const t = setup();
+      const response = new EventEmitter();
+      const write = vi.fn();
+      const handled = t.hub.handleHttpRequest(
+        {
+          method: 'POST',
+          url: '/__lithent_mcp',
+          headers: { host: '127.0.0.1:5173' },
+          socket: { remoteAddress: '127.0.0.1' },
+          body: callRequest('lithent_call_tool', { name: 'delete_task' }),
+          readableEnded: true,
+          on: () => undefined,
+        },
+        {
+          statusCode: 200,
+          setHeader: () => undefined,
+          write,
+          once: (event, listener) => response.once(event, listener),
+          end: () => undefined,
+        }
+      );
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(write).toHaveBeenCalledTimes(1);
+      response.emit('close');
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(write).toHaveBeenCalledTimes(1);
+      t.decide(false);
+      await handled;
+      t.close();
+    });
+  });
+
+  it('reports the package version to MCP clients', async () => {
+    const { version } = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, '../../package.json'), 'utf8')
+    ) as { version: string };
+    const hub = createAgentMcpHub();
+    const status = await createMockHttpCall(hub, { method: 'GET' });
+    expect(status.json().version).toBe(version);
+    hub.dispose();
   });
 });

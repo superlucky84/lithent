@@ -3,7 +3,7 @@
 [설계](./DESIGN.md) · [구현 계획](./IMPLEMENT.md) · [수동 검증](./MANUAL_TEST_CHECKLIST.md)
 
 - 이슈: [#179](https://github.com/superlucky84/lithent/issues/179)
-- 브랜치: `feat/vite-agent-mcp`
+- 브랜치: `feat/vite-agent-mcp` (PR [#206](https://github.com/superlucky84/lithent/pull/206)로 병합), 후속 `claude/inspiring-mayer-aalttk` (RQ-8)
 - 정본 문서 위치: `docs/vite-agent-mcp/` (연관 코드 범위: `packages/lithentVite/src/`, `packages/lithentVite/bin/`, `packages/lithentVite/package.json`, `packages/lithentVite/README.md`, `skills/lithent/`)
 
 ---
@@ -38,6 +38,8 @@
 - **RQ-5 (멀티탭 라우팅 & HMR 재연결 복구)**: 여러 브라우저 탭을 안정적으로 식별(`sessionStorage` 기반 `tabId`)하고 `clientId`로 특정 탭을 지정할 수 있어야 하며, Vite HMR 재연결 또는 페이지 새로고침 시 동일 탭이 유령 탭 없이 교체되고 연결이 끊긴 탭의 대기 중 RPC는 즉시 에러로 정리되어야 한다.
 - **RQ-6 (로컬 보안 경계)**: 기본 설정에서 loopback(`127.0.0.1`, `::1`, `::ffff:127.0.0.1`) 외 `remoteAddress` 요청, 비-loopback `Origin` 헤더, 비-loopback `Host` 헤더(DNS rebinding)를 HTTP `403`으로 거부하고, 요청 바디 크기 상한(기본 1 MiB) 초과 시 HTTP `413`을 반환해야 한다.
 - **RQ-7 (릴리즈·패키징 호환 및 문서/스킬 동기화)**: `@lithent/lithent-vite` ESM/CJS/UMD 빌드와 선언 파일(`.d.ts`/`.d.cts`) 파리티 및 `pnpm size` 게이트를 유지하고, `packages/lithentVite/README.md`와 `skills/lithent/` 문서를 업데이트해 `pnpm build:skills`를 통과해야 한다.
+
+- **RQ-8 (승인 대기와 타임아웃)**: `requiresConfirm` 도구는 사용자가 승인·거부하거나 탭이 닫힐 때까지 서버가 타임아웃 없이 기다리고, 실제 결과로 응답해야 한다. 서버가 `TIMEOUT`으로 답한 뒤 늦은 승인으로 액션이 실행되는 일이 없어야 한다. 그 밖에 실행 여부를 알 수 없는 에러는 그 사실을 메시지로 알려야 한다.
 
 ---
 

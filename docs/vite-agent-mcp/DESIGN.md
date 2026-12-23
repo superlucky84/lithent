@@ -98,6 +98,15 @@ Local AI Agent (Claude Code / Codex / Cursor / Antigravity)
 - 따라서 `src/agentMcp.ts`와 `src/mcpStdio.ts`는 런타임 `node:*` import를 사용하지 않고(타입만 `import type` 사용, UUID는 `globalThis.crypto?.randomUUID?.()` + fallback, stdio 라인 파싱은 순수 버퍼링, HTTP 전송은 표준 `fetch` 주입 가능), 모든 포맷과 `.d.ts`/`.d.cts`가 경고 없이 빌드되도록 한다.
 - 별도 실행 가능한 CLI `packages/lithentVite/bin/lithent-agent-mcp.mjs`는 `../dist/index.mjs`에서 `createAgentMcpStdioHandler`를 가져와 `process.stdin`/`process.stdout`과 `--url`/`--port`/`--path` 인자를 연결한다 (`package.json`의 `bin` 및 `files`에 등록).
 
+### DC-8 (승인 대기는 타임아웃에서 제외)
+- **배경** (2026-12-23, 실제 Chromium 확인): 승인 창이 떠 있는 동안에도 RPC 타이머(기본 15초 + 여유 2초)가 돌아 에이전트는 `TIMEOUT`을 받았고, 그 뒤 사용자가 승인하면 액션이 실행됐다. 에이전트가 실패로 알고 다시 호출하면 같은 작업이 두 번 실행될 수 있다.
+- **결정**: 브라우저 클라이언트는 `requiresConfirm` 도구를 시작하기 직전에 `lithent:agent-mcp:awaiting-approval`(`requestId`)을 보내고, 서버는 같은 소켓의 `call_tool` RPC일 때만 그 타이머를 끈다. 이 호출은 브라우저의 결과, 탭 종료·재연결, 서버 종료 중 하나로 끝난다.
+  - `AgentBridge`는 승인 시점을 알려주지 않으므로 승인 뒤의 실행 시간에도 제한이 없다. `lithent/agent`에 취소 API를 추가하는 안은 크기 여유(2473/2500 B)와 코어 무변경 원칙 때문에 택하지 않았다.
+  - `requiresConfirm`이 아닌 도구는 기존 타임아웃을 유지한다.
+- **HTTP 연결 유지**: Node `fetch`(stdio CLI와 대부분의 MCP 클라이언트)는 응답이 5분 동안 조용하면 끊는다. 서버는 결과를 기다리는 `POST` 응답에 15초마다 줄바꿈을 보낸다. JSON 파서는 앞쪽 공백을 무시하므로 본문은 그대로 유효한 JSON이다.
+- **실행 여부를 모르는 에러**: `lithent_call_tool`이 `TIMEOUT`, `CLIENT_DISCONNECTED`, `CLIENT_RECONNECTED`, `BRIDGE_DISPOSED`로 끝나면 도구가 이미 실행됐거나 나중에 실행될 수 있으니 `lithent_get_state`를 먼저 확인하라고 메시지에 적는다.
+- **남는 한계**: MCP 클라이언트가 자체 타임아웃으로 먼저 포기하면 서버는 승인 창을 취소할 수 없다. README에 클라이언트 타임아웃을 늘리도록 안내한다.
+
 ---
 
 ## 3. 공개 API 표면
@@ -108,7 +117,7 @@ export interface LithentAgentMcpOptions {
   path?: string;
   /** Reject all `lithent_call_tool` mutations at the bridge layer (default: false) */
   readOnly?: boolean;
-  /** Default timeout in ms for browser RPC calls (default: 15000) */
+  /** Default timeout in ms for browser RPC calls (default: 15000); none for `requiresConfirm` tools (DC-8) */
   callTimeoutMs?: number;
   /** Window global fallback property name for AgentBridge (default: '__lithentAgentBridge') */
   bridgeGlobal?: string;

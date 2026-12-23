@@ -15,16 +15,29 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2024-11-05',
 ]);
 const SERVER_NAME = 'lithent-agent-mcp';
-const SERVER_VERSION = '0.5.0';
+const SERVER_VERSION = '0.6.0';
 const MAX_CLIENT_EVENTS = 20;
 const MIN_CALL_TIMEOUT_MS = 100;
 const MAX_CALL_TIMEOUT_MS = 120_000;
+/**
+ * How often a waiting HTTP response sends a byte. Node's `fetch` (the stdio
+ * CLI, most MCP clients) drops a response that stays silent for 5 minutes.
+ */
+const KEEP_ALIVE_INTERVAL_MS = 15_000;
+/** The call left the server, and these do not tell whether the tool ran. */
+const OUTCOME_UNKNOWN_CODES = new Set([
+  'TIMEOUT',
+  'CLIENT_DISCONNECTED',
+  'CLIENT_RECONNECTED',
+  'BRIDGE_DISPOSED',
+]);
 
 export const AGENT_MCP_WS_EVENTS = {
   HELLO: 'lithent:agent-mcp:hello',
   BYE: 'lithent:agent-mcp:bye',
   EVENT: 'lithent:agent-mcp:event',
   RPC: 'lithent:agent-mcp:rpc',
+  AWAITING_APPROVAL: 'lithent:agent-mcp:awaiting-approval',
   RESULT: 'lithent:agent-mcp:result',
 } as const;
 
@@ -33,7 +46,10 @@ export interface LithentAgentMcpOptions {
   path?: string;
   /** Reject all `lithent_call_tool` mutations at the bridge layer (default: false). */
   readOnly?: boolean;
-  /** Default timeout in ms for browser RPC calls (default: 15000). */
+  /**
+   * Default timeout in ms for browser RPC calls (default: 15000). Calls to
+   * `requiresConfirm` tools have none: they wait for the user's decision.
+   */
   callTimeoutMs?: number;
   /** Window global fallback property name for AgentBridge (default: '__lithentAgentBridge'). */
   bridgeGlobal?: string;
@@ -121,6 +137,8 @@ export interface AgentMcpHttpRequestLike {
 export interface AgentMcpHttpResponseLike {
   statusCode: number;
   setHeader(name: string, value: string): unknown;
+  write?(chunk: string): unknown;
+  once?(event: 'close', listener: () => void): unknown;
   end(body?: string): unknown;
 }
 
@@ -147,9 +165,11 @@ interface InternalClientRecord extends AgentMcpClientInfo {
 
 interface PendingRpc {
   requestId: string;
+  method: string;
   clientId: string;
   wsClient: AgentMcpWsClientLike;
-  timer: ReturnType<typeof setTimeout>;
+  /** Unset while the user decides on a `requiresConfirm` tool. */
+  timer?: ReturnType<typeof setTimeout>;
   resolve: (value: unknown) => void;
   reject: (error: Error & { code?: string }) => void;
 }
@@ -249,7 +269,7 @@ const MCP_TOOLS = [
   {
     name: 'lithent_call_tool',
     description:
-      'Invoke a registered lithent/agent semantic tool in the running browser tab. Respects readOnly mode and confirm policies, and returns @lithent/router/axtape (#182) causal traces (router transitions, blockers, actionData, agentStateDiff, renews) when attached.',
+      'Invoke a registered lithent/agent semantic tool in the running browser tab. Respects readOnly mode and confirm policies: a requiresConfirm tool answers once the user approves or rejects it in the browser, however long that takes. Returns @lithent/router/axtape (#182) causal traces (router transitions, blockers, actionData, agentStateDiff, renews) when attached.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -269,7 +289,7 @@ const MCP_TOOLS = [
         timeoutMs: {
           type: 'number',
           description:
-            'Optional timeout in ms for tool execution and router settle (100..120000).',
+            'Optional timeout in ms for tool execution and router settle (100..120000). Does not limit requiresConfirm tools, which wait for the user.',
         },
       },
       required: ['name'],
@@ -639,15 +659,41 @@ const readRequestBody = (
   });
 };
 
+const startJson = (res: AgentMcpHttpResponseLike, status: number): void => {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+};
+
 const writeJson = (
   res: AgentMcpHttpResponseLike,
   status: number,
   body: unknown
 ): void => {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  startJson(res, status);
   res.end(safeJsonStringify(body));
+};
+
+/**
+ * Keep a response open while a call waits for the user's approval, with line
+ * breaks that JSON parsers skip. `stop()` tells whether the headers are out.
+ */
+const keepJsonAlive = (res: AgentMcpHttpResponseLike): (() => boolean) => {
+  let started = false;
+  const timer = setInterval(() => {
+    if (!started) {
+      started = true;
+      startJson(res, 200);
+    }
+    res.write?.('\n');
+  }, KEEP_ALIVE_INTERVAL_MS);
+  (timer as { unref?: () => void }).unref?.();
+  const stop = () => {
+    clearInterval(timer);
+    return started;
+  };
+  res.once?.('close', stop);
+  return stop;
 };
 
 export const generateAgentMcpClientCode = (options: {
@@ -791,6 +837,14 @@ if (typeof window !== 'undefined' && __hot__) {
         }
       }
       return { added, removed, changed };
+    };
+
+    const requiresConfirm = (bridge, name) => {
+      try {
+        return bridge.listTools().some(t => t.name === name && t.requiresConfirm === true);
+      } catch {
+        return false;
+      }
     };
 
     const getClientSummary = () => {
@@ -968,6 +1022,13 @@ if (typeof window !== 'undefined' && __hot__) {
               trace: null,
             });
             return;
+          }
+
+          // A person decides when this call ends. Stop the server's timer
+          // before the tool starts, so it never reports a timeout for an
+          // action that is approved and runs later.
+          if (bridge && requiresConfirm(bridge, toolName)) {
+            hot.send(EVENTS.AWAITING_APPROVAL, { requestId });
           }
 
           if (
@@ -1374,6 +1435,7 @@ export const createAgentMcpHub = (
 
       pendingRpcs.set(requestId, {
         requestId,
+        method,
         clientId: client.clientId,
         wsClient: client.wsClient,
         timer,
@@ -1442,6 +1504,19 @@ export const createAgentMcpHub = (
       );
     };
 
+    const onAwaitingApproval = (
+      data: unknown,
+      wsClient: AgentMcpWsClientLike
+    ) => {
+      if (!isPlainObject(data) || typeof data.requestId !== 'string') return;
+      const pending = pendingRpcs.get(data.requestId);
+      if (pending?.wsClient !== wsClient || pending.method !== 'call_tool') {
+        return;
+      }
+      clearTimeout(pending.timer);
+      pending.timer = undefined;
+    };
+
     const onResult = (data: unknown, wsClient: AgentMcpWsClientLike) => {
       if (!isPlainObject(data)) return;
       const payload = data as RpcResultPayload;
@@ -1474,6 +1549,7 @@ export const createAgentMcpHub = (
     ws.on(AGENT_MCP_WS_EVENTS.HELLO, onHello);
     ws.on(AGENT_MCP_WS_EVENTS.EVENT, onEvent);
     ws.on(AGENT_MCP_WS_EVENTS.BYE, onBye);
+    ws.on(AGENT_MCP_WS_EVENTS.AWAITING_APPROVAL, onAwaitingApproval);
     ws.on(AGENT_MCP_WS_EVENTS.RESULT, onResult);
 
     const detach = () => {
@@ -1486,6 +1562,10 @@ export const createAgentMcpHub = (
         onEvent as (...args: unknown[]) => void
       );
       ws.off?.(AGENT_MCP_WS_EVENTS.BYE, onBye as (...args: unknown[]) => void);
+      ws.off?.(
+        AGENT_MCP_WS_EVENTS.AWAITING_APPROVAL,
+        onAwaitingApproval as (...args: unknown[]) => void
+      );
       ws.off?.(
         AGENT_MCP_WS_EVENTS.RESULT,
         onResult as (...args: unknown[]) => void
@@ -1739,6 +1819,7 @@ export const createAgentMcpHub = (
         };
       } catch (err) {
         const code = (err as { code?: string }).code ?? 'RPC_ERROR';
+        const message = err instanceof Error ? err.message : String(err);
         return {
           ok: true,
           result: makeToolResponse(
@@ -1747,7 +1828,9 @@ export const createAgentMcpHub = (
               clientId: target.client.clientId,
               error: {
                 code,
-                message: err instanceof Error ? err.message : String(err),
+                message: OUTCOME_UNKNOWN_CODES.has(code)
+                  ? `${message}. The tool may have run or may still run: check lithent_get_state before calling it again.`
+                  : message,
               },
             },
             true
@@ -2034,6 +2117,20 @@ export const createAgentMcpHub = (
       return true;
     }
 
+    let headersSent = false;
+    const settle = async <T>(work: Promise<T>): Promise<T> => {
+      const stop = keepJsonAlive(res);
+      try {
+        return await work;
+      } finally {
+        headersSent = stop();
+      }
+    };
+    const finish = (body: unknown): void => {
+      if (headersSent) res.end(safeJsonStringify(body));
+      else writeJson(res, 200, body);
+    };
+
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) {
         writeJson(res, 400, {
@@ -2043,26 +2140,26 @@ export const createAgentMcpHub = (
         });
         return true;
       }
-      const responses = (await Promise.all(parsed.map(handleJsonRpc))).filter(
-        (item): item is JsonRpcResponse => item !== null
-      );
+      const responses = (
+        await settle(Promise.all(parsed.map(handleJsonRpc)))
+      ).filter((item): item is JsonRpcResponse => item !== null);
       if (responses.length === 0) {
         res.statusCode = 202;
         res.end();
         return true;
       }
-      writeJson(res, 200, responses);
+      finish(responses);
       return true;
     }
 
-    const response = await handleJsonRpc(parsed);
+    const response = await settle(handleJsonRpc(parsed));
     if (response === null) {
       res.statusCode = 202;
       res.end();
       return true;
     }
 
-    writeJson(res, 200, response);
+    finish(response);
     return true;
   };
 

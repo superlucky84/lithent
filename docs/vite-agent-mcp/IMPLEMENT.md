@@ -100,7 +100,32 @@ Refs: RQ-7, DC-2, DC-7
 
 ---
 
+## Phase 5 — 승인 대기를 타임아웃에서 제외 (`@lithent/lithent-vite` 0.6.0)
+Refs: RQ-8, DC-8
+
+- **Entry Criteria**: Phase 4 완료, PR [#206](https://github.com/superlucky84/lithent/pull/206) 병합 (`5cd95ef`).
+- **Tasks**:
+  - [x] 브라우저 클라이언트가 `requiresConfirm` 도구를 시작하기 직전에 `lithent:agent-mcp:awaiting-approval`을 보내고, 서버가 그 RPC의 타이머를 끈다.
+  - [x] 결과를 기다리는 HTTP 응답에 15초마다 줄바꿈을 보내 Node `fetch`의 5분 제한을 피한다.
+  - [x] 실행 여부를 알 수 없는 에러(`TIMEOUT`, `CLIENT_DISCONNECTED`, `CLIENT_RECONNECTED`, `BRIDGE_DISPOSED`)에 재호출 전 상태 확인 안내를 붙인다.
+  - [x] `MANUAL_TEST_CHECKLIST.md` M-2의 없는 도구 이름(`router_back`) 수정, M-6 추가.
+  - [x] 버전 `0.6.0`(`package.json`, MCP `serverInfo`)과 CHANGELOG. 템플릿의 `^0.5.0` 범위는 발행 뒤 올린다(라우터 DC-17).
+- **Files**:
+  - modified: `CHANGELOG.md`
+  - modified: `docs/vite-agent-mcp/DESIGN.md`
+  - modified: `docs/vite-agent-mcp/IMPLEMENT.md`
+  - modified: `docs/vite-agent-mcp/MANUAL_TEST_CHECKLIST.md`
+  - modified: `docs/vite-agent-mcp/REQUIREMENTS.md`
+  - modified: `packages/lithentVite/README.md`
+  - modified: `packages/lithentVite/package.json`
+  - modified: `packages/lithentVite/src/agentMcp.ts`
+  - modified: `packages/lithentVite/src/tests/agent-mcp.test.ts`
+  - modified: `skills/lithent/reference/axtape.md`
+- **Exit Criteria**: `test:toolchain`, `size`, 린트, 빌드 통과와 실제 브라우저에서 5분을 넘긴 승인 확인 (M-6).
+
+---
+
 ## Current Handoff
-- **Status**: Phase 0–4 구현, `doc-driven-reviewer-v1` 리뷰 반영 및 전체 검증 완료. 커밋/푸시 및 PR 오픈 진행.
-- **Branch**: `feat/vite-agent-mcp` (branched from `main` `d5348ab`).
-- **Next Action**: PR 병합 후 `#179` 완료.
+- **Status**: Phase 0–4는 PR #206으로 `main`에 병합(`5cd95ef`), `#179` 종료. Phase 5 구현·검증 완료.
+- **Branch**: `claude/inspiring-mayer-aalttk` (branched from `main` `5cd95ef`).
+- **Next Action**: Phase 5 병합 뒤 `@lithent/lithent-vite` 0.6.0 발행, 그 뒤 템플릿 의존성 상향.
