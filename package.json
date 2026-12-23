@@ -295,6 +295,7 @@
     "typescript"
   ],
   "devDependencies": {
+    "@axtape/core": "^0.4.0",
     "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "^6.5.0",
     "@types/node": "^24.0.0",

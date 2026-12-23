@@ -25,6 +25,7 @@ import {
 import type { RouteContext } from './context';
 import { ErrorResponse, notFound } from './errors';
 import { createLocation } from './history';
+import type { Location } from './history';
 import { createPath, resolvePath } from './path';
 import { RouterContextProvider } from './route-context';
 import {
@@ -85,10 +86,15 @@ export type FetcherFormProps = {
   [attribute: string]: unknown;
 };
 
-type FetcherRecord = {
+/** One load or submission. `outcome` is known before the run ends (`watchFetchers`). */
+export type FetcherRun = AbortController & { outcome?: 'ok' | 'error' };
+
+export type FetcherRecord = {
   key: string;
+  /** Where the current load or submission goes (`watchFetchers`). */
+  target?: Location;
   snapshot: FetcherSnapshot;
-  controller: AbortController | null;
+  controller: FetcherRun | null;
   refs: number;
   touched: boolean;
   listeners: Set<() => void>;
@@ -188,6 +194,15 @@ export const inspectFetchers = (router: Router): FetcherSnapshot[] => {
   return store ? listSnapshots(store) : [];
 };
 
+/** Called on every change of a fetcher, with all of them (`@lithent/router/recorder`). */
+export const watchFetchers = (
+  router: Router,
+  listener: (records: ReadonlyMap<string, Readonly<FetcherRecord>>) => void
+) => {
+  const store = getStore(router);
+  store.allListeners.add(() => listener(store.entries));
+};
+
 const hasAnyLoader = (r: DataRoute) =>
   !!(r.loader || r.clientLoader || r.hasServerLoader);
 
@@ -207,7 +222,7 @@ const errorBoundaryIdFor = (
     : targetMatches[boundaryIndex(targetMatches, targetIndex)].route.id;
 };
 
-const beginFetcherOp = (rec: FetcherRecord): AbortController => {
+const beginFetcherOp = (rec: FetcherRecord): FetcherRun => {
   if (rec.controller) rec.controller.abort();
   return (rec.controller = new AbortController());
 };
@@ -236,13 +251,15 @@ const handleFetcherRedirect = async (
   router: Router,
   store: FetcherStore,
   rec: FetcherRecord,
-  own: AbortController,
+  own: FetcherRun,
   redirect: Response,
   targetLocation: ReturnType<typeof createLocation>,
   submission?: NavigationSubmission
 ): Promise<void> => {
   const internal = routerInternals.get(router)!;
   const { h: history, s: startNavigation } = internal;
+  // It did its work, also when the redirect unmounts and aborts this fetcher.
+  own.outcome = 'ok';
   const url = redirectUrl(
     redirect,
     router.basename,
@@ -313,6 +330,7 @@ const runFetcherLoad = async (
   const own = beginFetcherOp(rec);
 
   const targetLocation = createLocation(resolveTarget(targetTo));
+  rec.target = targetLocation;
   const formAction =
     appPathname(router.basename, targetLocation) + targetLocation.search;
 
@@ -325,6 +343,7 @@ const runFetcherLoad = async (
 
   const emitError = (error: unknown, bId: string) => {
     clearFetcherOp(rec, own);
+    own.outcome = 'error';
     setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
     emit({ errors: { [bId]: error } }, true);
   };
@@ -564,6 +583,7 @@ const runFetcherSubmit = async (
 
   const rec = ensureRecord(store, key);
   const own = beginFetcherOp(rec);
+  rec.target = targetLocation;
 
   setRecordSnapshot(store, rec, {
     key,
@@ -574,6 +594,7 @@ const runFetcherSubmit = async (
 
   const emitError = (error: unknown, bId: string) => {
     clearFetcherOp(rec, own);
+    own.outcome = 'error';
     setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
     emit({ errors: { [bId]: error } }, true);
   };

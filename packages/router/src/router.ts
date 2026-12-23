@@ -474,6 +474,10 @@ export const boundaryIndex = (matches: DataRouteMatch[], index: number) => {
 export const hasAnyLoader = (r: DataRoute) =>
   !!(r.loader || r.clientLoader || r.hasServerLoader);
 
+/** Whether its `clientLoader` also runs on a page that the server rendered. */
+export const hydrates = ({ clientLoader }: DataRoute) =>
+  !!clientLoader && !!clientLoader.hydrate;
+
 const boundaryId = (matches: DataRouteMatch[], i: number) =>
   matches[boundaryIndex(matches, i)].route.id;
 
@@ -988,6 +992,10 @@ export const createRouter = ({
   };
 
   let vtSeq = 0;
+  // One place for both calls: `internals?.v?.(…)` compiles to far more code.
+  const showTransition = (location: Location | null) => {
+    if (internals && internals.v) internals.v(location);
+  };
 
   const emit = (next: Partial<RouterState>, final: boolean, vt?: boolean) => {
     const errors = state.errors;
@@ -1005,13 +1013,13 @@ export const createRouter = ({
         : null;
     if (doc && typeof doc.startViewTransition === 'function') {
       const seq = ++vtSeq;
-      internals?.v?.(snapshot.location);
+      showTransition(snapshot.location);
       const transition = doc.startViewTransition(async () => {
         notify();
         await core.nextTick();
       });
       const done = () => {
-        if (vtSeq === seq) internals?.v?.(null);
+        if (vtSeq === seq) showTransition(null);
       };
       Promise.resolve(transition && transition.finished).then(done, done);
       return;
@@ -1242,7 +1250,7 @@ export const createRouter = ({
             const { route } = m;
             const hasPrev = route.id in previous.loaderData;
             const defaultShould = hydrating
-              ? !!route.clientLoader?.hydrate
+              ? hydrates(route)
               : forceRevalidate
                 ? forceRoute(route.id)
                 : !hasPrev ||
@@ -1370,7 +1378,7 @@ export const createRouter = ({
   seedHydration(initialMatches, initialLocation.search);
 
   const shouldHydrate = () =>
-    hydrationData && initialMatches.some(m => m.route.clientLoader?.hydrate);
+    hydrationData && initialMatches.some(m => hydrates(m.route));
   const needsHydrateClient = shouldHydrate();
   const needsLoad =
     !hydrationData &&

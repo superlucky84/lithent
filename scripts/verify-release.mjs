@@ -658,6 +658,7 @@ const routerEntries = {
   node: '@lithent/router/node',
   devtools: '@lithent/router/devtools',
   agent: '@lithent/router/agent',
+  recorder: '@lithent/router/recorder',
 };
 const routerPaths = Object.values(routerEntries);
 const routerProbe = (load, lithent, ssr, agentLib) => `
@@ -677,12 +678,14 @@ const routerProbe = (load, lithent, ssr, agentLib) => `
   const { Outlet, href, data } = router;
   const { RouterDevtools } = ${load}('@lithent/router/devtools');
   const routerAgent = ${load}('@lithent/router/agent');
+  const { createLithentRecorder } = ${load}('@lithent/router/recorder');
   const server = ${load}('@lithent/router/server');
   for (const name of [
     'RouterDevtools',
     'RouterAgent',
     'connectRouterAgent',
     'defineRouteAgent',
+    'createLithentRecorder',
     'createCookie',
     'createCookieSessionStorage',
     'createMemorySessionStorage',
@@ -726,6 +729,19 @@ const routerProbe = (load, lithent, ssr, agentLib) => `
   assert.deepEqual(agentBridge.listTools(), []);
   assert.deepEqual(agentBridge.getState(), {});
   memory.dispose();
+  const recorder = createLithentRecorder({ bridge: agentBridge });
+  const recorded = recorder.connect(router.createMemoryRouter, [
+    { path: '/', loader: () => 'secret' },
+  ]);
+  await recorded.ready();
+  await agentBridge.callTool('missing', {});
+  assert.deepEqual(
+    recorder.captureTurnTrace().events.map(e => e.kind + ':' + e.result),
+    ['navigation:ok', 'loader:ok', 'agentAction:NOT_FOUND']
+  );
+  assert(!JSON.stringify(recorder.captureTurnTrace()).includes('secret'));
+  recorder.dispose();
+  recorded.dispose();
 
   const previous = server.createCookie('sid', { secrets: ['old'] });
   const cookie = server.createCookie('sid', { secrets: ['new', 'old'] });
@@ -829,7 +845,7 @@ execFileSync(process.execPath, ['router.cjs'], {
   stdio: 'inherit',
 });
 // Resolve the installed package, including its sideEffects metadata.
-const productionRouter = extra => {
+const productionRouter = (extra, minifyIdentifiers) => {
   const { outputFiles } = buildSync({
     stdin: {
       contents: `export { createBrowserRouter, RouterProvider, Link } from '@lithent/router';
@@ -838,7 +854,9 @@ ${extra}`,
     },
     bundle: true,
     write: false,
-    minify: true,
+    minifySyntax: true,
+    minifyWhitespace: true,
+    minifyIdentifiers,
     format: 'esm',
     external: ['lithent', 'lithent/*'],
     define: {
@@ -848,13 +866,20 @@ ${extra}`,
   });
   return outputFiles[0].text;
 };
-const ordinary = productionRouter('');
+// With names kept the code must be the same. Among names used equally often,
+// the minifier can pick others for the same code, so there the size counts.
+const ordinary = productionRouter('', false);
+const ordinarySize = productionRouter('', true).length;
 for (const entry of [
   "import { RouterDevtools } from '@lithent/router/devtools'; if (import.meta.env.DEV) window.panel = RouterDevtools;",
   "if (import.meta.env.DEV) import('@lithent/router/devtools');",
+  "import { createLithentRecorder } from '@lithent/router/recorder'; if (import.meta.env.DEV) createLithentRecorder();",
 ]) {
-  if (productionRouter(entry) !== ordinary)
-    throw new Error('Router devtools changed the production bundle: ' + entry);
+  if (
+    productionRouter(entry, false) !== ordinary ||
+    productionRouter(entry, true).length !== ordinarySize
+  )
+    throw new Error('Unused code changed the production bundle: ' + entry);
 }
 console.log(
   'PASS installed router: DEV-gated static and dynamic imports add 0B'
@@ -890,6 +915,18 @@ agentConn.dispose();
 agent.RouterAgent({ router: memory, scopeId: 'main' });
 // @ts-expect-error connectRouterAgent expects a router instance.
 agent.connectRouterAgent('invalid');
+const flight: recorder.LithentRecorder = recorder.createLithentRecorder({
+  maxEvents: 50,
+  onError: async error => console.log(error),
+});
+const recorded: router.Router = flight.connect(
+  router.createMemoryRouter,
+  [{ path: '/', loader }],
+  { initialEntries: ['/'] }
+);
+const trace: recorder.LithentRecorderTrace = flight.captureTurnTrace();
+// @ts-expect-error The options of the router keep their types.
+flight.connect(router.createMemoryRouter, [], { initialEntries: 1 });
 const cookie: server.Cookie = server.createCookie('sid', { secrets: ['key'] });
 const store: server.CookieSessionStorage = server.createCookieSessionStorage({ cookie });
 const memStore: server.SessionStorage = server.createMemorySessionStorage({ cookie, maxEntries: 500 });
