@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { origin, ports } from '../../e2e/ports.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const inspect = `
@@ -48,17 +49,27 @@ test('browser selection sets the actual engine and keeps both core/server identi
       assert.equal(config.reported, config.browser);
       assert.deepEqual(config.projects, ['base', 'concurrent']);
       assert.deepEqual(config.servers, [
-        ...[43130, 43131].map(
-          port => `http://127.0.0.1:${port}/e2e/fixtures/integration.html`
+        ...[ports.fixtures.base, ports.fixtures.concurrent].map(
+          port => `${origin(port)}/e2e/fixtures/integration.html`
         ),
         // The create-lithent templates (express, basic, agent-app) on the router.
-        'http://127.0.0.1:43140/',
-        'http://127.0.0.1:43141/',
-        'http://127.0.0.1:43142/',
+        `${origin(ports.express)}/`,
+        `${origin(ports.basic)}/`,
+        `${origin(ports.agentApp)}/`,
       ]);
     } else {
       assert.equal(result.status, 1);
       assert.match(result.stderr, /Invalid LITHENT_E2E_BROWSER/);
     }
   }
+});
+
+test('E2E ports are distinct and outside the range used for outgoing connections', () => {
+  const all = Object.values(ports).flatMap(port =>
+    typeof port === 'number' ? [port] : Object.values(port)
+  );
+  assert.equal(all.length, 9);
+  assert.equal(new Set(all).size, all.length);
+  // Browsers refuse some ports up to 10080; Linux hands out 32768 and above.
+  for (const port of all) assert.ok(port > 10080 && port < 32768, `${port}`);
 });

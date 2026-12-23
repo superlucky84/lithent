@@ -4,11 +4,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, loadConfigFromFile, mergeConfig } from 'vite';
 import lithentVite from '../packages/lithentVite/dist/index.mjs';
+import { origin, ports } from './ports.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const core = process.argv[2];
 if (!['base', 'concurrent'].includes(core)) throw new Error('Specify a core');
-const offset = core === 'concurrent' ? 1 : 0;
 const work = resolve(repo, '.e2e-work', core);
 await mkdir(work, { recursive: true });
 await cp(resolve(repo, 'e2e/fixtures/hmr'), work, { recursive: true });
@@ -156,8 +156,8 @@ const common = port => ({
 
 try {
   for (const [folder, port] of [
-    ['examples', 43132 + offset],
-    ['lithentDocs', 43134 + offset],
+    ['examples', ports.examples[core]],
+    ['lithentDocs', ports.docs[core]],
   ]) {
     const loaded = await loadConfigFromFile(
       { command: 'serve', mode: 'development' },
@@ -220,7 +220,7 @@ try {
       });
     },
   };
-  const config = common(43130 + offset);
+  const config = common(ports.fixtures[core]);
   config.root = repo;
   // Fast test writes can arrive inside Chokidar's change-event throttle.
   // Emit after each completed write so the next edit is observed reliably.
@@ -263,7 +263,7 @@ try {
   const server = await createServer(config);
   servers.push(server);
   await server.listen();
-  console.log(`E2E ${core}: http://127.0.0.1:${43130 + offset}`);
+  console.log(`E2E ${core}: ${origin(ports.fixtures[core])}`);
 } catch (error) {
   await Promise.all(servers.map(server => server.close()));
   throw error;

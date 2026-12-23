@@ -1,4 +1,5 @@
 import { test, expect, ready } from './test';
+import { appOrigin } from './ports.mjs';
 
 const titles = [
   [
@@ -36,7 +37,7 @@ const titles = [
 test('B-7: examples JSX, HTM, MDX, shared store and complex app interactions', async ({
   page,
 }, info) => {
-  const origin = `http://127.0.0.1:${info.project.name === 'concurrent' ? 43133 : 43132}`;
+  const origin = appOrigin('examples', info.project.name);
   await ready(page, `${origin}/html/htmExample.html`, info.project.name);
   await expect(page.locator('#root li')).toHaveText('count: 0');
   await page.getByRole('button', { name: 'increase', exact: true }).click();
@@ -82,7 +83,7 @@ test('B-8: all 42 docs routes and computed/store/keyed/context/portal interactio
   page,
 }, info) => {
   test.setTimeout(90_000);
-  const origin = `http://127.0.0.1:${info.project.name === 'concurrent' ? 43135 : 43134}`;
+  const origin = appOrigin('docs', info.project.name);
   await ready(page, `${origin}/lithent/#/examples/1`, info.project.name);
   const main = page.locator('main');
   await expect(main.getByRole('heading', { level: 1 })).toContainText('banana');

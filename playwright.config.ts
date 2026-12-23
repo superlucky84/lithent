@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { origin, ports } from './e2e/ports.mjs';
 
 const browsers = {
   chromium: { name: 'chromium', device: 'Desktop Chrome' },
@@ -11,6 +12,7 @@ if (!Object.hasOwn(browsers, selected))
     `Invalid LITHENT_E2E_BROWSER: ${JSON.stringify(selected)}; expected chromium, firefox or webkit`
   );
 const browser = browsers[selected as keyof typeof browsers];
+const cores = ['base', 'concurrent'] as const;
 
 export default defineConfig({
   metadata: { browser: browser.name },
@@ -35,7 +37,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: ['base', 'concurrent'].map((core, index) => ({
+  projects: cores.map(core => ({
     name: core,
     // The widget bundles (the template and the framework comparison) have
     // their framework built in, so they have nothing to check on the
@@ -50,12 +52,12 @@ export default defineConfig({
             // core is checked by `pnpm check:scaffold:concurrent`.
             '**/templates.spec.ts',
           ],
-    use: { baseURL: `http://127.0.0.1:${43130 + index}` },
+    use: { baseURL: origin(ports.fixtures[core]) },
   })),
   webServer: [
-    ...['base', 'concurrent'].map((core, index) => ({
+    ...cores.map(core => ({
       command: `node e2e/server.mjs ${core}`,
-      url: `http://127.0.0.1:${43130 + index}/e2e/fixtures/integration.html`,
+      url: `${origin(ports.fixtures[core])}/e2e/fixtures/integration.html`,
       reuseExistingServer: false,
       timeout: 60_000,
       gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
@@ -65,17 +67,16 @@ export default defineConfig({
     {
       command: 'node server.js',
       cwd: 'createLithent/express',
-      env: { NODE_ENV: 'production', PORT: '43140' },
-      url: 'http://127.0.0.1:43140/',
+      env: { NODE_ENV: 'production', PORT: String(ports.express) },
+      url: `${origin(ports.express)}/`,
       reuseExistingServer: false,
       timeout: 60_000,
       gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
     },
     {
-      command:
-        'node_modules/.bin/vite preview --host 127.0.0.1 --port 43141 --strictPort',
+      command: `node_modules/.bin/vite preview --host 127.0.0.1 --port ${ports.basic} --strictPort`,
       cwd: 'createLithent/basic',
-      url: 'http://127.0.0.1:43141/',
+      url: `${origin(ports.basic)}/`,
       reuseExistingServer: false,
       timeout: 60_000,
       gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
@@ -83,8 +84,8 @@ export default defineConfig({
     {
       command: 'node server.js',
       cwd: 'createLithent/agent-app',
-      env: { NODE_ENV: 'production', PORT: '43142' },
-      url: 'http://127.0.0.1:43142/',
+      env: { NODE_ENV: 'production', PORT: String(ports.agentApp) },
+      url: `${origin(ports.agentApp)}/`,
       reuseExistingServer: false,
       timeout: 60_000,
       gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },

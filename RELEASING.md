@@ -20,7 +20,7 @@
 
 - **발행 확인**: npm `latest`는 `lithent` 1.30.0, `@lithent/router` 0.6.0, `create-lithent` 0.6.0, `@lithent/lithent-vite` 0.6.0이고 모두 SLSA v1 provenance가 있다. `npx create-lithent@latest`로 만든 `agent-app`에서 설치, `npm audit signatures`, 타입 검사, 빌드가 통과했고 Chromium에서 승인한 도구가 한 번 실행됐다. 발행된 `lithent-agent-mcp` CLI로 `timeoutMs: 1000`을 주고 5초 넘게 지나 승인해도 `TIMEOUT` 없이 결과가 왔다.
 - **남은 확인**: `agent-app`의 실제 LLM API 키 확인([agent-router](./docs/agent-router/MANUAL_TEST_CHECKLIST.md) `M-8`)은 출하 전 사람이 하기로 한 항목인데, 하지 않은 채 발행했다. 템플릿은 `main`에서 내려받으므로 문제가 나오면 다시 발행하지 않고 고칠 수 있다.
-- **GitHub Release**: 이 기록을 쓸 때까지 게시하지 않았다.
+- **GitHub Release**: 같은 날 [lithent 1.30.0](https://github.com/superlucky84/lithent/releases/tag/lithent%401.30.0)(최신 표시), [@lithent/router 0.6.0](https://github.com/superlucky84/lithent/releases/tag/%40lithent/router%400.6.0), [@lithent/lithent-vite 0.6.0](https://github.com/superlucky84/lithent/releases/tag/%40lithent/lithent-vite%400.6.0), [create-lithent 0.6.0](https://github.com/superlucky84/lithent/releases/tag/create-lithent%400.6.0)을 게시했다.
 
 ## lithent 1.29.1 / lithent-concurrent 0.3.2 릴리스
 

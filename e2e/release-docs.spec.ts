@@ -1,9 +1,10 @@
 import { test, expect, ready } from './test';
+import { appOrigin } from './ports.mjs';
 
 test('release docs: bilingual concurrent guides, real demo and related API navigation', async ({
   page,
 }, info) => {
-  const origin = `http://127.0.0.1:${info.project.name === 'concurrent' ? 43135 : 43134}`;
+  const origin = appOrigin('docs', info.project.name);
   await ready(
     page,
     `${origin}/lithent/#/guide/concurrent-rendering`,
