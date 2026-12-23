@@ -36,9 +36,18 @@
   - _버린 대안_: Lithent 어댑터가 loader 결과를 붙잡는 방법. 컴포넌트에서 직접 부른 `fetch`를 재현하지 못하고, 재생할 앱에 어댑터가 연결되어 있어야 한다.
   - _영향_: axtape 저장소를 고치고 새 버전을 배포해야 한다.
   - _검증_: 2장의 실험을 axtape의 자동 테스트로 옮기고, 라우터 loader·fetcher의 경쟁 상태를 하나씩 더한다.
-- [ ] **DC-2 운영용 녹화 진입점** (RQ-1, RQ-5): A안 새 서브패스 `@lithent/router/recorder` / B안 `@lithent/router/axtape`를 운영에서도 동작하게 바꿈 / C안 axtape의 `adapter-lithent`에 넣음. 제안: A안.
-- [ ] **DC-3 라우터 본체를 늘리지 않고 loader·action·fetcher의 시작과 끝을 관찰하는 방법** (RQ-1, RQ-5).
-- [ ] **DC-4 Lithent 이벤트와 axtape 타임라인의 시각을 맞추는 방법** (RQ-1).
-- [ ] **DC-5 재생의 성공 판정** (RQ-2): 위 실험처럼 에러 없이 화면만 틀린 경우 테이프에 이상 징후가 없어 판정할 것이 없다.
+- [x] **DC-2 (확정 2026-12-23): 운영용 녹화는 새 서브패스 `@lithent/router/recorder`로 둔다** (RQ-1, RQ-5). axtape의 `createFlightRecorder({ adapters })`에 끼우는 어댑터 하나를 만든다. `router`는 선택 사항이라 라우터가 없는 앱에서도 쓸 수 있다. 함수 이름은 구현할 때 정한다(예: `createRouterRecorder`).
+  - *근거*: 운영용(`recorder`)과 개발용(`axtape`)이 나뉘고, 쓰지 않으면 0 B다. 3장의 내부 함수를 패키지 안에서 바로 쓸 수 있다.
+  - *버린 대안*: `@lithent/router/axtape` 확장은 "운영에서는 아무 일도 하지 않는다"는 [ax-runtime DC-2](../ax-runtime/DESIGN.md)를 깬다. axtape 저장소의 `adapter-lithent`에 넣으려면 라우터 내부 함수를 공개 API로 만들어야 한다.
+  - *검증*: `pnpm size`에 이 진입점의 한도를 추가하고, 기본 라우터 번들과 두 코어가 그대로인지 본다.
+- [x] **DC-3 (기술 결정 2026-12-23): 라우트 객체의 함수를 감싸고, 패키지 안의 기존 연결점을 구독한다** (RQ-1, RQ-5). 라우터 본체는 고치지 않는다.
+  - *loader·action*: 라우터는 부를 때마다 `route.loader`, `clientLoader`, `action`, `clientAction`을 읽으므로 그 자리를 감싸 시작·끝·상태·취소 여부를 남긴다. `lazy`로 나중에 채워지는 함수도 감싼다. 서버 loader만 있는 라우트는 `fetch`로 가므로 axtape의 `network` 이벤트로 남는다.
+  - *이동·fetcher·차단*: `router.subscribe`, fetcher 저장소의 알림, `inspectBlockers`로 상태가 바뀔 때 남긴다. loader를 부른 쪽이 이동인지 fetcher인지는 loader 기록에 추측해서 적지 않는다. fetcher 상태가 따로 남기 때문이다.
+  - *`agentAction`*: `bridge.callTool`을 감싼다. 사람이 버튼으로 부른 호출은 이 경로를 거치지 않고 클릭으로 남는다.
+  - *검증*: 해제하면 모든 함수가 원래대로 돌아오는지, 두 코어에서 같은 기록이 나오는지 테스트한다.
+- [x] **DC-4 (기술 결정 2026-12-23): 테이프에 시작 시각 `startedAt`을 더한다** (RQ-1). Lithent 이벤트는 별도 링 버퍼에 절대 시각으로 담아 `adapterTraces`로 내보내고, 읽는 쪽이 `startedAt`으로 두 타임라인을 맞춘다.
+  - *근거*: 녹화기의 `t`는 기준 시각이 테이프에 없어 지금은 맞출 수 없다. 배포된 녹화기로 재 보니 7 B가 늘어 2,490 B다(한도 2,500 B). 어댑터가 이벤트를 직접 끼워 넣는 연결점을 만들면 이 한도를 넘기기 쉽고, Lithent 이벤트가 클릭 기록을 60개 버퍼에서 밀어낸다.
+  - *검증*: 클릭과 loader 시작이 섞인 테이프에서 순서가 실제와 같은지 테스트한다.
+- [ ] **DC-5 재생의 성공 판정** (RQ-2): 2장의 실험처럼 에러 없이 화면만 틀린 경우 테이프에 이상 징후가 없다. A안 재생할 때 기대값을 준다(`--expect '#out=b'`). 기대값이 없으면 판정하지 않고 "순서대로 재생함"으로만 알린다 / B안 녹화할 때 화면 글자를 남겨 비교한다. 제안: A안.
 - [ ] **DC-6 에러 경계에서 내보내는 방법** (RQ-3).
 - [ ] **DC-7 이벤트마다 남길 값과 지울 값** (RQ-4).
