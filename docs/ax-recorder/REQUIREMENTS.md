@@ -1,10 +1,10 @@
 # REQUIREMENTS — `ax-recorder` (Lithent 이벤트 녹화와 라우터 경쟁 상태 재생)
 
-[설계](./DESIGN.md)
+[설계](./DESIGN.md) · [구현 계획](./IMPLEMENT.md) · [수동 검증](./MANUAL_TEST_CHECKLIST.md)
 
 - 이슈: [#183](https://github.com/superlucky84/lithent/issues/183) (로드맵 [#186](https://github.com/superlucky84/lithent/issues/186) Track 1)
-- 상태: **설계 중** (2026-12-23 시작). 구현한 것은 아직 없다. `IMPLEMENT.md`와 `MANUAL_TEST_CHECKLIST.md`는 결정이 끝난 뒤 만든다.
-- 문서 위치: `docs/ax-recorder/`. 관련 코드: `packages/router/`, [axtape](https://github.com/superlucky84/axtape)의 `recorder`·`repro`.
+- 상태: **설계 완료, 구현 전** (2026-12-23). 결정 DC-1~DC-8이 모두 정해졌고 구현한 것은 아직 없다.
+- 문서 위치: `docs/ax-recorder/`. 관련 코드: `packages/router/`, [axtape](https://github.com/superlucky84/axtape)의 `recorder`·`repro`. 녹화기와 재생기의 계약은 axtape 저장소의 `docs/`가 정본이고, 여기에는 Lithent 쪽 계약과 두 저장소의 순서를 둔다.
 - 선행 작업: [ax-runtime](../ax-runtime/DESIGN.md)(#182, 개발 전용 어댑터), [vite-agent-mcp](../vite-agent-mcp/DESIGN.md)(#179).
 
 ## 1. 목표
