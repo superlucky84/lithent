@@ -8,7 +8,7 @@
  * broke both templates' `npm run build`). This needs the npm registry, so it
  * runs on a schedule rather than on pull requests.
  *
- *   node scripts/check-templates-fresh.mjs            # basic, express and widget
+ *   node scripts/check-templates-fresh.mjs            # every template
  *   node scripts/check-templates-fresh.mjs basic
  */
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'fs';
@@ -20,7 +20,12 @@ import { spawn, spawnSync } from 'child_process';
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const templates = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ['basic', 'express', 'widget'];
+  : ['basic', 'express', 'widget', 'agent-app'];
+/** Templates with a production server: a page with an `h1`, and a missing one. */
+const servers = {
+  express: { page: '/', missing: '/no-such-category' },
+  'agent-app': { page: '/tasks/1', missing: '/tasks/no-such-task' },
+};
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 const run = (cwd, args) => {
@@ -52,8 +57,8 @@ const fetchStatus = async url => {
   throw new Error(`no response from ${url}`);
 };
 
-/** Production server: SSR markup on a page, 404 for a preload `notFound`. */
-const checkExpressServer = async cwd => {
+/** Production server: SSR markup on a page, 404 for data that is not there. */
+const checkServer = async (cwd, { page, missing }) => {
   const server = spawn(process.execPath, ['server.js'], {
     cwd,
     env: { ...process.env, NODE_ENV: 'production' },
@@ -61,15 +66,17 @@ const checkExpressServer = async cwd => {
   });
 
   try {
-    const home = await fetchStatus('http://localhost:3000/');
-    if (home.status !== 200 || !home.html.includes('</h1>'))
-      throw new Error(`GET / returned ${home.status} without page markup`);
+    const found = await fetchStatus(`http://localhost:3000${page}`);
+    if (found.status !== 200 || !found.html.includes('</h1>'))
+      throw new Error(
+        `GET ${page} returned ${found.status} without page markup`
+      );
 
-    const missing = await fetchStatus('http://localhost:3000/no-such-category');
-    if (missing.status !== 404)
-      throw new Error(`GET /no-such-category returned ${missing.status}`);
+    const notFound = await fetchStatus(`http://localhost:3000${missing}`);
+    if (notFound.status !== 404)
+      throw new Error(`GET ${missing} returned ${notFound.status}`);
 
-    console.log('[ok] SSR page 200 with markup, unknown category 404');
+    console.log(`[ok] SSR ${page} 200 with markup, ${missing} 404`);
   } finally {
     server.kill();
   }
@@ -91,7 +98,7 @@ for (const name of templates) {
     ]);
     // The build runs vite-plugin-checker: TypeScript and ESLint (Prettier).
     run(cwd, ['run', 'build']);
-    if (name === 'express') await checkExpressServer(cwd);
+    if (servers[name]) await checkServer(cwd, servers[name]);
     console.log(`[ok] ${name}`);
   } finally {
     rmSync(cwd, { recursive: true, force: true });

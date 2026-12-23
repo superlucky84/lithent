@@ -14,7 +14,13 @@
 - **공동 릴리스 이유**: `@lithent/router/agent`가 `lithent/agent`의 새 함수에 의존하고, `agent-app` 템플릿은 `lithent ^1.30.0`과 `@lithent/router ^0.6.0`을 쓴다. 발행 전에는 이 템플릿의 의존성을 npm에서 설치할 수 없다.
 - **`create-lithent`를 함께 올린 이유**: #176에서 CLI에 `agent-app`을 추가했지만 버전은 그대로였다. npm의 0.5.0은 `--template agent-app`을 모르는데 README는 이 명령을 안내한다. 새 템플릿 추가라 minor를 올린다(0.5.0의 `widget` 선례).
 - **코어 무변경**: `src/`와 `lithentConcurrent/`는 1.29.1 / 0.3.2 이후 바뀌지 않아 `lithent-concurrent`는 발행하지 않는다.
-- **템플릿 상향(DC-17)**: 발행 확인 뒤 후속 PR에서 네 템플릿의 `@lithent/lithent-vite`를 `^0.6.0`으로, basic·express의 `@lithent/router`를 `^0.6.0`과 `lithent`를 `^1.30.0`으로 올린다.
+- **템플릿 상향(DC-17)**: 발행 확인 뒤 같은 날 후속 PR에서 네 템플릿의 `@lithent/lithent-vite`를 `^0.6.0`으로, basic·express의 `@lithent/router`를 `^0.6.0`과 `lithent`를 `^1.30.0`으로 올렸다. 새 설치 정기 검사(`check-templates-fresh`)에 빠져 있던 `agent-app`도 넣었다.
+
+**발행 기록 (2026-12-23)**: PR [#208](https://github.com/superlucky84/lithent/pull/208)을 merge commit `678870b`로 병합하고 push Validate run [51313202777](https://github.com/superlucky84/lithent/actions/runs/51313202777) 통과 뒤, `main`에서 수동 실행한 Validate run [51318617749](https://github.com/superlucky84/lithent/actions/runs/51318617749)이 첫 시도에 Quality·Chromium·Firefox·WebKit·CI·Publish·Record tags 전부를 통과했다. 네 패키지를 OIDC·provenance로 발행하고 태그 4개를 `678870b`에 만들었으며, docs dispatch(run [51323474164](https://github.com/superlucky84/lithent/actions/runs/51323474164))도 통과했다.
+
+- **발행 확인**: npm `latest`는 `lithent` 1.30.0, `@lithent/router` 0.6.0, `create-lithent` 0.6.0, `@lithent/lithent-vite` 0.6.0이고 모두 SLSA v1 provenance가 있다. `npx create-lithent@latest`로 만든 `agent-app`에서 설치, `npm audit signatures`, 타입 검사, 빌드가 통과했고 Chromium에서 승인한 도구가 한 번 실행됐다. 발행된 `lithent-agent-mcp` CLI로 `timeoutMs: 1000`을 주고 5초 넘게 지나 승인해도 `TIMEOUT` 없이 결과가 왔다.
+- **남은 확인**: `agent-app`의 실제 LLM API 키 확인([agent-router](./docs/agent-router/MANUAL_TEST_CHECKLIST.md) `M-8`)은 출하 전 사람이 하기로 한 항목인데, 하지 않은 채 발행했다. 템플릿은 `main`에서 내려받으므로 문제가 나오면 다시 발행하지 않고 고칠 수 있다.
+- **GitHub Release**: 이 기록을 쓸 때까지 게시하지 않았다.
 
 ## lithent 1.29.1 / lithent-concurrent 0.3.2 릴리스
 
