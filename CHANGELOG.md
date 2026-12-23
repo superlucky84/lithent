@@ -2,6 +2,47 @@
 
 ## 2026-12-23
 
+### lithent 1.30.0
+
+- `lithent/agent` now exports `registerAgentTool` and `registerAgentState`
+  (plus the `RegisterAgentToolOptions` type). They register a tool or a state
+  getter on a bridge outside a component mounter, for adapters such as
+  `@lithent/router/agent`, and return a function that removes it (#176).
+- The bundled skill (`dist/skills/lithent`) covers these helpers,
+  `@lithent/router/agent`, and debugging with `@lithent/router/axtape` and
+  the dev-server MCP bridge.
+- The core, `lithent-concurrent` and the other entry points are unchanged.
+
+### @lithent/router 0.6.0
+
+- **Requires `lithent` `^1.30.0`** (0.5.0 accepted `^1.28.0`). Upgrade both
+  packages together. The existing entry points are unchanged.
+- New `@lithent/router/agent` entry (#176): `connectRouterAgent(router, bridge)`
+  or `<RouterAgent />` shares the current route with AI agents through
+  `lithent/agent`, and through WebMCP with `connectWebMCP(bridge)`. Agents
+  read the location, params, validated search, navigation state and available
+  routes, and get a `router_navigate` tool that can be limited to an allow-list
+  (`allowRoutes`) or turned off.
+- Routes opt in to more with `handle = defineRouteAgent({ ... })`. Loader and
+  action data stay hidden until `exposeLoaderData` or `exposeActionData` allows
+  them. `actions` turns route actions into tools; methods other than `GET` ask
+  for approval unless `confirm: false`.
+- New development-only `@lithent/router/axtape` entry (#182):
+  `connectLithentAxtape()` or `<LithentAxtape />` adds Lithent details to
+  [`@axtape/core`](https://www.npmjs.com/package/@axtape/core) tapes. It waits
+  until navigation, fetchers, blockers and view transitions settle, records
+  which components called `renew()`, and traces what an agent tool changed. It
+  does nothing when `NODE_ENV` is `production`; load it inside a
+  development-only branch to keep it out of production bundles.
+
+### create-lithent 0.6.0
+
+- New `agent-app` template (`--template agent-app`, #176): an Express SSR task
+  board whose routes and actions people, WebMCP browser agents and a built-in
+  `Cmd+K` Copilot share. Actions that change data ask for approval first. The
+  Copilot has a demo mode without an API key and can call OpenAI-compatible
+  or Anthropic endpoints with your own key.
+
 ### @lithent/lithent-vite 0.6.0
 
 - New opt-in dev-server MCP bridge (#179): `lithentVitePlugin({ agentMcp: true })`
