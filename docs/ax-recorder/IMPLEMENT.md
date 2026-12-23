@@ -33,72 +33,117 @@ Files:
 - `docs/ax-recorder/DESIGN.md` (modified)
 - `docs/ax-recorder/IMPLEMENT.md` (modified)
 
-## Phase 2 — axtape: 경쟁 상태 재생과 판정
+## Phase 2 — axtape: 경쟁 상태 재생과 판정: done
 
 Refs: RQ-2, DC-1, DC-5, DC-8, M-1, M-2
 
-- **시작 조건**: Phase 1 완료.
-- [ ] `startUrl`에서 시작하고, 클릭 사이의 시간과 응답의 지연·순서를 설계 6장대로 맞춘다.
-- [ ] `--expect '<선택자>=<글자>'`와 `REPLAYED` 판정, `--json` 출력, 도움말을 더한다.
-- [ ] 내보내는 Playwright 테스트에 응답 지연과 기대값을 넣는다.
-- **기본 테스트**: 설계 2장의 검색 예제가 고치기 전에는 `REPRODUCED`, 고친 뒤에는 `FIXED`인지 각각 10번 반복한다. 로컬 서버가 기록보다 느린 경우, 요청이 나오지 않는 경우(`DIVERGED`), 이상 징후가 있는 기존 테이프의 판정이 그대로인지 확인한다.
-- **완료 조건**: axtape `pnpm test` 통과, 내보낸 테스트를 실제로 실행해 같은 결과가 나온다.
+axtape `docs/IMPLEMENT.md`의 Phase 18이 정본이다.
 
-## Phase 3 — axtape: 테스트 강화와 0.4.0 발행
+- [x] `startUrl`에서 시작하고, 클릭 사이의 시간과 응답의 지연·순서를 설계 6장대로 맞춘다.
+- [x] `--expect '<선택자>=<글자>'`와 `REPLAYED` 판정, `--json` 출력, 도움말을 더했다.
+- [x] 내보내는 Playwright 테스트에 응답 지연과 기대값을 넣는다.
+- [x] 해시 라우터의 화면(`#/users/1`)을 테이프에 남기고 거기서 재생을 시작한다.
+
+Files:
+
+- `docs/ax-recorder/IMPLEMENT.md` (modified)
+
+## Phase 3 — axtape: 테스트 강화와 0.4.0 발행: 발행 대기
 
 Refs: RQ-2, RQ-4, DC-1, DC-5
 
-- **시작 조건**: Phase 2 완료. 발행은 사용자 승인이 있어야 한다.
-- [ ] 취소된 요청, 같은 경로의 동시 요청, 리다이렉트, 스트리밍 응답, 이동 중 새로고침을 테스트한다.
-- [ ] `README.md`, `llms.txt`, `skills/axtape/SKILL.md`, `CHANGELOG.md`를 고친다.
-- [ ] PR 병합 뒤 태그로 발행하고, npm에서 받은 버전으로 설계 2장의 실험을 다시 한다.
+axtape `docs/IMPLEMENT.md`의 Phase 19가 정본이다.
+
+- [x] 취소된 요청, 같은 경로의 동시 요청, 리다이렉트, 스트리밍 응답, 이동 중 새로고침을 테스트한다.
+- [x] `README.md`, `llms.txt`, `skills/axtape/SKILL.md`, `CHANGELOG.md`와 버전(0.4.0)을 고쳤다.
+- [ ] 리뷰, PR 병합, 태그 발행. 사용자 승인이 있어야 한다.
+- [ ] npm에서 받은 0.4.0으로 Phase 7의 통합 테스트를 다시 한다.
+- **확인**: axtape 단위 107개, 브라우저 47개 통과. 재생의 핵심 줄 25개를 하나씩 되돌리면 모두 테스트가 실패한다.
 - **완료 조건**: npm `latest`가 0.4.0이고 재생 실험이 통과한다.
 
-## Phase 4 — lithent: `@lithent/router/recorder` 이벤트 녹화
+## Phase 4 — lithent: `@lithent/router/recorder` 이벤트 녹화: done
 
 Refs: RQ-1, RQ-4, RQ-5, RQ-6, DC-2, DC-3, DC-4, DC-7
 
-- **시작 조건**: Phase 1의 테이프 형식이 정해짐. axtape 발행을 기다리지 않아도 된다(어댑터는 axtape를 import하지 않는다).
-- [ ] 서브패스 진입점과 타입, 유한 링 버퍼, `captureTurnTrace`, `dispose`를 만든다.
-- [ ] 이동, loader·action, fetcher, 차단, 스크롤, `agentAction`을 설계 5장대로 남긴다.
-- [ ] `pnpm size`에 이 진입점의 한도를 더한다. 한도는 첫 구현을 잰 뒤 정한다.
-- **기본 테스트**: 이벤트마다 한 개 이상, `lazy` 라우트, 취소된 loader, 해제 뒤 원래 함수로 복구, 라우터 없는 앱. 두 코어에서 모두 돌린다.
-- **완료 조건**: 라우터 테스트가 두 코어에서 통과하고, 기본 라우터 번들과 두 코어의 크기가 그대로다.
+- [x] 서브패스 진입점과 타입, 유한 링 버퍼, `captureTurnTrace`, `connect`, `clear`, `dispose`를 만들었다.
+- [x] 이동, loader·action, fetcher, 차단, 스크롤, `agentAction`을 설계 5장대로 남긴다.
+- [x] `pnpm size`에 한도(11,500 B)를 더하고, `pnpm verify:release`가 설치된 패키지의 진입점·타입·0 B를 본다.
+- [x] `pnpm verify:release`의 0 B 검사를 고쳤다. 압축기는 같은 코드에도 다른 짧은 이름을 붙일 수 있어서, 이름을 그대로 둔 코드가 같은지와 압축한 크기가 같은지를 따로 본다.
+- **확인**: 기본 라우터 번들 9,485 B(전 9,492 B), 두 코어는 그대로다.
 
-## Phase 5 — lithent: 에러 때 내보내기
+Files:
+
+- `packages/router/package.json` (modified)
+- `packages/router/src/blocker.ts` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/recorder.ts` (added)
+- `packages/router/src/tests/recorder.test.tsx` (added)
+- `packages/router/vite.config.ts` (modified)
+- `scripts/size-report.js` (modified)
+- `scripts/verify-release.mjs` (modified)
+
+## Phase 5 — lithent: 에러 때 내보내기: done
 
 Refs: RQ-3, DC-6, M-3
 
-- **시작 조건**: Phase 4 완료.
-- [ ] `onError`와 `capture`를 만들고 라우터의 두 에러 경로에 연결한다.
-- **기본 테스트**: loader 에러, 그리기 에러, `ErrorBoundary`, 404, 503, 같은 에러가 두 번 알려지는 경우, `onError` 자체가 에러를 던지는 경우.
-- **완료 조건**: 에러 화면이 녹화기가 없을 때와 똑같이 나온다.
+- [x] `onError`와 `capture`를 만들고 라우터의 두 에러 경로에 연결했다.
+- [x] loader 에러, 그리기 에러, `ErrorBoundary`, 404, 503, 같은 에러가 두 번 알려지는 경우, `onError` 자체가 실패하는 경우를 테스트한다.
 
-## Phase 6 — lithent: 테스트 강화
+Files:
+
+- `packages/router/src/recorder.ts` (modified)
+- `packages/router/src/tests/recorder.test.tsx` (modified)
+
+## Phase 6 — lithent: 테스트 강화: done
 
 Refs: RQ-4, RQ-5, RQ-6, DC-3, DC-7
 
-- **시작 조건**: Phase 5 완료.
-- [ ] 표식 문자열을 데이터·폼·도구 인자·쿼리·에러 메시지에 넣고 테이프 어디에도 없는지 확인한다.
-- [ ] 버퍼 한도, 라우터 여러 개, 연결 순서와 반대로 해제, `@lithent/router/axtape`와 함께 쓰는 경우, 서버에서 import하는 경우를 확인한다.
-- [ ] 구현의 핵심 줄을 하나씩 되돌려 테스트가 실패하는지 확인한다.
-- **완료 조건**: 전체 테스트와 `pnpm size`, `pnpm verify:release` 통과.
+- [x] 표식 문자열을 데이터·폼·도구 인자·쿼리·에러 메시지에 넣고 테이프 어디에도 없는지 확인한다.
+- [x] 버퍼 한도, 라우터 여러 개, 해시 라우터, 해제, `@lithent/router/axtape`와 함께 쓰는 경우, 서버에서 import하는 경우를 확인한다.
+- [x] 구현의 핵심 줄 45개를 하나씩 되돌리면 모두 테스트가 실패한다.
+- **확인**: 라우터 테스트가 두 코어에서 통과한다(새 테스트 35개).
 
-## Phase 7 — 통합 테스트, 문서, 버전
+Files:
+
+- `packages/router/src/recorder.ts` (modified)
+- `packages/router/src/tests/recorder-server.test.ts` (added)
+- `packages/router/src/tests/recorder.test.tsx` (modified)
+
+## Phase 7 — 통합 테스트, 문서, 버전: axtape 발행 대기
 
 Refs: RQ-1, RQ-2, RQ-3, M-1, M-2, M-3, M-4
 
-- **시작 조건**: Phase 3과 Phase 6 완료.
-- [ ] 실제 브라우저에서 라우터 loader와 fetcher의 경쟁 상태를 하나씩 녹화하고, 발행된 `@axtape/core`로 재생한다.
-- [ ] 운영 빌드에서 녹화와 에러 내보내기를 확인한다.
-- [ ] 라우터 README, `skills/lithent/`, `CHANGELOG.md`, 라우터 버전을 고친다.
-- **완료 조건**: 수동 검증 M-1~M-4의 자동화할 수 있는 부분이 통과하고, 남는 항목이 목록에 적혀 있다.
+- [x] 실제 브라우저와 운영 빌드에서 라우터 loader와 fetcher의 경쟁 상태를 하나씩 녹화하고 `@axtape/core`로 재생한다. 에러 내보내기, 스크롤 복원, 개인정보도 본다(`e2e/ax-recorder.spec.ts`, 코어마다 4개).
+- [x] 라우터 README, `skills/lithent/`, `CHANGELOG.md`, 라우터 버전(0.7.0)을 고쳤다.
+- [ ] `@axtape/core` 0.4.0이 발행되면 루트 `devDependencies`에 더하고(`pnpm-lock.yaml` 포함) 통합 테스트를 다시 돌린다. **그 전에는 `e2e/ax-recorder.spec.ts`가 import에서 실패해 Playwright 전체 실행이 멈춘다.** 지금까지는 빌드한 axtape를 `node_modules/@axtape/core`에 심볼릭 링크로 걸어 확인했다.
+- **완료 조건**: 수동 검증 M-1~M-4의 자동화할 수 있는 부분이 발행된 버전으로 통과한다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `docs/ax-recorder/DESIGN.md` (modified)
+- `docs/ax-recorder/IMPLEMENT.md` (modified)
+- `docs/ax-recorder/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/ax-recorder/REQUIREMENTS.md` (modified)
+- `e2e/ax-recorder.spec.ts` (added)
+- `e2e/fixtures/ax-recorder/app.tsx` (added)
+- `e2e/fixtures/ax-recorder/index.html` (added)
+- `packages/router/README.md` (modified)
+- `packages/router/package.json` (modified)
+- `skills/lithent/SKILL.md` (modified)
+- `skills/lithent/reference/axtape.md` (modified)
+- `skills/lithent/reference/router.md` (modified)
 
 ---
 
 ## Current Handoff
 
-- **완료**: Phase 0, Phase 1.
-- **다음**: Phase 2 (axtape 저장소의 Phase 18, 브랜치 `feat/race-replay`).
+- **완료**: Phase 0, 1, 2, 4, 5, 6. Phase 3과 7은 발행 뒤에 할 일만 남았다.
+- **정한 것**: 리뷰는 두 저장소의 구현이 모두 끝난 뒤 한 번에 한다(사용자, 2026-12-23). PR, 병합, 발행은 단계마다 사용자 승인을 받는다.
+- **다음 순서**:
+  1. 두 저장소의 변경을 한 번에 리뷰하고 지적을 고친다.
+  2. axtape PR(`feat/race-replay`) → 병합 → `v0.4.0` 태그로 발행.
+  3. 여기서 `@axtape/core` `^0.4.0`을 루트 `devDependencies`에 더하고 통합 테스트를 다시 돌린 뒤 PR을 만든다. axtape 발행 전에 PR을 만들면 CI의 E2E가 실패한다.
+  4. 병합 → `@lithent/router` 0.7.0 발행 → `create-lithent` 템플릿의 라우터 범위 상향, 이슈 #183과 로드맵 #186 갱신. 스킬 문서는 다음 `lithent` 발행에 함께 나간다.
 - **막힌 것**: 없음.
-- **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3e7dda0`에서 시작).
+- **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3e7dda0`에서 시작), axtape `feat/race-replay`.

@@ -1,5 +1,26 @@
 # Release notes
 
+## Unreleased
+
+### @lithent/router 0.7.0
+
+- New `@lithent/router/recorder` entry (#183): `createLithentRecorder()` adds
+  navigations, loader and action calls, fetchers, blocked navigations, scroll
+  positions, errors and agent tool calls to the tapes of `@axtape/core/recorder`.
+  It is made for production: it keeps names, states, times and masked paths,
+  never values. `onError` is called once per error screen, so an app can export
+  the tape there.
+- With `@axtape/core` 0.4.0, `axtape repro tape.json --expect '#results=b'`
+  replays such a tape and shows whether a race between loaders or fetchers is
+  still there.
+- Apps that do not import the new entry do not grow. An app that does grows by
+  about 1.9 kB Brotli. The other entry points are unchanged.
+
+### lithent (with its next release)
+
+- The bundled skill (`dist/skills/lithent`) covers `@lithent/router/recorder`
+  and race replay.
+
 ## 2026-12-23
 
 ### create-lithent templates (no package release)

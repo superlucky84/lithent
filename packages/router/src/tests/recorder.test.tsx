@@ -6,6 +6,7 @@ import { cleanup, render } from 'lithent/test';
 import {
   Outlet,
   RouterProvider,
+  createHashRouter,
   createMemoryRouter,
   data,
   redirect,
@@ -162,6 +163,23 @@ describe('navigations, loaders, and actions', () => {
         done: 4,
       },
     ]);
+  });
+
+  it('records the pages of a hash router', async () => {
+    window.history.replaceState(null, '', '/app.html#/users/7?tab=posts');
+    const lithent = recorder();
+    const router = lithent.connect(createHashRouter, [
+      { id: 'user', path: '/users/:id', loader: async () => 'user' },
+      { id: 'about', path: '/about' },
+    ]);
+    await router.ready();
+    await router.navigate('/about');
+    expect(plain(eventsOf(lithent, 'navigation'))).toMatchObject([
+      { path: '/users/7', query: ['tab'], routes: ['user'], result: 'ok' },
+      { path: '/about', action: 'PUSH', routes: ['about'], result: 'ok' },
+    ]);
+    router.dispose();
+    window.history.replaceState(null, '', '/');
   });
 
   it('shows which loader lost: a newer navigation aborts the older one', async () => {

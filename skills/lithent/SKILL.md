@@ -567,6 +567,8 @@ import {
   connectWebMCP,
 } from 'lithent/agent';
 import { LithentAxtape, connectLithentAxtape } from '@lithent/router/axtape';
+// Records production bugs for axtape
+import { createLithentRecorder } from '@lithent/router/recorder';
 
 // Generative UI widgets
 import { mountLive, defineLiveElement } from 'lithent/live';

@@ -223,6 +223,10 @@ const Status = mount(() => {
     the cookie, with snapshot isolation, TTL expiry, LRU eviction, and fixation
     protection.
 - **Agent & WebMCP adapter (`@lithent/router/agent`)**: opt-in `connectRouterAgent(router, bridge?, options?)`, `<RouterAgent />`, and `defineRouteAgent(handle)` publish active route snapshots (`location`, `params`, validated `search`, `navigation`, opt-in `loaderData`/`actionData`) into `lithent/agent`'s `AgentBridge`, register `router_navigate` and active opt-in route actions (`POST`/`PUT`/`PATCH`/`DELETE` default to `confirm: true`), support `isolated` routers via `scopeId`, and clean up on unmount or `router.dispose()` (0B when unused).
+- **Production recorder (`@lithent/router/recorder`)**: `createLithentRecorder({ bridge?, onError?, maxEvents? })`
+  is an adapter for `createFlightRecorder` of `@axtape/core/recorder`. Make the
+  router with `lithent.connect(createBrowserRouter, routes, options)`. See
+  `reference/axtape.md` §5.
 - **Node servers**: `toRequest(req, res)` / `sendResponse(res, response)` from
   `@lithent/router/node`.
 - **Concurrent core**: on `lithent-concurrent`, alias the core for the whole

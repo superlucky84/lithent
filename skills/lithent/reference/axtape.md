@@ -104,3 +104,40 @@ export default defineConfig({
 - **Tools**: `lithent_list_clients`, `lithent_list_tools`, `lithent_get_state`, `lithent_call_tool` (returns `@lithent/router/axtape` `LithentTurnTrace` automatically when `<LithentAxtape />` / `connectLithentAxtape` is active), and `lithent_get_trace`.
 - **Approval and timeouts**: a call to a `requiresConfirm` tool ends when the user rejects it or the approved tool finishes, with no server timeout. Calls to other tools end after `timeoutMs` (default 15 s). An error says whether the tool did not start or may have run; in the second case read `lithent_get_state` before calling it again.
 
+---
+
+## 5. Production Tapes and Race Replay (`@lithent/router/recorder`)
+
+`@lithent/router/axtape` above is for development only. To record in production, use `@axtape/core/recorder` with `@lithent/router/recorder` (needs `@lithent/router` 0.7 and `@axtape/core` 0.4):
+
+```ts
+import { createFlightRecorder } from '@axtape/core/recorder';
+import { createBrowserRouter } from '@lithent/router';
+import { createLithentRecorder } from '@lithent/router/recorder';
+
+const lithent = createLithentRecorder({
+  // Called once per error screen; not for 4xx responses.
+  onError: () => {
+    const tape = recorder.exportTape('error screen');
+    navigator.sendBeacon('/tapes', JSON.stringify(tape));
+  },
+});
+const recorder = createFlightRecorder({ adapters: [lithent] });
+recorder.start();
+
+export const router = lithent.connect(createBrowserRouter, routes);
+```
+
+- Make the router with `lithent.connect(create, routes, options)`, after `recorder.start()`. The first loaders run while the router is being made.
+- Pass `bridge` to record tools called on a `lithent/agent` bridge. Use `<ErrorBoundary onError={lithent.capture}>` for boundaries outside the router.
+- Values never enter the tape: only names, states, times and masked paths.
+
+Read `tape.adapterTraces.lithent.events` for `navigation`, `loader`, `clientLoader`, `action`, `clientAction`, `fetcher`, `blocked`, `scroll`, `agentAction` and `error` entries. `at - Date.parse(tape.startedAt)` is the time on the tape's own timeline (`t`). `done` is the order in which tasks finished: when a call that started earlier has the higher `done`, its response arrived late. No `result` means that it was still running.
+
+**Fixing a race** (wrong or old text on the page, no error):
+
+1. Replay the tape before changing code: `npx @axtape/core repro tape.json --url http://localhost:5173 --expect '#results=b' --json`. It must print `REPRODUCED`.
+2. Fix it. In a loader, stop when `request.signal.aborted` is true and return data instead of writing to a store. The router already ignores the results of a navigation that was replaced.
+3. Replay again: it must print `FIXED`. Add `--export-test tests/race.spec.ts` to keep it as a Playwright test.
+
+`REPLAYED` means that there was nothing to judge by, so pass `--expect`. `DIVERGED` proves nothing: read `divergedReason`.

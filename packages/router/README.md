@@ -724,6 +724,68 @@ const stopMcp = connectWebMCP(bridge);
   `conn.dispose()`, unmounting `<RouterAgent />`, or calling `router.dispose()`
   cleans up all subscriptions, states, and tools.
 
+## Recording production bugs (`@lithent/router/recorder`)
+
+Keep the last events of a session in memory, and export them as a small JSON
+"tape" when an error screen shows. The tape is made by the flight recorder of
+[`@axtape/core`](https://www.npmjs.com/package/@axtape/core); this entry point
+adds what the router and the agent bridge did.
+
+```ts
+import { createFlightRecorder } from '@axtape/core/recorder';
+import { createBrowserRouter } from '@lithent/router';
+import { createLithentRecorder } from '@lithent/router/recorder';
+
+const lithent = createLithentRecorder({
+  onError: () => {
+    const tape = recorder.exportTape('error screen');
+    navigator.sendBeacon('/tapes', JSON.stringify(tape));
+  },
+});
+const recorder = createFlightRecorder({ adapters: [lithent] });
+recorder.start();
+
+export const router = lithent.connect(createBrowserRouter, routes);
+```
+
+`connect` takes the function that makes the router, then its arguments:
+`lithent.connect(createBrowserRouter, routes, { hydrationData })`. The router
+calls its first loaders while it is being made, so this is how they are
+recorded too.
+
+- **What is recorded**: navigations, every `loader`, `clientLoader`, `action`
+  and `clientAction` call, fetchers, blocked navigations, scroll positions and
+  errors. Pass `bridge` to add the tools an agent calls on a `lithent/agent`
+  bridge. Each entry has its start (`at`), duration (`ms`), `result`, and
+  `done`, the order in which it finished. An entry without a `result` was
+  still running.
+- **What is not recorded**: values. Loader and form data, query values and tool
+  arguments never enter the buffer; only their names do. Emails, phone numbers,
+  card numbers and tokens are masked in paths and error messages.
+- **`onError`** is called once per error that a route's error view shows. It is
+  not called for a 4xx response, such as the 404 of an unknown address. For an
+  `ErrorBoundary` from `lithent/helper`, pass `onError={lithent.capture}`.
+  Nothing is sent or stored unless your `onError` does it.
+- `maxEvents` (default `100`) limits the buffer. `lithent.clear()` empties it
+  and `lithent.dispose()` stops recording.
+
+### Replaying a race
+
+When an older response arrives last and overwrites a newer one, the page shows
+wrong text without any error. Give the replayer the tape and the right text:
+
+```bash
+npx @axtape/core repro tape.json --url http://localhost:5173 --expect '#results=b'
+```
+
+It repeats the clicks and lets the responses of your local server arrive in the
+recorded order. It prints `REPRODUCED` while the bug is there and `FIXED` when
+the page shows the expected text. `--export-test <file>` writes the same replay
+as a Playwright test. This needs `@axtape/core` 0.4.0 or later.
+
+Only responses to `fetch` are put in order. A loader that reads IndexedDB or
+waits for a timer runs at its local speed.
+
 ## Entry points
 
 | Path                        | Runs in         | Contents                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -731,7 +793,8 @@ const stopMcp = connectWebMCP(bridge);
 | `@lithent/router`           | browser, server | routers (`createBrowserRouter`, `createMemoryRouter`, `createHashRouter`), `RouterProvider`, `Outlet`, `Link`, `NavLink`, `Form`, `submit`, `href`, `redirect`, `data`, `isRouteErrorResponse`, `useFetcher`, `useFetchers`, `useBlocker`, `useViewTransitionState`, `createContext`, `RouterContextProvider`, `Meta`, `Links`, `ScrollRestoration`, `Scripts`, `useRevalidator`, `useBeforeUnload`, other hooks, `createRouterHooks` |
 | `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage`                                                                                                                                                                                                                                                                    |
 | `@lithent/router/devtools`  | browser (dev)   | `RouterDevtools`, `RouterDevtoolsProps`                                                                                                                                                                                                                                                                                                                                                                                               |
-| `@lithent/router/agent`     | browser, server | `connectRouterAgent`, `RouterAgent`, `defineRouteAgent` — opt-in `lithent/agent` + WebMCP adapter (deny-by-default `loaderData`/`actionData`, mutating actions require `confirm` by default, 0B when unused)                                                                                                                                                                                                                         |
+| `@lithent/router/agent`     | browser, server | `connectRouterAgent`, `RouterAgent`, `defineRouteAgent` — opt-in `lithent/agent` + WebMCP adapter (deny-by-default `loaderData`/`actionData`, mutating actions require `confirm` by default, 0B when unused)                                                                                                                                                                                                                          |
+| `@lithent/router/recorder`  | browser         | `createLithentRecorder` — records router and agent events for `@axtape/core` tapes in production, without values (about 1.9 kB Brotli when used, 0B when unused)                                                                                                                                                                                                                                                                      |
 | `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                                                                      |
