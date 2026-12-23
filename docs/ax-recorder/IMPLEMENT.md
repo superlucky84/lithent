@@ -56,10 +56,10 @@ axtape `docs/IMPLEMENT.md`의 Phase 19가 정본이다.
 
 - [x] 취소된 요청, 같은 경로의 동시 요청, 리다이렉트, 스트리밍 응답, 이동 중 새로고침을 테스트한다.
 - [x] `README.md`, `llms.txt`, `skills/axtape/SKILL.md`, `CHANGELOG.md`와 버전(0.4.0)을 고쳤다.
-- [x] 마지막에 한 번에 한 리뷰(2026-12-23)의 지적을 모두 고치고 테스트를 더했다(axtape `6e207e9`).
+- [x] 마지막에 한 번에 한 리뷰(2026-12-23)의 지적을 모두 고치고 테스트를 더했다(axtape `6e207e9`, `cba430b`).
 - [ ] PR 병합, 태그 발행. 사용자 승인이 있어야 한다.
 - [ ] npm에서 받은 0.4.0으로 Phase 7의 통합 테스트를 다시 한다.
-- **확인**: axtape 단위 116개, 브라우저 72개 통과. 이 빌드로 `e2e/ax-recorder.spec.ts`가 두 코어에서 8개 모두 통과한다.
+- **확인**: axtape 단위 116개, 브라우저 73개 통과. 이 빌드로 `e2e/ax-recorder.spec.ts`가 두 코어에서 8개 모두 통과한다.
 - **완료 조건**: npm `latest`가 0.4.0이고 재생 실험이 통과한다.
 
 ## Phase 4 — lithent: `@lithent/router/recorder` 이벤트 녹화: done
