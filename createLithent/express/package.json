@@ -10,14 +10,14 @@
     "type-check": "lithent-router typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@lithent/router": "^0.5.0",
+    "@lithent/router": "^0.6.0",
     "cross-env": "^7.0.3",
     "express": "^4.21.1",
-    "lithent": "^1.28.0"
+    "lithent": "^1.30.0"
   },
   "devDependencies": {
     "@lithent/lithent-mdx": "^0.3.0",
-    "@lithent/lithent-vite": "^0.5.0",
+    "@lithent/lithent-vite": "^0.6.0",
     "@tailwindcss/vite": "4.3.4",
     "@typescript-eslint/eslint-plugin": "^8.17.0",
     "@typescript-eslint/parser": "^8.17.0",

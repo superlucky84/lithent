@@ -369,7 +369,8 @@ Files:
   - Phase 8: `doc-driven-reviewer-v1` 피드백 전체(H-1~H-4, M-1~M-4, L-1~L-3, Nit) + 사용자 결정 A1/A2/A3 + 재리뷰(`APPROVE`) 후속 W-1~W-3/S-1~S-3 반영, 회귀 테스트 추가 및 전체 저장소 게이트·Playwright E2E 재검증 통과 (`lithent/agent` `2473/2500 B`, `@lithent/router/agent` `3483/3500 B`, `ROUTER_TYPICAL` `25359 B` 0B 변동)
 - **남은 사항 / 블로커**:
   - `M-8` (실제 BYOK API 키로 OpenAI/Ollama/Anthropic 엔드포인트 호출) 사람 수동 확인
-- **다음 단계**: PR 리뷰·머지 및 릴리즈 시점에 `M-8` 수동 확인.
+- **발행 상태**: PR [#203](https://github.com/superlucky84/lithent/pull/203) 병합 뒤 2026-12-23 `lithent@1.30.0`, `@lithent/router@0.6.0`, `create-lithent@0.6.0`으로 발행했다([RELEASING](../../RELEASING.md)).
+- **다음 단계**: `M-8` 수동 확인. 발행 전에 하지 못했으므로 아직 남아 있다.
 
 
 

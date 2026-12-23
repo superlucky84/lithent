@@ -45,7 +45,7 @@ TanStack Router에서는 기능 단위로만 가져온다 — `validateSearch`(s
 | `@lithent/router/virtual` | 타입만 | `virtual:lithent-router/routes`의 선언 |
 
 - CLI: `lithent-router typegen` (`bin/lithent-router.mjs`, `sideEffects: ["./bin/**"]`).
-- peer: `lithent` (`^1.28.0`, 필수), `vite` (`^8.0.0`, 선택 — `/vite` 진입점만 사용).
+- peer: `lithent` (`^1.30.0`, 필수. 0.5.0까지는 `^1.28.0`), `vite` (`^8.0.0`, 선택 — `/vite` 진입점만 사용).
 - 별도 패키지로 두는 이유: 0.x로 코어와 따로 버전을 올린다. Node 전용 코드(fs 스캔, Vite 플러그인)를 `lithent` 패키지에
   넣지 않는다. 선례는 `@lithent/lithent-vite`다. 비용은 새 패키지의 신뢰 발행 설정이다(test-utils DC-1이 하위 경로를 고른 이유).
 

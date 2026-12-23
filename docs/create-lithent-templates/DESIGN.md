@@ -168,7 +168,7 @@ src/
   - basic: Tailwind를 `@tailwindcss/vite`와 `postcss.config.js`(`@tailwindcss/postcss`)로 두 번 처리했다. PostCSS 설정과 `@tailwindcss/postcss`, `postcss`, 쓰지 않는 `autoprefixer`를 지운다.
   - 검증: 정리 전후 빌드 CSS가 바이트 단위로 같아야 한다.
 - **새 설치 정기 검사 (RQ-20)**: `scripts/check-templates-fresh.mjs`가 템플릿을 임시 폴더로 복사해 `npm install`(lockfile 없음) → `npm run build`를 한다(빌드에 TypeScript·ESLint 검사 포함).
-  - express는 운영 서버를 띄워 `/` 200과 마크업, 없는 카테고리 404를 확인한다.
+  - express는 운영 서버를 띄워 `/` 200과 마크업, 없는 카테고리 404를 확인한다. agent-app은 `/tasks/1` 200과 마크업, 없는 작업 404를 확인한다(2026-12-23 추가).
   - `.github/workflows/templates-fresh.yml`이 매주 월요일과 수동 실행으로 돌린다(DC-13).
 - **문서 사이트 예제 (RQ-21)**: `Mounter.tsx`·`Mounter_ko.tsx`의 PokeAPI 예제를 `/api/users/:id`를 읽는 `UserCard` 예제로 바꾼다. 마운터에서 한 번 불러오는 설명은 그대로다.
 - **템플릿 `Link` 우회 제거**: lithent 1.25.10([jsx-types](../jsx-types/DESIGN.md))이 발행된 뒤 템플릿의 `children?: unknown`을 지우고 `lithent` 의존 범위를 `^1.25.10`으로 올린다.

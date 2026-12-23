@@ -2,6 +2,12 @@
 
 ## 2026-12-23
 
+### create-lithent templates (no package release)
+
+- All four templates now target `@lithent/lithent-vite` `^0.6.0`. `basic` and
+  `express` also move to `@lithent/router` `^0.6.0` and `lithent` `^1.30.0`.
+  The template code is unchanged.
+
 ### lithent 1.30.0
 
 - `lithent/agent` now exports `registerAgentTool` and `registerAgentState`

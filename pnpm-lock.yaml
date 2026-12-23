@@ -322,7 +322,7 @@ importers:
         version: link:../..
     devDependencies:
       '@lithent/lithent-vite':
-        specifier: ^0.5.0
+        specifier: ^0.6.0
         version: link:../../packages/lithentVite
       '@tailwindcss/vite':
         specifier: 4.3.4
@@ -361,11 +361,11 @@ importers:
         specifier: ^9.16.0
         version: 9.16.0
       '@lithent/lithent-vite':
-        specifier: ^0.5.0
+        specifier: ^0.6.0
         version: link:../../packages/lithentVite
       '@lithent/router':
-        specifier: ^0.5.0
-        version: 0.5.0(lithent@+)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
+        specifier: ^0.6.0
+        version: link:../../packages/router
       '@tailwindcss/vite':
         specifier: 4.3.4
         version: 4.3.4(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
@@ -379,7 +379,7 @@ importers:
         specifier: ^9.1.0
         version: 9.1.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))
       lithent:
-        specifier: ^1.28.0
+        specifier: ^1.30.0
         version: link:../..
       prettier:
         specifier: ^3.4.2
@@ -403,8 +403,8 @@ importers:
   createLithent/express:
     dependencies:
       '@lithent/router':
-        specifier: ^0.5.0
-        version: 0.5.0(lithent@+)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
+        specifier: ^0.6.0
+        version: link:../../packages/router
       cross-env:
         specifier: ^7.0.3
         version: 7.0.3
@@ -412,14 +412,14 @@ importers:
         specifier: ^4.21.1
         version: 4.21.1(supports-color@8.1.1)
       lithent:
-        specifier: ^1.28.0
+        specifier: ^1.30.0
         version: link:../..
     devDependencies:
       '@lithent/lithent-mdx':
         specifier: ^0.3.0
         version: link:../../packages/lithentMdx
       '@lithent/lithent-vite':
-        specifier: ^0.5.0
+        specifier: ^0.6.0
         version: link:../../packages/lithentVite
       '@tailwindcss/vite':
         specifier: 4.3.4
@@ -458,7 +458,7 @@ importers:
         specifier: ^9.16.0
         version: 9.16.0
       '@lithent/lithent-vite':
-        specifier: ^0.5.0
+        specifier: ^0.6.0
         version: link:../../packages/lithentVite
       '@types/node':
         specifier: ^22.12.0
@@ -1204,16 +1204,6 @@ packages:
 
   '@lit/reactive-element@2.1.2':
     resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
-
-  '@lithent/router@0.5.0':
-    resolution: {integrity: sha512-p2bqLKLLcFU9Q60OdxaUuhEU43Op32sEWBdHOGxuVHx89PKzuZpDOjyUobkrqMgbMnW7SV2HVfDZaySa+KUIOg==}
-    hasBin: true
-    peerDependencies:
-      lithent: ^1.28.0
-      vite: ^8.0.0
-    peerDependenciesMeta:
-      vite:
-        optional: true
 
   '@mdx-js/mdx@3.1.0':
     resolution: {integrity: sha512-/QxEhPAvGwbQmy1Px8F899L5Uc2KZ6JtXwlCgJmjSTBedwOZkByYcBG4GceIGPXRDsmfxhHazuS+hlOShRLeDw==}
@@ -4915,18 +4905,6 @@ snapshots:
   '@lit/reactive-element@2.1.2':
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
-
-  '@lithent/router@0.5.0(lithent@+)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
-    dependencies:
-      lithent: link:.
-    optionalDependencies:
-      vite: 8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
-
-  '@lithent/router@0.5.0(lithent@+)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
-    dependencies:
-      lithent: link:.
-    optionalDependencies:
-      vite: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
 
   '@mdx-js/mdx@3.1.0(acorn@8.14.0)(supports-color@8.1.1)':
     dependencies:

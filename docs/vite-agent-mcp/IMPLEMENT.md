@@ -131,6 +131,5 @@ Refs: RQ-8, DC-8
 ---
 
 ## Current Handoff
-- **Status**: Phase 0–4는 PR #206으로 `main`에 병합(`5cd95ef`), `#179` 종료. Phase 5 구현·검증 완료.
-- **Branch**: `claude/inspiring-mayer-aalttk` (branched from `main` `5cd95ef`).
-- **Next Action**: Phase 5 병합 뒤 `@lithent/lithent-vite` 0.6.0 발행, 그 뒤 템플릿 의존성 상향.
+- **Status**: Phase 0–4는 PR #206(`5cd95ef`), Phase 5는 PR [#207](https://github.com/superlucky84/lithent/pull/207)(`7bda011`)로 `main`에 병합, `#179` 종료. 2026-12-23 `@lithent/lithent-vite@0.6.0` 발행([RELEASING](../../RELEASING.md)), 템플릿 의존성 `^0.6.0` 상향.
+- **Next Action**: 없음. 남는 한계는 DC-8에 있다.
