@@ -1,5 +1,15 @@
 # 릴리스 절차
 
+## @lithent/router 0.7.0 릴리스
+
+라우터와 에이전트의 사건을 운영 환경에서 기록하는 `@lithent/router/recorder`(#183)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#unreleased), 설계는 [ax-recorder](./docs/ax-recorder/DESIGN.md)에 있다.
+
+- **범위**: `@lithent/router` 0.6.0 → 0.7.0만 발행한다. 새 하위 경로가 하나 늘고 기존 공개 API와 `peerDependencies`는 그대로라 minor를 올린다.
+- **`@axtape/core`**: 라우터는 이 패키지를 import하지 않는다. 앱이 `@axtape/core/recorder`를 직접 설치해 쓰고, 재생에는 0.4.0 이상이 필요하다. 저장소에서는 통합 테스트용 `devDependencies`다.
+- **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에 더한 내용은 다음 `lithent` 발행에 함께 나간다.
+- **크기**: 기본 9,487 / 9,500B, `agent` 3,487 / 3,500B, 녹화기를 더한 앱 11,522 / 11,700B(brotli). 라우터 크기는 이제 번들한 뒤 압축해서 잰다.
+- **템플릿**: 발행을 확인한 뒤 후속 PR에서 `@lithent/router` 범위를 `^0.7.0`으로 올린다. `^0.6.0`은 0.7.0을 받지 않는다.
+
 ## lithent 1.30.0 / @lithent/router 0.6.0 / create-lithent 0.6.0 / @lithent/lithent-vite 0.6.0 릴리스
 
 2026-12-23 사용자 요청으로 에이전트 연동 기능을 함께 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-23)의 2026-12-23 절에 기록한다.

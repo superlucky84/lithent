@@ -2,7 +2,7 @@
 
 [요구사항](./REQUIREMENTS.md) · [설계](./DESIGN.md) · [구현 계획](./IMPLEMENT.md)
 
-상태: M-1~M-4는 자동 테스트가 대신한다. axtape 0.4.0 발행 전이라 로컬에서 빌드한 `@axtape/core`로 확인했고, 발행한 뒤 npm 버전으로 한 번 더 확인하면 끝난다.
+상태: M-1~M-4는 자동 테스트가 대신한다. npm에서 받은 `@axtape/core` 0.4.0으로 확인했다(2026-12-23).
 
 - M-1, M-3, M-4: `e2e/ax-recorder.spec.ts`(두 코어, 운영 빌드). M-1은 명령줄 `repro`까지 실행한다.
 - M-2: axtape `tests/browser/`가 내보낸 테스트를 Playwright로 실제로 실행한다.

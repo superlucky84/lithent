@@ -48,7 +48,7 @@ Files:
 
 - `docs/ax-recorder/IMPLEMENT.md` (modified)
 
-## Phase 3 — axtape: 테스트 강화와 0.4.0 발행: 발행 대기
+## Phase 3 — axtape: 테스트 강화와 0.4.0 발행: 완료
 
 Refs: RQ-2, RQ-4, DC-1, DC-5
 
@@ -57,9 +57,9 @@ axtape `docs/IMPLEMENT.md`의 Phase 19가 정본이다.
 - [x] 취소된 요청, 같은 경로의 동시 요청, 리다이렉트, 스트리밍 응답, 이동 중 새로고침을 테스트한다.
 - [x] `README.md`, `llms.txt`, `skills/axtape/SKILL.md`, `CHANGELOG.md`와 버전(0.4.0)을 고쳤다.
 - [x] 마지막에 한 번에 한 리뷰(2026-12-23)의 지적을 모두 고치고 테스트를 더했다(axtape `6e207e9`, `cba430b`).
-- [ ] PR 병합, 태그 발행. 사용자 승인이 있어야 한다.
-- [ ] npm에서 받은 0.4.0으로 Phase 7의 통합 테스트를 다시 한다.
-- **확인**: axtape 단위 116개, 브라우저 73개 통과. 이 빌드로 `e2e/ax-recorder.spec.ts`가 두 코어에서 8개 모두 통과한다.
+- [x] PR [axtape#8](https://github.com/superlucky84/axtape/pull/8)과 [axtape#9](https://github.com/superlucky84/axtape/pull/9)를 병합하고 `v0.4.0` 태그로 발행했다. axtape#9는 `playwright-core`가 없으면 `npx @axtape/core`의 모든 명령이 실패하던 문제를 고쳤다.
+- [x] npm에서 받은 0.4.0으로 Phase 7의 통합 테스트와 재생 실험을 다시 했다. 실험은 고치기 전 10번 모두 `REPRODUCED`, 고친 뒤 10번 모두 `FIXED`였다.
+- **확인**: axtape 단위 118개, 브라우저 73개 통과. npm의 0.4.0으로 `e2e/ax-recorder.spec.ts`가 두 코어에서 8개 모두 통과한다.
 - **완료 조건**: npm `latest`가 0.4.0이고 재생 실험이 통과한다.
 
 ## Phase 4 — lithent: `@lithent/router/recorder` 이벤트 녹화: done
@@ -114,13 +114,13 @@ Files:
 - `packages/router/src/tests/recorder-server.test.ts` (added)
 - `packages/router/src/tests/recorder.test.tsx` (modified)
 
-## Phase 7 — 통합 테스트, 문서, 버전: axtape 발행 대기
+## Phase 7 — 통합 테스트, 문서, 버전: 완료
 
 Refs: RQ-1, RQ-2, RQ-3, M-1, M-2, M-3, M-4
 
 - [x] 실제 브라우저와 운영 빌드에서 라우터 loader와 fetcher의 경쟁 상태를 하나씩 녹화하고 `@axtape/core`로 재생한다. 에러 내보내기, 스크롤 복원, 개인정보도 본다(`e2e/ax-recorder.spec.ts`, 코어마다 4개).
 - [x] 라우터 README, `skills/lithent/`, `CHANGELOG.md`, 라우터 버전(0.7.0)을 고쳤다.
-- [ ] `@axtape/core` 0.4.0이 발행되면 루트 `devDependencies`에 더하고(`pnpm-lock.yaml` 포함) 통합 테스트를 다시 돌린다. **그 전에는 `e2e/ax-recorder.spec.ts`가 import에서 실패해 Playwright 전체 실행이 멈춘다.** 지금까지는 빌드한 axtape를 `node_modules/@axtape/core`에 심볼릭 링크로 걸어 확인했다.
+- [x] npm의 `@axtape/core` `^0.4.0`을 루트 `devDependencies`에 더하고 통합 테스트를 다시 돌렸다(두 코어에서 8개 통과). pnpm은 새 버전을 하루 뒤에 받으므로 `minimumReleaseAgeExclude`에 `@axtape/core@0.4.0`을 넣었다.
 - **완료 조건**: 수동 검증 M-1~M-4의 자동화할 수 있는 부분이 발행된 버전으로 통과한다.
 
 Files:
@@ -133,8 +133,12 @@ Files:
 - `e2e/ax-recorder.spec.ts` (added)
 - `e2e/fixtures/ax-recorder/app.tsx` (added)
 - `e2e/fixtures/ax-recorder/index.html` (added)
+- `package.json` (modified)
 - `packages/router/README.md` (modified)
 - `packages/router/package.json` (modified)
+- `pnpm-lock.yaml` (modified)
+- `pnpm-workspace.yaml` (modified)
+- `RELEASING.md` (modified)
 - `skills/lithent/SKILL.md` (modified)
 - `skills/lithent/reference/axtape.md` (modified)
 - `skills/lithent/reference/router.md` (modified)
@@ -143,11 +147,10 @@ Files:
 
 ## Current Handoff
 
-- **완료**: Phase 0, 1, 2, 4, 5, 6. Phase 3과 7은 발행 뒤에 할 일만 남았다.
+- **완료**: Phase 0~7. axtape 0.4.0은 2026-12-23에 발행했다.
 - **정한 것**: 리뷰는 두 저장소의 구현이 모두 끝난 뒤 한 번에 했고 지적을 모두 고쳤다(2026-12-23). PR, 병합, 발행은 단계마다 사용자 승인을 받는다.
 - **다음 순서**:
-  1. axtape PR(`feat/race-replay`) → 병합 → `v0.4.0` 태그로 발행.
-  2. 여기서 `@axtape/core` `^0.4.0`을 루트 `devDependencies`에 더하고 통합 테스트를 다시 돌린 뒤 PR을 만든다. axtape 발행 전에 PR을 만들면 CI의 E2E가 실패한다.
-  3. 병합 → `@lithent/router` 0.7.0 발행 → `create-lithent` 템플릿의 라우터 범위 상향, 이슈 #183과 로드맵 #186 갱신. 스킬 문서는 다음 `lithent` 발행에 함께 나간다.
+  1. 이 브랜치의 PR → 병합.
+  2. `@lithent/router` 0.7.0 발행([RELEASING](../../RELEASING.md)) → `create-lithent` 템플릿의 라우터 범위 상향, 이슈 #183과 로드맵 #186 갱신. 스킬 문서는 다음 `lithent` 발행에 함께 나간다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3e7dda0`에서 시작), axtape `feat/race-replay`.
