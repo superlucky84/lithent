@@ -56,9 +56,10 @@ axtape `docs/IMPLEMENT.md`의 Phase 19가 정본이다.
 
 - [x] 취소된 요청, 같은 경로의 동시 요청, 리다이렉트, 스트리밍 응답, 이동 중 새로고침을 테스트한다.
 - [x] `README.md`, `llms.txt`, `skills/axtape/SKILL.md`, `CHANGELOG.md`와 버전(0.4.0)을 고쳤다.
-- [ ] 리뷰, PR 병합, 태그 발행. 사용자 승인이 있어야 한다.
+- [x] 마지막에 한 번에 한 리뷰(2026-12-23)의 지적을 모두 고치고 테스트를 더했다(axtape `6e207e9`).
+- [ ] PR 병합, 태그 발행. 사용자 승인이 있어야 한다.
 - [ ] npm에서 받은 0.4.0으로 Phase 7의 통합 테스트를 다시 한다.
-- **확인**: axtape 단위 107개, 브라우저 47개 통과. 재생의 핵심 줄 25개를 하나씩 되돌리면 모두 테스트가 실패한다.
+- **확인**: axtape 단위 116개, 브라우저 72개 통과. 이 빌드로 `e2e/ax-recorder.spec.ts`가 두 코어에서 8개 모두 통과한다.
 - **완료 조건**: npm `latest`가 0.4.0이고 재생 실험이 통과한다.
 
 ## Phase 4 — lithent: `@lithent/router/recorder` 이벤트 녹화: done
@@ -143,11 +144,10 @@ Files:
 ## Current Handoff
 
 - **완료**: Phase 0, 1, 2, 4, 5, 6. Phase 3과 7은 발행 뒤에 할 일만 남았다.
-- **정한 것**: 리뷰는 두 저장소의 구현이 모두 끝난 뒤 한 번에 한다(사용자, 2026-12-23). PR, 병합, 발행은 단계마다 사용자 승인을 받는다.
+- **정한 것**: 리뷰는 두 저장소의 구현이 모두 끝난 뒤 한 번에 했고 지적을 모두 고쳤다(2026-12-23). PR, 병합, 발행은 단계마다 사용자 승인을 받는다.
 - **다음 순서**:
-  1. 두 저장소의 변경을 한 번에 리뷰하고 지적을 고친다.
-  2. axtape PR(`feat/race-replay`) → 병합 → `v0.4.0` 태그로 발행.
-  3. 여기서 `@axtape/core` `^0.4.0`을 루트 `devDependencies`에 더하고 통합 테스트를 다시 돌린 뒤 PR을 만든다. axtape 발행 전에 PR을 만들면 CI의 E2E가 실패한다.
-  4. 병합 → `@lithent/router` 0.7.0 발행 → `create-lithent` 템플릿의 라우터 범위 상향, 이슈 #183과 로드맵 #186 갱신. 스킬 문서는 다음 `lithent` 발행에 함께 나간다.
+  1. axtape PR(`feat/race-replay`) → 병합 → `v0.4.0` 태그로 발행.
+  2. 여기서 `@axtape/core` `^0.4.0`을 루트 `devDependencies`에 더하고 통합 테스트를 다시 돌린 뒤 PR을 만든다. axtape 발행 전에 PR을 만들면 CI의 E2E가 실패한다.
+  3. 병합 → `@lithent/router` 0.7.0 발행 → `create-lithent` 템플릿의 라우터 범위 상향, 이슈 #183과 로드맵 #186 갱신. 스킬 문서는 다음 `lithent` 발행에 함께 나간다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3e7dda0`에서 시작), axtape `feat/race-replay`.
