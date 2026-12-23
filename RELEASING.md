@@ -1,5 +1,21 @@
 # 릴리스 절차
 
+## lithent 1.30.0 / @lithent/router 0.6.0 / create-lithent 0.6.0 / @lithent/lithent-vite 0.6.0 릴리스
+
+2026-12-23 사용자 요청으로 에이전트 연동 기능을 함께 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-23)의 2026-12-23 절에 기록한다.
+
+| 패키지                  | 이전 → 배포 버전 | 내용                                                                                            | 설계                                               |
+| ----------------------- | ---------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `lithent`               | 1.29.1 → 1.30.0  | `lithent/agent`의 `registerAgentTool`·`registerAgentState`, 번들 스킬 갱신                      | [agent-router](./docs/agent-router/DESIGN.md)      |
+| `@lithent/router`       | 0.5.0 → 0.6.0    | 새 하위 경로 `./agent`(#176)·`./axtape`(#182), `peerDependencies.lithent` `^1.28.0` → `^1.30.0` | 위 문서, [ax-runtime](./docs/ax-runtime/DESIGN.md) |
+| `create-lithent`        | 0.5.0 → 0.6.0    | `agent-app` 템플릿(#176)                                                                        | [agent-router](./docs/agent-router/DESIGN.md)      |
+| `@lithent/lithent-vite` | 0.5.0 → 0.6.0    | 개발 서버 MCP 브릿지와 `lithent-agent-mcp` CLI(#179)                                            | [vite-agent-mcp](./docs/vite-agent-mcp/DESIGN.md)  |
+
+- **공동 릴리스 이유**: `@lithent/router/agent`가 `lithent/agent`의 새 함수에 의존하고, `agent-app` 템플릿은 `lithent ^1.30.0`과 `@lithent/router ^0.6.0`을 쓴다. 발행 전에는 이 템플릿의 의존성을 npm에서 설치할 수 없다.
+- **`create-lithent`를 함께 올린 이유**: #176에서 CLI에 `agent-app`을 추가했지만 버전은 그대로였다. npm의 0.5.0은 `--template agent-app`을 모르는데 README는 이 명령을 안내한다. 새 템플릿 추가라 minor를 올린다(0.5.0의 `widget` 선례).
+- **코어 무변경**: `src/`와 `lithentConcurrent/`는 1.29.1 / 0.3.2 이후 바뀌지 않아 `lithent-concurrent`는 발행하지 않는다.
+- **템플릿 상향(DC-17)**: 발행 확인 뒤 후속 PR에서 네 템플릿의 `@lithent/lithent-vite`를 `^0.6.0`으로, basic·express의 `@lithent/router`를 `^0.6.0`과 `lithent`를 `^1.30.0`으로 올린다.
+
 ## lithent 1.29.1 / lithent-concurrent 0.3.2 릴리스
 
 2026-12-16 사용자 요청으로 `h()`의 컴포넌트 props 타입 수정을 배포한다. 수정 자체는 이슈 [#124](https://github.com/superlucky84/lithent/issues/124)의 hydration 테스트 작업 중 발견해 PR [#198](https://github.com/superlucky84/lithent/pull/198)로 병합했고, 이 릴리스 PR은 그 뒤 찾은 호환성 보완(`as any`·`as never` 캐스트와 props 인자 없는 함수 컴포넌트가 다시 아무 props나 받도록 함)과 버전 반영을 담는다. 대상은 **`lithent` 1.29.0 → 1.29.1, `lithent-concurrent` 0.3.1 → 0.3.2**이다. 두 코어가 같은 `src/types`를 쓰고 각자의 `h`(`src/wDom.ts`, `lithentConcurrent/src/wDom.ts`) 시그니처가 함께 바뀌므로 둘 다 올린다. 타입만 바뀌고 두 코어와 jsx-runtime의 JS 번들이 이전 빌드와 바이트 단위로 같아 패치 버전을 사용한다(1.25.10 / 0.2.7 선례). 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-16)의 2026-12-16 절에 기록한다.
