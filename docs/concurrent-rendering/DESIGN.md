@@ -472,8 +472,8 @@ concurrent 예산 상수(`CONCURRENT_BUDGET`)는 단계 진입 시에만 올린�
 
 - `@playwright/test` + Chromium, 루트 `playwright.config.ts`, 테스트 루트 `e2e/`를 사용한다.
   `pnpm test:e2e`는 준비된 빌드를 검사하고 `pnpm test:e2e:build`는 빌드 후 같은 검사를 실행한다.
-  `e2e/server.mjs`는 base/concurrent Vite 서버(43130/43131), examples(43132/43133),
-  docs(43134/43135)를 준비한다. `e2e/fixtures`에 계약별 앱을 두고 `e2e/*.spec.ts`에서 검사한다.
+  `e2e/server.mjs`는 base/concurrent Vite 서버, examples, docs를 준비한다. 포트는 `e2e/ports.mjs`에 있고,
+  운영체제가 나가는 연결에 쓰는 임시 포트 범위(Linux 32768–60999)보다 낮게 둔다. `e2e/fixtures`에 계약별 앱을 두고 `e2e/*.spec.ts`에서 검사한다.
 - 각 시나리오는 기대 코어를 base/concurrent로 명시한다. bare `lithent`의 anchored alias는
   출시 번들을 가리키고 helper·jsx-runtime 서브패스는 실제 패키지로 남긴다.
   concurrent 기대 프로젝트에서는 API 부재가 실패다. 기능 탐지로 base 분기에 떨어져 통과시키지 않는다.

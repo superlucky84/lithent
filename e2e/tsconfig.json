@@ -6,6 +6,7 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowJs": true,
     "paths": {
       "lithent-concurrent": [
         "../lithentConcurrent/dist/types/lithentConcurrent/src/index.d.ts"

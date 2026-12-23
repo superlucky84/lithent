@@ -1,4 +1,5 @@
 import { test, expect } from './test';
+import { appOrigin } from './ports.mjs';
 
 // lithent/element DESIGN §10 R-1: a widget bundle and a host app bundle on
 // the same page. Base project: two copies of the base core. Concurrent
@@ -281,7 +282,7 @@ test('MT-4: a React app renders, updates, listens to and unmounts the widget', a
 test('docs: home, introduction and quick start link the element guide', async ({
   page,
 }, info) => {
-  const origin = `http://127.0.0.1:${info.project.name === 'concurrent' ? 43135 : 43134}`;
+  const origin = appOrigin('docs', info.project.name);
   const main = page.locator('main');
   for (const [language, introLink, cdnLabel] of [
     ['', 'Custom Elements guide', 'Custom Elements'],
@@ -316,7 +317,7 @@ test('docs: home, introduction and quick start link the element guide', async ({
 test('docs: the element guide renders and its demo widget works', async ({
   page,
 }, info) => {
-  const origin = `http://127.0.0.1:${info.project.name === 'concurrent' ? 43135 : 43134}`;
+  const origin = appOrigin('docs', info.project.name);
   for (const [route, title, last, how, helper, detailTip, hosts] of [
     [
       '/guide/element',

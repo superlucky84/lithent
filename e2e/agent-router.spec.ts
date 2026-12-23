@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, expect, ready } from './test';
+import { origin, ports } from './ports.mjs';
 
 const FIXTURE = '/e2e/fixtures/agent-router/index.html';
-const AGENT_APP = 'http://127.0.0.1:43142';
+const AGENT_APP = origin(ports.agentApp);
 
 test.describe('@lithent/router/agent — dual-core browser integration (M-1..M-6)', () => {
   test('syncs route snapshots, WebMCP tools, confirm policy, and isolated sidebar router', async ({

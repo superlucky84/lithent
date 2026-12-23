@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './test';
+import { origin, ports } from './ports.mjs';
 
 // The create-lithent templates on @lithent/router (docs/router IMPLEMENT
 // Phase 9), as `pnpm build` leaves them: the express template's production
 // server and the basic SPA's preview server (playwright.config.ts).
-const express = 'http://127.0.0.1:43140';
-const basic = 'http://127.0.0.1:43141';
+const express = origin(ports.express);
+const basic = origin(ports.basic);
 
 /** An expected 404 page leaves its response out of the error list. */
 const allow404 = (errors: string[], path: string) => {

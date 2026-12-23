@@ -1,8 +1,8 @@
 import { test, expect, ready } from './test';
+import { appOrigin } from './ports.mjs';
 import type { Page, TestInfo } from '@playwright/test';
 
-const docsOrigin = (info: TestInfo) =>
-  `http://127.0.0.1:${info.project.name === 'concurrent' ? 43135 : 43134}`;
+const docsOrigin = (info: TestInfo) => appOrigin('docs', info.project.name);
 const openExample = async (page: Page, info: TestInfo, language = '') => {
   const origin = docsOrigin(info);
   if (page.url().startsWith(`${origin}/lithent/`)) {

@@ -1397,7 +1397,7 @@ SSR 응답 확인 → 서버 기동. 원본 `createLithent/express`는 건드리
 명령 계약: `pnpm test:e2e`는 준비된 빌드로 실행, `pnpm test:e2e:build`는 빌드 후 실행.
 구성: `e2e/server.mjs`, `e2e/fixtures`, `e2e/*.spec.ts`, `playwright.config.ts`.
 설치·실행·trace·돌연변이 안내: [e2e/README.md](../../e2e/README.md).
-서버 포트는 앱 base/concurrent 43130/43131, examples 43132/43133, docs 43134/43135다.
+서버 포트는 `e2e/ports.mjs`에 있다(2026-12-23에 43130대에서 임시 포트 범위 밖인 23130대로 옮김).
 HMR은 `.e2e-work/<core>`에 복사한 파일만 수정한다.
 검사 완료 기록에는 실행일·HEAD·코어·명령·검사 개수·성공/실패·trace 위치·체크리스트 대응을 포함한다.
 아래 체크박스는 2026-10-01의 실제 결과로 닫았다. 기능 검증 완료와 A-3/A-7/B-1의 잔여 판정은 구분한다.

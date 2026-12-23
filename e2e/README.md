@@ -65,8 +65,9 @@ app around `<lithent-live>`, and a page that loads UMD scripts only. Tests in
 which the browser is expected to refuse something use the plain Playwright test
 and check what was refused. They need `pnpm build` first.
 
-Each project starts fixture, examples and docs Vite servers on fixed loopback
-ports 43130–43135. Existing servers are never reused. HMR edits an isolated copy
+Each project starts fixture, examples and docs Vite servers on the fixed
+loopback ports in [`ports.mjs`](./ports.mjs), which stay below the range the
+operating system gives to outgoing connections. Existing servers are never reused. HMR edits an isolated copy
 under `.e2e-work`; application sources and built cores are not edited by tests.
 The fixture server disables dependency prebundling so core imports share the
 same component registry. Examples/docs keep their original JSX/MDX settings.
