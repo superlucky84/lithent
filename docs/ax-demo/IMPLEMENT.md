@@ -194,7 +194,7 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 ## Current Handoff
 
 - **완료**: Phase 0–4, 설계 결정 DC-1–DC-5.
-- **다음 순서**: 사용자에게 셋을 묻는다. (1) 설계 1장의 `TBD` 셋을 어디까지 고칠지, (2) axtape `feat/race-replay`의 PR·병합·발행, (3) Phase 5의 AI 사용량. axtape(와 고친 lithent 패키지)를 발행하고 버전을 올린 뒤에 잰다.
+- **다음 순서**: 사용자에게 셋을 묻는다. (1) 설계 1장의 `TBD` 넷을 어디까지 고칠지, (2) axtape `feat/race-replay`의 PR·병합·발행, (3) Phase 5의 AI 사용량. axtape(와 고친 lithent 패키지)를 발행하고 버전을 올린 뒤에 잰다.
 - **막힌 것**: 없음.
-- **만들다 찾은 것**: 설계 1장의 표에서 `TBD`인 셋. 어떻게 할지 사용자에게 묻는다.
+- **만들다 찾은 것**: 설계 1장의 표에서 `TBD`인 넷. 어떻게 할지 사용자에게 묻는다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).
