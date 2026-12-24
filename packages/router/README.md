@@ -786,7 +786,8 @@ npx @axtape/core repro tape.json --url http://localhost:5173 --expect '#results=
 It repeats the clicks and lets the responses of your local server arrive in the
 recorded order. It prints `REPRODUCED` while the bug is there and `FIXED` when
 the page shows the expected text. `--export-test <file>` writes the same replay
-as a Playwright test. This needs `@axtape/core` 0.4.0 or later.
+as a Playwright test. This needs `@axtape/core` 0.4.0 or later, and Chrome and
+`playwright-core` in your project (`npm install -D playwright-core`).
 
 Only responses to `fetch` are put in order. A loader that reads IndexedDB or
 waits for a timer runs at its local speed.

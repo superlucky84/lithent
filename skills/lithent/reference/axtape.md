@@ -136,7 +136,7 @@ Read `tape.adapterTraces.lithent.events` for `navigation`, `loader`, `clientLoad
 
 **Fixing a race** (wrong or old text on the page, no error):
 
-1. Replay the tape before changing code: `npx @axtape/core repro tape.json --url http://localhost:5173 --expect '#results=b' --json`. It must print `REPRODUCED`.
+1. Replay the tape before changing code: `npx @axtape/core repro tape.json --url http://localhost:5173 --expect '#results=b' --json`. It must print `REPRODUCED`. This needs Chrome and `playwright-core` in the project.
 2. Fix it. In a loader, stop when `request.signal.aborted` is true and return data instead of writing to a store. The router already ignores the results of a navigation that was replaced.
 3. Replay again: it must print `FIXED`. Add `--export-test tests/race.spec.ts` to keep it as a Playwright test.
 

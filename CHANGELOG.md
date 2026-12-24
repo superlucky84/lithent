@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### lithent (with its next release)
+
+- The bundled skill (`dist/skills/lithent`) covers `@lithent/router/recorder`
+  and race replay.
+
+## 2026-12-24
+
+### create-lithent templates (no package release)
+
+- `basic`, `express` and `agent-app` now target `@lithent/router` `^0.7.0`. The
+  template code is unchanged.
+
 ### @lithent/router 0.7.0
 
 - New `@lithent/router/recorder` entry (#183): `createLithentRecorder()` adds
@@ -16,11 +28,6 @@
   still there.
 - Apps that do not import the new entry do not grow. An app that does grows by
   about 2 kB Brotli. The other entry points are unchanged.
-
-### lithent (with its next release)
-
-- The bundled skill (`dist/skills/lithent`) covers `@lithent/router/recorder`
-  and race replay.
 
 ## 2026-12-23
 

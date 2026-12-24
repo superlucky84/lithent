@@ -2,7 +2,7 @@
 
 ## @lithent/router 0.7.0 릴리스
 
-라우터와 에이전트의 사건을 운영 환경에서 기록하는 `@lithent/router/recorder`(#183)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#unreleased), 설계는 [ax-recorder](./docs/ax-recorder/DESIGN.md)에 있다.
+라우터와 에이전트의 사건을 운영 환경에서 기록하는 `@lithent/router/recorder`(#183)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24), 설계는 [ax-recorder](./docs/ax-recorder/DESIGN.md)에 있다.
 
 - **범위**: `@lithent/router` 0.6.0 → 0.7.0만 발행한다. 새 하위 경로가 하나 늘고 기존 공개 API와 `peerDependencies`는 그대로라 minor를 올린다.
 - **`@axtape/core`**: 라우터는 이 패키지를 import하지 않는다. 앱이 `@axtape/core/recorder`를 직접 설치해 쓰고, 재생에는 0.4.0 이상이 필요하다. 저장소에서는 통합 테스트용 `devDependencies`다.
