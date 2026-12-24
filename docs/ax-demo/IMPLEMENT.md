@@ -95,14 +95,35 @@ Files:
 - `showcase/ax-demo/package.json` (added)
 - `showcase/ax-demo/tsconfig.json` (added)
 
-## Phase 3 — 도구와 재생
+## Phase 3 — 도구와 재생: done
 
-Refs: RQ-1, RQ-2, RQ-3, DC-1, DC-3
+Refs: RQ-1, RQ-2, RQ-3, DC-1, DC-2, DC-3
 
 - 시작 조건: Phase 2.
-- [ ] axtape 도구가 버그마다 원인을 알려 주는지, 어댑터가 있을 때와 없을 때를 나눠 확인한다.
-- [ ] 운영 빌드에서 보낸 테이프가 `REPRODUCED`, 고친 뒤 `FIXED`가 된다.
+- [x] axtape 도구가 버그마다 원인을 알려 주는지, 어댑터가 있을 때와 없을 때를 나눠 확인한다.
+- [x] 운영 빌드에서 보낸 테이프가 `REPRODUCED`, 고친 뒤 `FIXED`가 된다.
+- [x] 도구 구성마다 달라지는 파일을 `setups/`에 둔다.
+- [x] 확인하다 나온 axtape의 빈틈 셋을 `feat/race-replay`에서 고쳤다(설계 1장).
 - 끝 조건: 설계 1장의 표가 데모 앱에서 자동 테스트로 확인된다.
+- [x] `e2e/ax-demo.spec.ts` 두 코어 32개가 아직 발행하지 않은 axtape(`fff1222`)로 통과한다. npm의 0.4.0으로는 스크롤 위치, 막힌 이동, 재생 테스트가 실패하므로, axtape를 발행하고 버전을 올린 뒤에 PR을 연다.
+
+Files:
+
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `e2e/ax-demo.spec.ts` (modified)
+- `showcase/ax-demo/app/server/api.ts` (modified)
+- `showcase/ax-demo/fixes/blocker/routes/account.tsx` -> `showcase/ax-demo/fixes/blocker/src/routes/account.tsx` (renamed)
+- `showcase/ax-demo/fixes/overlay/components/toasts.css` -> `showcase/ax-demo/fixes/overlay/src/components/toasts.css` (renamed)
+- `showcase/ax-demo/fixes/race/data/catalog.ts` -> `showcase/ax-demo/fixes/race/src/data/catalog.ts` (renamed)
+- `showcase/ax-demo/fixes/scroll/components/Promo.tsx` -> `showcase/ax-demo/fixes/scroll/src/components/Promo.tsx` (renamed)
+- `showcase/ax-demo/setups/axtape/src/main.tsx` (added)
+- `showcase/ax-demo/setups/axtape/src/recorder.ts` (added)
+- `showcase/ax-demo/setups/screenshots/src/main.tsx` (added)
+- `showcase/ax-demo/setups/screenshots/src/recorder.ts` (added)
+- `showcase/ax-demo/setups/screenshots/vite.config.ts` (added)
+- `showcase/ax-demo/tsconfig.json` (modified)
+- `showcase/ax-demo/fixes.ts` -> `showcase/ax-demo/variants.ts` (renamed)
 
 ## Phase 4 — 측정 도구
 
@@ -148,10 +169,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–2, 설계 결정 DC-1–DC-5.
-- **다음 순서**: Phase 3부터 차례로. axtape 수정은 `feat/race-replay`에 푸시했고, PR과 발행은 앱을 만들다 나오는 다른 수정과 모아 Phase 5 전에 승인받는다.
+- **완료**: Phase 0–3, 설계 결정 DC-1–DC-5.
+- **다음 순서**: Phase 4부터 차례로. axtape 수정은 `feat/race-replay`에 푸시했고, PR과 발행은 앱을 만들다 나오는 다른 수정과 모아 Phase 5 전에 승인받는다.
 - **막힌 것**: 없음.
-- **만들다 찾은 것**: 이 PR에서 고치지 않았고, 어떻게 할지 사용자에게 묻는다.
-  - lithent 코어: 다시 그릴 때 속성 값이 `undefined`가 되면 속성을 지우지 않고 `aria-current="undefined"`를 남긴다. 처음 그릴 때는 속성을 만들지 않는다. 앱은 `'false'`를 써서 피했다.
-  - axtape: 390px 화면에서 떠 있는 버튼 줄(`<axtape-pill>`)이 화면 아래 탭 메뉴를 덮어 누를 수 없다.
+- **만들다 찾은 것**: 설계 1장의 표에서 `TBD`인 셋. 어떻게 할지 사용자에게 묻는다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).

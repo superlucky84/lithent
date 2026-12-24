@@ -21,9 +21,8 @@ const readJson = async (request: IncomingMessage) => {
   return JSON.parse(body);
 };
 
-const reports = () => resolve(process.env.REPORTS_DIR ?? 'reports');
-
-const middleware = (): Connect.NextHandleFunction => {
+const middleware = (root: string): Connect.NextHandleFunction => {
+  const reports = resolve(root, process.env.REPORTS_DIR ?? 'reports');
   let profile = { name: 'Mina Park', email: 'mina@example.com' };
   let orders = 1041;
 
@@ -66,9 +65,9 @@ const middleware = (): Connect.NextHandleFunction => {
     }
     if (route === 'POST /api/reports') {
       const tape = await readJson(request);
-      await mkdir(reports(), { recursive: true });
-      const name = `report-${(await readdir(reports())).length + 1}.json`;
-      await writeFile(resolve(reports(), name), JSON.stringify(tape, null, 2));
+      await mkdir(reports, { recursive: true });
+      const name = `report-${(await readdir(reports)).length + 1}.json`;
+      await writeFile(resolve(reports, name), JSON.stringify(tape, null, 2));
       return { name };
     }
     return undefined;
@@ -91,9 +90,9 @@ const middleware = (): Connect.NextHandleFunction => {
 export const shopApi = (): Plugin => ({
   name: 'shop-api',
   configureServer: server => {
-    server.middlewares.use(middleware());
+    server.middlewares.use(middleware(server.config.root));
   },
   configurePreviewServer: server => {
-    server.middlewares.use(middleware());
+    server.middlewares.use(middleware(server.config.root));
   },
 });

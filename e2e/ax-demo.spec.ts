@@ -1,84 +1,245 @@
-import { rm } from 'node:fs/promises';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { build, preview } from 'vite';
-import type { InlineConfig, PreviewServer } from 'vite';
+import { chromium } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { AxtapeMcpHandler } from '@axtape/core/mcp';
+import type { RecorderTapeV1 } from '@axtape/core/recorder';
+import { replayTape } from '@axtape/core/repro';
+import type { LithentRecorderTrace } from '@lithent/router/recorder';
+import { build, createServer, preview } from 'vite';
+import type { InlineConfig, PreviewServer, ViteDevServer } from 'vite';
 import { bugs, viewport } from '../showcase/ax-demo/bugs';
-import { appDir, applyFixes, fixedFiles } from '../showcase/ax-demo/fixes';
+import {
+  appDir,
+  filesOf,
+  fixOf,
+  replaceFiles,
+  setupOf,
+} from '../showcase/ax-demo/variants';
 import { test, expect } from './test';
 
 // showcase/ax-demo: a shop with four bugs (docs/ax-demo/). An agent gets the
-// app as it is, so these tests prove that each bug is there and that only the
-// corrected file of a bug removes it.
+// app as it is, so these tests prove that each bug is there, that only the
+// corrected file of a bug removes it, and what the tools say about it.
 
 const repo = resolve(import.meta.dirname, '..');
 let work: string;
-let servers: Record<string, PreviewServer>;
+let reports: string;
+let config: (folders: string[]) => InlineConfig;
 
-const serve = async (
-  name: string,
-  fixes: string[],
-  core: string
-): Promise<PreviewServer> => {
-  const config: InlineConfig = {
-    root: appDir,
-    configFile: resolve(appDir, 'vite.config.ts'),
-    logLevel: 'error',
-    plugins: [applyFixes(fixes)],
-    resolve: { alias: [{ find: /^lithent$/, replacement: core }] },
-    build: { outDir: resolve(work, name), emptyOutDir: true },
-    preview: { host: '127.0.0.1', port: 0 },
-  };
-  await build(config);
-  return preview(config);
-};
-
-const originOf = (name: string) =>
-  servers[name].resolvedUrls!.local[0].replace(/\/$/, '');
+const originOf = (server: PreviewServer | ViteDevServer) =>
+  server.resolvedUrls!.local[0].replace(/\/$/, '');
 
 test.use({ viewport });
 
 test.beforeAll(async ({}, info) => {
-  work = resolve(repo, `.e2e-work/ax-demo-${info.project.name}`);
+  const { name } = info.project;
+  work = resolve(repo, `.e2e-work/ax-demo-${name}-${info.workerIndex}`);
   await rm(work, { recursive: true, force: true });
-  process.env.REPORTS_DIR = resolve(work, 'reports');
+  reports = resolve(work, 'reports');
+  process.env.REPORTS_DIR = reports;
   const core = resolve(
     repo,
-    info.project.name === 'concurrent'
+    name === 'concurrent'
       ? 'lithentConcurrent/dist/lithentConcurrent.mjs'
       : 'dist/lithent.mjs'
   );
-  const names = ['none', ...bugs.map(bug => bug.id)];
-  servers = {};
-  for (const name of names)
-    servers[name] = await serve(name, name === 'none' ? [] : [name], core);
+  config = folders => ({
+    root: appDir,
+    configFile: resolve(appDir, 'vite.config.ts'),
+    logLevel: 'error',
+    plugins: [replaceFiles(...folders)],
+    resolve: { alias: [{ find: /^lithent$/, replacement: core }] },
+  });
 });
 
 test.afterAll(async () => {
-  for (const server of Object.values(servers ?? {})) await server.close();
   delete process.env.REPORTS_DIR;
+  await rm(work, { recursive: true, force: true });
 });
 
 test('ax demo: no file is corrected by two fixes', () => {
-  const files = bugs.flatMap(bug => fixedFiles(bug.id));
+  const files = bugs.flatMap(bug => filesOf(fixOf(bug.id)));
   expect(files).toHaveLength(bugs.length);
   expect(new Set(files).size).toBe(files.length);
 });
 
-for (const bug of bugs) {
-  test(`ax demo (${bug.id}): the bug is in the app`, async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(
-      bug.id === 'scroll' && browserName === 'webkit',
-      'WebKit has no scroll anchoring: the late offer pushes the list back.'
-    );
-    expect(await bug.check(page, originOf('none'))).not.toBeNull();
+test.describe('production build', () => {
+  let servers: Record<string, PreviewServer>;
+
+  test.beforeAll(async () => {
+    servers = {};
+    for (const name of ['none', ...bugs.map(bug => bug.id)]) {
+      const options: InlineConfig = {
+        ...config(name === 'none' ? [] : [fixOf(name)]),
+        build: { outDir: resolve(work, name), emptyOutDir: true },
+        preview: { host: '127.0.0.1', port: 0 },
+      };
+      await build(options);
+      servers[name] = await preview(options);
+    }
+    // Set by the build. The dev servers below would leave the adapter out.
+    delete process.env.NODE_ENV;
   });
 
-  test(`ax demo (${bug.id}): the corrected file removes it`, async ({
+  test.afterAll(async () => {
+    for (const server of Object.values(servers)) await server.close();
+  });
+
+  for (const bug of bugs) {
+    test(`ax demo (${bug.id}): the bug is in the app`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        bug.id === 'scroll' && browserName === 'webkit',
+        'WebKit has no scroll anchoring: the late offer pushes the list back.'
+      );
+      expect(await bug.check(page, originOf(servers.none))).not.toBeNull();
+    });
+
+    test(`ax demo (${bug.id}): the corrected file removes it`, async ({
+      page,
+    }) => {
+      expect(await bug.check(page, originOf(servers[bug.id]))).toBeNull();
+    });
+  }
+
+  test('ax demo (race): the report of a customer replays the bug and the fix', async ({
     page,
   }) => {
-    expect(await bug.check(page, originOf(bug.id))).toBeNull();
+    await page.goto(originOf(servers.none));
+    await page.waitForSelector('.promo');
+    await page.click('.chip:has-text("Tea")');
+    await page.waitForTimeout(150);
+    await page.click('.chip:has-text("Cups")');
+    await expect(page.locator('#count')).toHaveText('4 products');
+    await expect(page.locator('#count')).toHaveText('24 products');
+    await page.click('text=Report a problem');
+    await expect(page.locator('.toast')).toContainText('We saved report-1');
+
+    const [file] = await readdir(reports);
+    const tape: RecorderTapeV1 = JSON.parse(
+      await readFile(resolve(reports, file), 'utf8')
+    );
+    // The loader of the first shelf was called off, and its answer was used.
+    const { events } = tape.adapterTraces!.lithent as LithentRecorderTrace;
+    expect(
+      events.flatMap(event => (event.kind === 'loader' ? [event.result] : []))
+    ).toEqual(['ok', 'aborted', 'ok']);
+
+    const replay = (name: string) =>
+      replayTape(tape as never, {
+        url: originOf(servers[name]),
+        expect: { selector: '#count', text: '4 products' },
+        executablePath: process.env.LITHENT_CHROME ?? chromium.executablePath(),
+      });
+    expect((await replay('none')).status).toBe('REPRODUCED');
+    expect((await replay('race')).status).toBe('FIXED');
+  });
+});
+
+for (const adapter of [false, true]) {
+  test.describe(`axtape ${adapter ? 'with' : 'without'} the Lithent adapter`, () => {
+    // The button row of axtape covers the tabs of the shop on a narrow page.
+    test.use({ viewport: { width: 1280, height: 844 } });
+
+    let server: ViteDevServer;
+    let mcp: AxtapeMcpHandler;
+
+    test.beforeAll(async () => {
+      server = await createServer({
+        ...config(adapter ? [] : [setupOf('axtape')]),
+        cacheDir: resolve(work, `cache-${adapter}`),
+        server: { host: '127.0.0.1', port: 0, fs: { strict: false } },
+      });
+      await server.listen();
+      mcp = new AxtapeMcpHandler({ bridgeUrl: originOf(server) });
+    });
+
+    test.afterAll(() => server.close());
+
+    const callTool = async (name: string, args: object = {}) => {
+      const { payload, isError } = await mcp.callTool(`axtape_${name}`, args);
+      if (isError) throw new Error(`${name}: ${JSON.stringify(payload)}`);
+      return payload;
+    };
+
+    /** Opens a page and returns a way to call the tools on it. */
+    const open = async (page: Page, path: string) => {
+      const sessionIds = async (): Promise<string[]> =>
+        (await callTool('list_sessions')).sessions.map(
+          (session: { sessionId: string }) => session.sessionId
+        );
+      // The page of the test before may not be gone yet.
+      const others = await sessionIds();
+      let sessionId: string | undefined;
+      await page.goto(originOf(server) + path);
+      await expect
+        .poll(async () => {
+          sessionId = (await sessionIds()).find(id => !others.includes(id));
+          return sessionId;
+        })
+        .toBeTruthy();
+      return (tool: string, args: object = {}) =>
+        callTool(tool, { sessionId, ...args });
+    };
+
+    test('ax demo (scroll): the tools measure the drift', async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName === 'webkit', 'WebKit does not show the bug.');
+      const call = await open(page, '/');
+      const position = async () => (await call('scroll_map')).page.scrollTop;
+      await page.waitForSelector('.promo');
+      await page.evaluate(() => window.scrollTo(0, 1200));
+      await expect.poll(position).toBe(1200);
+      const card = page.locator('.card:has-text("Tie Guan Yin")');
+      await card.scrollIntoViewIfNeeded();
+      const before = await position();
+      await card.click();
+      await page.waitForSelector('.product');
+      await page.goBack();
+      await page.waitForSelector('.promo');
+      await expect.poll(position).toBeGreaterThan(before + 100);
+    });
+
+    test('ax demo (overlay): the tools name what covers the button', async ({
+      page,
+    }) => {
+      const call = await open(page, '/products/silver-needle');
+      await page.getByRole('button', { name: 'Add to cart' }).click();
+      await page.click('.tabs a:has-text("Cart")');
+      await page.waitForSelector('.checkout');
+
+      const { anomalies } = await call('layout_audit');
+      expect(anomalies).toHaveLength(1);
+      expect(anomalies[0]).toMatchObject({
+        code: 'CLICK_OCCLUDED',
+        target: { label: 'Place order' },
+        blocker: { selector: expect.stringContaining('div.toasts') },
+      });
+    });
+
+    test(`ax demo (blocker): the tools ${adapter ? 'say why' : 'only say that'} the page stays`, async ({
+      page,
+    }) => {
+      const call = await open(page, '/account');
+      await page.getByLabel('Name').fill('Mina Kim');
+      const { ok, urlBefore, urlAfter } = await call('act_and_trace', {
+        action: 'click',
+        selector: '.tabs a',
+      });
+      expect({ ok, urlAfter }).toEqual({ ok: true, urlAfter: urlBefore });
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+      const { adapterTraces } = await call('get_latest_tape');
+      if (adapter)
+        expect(adapterTraces.lithent.router.blockers).toMatchObject([
+          { state: 'blocked', destination: '/' },
+        ]);
+      else expect(adapterTraces?.lithent).toBeUndefined();
+    });
   });
 }
