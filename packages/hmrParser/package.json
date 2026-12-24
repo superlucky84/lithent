@@ -1,7 +1,7 @@
 {
   "type": "module",
   "name": "@lithent/hmr-parser",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Lithent HMR parser utilities for build tools",
   "packageManager": "pnpm@12.15.0",
   "main": "./dist/lithentHmrParser.cjs",
