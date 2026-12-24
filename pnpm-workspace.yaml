@@ -19,6 +19,8 @@ packages:
   - 'createLithent/basic'
   - 'createLithent/widget'
   - 'createLithent/agent-app'
+  - 'showcase/ax-demo'
+  - 'showcase/ax-demo/app'
   - 'showcase/widget-compare'
   - 'packages/hmrParser'
   - 'packages/lithentVite'

@@ -1,0 +1,9 @@
+{
+  "extends": "./app/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./app/src/*"]
+    }
+  },
+  "include": ["*.ts", "fixes", "app/src/vite-env.d.ts"]
+}

@@ -18,25 +18,82 @@ Files:
 - `docs/ax-demo/IMPLEMENT.md` (added)
 - `docs/ax-demo/MANUAL_TEST_CHECKLIST.md` (added)
 
-## Phase 1 — 버그 네 개가 있는 앱
+## Phase 1 — 버그 네 개가 있는 앱: done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-6, DC-2
 
 - 시작 조건: DC-1–DC-5가 정해졌다.
-- [ ] `showcase/ax-demo/app/`: 목록, 상품, 장바구니, 계정 화면과 가짜 API(설계 3장).
-- [ ] 개발 서버에 axtape와 Lithent 어댑터, 운영 빌드에 녹화기와 "Report a problem"을 붙인다.
+- [x] `showcase/ax-demo/app/`: 목록, 상품, 장바구니, 계정 화면과 가짜 API(설계 3장).
+- [x] 개발 서버에 axtape와 Lithent 어댑터, 운영 빌드에 녹화기와 "Report a problem"을 붙인다.
 - 기본 테스트: 타입 검사, 린트, 운영 빌드.
 - 끝 조건: 네 버그를 브라우저에서 손으로 겪을 수 있다.
+- [x] 390×844 Chromium에서 네 버그를 모두 겪었고, 보고 파일이 저장되는 것을 확인했다.
 
-## Phase 2 — 고친 파일과 버그별 테스트
+Files:
+
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `pnpm-lock.yaml` (modified)
+- `pnpm-workspace.yaml` (modified)
+- `showcase/ax-demo/app/.gitignore` (added)
+- `showcase/ax-demo/app/.prettierignore` (added)
+- `showcase/ax-demo/app/.prettierrc` (added)
+- `showcase/ax-demo/app/README.md` (added)
+- `showcase/ax-demo/app/eslint.config.js` (added)
+- `showcase/ax-demo/app/index.html` (added)
+- `showcase/ax-demo/app/package.json` (added)
+- `showcase/ax-demo/app/server/api.ts` (added)
+- `showcase/ax-demo/app/server/products.ts` (added)
+- `showcase/ax-demo/app/src/components/ConfirmLeave.tsx` (added)
+- `showcase/ax-demo/app/src/components/ProductArt.tsx` (added)
+- `showcase/ax-demo/app/src/components/Promo.tsx` (added)
+- `showcase/ax-demo/app/src/components/Toasts.tsx` (added)
+- `showcase/ax-demo/app/src/components/toasts.css` (added)
+- `showcase/ax-demo/app/src/data/api.ts` (added)
+- `showcase/ax-demo/app/src/data/cart.ts` (added)
+- `showcase/ax-demo/app/src/data/catalog.ts` (added)
+- `showcase/ax-demo/app/src/data/format.ts` (added)
+- `showcase/ax-demo/app/src/data/toasts.ts` (added)
+- `showcase/ax-demo/app/src/data/types.ts` (added)
+- `showcase/ax-demo/app/src/devtools.ts` (added)
+- `showcase/ax-demo/app/src/main.tsx` (added)
+- `showcase/ax-demo/app/src/recorder.ts` (added)
+- `showcase/ax-demo/app/src/root.tsx` (added)
+- `showcase/ax-demo/app/src/routes.ts` (added)
+- `showcase/ax-demo/app/src/routes/account.tsx` (added)
+- `showcase/ax-demo/app/src/routes/cart.tsx` (added)
+- `showcase/ax-demo/app/src/routes/home.tsx` (added)
+- `showcase/ax-demo/app/src/routes/product.tsx` (added)
+- `showcase/ax-demo/app/src/styles.css` (added)
+- `showcase/ax-demo/app/src/vite-env.d.ts` (added)
+- `showcase/ax-demo/app/tsconfig.json` (added)
+- `showcase/ax-demo/app/vite.config.ts` (added)
+
+## Phase 2 — 고친 파일과 버그별 테스트: done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-7, DC-2
 
 - 시작 조건: Phase 1.
-- [ ] `showcase/ax-demo/fixes/<버그>/`와, 고친 파일을 바꿔 끼우는 Vite 플러그인.
-- [ ] 버그마다 테스트 하나. 측정의 성공 판정에도 이 테스트를 쓴다.
+- [x] `showcase/ax-demo/fixes/<버그>/`와, 고친 파일을 바꿔 끼우는 Vite 플러그인(`fixes.ts`).
+- [x] 버그마다 검사 하나(`bugs.ts`). 측정의 성공 판정에도 이 검사를 쓴다.
 - 기본 테스트: 버그마다 고치기 전 실패, 고친 뒤 통과. 두 코어.
 - 끝 조건: 고친 파일 하나는 자기 버그만 없앤다.
+- [x] `e2e/ax-demo.spec.ts`: Chromium에서 두 코어 18개 통과. WebKit은 스크롤 앵커링이 없어 `scroll`의 "고치기 전"만 건너뛴다. Firefox와 WebKit은 CI에서 확인한다.
+
+Files:
+
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `e2e/ax-demo.spec.ts` (added)
+- `pnpm-lock.yaml` (modified)
+- `pnpm-workspace.yaml` (modified)
+- `showcase/ax-demo/bugs.ts` (added)
+- `showcase/ax-demo/fixes.ts` (added)
+- `showcase/ax-demo/fixes/blocker/routes/account.tsx` (added)
+- `showcase/ax-demo/fixes/overlay/components/toasts.css` (added)
+- `showcase/ax-demo/fixes/race/data/catalog.ts` (added)
+- `showcase/ax-demo/fixes/scroll/components/Promo.tsx` (added)
+- `showcase/ax-demo/package.json` (added)
+- `showcase/ax-demo/tsconfig.json` (added)
 
 ## Phase 3 — 도구와 재생
 
@@ -91,7 +148,10 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0, 설계 결정 DC-1–DC-5.
-- **다음 순서**: Phase 1부터 차례로. axtape 수정은 `feat/race-replay`에 푸시했고, PR과 발행은 앱을 만들다 나오는 다른 수정과 모아 Phase 5 전에 승인받는다.
+- **완료**: Phase 0–2, 설계 결정 DC-1–DC-5.
+- **다음 순서**: Phase 3부터 차례로. axtape 수정은 `feat/race-replay`에 푸시했고, PR과 발행은 앱을 만들다 나오는 다른 수정과 모아 Phase 5 전에 승인받는다.
 - **막힌 것**: 없음.
+- **만들다 찾은 것**: 이 PR에서 고치지 않았고, 어떻게 할지 사용자에게 묻는다.
+  - lithent 코어: 다시 그릴 때 속성 값이 `undefined`가 되면 속성을 지우지 않고 `aria-current="undefined"`를 남긴다. 처음 그릴 때는 속성을 만들지 않는다. 앱은 `'false'`를 써서 피했다.
+  - axtape: 390px 화면에서 떠 있는 버튼 줄(`<axtape-pill>`)이 화면 아래 탭 메뉴를 덮어 누를 수 없다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).
