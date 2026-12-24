@@ -1,0 +1,156 @@
+{
+  "schema": "axtape@1",
+  "id": "bt_my25zrsq_equlh",
+  "createdAt": "2026-12-24T23:00:08.954Z",
+  "source": "prod-recorder",
+  "startedAt": "2026-12-24T23:00:07.222Z",
+  "startUrl": "http://127.0.0.1:4173/",
+  "note": "Report a problem",
+  "env": {
+    "url": "http://127.0.0.1:4173/?category=[REDACTED]",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 208,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 204,
+      "ok": true
+    },
+    {
+      "t": 472,
+      "kind": "network",
+      "seq": 1,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 552,
+      "kind": "click",
+      "target": {
+        "selector": "a.chip",
+        "tag": "a",
+        "label": "Tea",
+        "rect": [539, 197, 62, 44]
+      },
+      "point": { "x": 569, "y": 218 }
+    },
+    {
+      "t": 734,
+      "kind": "click",
+      "target": {
+        "selector": "a.chip",
+        "tag": "a",
+        "label": "Cups & pots",
+        "rect": [609, 197, 126, 44]
+      },
+      "point": { "x": 671, "y": 218 }
+    },
+    {
+      "t": 858,
+      "kind": "network",
+      "seq": 3,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 124,
+      "ok": true
+    },
+    {
+      "t": 1456,
+      "kind": "network",
+      "seq": 2,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 904,
+      "ok": true
+    },
+    {
+      "t": 1732,
+      "kind": "click",
+      "target": {
+        "selector": "button.report",
+        "tag": "button",
+        "label": "Report a problem",
+        "rect": [718, 6, 146, 44]
+      },
+      "point": { "x": 790, "y": 28 }
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "events": [
+        {
+          "at": 1798153207223,
+          "kind": "navigation",
+          "path": "/",
+          "routes": ["root", "home"],
+          "result": "ok",
+          "ms": 209,
+          "done": 2
+        },
+        {
+          "at": 1798153207226,
+          "kind": "loader",
+          "route": "home",
+          "result": "ok",
+          "ms": 205,
+          "done": 1
+        },
+        {
+          "at": 1798153207774,
+          "kind": "navigation",
+          "path": "/",
+          "query": ["category"],
+          "result": "replaced",
+          "ms": 182,
+          "done": 3
+        },
+        {
+          "at": 1798153207774,
+          "kind": "loader",
+          "route": "home",
+          "result": "aborted",
+          "ms": 909,
+          "done": 6
+        },
+        {
+          "at": 1798153207956,
+          "kind": "navigation",
+          "path": "/",
+          "query": ["category"],
+          "action": "PUSH",
+          "routes": ["root", "home"],
+          "result": "ok",
+          "ms": 126,
+          "done": 5
+        },
+        {
+          "at": 1798153207956,
+          "kind": "loader",
+          "route": "home",
+          "result": "ok",
+          "ms": 126,
+          "done": 4
+        }
+      ]
+    }
+  }
+}

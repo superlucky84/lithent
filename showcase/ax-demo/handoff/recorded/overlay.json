@@ -1,0 +1,139 @@
+{
+  "schema": "axtape@1",
+  "id": "bt_my25znk2_xkftjc",
+  "createdAt": "2026-12-24T23:00:03.458Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T22:59:59.842Z",
+  "startUrl": "http://127.0.0.1:5173/products/silver-needle",
+  "env": {
+    "url": "http://127.0.0.1:5173/cart",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 99,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products/silver-needle",
+      "status": 200,
+      "durationMs": 64,
+      "ok": true
+    },
+    {
+      "t": 180,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 182,
+      "kind": "click",
+      "target": {
+        "selector": "div.shell > main > article.product > button.primary",
+        "tag": "button",
+        "label": "Add to cart",
+        "rect": [416, 535, 448, 44]
+      },
+      "point": { "x": 640, "y": 557 }
+    },
+    {
+      "t": 230,
+      "kind": "click",
+      "target": {
+        "selector": "#app > div.shell > nav.tabs > a:nth-of-type(2)",
+        "tag": "a",
+        "label": "Cart (1)",
+        "rect": [560, 785, 160, 59]
+      },
+      "point": { "x": 640, "y": 814 }
+    },
+    {
+      "t": 3079,
+      "kind": "click",
+      "target": {
+        "selector": "#app > div.shell > div.toasts",
+        "role": "status",
+        "tag": "div",
+        "rect": [400, 696, 480, 88]
+      },
+      "point": { "x": 802, "y": 748 }
+    }
+  ],
+  "anomalies": [
+    {
+      "code": "CLICK_OCCLUDED",
+      "severity": "error",
+      "target": {
+        "selector": "main > div > div.checkout > button.primary",
+        "tag": "button",
+        "label": "Place order",
+        "rect": [742, 726, 122, 44]
+      },
+      "blocker": {
+        "selector": "#app > div.shell > div.toasts",
+        "role": "status",
+        "tag": "div",
+        "rect": [400, 696, 480, 88]
+      },
+      "detail": "main > div > div.checkout > button.primary is occluded (100%) by #app > div.shell > div.toasts."
+    }
+  ],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 45,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 45, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 125,
+          "component": "TabBar",
+          "reason": "update (/src/data/cart.ts)"
+        },
+        {
+          "t": 126,
+          "component": "Toasts",
+          "reason": "showToast (/src/data/toasts.ts)"
+        },
+        { "t": 174, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 174, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 174, "component": "NavLink", "reason": "router:loading:/cart" },
+        {
+          "t": 174,
+          "component": "RouterProvider",
+          "reason": "router:loading:/cart"
+        },
+        { "t": 175, "component": "NavLink", "reason": "renew()" },
+        { "t": 175, "component": "NavLink", "reason": "renew()" },
+        { "t": 175, "component": "NavLink", "reason": "renew()" },
+        { "t": 176, "component": "RouterProvider", "reason": "renew()" },
+        {
+          "t": 176,
+          "component": "default (/src/routes/cart.tsx)",
+          "reason": "/src/routes/cart.tsx"
+        },
+        { "t": 2626, "component": "Toasts", "reason": "/src/data/toasts.ts" }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/cart",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}

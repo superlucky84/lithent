@@ -282,14 +282,51 @@ Files:
 - `showcase/ax-demo/results/claude-haiku-5-5/results.json` (added)
 - `showcase/ax-demo/results/claude-sonnet-5-6/results.json` (added)
 
-## Phase 6 — 결과 페이지와 안내
+## Phase 6 — 상태 전달을 보여 주는 페이지: done
 
-Refs: RQ-4, RQ-5, DC-4, DC-5, M-1
+Refs: RQ-3, RQ-4, RQ-5, DC-4, DC-5, DC-7, M-1
 
-- 시작 조건: Phase 5.
-- [ ] 결과 페이지를 만들고 문서 사이트와 함께 배포되게 한다.
-- [ ] 로컬에서 데모를 해 보는 방법과 "Send to Agent" 이어받기를 README에 적는다.
-- 기본 테스트: 페이지의 숫자가 결과 파일과 같다.
+- 시작 조건: Phase 5. 사용자가 페이지의 중심을 "비교"에서 "상태 전달"로 바꿨다(DC-7).
+- [x] 네 버그를 겪고 "Send to Agent"를 눌러, 넘어간 테이프와 화면을 `handoff/recorded/`에 남긴다. `race`는 운영 빌드의 신고와 재생 결과(`REPRODUCED`, `FIXED`)도 남긴다.
+- [x] 그 기록과 측정 결과로 영어와 한국어 페이지를 만들고, 문서 사이트와 함께 `/lithent/ax-demo/`에 배포되게 한다. 문서의 AI 에이전트 안내에서 연결한다.
+- [x] 로컬에서 데모를 해 보는 방법을 README와 페이지에 적었다. 적은 명령을 저장소 밖에서 그대로 돌려, 연결한 MCP 서버로 테이프가 오는 것까지 확인했다.
+- [x] 라우터 README에 개발용 어댑터를 붙이는 방법을 더했다.
+- 기본 테스트: 새로 넘긴 테이프에도 페이지가 가리키는 줄이 있다. 페이지의 숫자가 결과 파일과 같다.
+- [x] Chromium(두 코어), Firefox에서 데모 테스트 전체, WebKit에서 이어받기 테스트가 통과했다. 원인이 빠진 테이프는 빌드가 멈추고, 어댑터를 떼거나 숫자와 그림을 바꾸면 테스트가 실패한다.
+
+Files:
+
+- `.github/workflows/docs.yml` (modified)
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `docs/ax-demo/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/ax-demo/REQUIREMENTS.md` (modified)
+- `e2e/ax-demo-page.spec.ts` (added)
+- `e2e/ax-demo.spec.ts` (modified)
+- `lithentDocs/src/pages/AgentGuide.tsx` (modified)
+- `lithentDocs/src/pages/AgentGuide_ko.tsx` (modified)
+- `packages/router/README.md` (modified)
+- `playwright.config.ts` (modified)
+- `scripts/ci-build-artifacts.mjs` (modified)
+- `showcase/ax-demo/README.md` (added)
+- `showcase/ax-demo/handoff/lines.ts` (added)
+- `showcase/ax-demo/handoff/record.ts` (added)
+- `showcase/ax-demo/handoff/recorded/blocker.json` (added)
+- `showcase/ax-demo/handoff/recorded/blocker.png` (added)
+- `showcase/ax-demo/handoff/recorded/overlay.json` (added)
+- `showcase/ax-demo/handoff/recorded/overlay.png` (added)
+- `showcase/ax-demo/handoff/recorded/race.json` (added)
+- `showcase/ax-demo/handoff/recorded/race.png` (added)
+- `showcase/ax-demo/handoff/recorded/replays.json` (added)
+- `showcase/ax-demo/handoff/recorded/scroll.json` (added)
+- `showcase/ax-demo/handoff/recorded/scroll.png` (added)
+- `showcase/ax-demo/handoff/recorded/send.png` (added)
+- `showcase/ax-demo/handoff/steps.ts` (added)
+- `showcase/ax-demo/package.json` (modified)
+- `showcase/ax-demo/page/build.ts` (added)
+- `showcase/ax-demo/page/copy.ts` (added)
+- `showcase/ax-demo/page/style.css` (added)
+- `showcase/ax-demo/tsconfig.json` (modified)
 
 ## Phase 7 — 테스트 보강
 
@@ -309,8 +346,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–5, 설계 결정 DC-1–DC-6. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
-- **다음 순서**: Phase 6의 결과 페이지부터 둘째 PR로 만든다. 성공률에 차이가 없다는 결과를 페이지에서 어떻게 말할지 사용자가 정한다.
+- **완료**: Phase 0–6, 설계 결정 DC-1–DC-7. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
+- **다음 순서**: Phase 7의 테스트 보강, Phase 8의 전체 리뷰와 둘째 PR. 측정은 끝났고 더 하지 않는다(DC-7).
 - **막힌 것**: 없음.
 - **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 둘은 고치지 않았다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `0d7f135`에서 다시 시작).

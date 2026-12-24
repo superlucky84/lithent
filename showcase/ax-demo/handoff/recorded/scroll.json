@@ -1,0 +1,217 @@
+{
+  "schema": "axtape@1",
+  "id": "bt_my25zq8t_2rnoz2",
+  "createdAt": "2026-12-24T23:00:06.941Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T23:00:03.631Z",
+  "startUrl": "http://127.0.0.1:5173/",
+  "env": {
+    "url": "http://127.0.0.1:5173/",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 251,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 204,
+      "ok": true
+    },
+    {
+      "t": 516,
+      "kind": "network",
+      "seq": 1,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 253,
+      "ok": true
+    },
+    {
+      "t": 1069,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1200, 1280, 5057]
+      },
+      "scrollTop": 1200,
+      "scrollHeight": 5057
+    },
+    {
+      "t": 1390,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 1391,
+      "kind": "click",
+      "target": {
+        "selector": "ul.products > li:nth-of-type(10) > a.card > h2",
+        "tag": "h2",
+        "label": "Jasmine Pearls",
+        "rect": [646, 317, 218, 24]
+      },
+      "point": { "x": 755, "y": 329 }
+    },
+    {
+      "t": 1455,
+      "kind": "network",
+      "seq": 2,
+      "method": "GET",
+      "path": "/api/products/jasmine-pearls",
+      "status": 200,
+      "durationMs": 63,
+      "ok": true
+    },
+    {
+      "t": 1662,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, 0, 1280, 844]
+      },
+      "scrollTop": 0,
+      "scrollHeight": 844
+    },
+    { "t": 1983, "kind": "nav", "to": "http://127.0.0.1:5173/" },
+    {
+      "t": 2188,
+      "kind": "network",
+      "seq": 3,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 204,
+      "ok": true
+    },
+    {
+      "t": 2396,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1200, 1280, 4932]
+      },
+      "scrollTop": 1200,
+      "scrollHeight": 4932
+    },
+    {
+      "t": 2446,
+      "kind": "network",
+      "seq": 4,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 2652,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1324, 1280, 5057]
+      },
+      "scrollTop": 1324,
+      "scrollHeight": 5057
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 181,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "/src/routes/home.tsx"
+        },
+        {
+          "t": 183,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 183, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 443,
+          "component": "Promo",
+          "reason": "/src/components/Promo.tsx"
+        },
+        {
+          "t": 1318,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1318,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1318,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1318,
+          "component": "RouterProvider",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        { "t": 1382, "component": "NavLink", "reason": "renew()" },
+        { "t": 1383, "component": "NavLink", "reason": "renew()" },
+        { "t": 1383, "component": "NavLink", "reason": "renew()" },
+        { "t": 1383, "component": "RouterProvider", "reason": "renew()" },
+        { "t": 1909, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 1909, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 1909, "component": "NavLink", "reason": "router:loading:/" },
+        {
+          "t": 1909,
+          "component": "RouterProvider",
+          "reason": "router:loading:/"
+        },
+        {
+          "t": 2115,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "router:loading:/"
+        },
+        { "t": 2115, "component": "NavLink", "reason": "renew()" },
+        { "t": 2115, "component": "NavLink", "reason": "renew()" },
+        { "t": 2115, "component": "NavLink", "reason": "renew()" },
+        { "t": 2115, "component": "RouterProvider", "reason": "renew()" },
+        {
+          "t": 2116,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "/src/routes/home.tsx"
+        },
+        {
+          "t": 2373,
+          "component": "Promo",
+          "reason": "/src/components/Promo.tsx"
+        }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}

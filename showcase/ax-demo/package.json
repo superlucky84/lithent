@@ -2,13 +2,15 @@
   "name": "lithent-ax-demo",
   "private": true,
   "type": "module",
-  "description": "A shop with four bugs, to compare how AI agents find them with and without axtape and the Lithent adapter.",
+  "description": "A shop with four bugs, to show what axtape and the Lithent adapter hand over to an AI agent.",
   "scripts": {
-    "build": "tsc && pnpm run lint && pnpm run format:check",
+    "build": "tsc && pnpm run lint && pnpm run format:check && node page/build.ts",
     "lint": "pnpm --filter leaf-and-cup run lint",
-    "measure": "node measure/run.ts",
     "format": "prettier --config app/.prettierrc --ignore-path app/.prettierignore --write .",
-    "format:check": "prettier --config app/.prettierrc --ignore-path app/.prettierignore --check ."
+    "format:check": "prettier --config app/.prettierrc --ignore-path app/.prettierignore --check .",
+    "handoff": "node handoff/record.ts",
+    "measure": "node measure/run.ts",
+    "page": "node page/build.ts"
   },
   "license": "MIT",
   "devDependencies": {

@@ -35,6 +35,8 @@
 | 다시 그릴 때 속성 값이 `undefined`가 되면 `aria-current="undefined"`가 남는다. 처음 그릴 때는 속성을 만들지 않는다 | lithent 코어가 바뀐 값을 그대로 `setAttribute`에 넘긴다. 앱은 `'false'`를 써서 피했다                                                                                          | DC-6        |
 | 390px 화면에서 axtape의 떠 있는 버튼 줄이 아래 탭 메뉴를 덮는다                                                    | 버튼 줄이 화면 아래에 고정되어 있다. 개발 서버는 넓은 창으로 본다                                                                                                              | 기록만      |
 | `layout_audit`가 스크롤하면 드러날 상품 카드도 `CLICK_OCCLUDED`로 알린다                                           | 고정된 탭 메뉴 뒤에 잠시 놓인 것과 늘 가려진 것을 구별하지 않는다                                                                                                              | 기록만      |
+| 테이프의 사건과 `recentRenews`의 시각이 60–130ms 어긋난다                                                          | 사건은 테이프의 `startedAt`부터, 다시 그리기는 어댑터가 연결된 때부터 센다. 둘의 순서를 견주면 틀릴 수 있어, 페이지는 다시 그리기의 시각을 쓰지 않는다                         | 기록만      |
+| `@lithent/router`의 README에 개발용 어댑터가 없다                                                                  | 스킬 문서에만 있었다. 데모를 본 사람이 자기 앱에 붙이는 방법을 찾을 수 없다                                                                                                    | 이번에 더함 |
 
 axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 둔다. 측정에 영향을 주면 결과에 함께 적는다.
 
@@ -62,14 +64,12 @@ axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 �
   - _검증_: 1장의 앱에서 `page.scrollTop`이 1200에서 1380으로 나오는 것을 확인했다. axtape의 `e2e-phase20-page-scroll.test.ts`가 문서 형식 선언이 없는 페이지까지 본다. 발행은 승인받아 따로 하고, DC-1의 측정은 그 버전으로 한다.
 - [x] **DC-4 (확정 2026-12-24): `lithent/live` 자가 수정 패널은 다음 PR로 나눈다** (RQ-4). 첫 PR은 버그 네 개, "Send to Agent", 전후 비교까지다.
   - _근거_: 패널은 키 없이 돌아야 하므로(RQ-6) "AI가 고친 코드"가 미리 적어 둔 답이 되고, DC-1의 비교에도 들어가지 않는다. 문서 사이트에 이미 오류와 `hint`를 보여 주는 `lithent/live` 체험 화면이 있다.
-  - _Send to Agent_: 개발 서버에 axtape를 붙이면 바로 된다. 자동으로 잴 수 없어 수동으로 확인한다.
+  - _Send to Agent_: 개발 서버에 axtape를 붙이면 바로 된다. 넘어가는 내용은 E2E가 확인하고(DC-7), 받은 AI가 고치는 것까지는 수동으로 확인한다(M-1).
   - _버린 대안_: 네 장면을 한 PR에 넣는 방법. 첫 결과가 늦어지고 PR이 커진다.
-- [x] **DC-5 (확정 2026-12-24): 결과 페이지만 GitHub Pages에 올리고, 앱은 로컬에서 돌린다** (RQ-5). [widget-compare](../widget-compare/DESIGN.md)처럼 문서 사이트와 함께 배포한다. 비교표, 측정 조건, 버그마다 도구가 돌려준 결과를 싣는다.
-
+- [x] **DC-5 (확정 2026-12-24): 결과 페이지만 GitHub Pages에 올리고, 앱은 로컬에서 돌린다** (RQ-5). [widget-compare](../widget-compare/DESIGN.md)처럼 문서 사이트와 함께 배포한다. 무엇을 싣는지는 DC-7이 정한다.
   - _근거_: axtape 도구는 개발 서버에서만 되므로, 앱을 공개해도 방문자는 버그만 보고 도구는 써 볼 수 없다. Pages에는 서버가 없어 응답을 서비스 워커로 흉내 내야 하는데, 그 응답은 `repro`와 내보낸 테스트가 가로채지 못한다(2026-12-24 Chromium에서 확인).
   - _버린 대안_: 앱까지 공개하는 방법, README에만 적는 방법.
-  - _검증_: E2E가 빌드된 결과 페이지를 열어 결과 파일의 숫자와 같은지 본다.
-
+  - _검증_: E2E가 빌드된 페이지를 연다(DC-7).
 - [x] **DC-6 (확정 2026-12-24): 데모 앱에서 찾은 lithent의 버그 둘은 측정 전에 고친다** (RQ-1, RQ-5). `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router`를 새로 발행한 뒤에 잰다.
   - _근거_: 어댑터가 AI에게 보여 주는 이름이 모두 `Anonymous`면 "Lithent 어댑터" 구성을 제대로 잰 것이 아니다. `aria-current="undefined"`는 앱 개발자가 실제로 겪는 버그다.
   - _이름_: HMR 변환이 감싼 컴포넌트에 내보낸 이름을 `displayName`으로 붙인다. `default`는 파일을 함께 적는다. 이유는 앱의 함수와 파일이고, lithent와 라우터의 프레임은 건너뛴다. 코어는 첫 프레임의 파일로 알아본다.
@@ -81,6 +81,13 @@ axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 �
   - _남은 차이_: `httpEquiv`, `acceptCharset`, `<option text>`는 속성 이름이 다르거나 없어서 되돌리지 못한다. `innerHTML` 옆에 함께 준 자식은 `innerHTML`이 없어져도 그리지 않는다. 둘 다 릴리스 노트에 적었다. SSR은 `aria-*`, `data-*`의 `false`를 빼고 클라이언트는 `"false"`로 쓴다. 전부터 있던 차이이고 hydration이 맞춘다.
   - _버린 대안_: 발행된 버전으로 먼저 재는 방법. 고친 뒤 다시 재야 한다.
   - _검증_: `src/tests/core-undefinedProps.test.tsx`(두 코어), SSR·hmr-parser·라우터의 단위 테스트, `e2e/ax-demo.spec.ts`가 데모 앱의 `recentRenews`를 본다.
+- [x] **DC-7 (확정 2026-12-24): 측정은 여기서 끝내고, 페이지는 비교가 아니라 "상태 전달"을 보여 준다** (RQ-4, RQ-5).
+  - _근거_: 이 기능의 요지는 AI에게 앱의 상태를 쉽게 넘기는 것이다. 측정에서는 재현 방법까지 적힌 신고를 AI에게 주었으므로, 넘겨주는 수고를 재지 않았다. 앱이 작아 120번 모두 고친 것도 그래서다. 차이가 난 `race`는 고객의 기록을 재생하는 경우였다.
+  - _싣는 것_: 버그마다 고객의 신고, 그때의 화면, "Send to Agent"로 넘어간 테이프에서 뽑은 사건과 원인을 가리키는 줄. `race`는 운영 앱이 보낸 테이프와 `repro`의 `REPRODUCED`·`FIXED`. 측정 결과는 "재현 방법을 아는 작은 버그라면 도구 없이도 고친다"로 짧게 적고 원본을 연결한다.
+  - _기록_: `showcase/ax-demo/handoff/`의 스크립트가 데모 앱에서 고객이 한 대로 하고 버튼을 눌러 만든다. 저장소에 넣어 두고, 페이지는 그 파일에서 문장을 뽑는다. 원인을 가리키는 줄이 기록에 없으면 빌드가 실패한다.
+  - _`bugs.ts`는 그대로 둔다_: 측정이 받은 것의 해시(`tasks`)에 들어 있어서, 고치면 결과 파일이 지금의 코드로 잰 것이 아니게 된다.
+  - _버린 대안_: 소스를 다 읽을 수 없는 큰 앱을 만들어 다시 재는 방법. 만드는 일이 크고, 거기서도 재현 방법을 알려 주면 같은 문제가 남는다. 비교를 그대로 앞세우는 방법은 기능의 요지와 다른 것을 말한다.
+  - _검증_: E2E가 네 버그를 다시 겪고 "Send to Agent"를 눌러, 넘어온 테이프에도 페이지가 가리키는 줄이 있는지 본다. 빌드된 페이지의 숫자가 결과 파일과 같은지도 본다.
 
 ## 3. 앱
 
@@ -142,6 +149,9 @@ axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 �
 
 - 가짜 에이전트(`measure/fake-agent.ts`)로 고침, 서버만 고침, 빌드가 깨짐, 시간·예산·문맥 초과, 서비스와 도구 서버의 오류, 검사 중에 죽은 브라우저, 멈추기, 이어서 하기를 `e2e/ax-demo-measure.spec.ts`가 확인한다.
 - 실제 `claude` 프로그램 2.1.358을 이 컴퓨터 안의 가짜 API에 붙여, AI 사용량 없이 위의 제한을 확인했다.
+  - 되는 것: 폴더 안 읽기, `src/`의 새 파일과 수정, `npm run type-check`·`lint`, `axtape repro`(`REPRODUCED`), 가게 열기와 스크린샷, axtape가 그 탭을 보는 것.
+  - 거절된 것: 폴더 밖 읽기와 쓰기, `package.json`·`vite.config.ts`·`eslint.config.js`·`node_modules` 쓰기, 새 `postcss.config.js`, `env`, 허용된 명령 뒤에 붙인 다른 명령과 출력 돌리기, GitHub와 다른 주소 열기, 개발 서버의 `/@fs/`로 폴더 밖 읽기.
+  - 문맥 초과와 큰 그림은 `terminal_reason`이 `prompt_too_long`과 `image_error`이고, 로그인과 잔액 오류는 `api_error`다. 이 값으로 나눈다.
 
 ### 시험 측정 (2026-12-24)
 
@@ -185,6 +195,3 @@ axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 �
 - **어댑터가 axtape만 쓸 때보다 낫다고는 말할 수 없다.** `race`에서 Sonnet은 어댑터가 있을 때, Haiku는 없을 때 덜 불렀다.
 - **`scroll`에서는 오히려 더 부른다.** 두 모델에서 방향이 같지만 우연일 수도 있다(p ≈ 0.02). `scroll_map`으로 재는 일이 더해졌고, 화면만 보아도 알 수 있는 버그다.
 - 호출 수에는 거부된 호출도 들어 있다. Haiku는 스크린샷을 폴더 밖에 저장하려 하거나 명령을 묶어, 한 번에 두 번쯤 거부됐다. axtape가 있는 구성에서 조금 더 많았으므로, 위의 비율을 그 구성에 유리하게 만들지는 않는다.
-  - 되는 것: 폴더 안 읽기, `src/`의 새 파일과 수정, `npm run type-check`·`lint`, `axtape repro`(`REPRODUCED`), 가게 열기와 스크린샷, axtape가 그 탭을 보는 것.
-  - 거절된 것: 폴더 밖 읽기와 쓰기, `package.json`·`vite.config.ts`·`eslint.config.js`·`node_modules` 쓰기, 새 `postcss.config.js`, `env`, 허용된 명령 뒤에 붙인 다른 명령과 출력 돌리기, GitHub와 다른 주소 열기, 개발 서버의 `/@fs/`로 폴더 밖 읽기.
-  - 문맥 초과와 큰 그림은 `terminal_reason`이 `prompt_too_long`과 `image_error`이고, 로그인과 잔액 오류는 `api_error`다. 이 값으로 나눈다.

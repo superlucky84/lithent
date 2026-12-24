@@ -1,0 +1,103 @@
+{
+  "schema": "axtape@1",
+  "id": "bt_my25zjj4_lyw2wh",
+  "createdAt": "2026-12-24T22:59:58.240Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T22:59:57.487Z",
+  "startUrl": "http://127.0.0.1:5173/account",
+  "env": {
+    "url": "http://127.0.0.1:5173/account",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 106,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/profile",
+      "status": 200,
+      "durationMs": 62,
+      "ok": true
+    },
+    {
+      "t": 165,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 169,
+      "kind": "input",
+      "target": {
+        "selector": "main > form.account > label:nth-of-type(1) > input",
+        "tag": "input",
+        "label": "name",
+        "rect": [416, 147, 448, 48]
+      },
+      "length": 8,
+      "redacted": true
+    },
+    {
+      "t": 222,
+      "kind": "click",
+      "target": {
+        "selector": "#app > div.shell > nav.tabs > a:nth-of-type(1)",
+        "tag": "a",
+        "label": "Shop",
+        "rect": [400, 785, 160, 59]
+      },
+      "point": { "x": 480, "y": 814 }
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 25,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 25, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 80,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "/src/routes/account.tsx"
+        },
+        {
+          "t": 85,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "HTMLInputElement.onInput (/src/routes/account.tsx)"
+        },
+        {
+          "t": 135,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "/src/routes/account.tsx"
+        },
+        {
+          "t": 137,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "renew()"
+        }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/account",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [{ "state": "blocked", "destination": "/" }],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}
