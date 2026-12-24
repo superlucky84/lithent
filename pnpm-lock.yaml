@@ -312,7 +312,7 @@ importers:
   createLithent/agent-app:
     dependencies:
       '@lithent/router':
-        specifier: ^0.6.0
+        specifier: ^0.7.0
         version: link:../../packages/router
       cross-env:
         specifier: ^7.0.3
@@ -367,7 +367,7 @@ importers:
         specifier: ^0.6.0
         version: link:../../packages/lithentVite
       '@lithent/router':
-        specifier: ^0.6.0
+        specifier: ^0.7.0
         version: link:../../packages/router
       '@tailwindcss/vite':
         specifier: 4.3.4
@@ -406,7 +406,7 @@ importers:
   createLithent/express:
     dependencies:
       '@lithent/router':
-        specifier: ^0.6.0
+        specifier: ^0.7.0
         version: link:../../packages/router
       cross-env:
         specifier: ^7.0.3
