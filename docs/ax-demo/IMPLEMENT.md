@@ -167,7 +167,8 @@ Refs: RQ-1, RQ-5, DC-6
 - [x] 다시 그리기 기록에 컴포넌트 이름과 앱의 함수·파일이 나온다. `@lithent/hmr-parser`와 `@lithent/router/axtape`.
 - 기본 테스트: 두 코어의 단위 테스트, 데모 앱의 E2E.
 - 끝 조건: 두 코어의 전체 테스트가 통과하고 크기 예산을 지킨다.
-- [x] 단위 테스트가 두 코어에서 모두 통과한다(기본 코어 715개, concurrent 456개, 라우터 407개씩). Chromium E2E는 설정대로 `workers: 1`에서 두 코어 198개가 통과한다. axtape는 `feat/race-replay`의 빌드를 썼다. 개발 서버 하나를 함께 쓰므로 `--workers`를 늘리면 HMR 테스트가 다른 테스트의 페이지를 새로고침한다.
+- [x] 단위 테스트가 두 코어에서 모두 통과한다(기본 코어 715개, concurrent 456개, 라우터 407개씩). Chromium E2E는 설정대로 `workers: 1`에서 두 코어 198개가 통과한다. 개발 서버 하나를 함께 쓰므로 `--workers`를 늘리면 HMR 테스트가 다른 테스트의 페이지를 새로고침한다.
+- [x] axtape 0.5.0을 npm에서 받아 쓴다. 데모, 측정 도구, 녹화기의 E2E가 이 버전으로 통과한다.
 
 Files:
 
@@ -181,7 +182,11 @@ Files:
 - `packages/hmrParser/src/strings.ts` (modified)
 - `packages/hmrParser/src/tests/bootstrap.test.ts` (modified)
 - `packages/router/src/axtape.tsx` (modified)
+- `package.json` (modified)
 - `packages/router/src/tests/axtape.test.tsx` (modified)
+- `pnpm-lock.yaml` (modified)
+- `pnpm-workspace.yaml` (modified)
+- `showcase/ax-demo/app/package.json` (modified)
 - `src/render.ts` (modified)
 - `src/tests/core-inputValue.test.tsx` (modified)
 - `src/tests/core-undefinedProps.test.tsx` (added)
@@ -226,7 +231,7 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 ## Current Handoff
 
 - **완료**: Phase 0–4a, 설계 결정 DC-1–DC-6.
-- **다음 순서**: 하나씩 사용자의 승인을 받는다. (1) axtape `feat/race-replay`의 PR·병합·발행. (2) 이 브랜치의 첫 PR(앱, 측정 도구, 고친 lithent)·병합. `showcase/ax-demo/app/package.json`과 루트의 `@axtape/core`를 새 버전으로 올려야 CI가 통과한다. (3) `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router` 발행과 앱의 버전 올리기. (4) Phase 5의 AI 사용량을 알리고 승인받아 측정. 결과 페이지는 둘째 PR이다.
+- **다음 순서**: 하나씩 사용자의 승인을 받는다. (1) 이 브랜치의 첫 PR(앱, 측정 도구, 고친 lithent)·병합. (2) `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router` 발행과 앱의 버전 올리기. (3) Phase 5의 AI 사용량을 알리고 승인받아 측정. 결과 페이지는 둘째 PR이다.
 - **막힌 것**: 없음.
 - **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 둘은 고치지 않았다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).

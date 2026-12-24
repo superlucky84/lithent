@@ -13,7 +13,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@axtape/core": "^0.4.0",
+    "@axtape/core": "^0.5.0",
     "@lithent/router": "^0.7.0",
     "lithent": "^1.30.0"
   },
