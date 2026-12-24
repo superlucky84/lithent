@@ -20,7 +20,7 @@ Files:
 
 ## Current Handoff
 
-- **완료**: Phase 0. DC-1(실제 AI로 측정)과 DC-2(고친 파일을 앱 밖에 둠)를 정했다.
-- **다음 순서**: DC-4를 묻고, DC-3과 DC-5를 이어서 정한다.
-- **막힌 것**: DC-4의 답.
+- **완료**: Phase 0. DC-1(실제 AI로 측정)과 DC-2(고친 파일을 앱 밖에 둠), DC-4(`lithent/live` 패널은 다음 PR)를 정했다.
+- **다음 순서**: DC-3을 묻고, DC-5를 이어서 정한다.
+- **막힌 것**: DC-3의 답.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).
