@@ -6,11 +6,28 @@ import { bugs } from '../bugs.ts';
 import { fixOf } from '../variants.ts';
 
 // Stands in for the agent, so that the whole measurement runs without AI
-// usage. `FAKE_AGENT` says how it behaves.
+// usage. `FAKE_AGENT` says how it behaves, as in `fix` or `hang:<file>`.
 
 const args = process.argv.slice(2);
+const [behavior = 'fix', note = ''] = (process.env.FAKE_AGENT ?? 'fix').split(
+  ':'
+);
 const valueOf = (name: string) => args[args.indexOf(name) + 1]!;
 const say = (message: object) => console.log(JSON.stringify(message));
+
+/** What an agent says first. */
+const begin = async (status = 'connected') => {
+  const { mcpServers } = JSON.parse(
+    await readFile(valueOf('--mcp-config'), 'utf8')
+  );
+  say({
+    type: 'system',
+    subtype: 'init',
+    model: `${valueOf('--model')}-1`,
+    mcp_servers: Object.keys(mcpServers).map(name => ({ name, status })),
+  });
+  return mcpServers;
+};
 
 let calls = 0;
 const use = (name: string) =>
@@ -28,8 +45,21 @@ const finish = (result: string, more: object = {}) =>
     is_error: false,
     result,
     num_turns: calls + 1,
-    total_cost_usd: 0,
-    usage: { input_tokens: 10, output_tokens: 20 },
+    total_cost_usd: 0.5,
+    modelUsage: {
+      large: {
+        inputTokens: 10,
+        outputTokens: 20,
+        cacheReadInputTokens: 300,
+        cacheCreationInputTokens: 40,
+      },
+      small: {
+        inputTokens: 1,
+        outputTokens: 2,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+      },
+    },
     ...more,
   });
 
@@ -67,7 +97,7 @@ const connect = async ({
   };
 };
 
-const behaviors: Record<string, () => Promise<unknown>> = {
+const behaviors: Record<string, (mcpServers: any) => Promise<unknown>> = {
   fix: async () => {
     const bug = bugs.find(({ report }) => valueOf('--print').includes(report))!;
     use('Read');
@@ -93,22 +123,44 @@ const behaviors: Record<string, () => Promise<unknown>> = {
     await writeFile('src/routes/home.tsx', 'export default (');
     finish('Done.');
   },
+  /** Leaves its process ID in the file of the note. */
   hang: async () => {
     use('Read');
+    if (note) await writeFile(note, `${process.pid}`);
     setInterval(() => {}, 1000);
+  },
+  /** Is done, but what it started holds its output open. */
+  leave: async () => {
+    spawn('sleep', ['300'], { stdio: 'inherit' }).unref();
+    finish('Done.');
   },
   spend: async () => {
     use('Read');
     finish('', { subtype: 'error_max_budget_usd', is_error: true });
   },
+  /** Looks at so many pictures that the next answer has no room. */
+  overfill: async () => {
+    use('Read');
+    finish('Prompt is too long', {
+      is_error: true,
+      terminal_reason: 'prompt_too_long',
+    });
+  },
   fail: async () => {
-    finish('Usage limit reached', { is_error: true });
+    finish('Usage limit reached', {
+      is_error: true,
+      terminal_reason: 'api_error',
+    });
+  },
+  offline: async () => {
+    setInterval(() => {}, 1000);
+  },
+  /** Says what it sees of the environment. */
+  look: async () => {
+    finish(Object.keys(process.env).sort().join(' '));
   },
   /** Uses every tool server once, to see that the settings for the agent work. */
-  tools: async () => {
-    const { mcpServers } = JSON.parse(
-      await readFile(valueOf('--mcp-config'), 'utf8')
-    );
+  tools: async mcpServers => {
     const origin = /http:\/\/127\.0\.0\.1:\d+/.exec(valueOf('--print'))![0];
     const seen: string[] = [];
     const browser = await connect(mcpServers.browser);
@@ -128,4 +180,7 @@ const behaviors: Record<string, () => Promise<unknown>> = {
 };
 
 if (args.includes('--version')) console.log('0.0.0 (fake agent)');
-else await behaviors[process.env.FAKE_AGENT ?? 'fix']!();
+else
+  await behaviors[behavior]!(
+    await begin(behavior === 'offline' ? 'failed' : undefined)
+  );

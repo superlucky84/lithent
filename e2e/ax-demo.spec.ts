@@ -87,14 +87,7 @@ test.describe('production build', () => {
   });
 
   for (const bug of bugs) {
-    test(`ax demo (${bug.id}): the bug is in the app`, async ({
-      page,
-      browserName,
-    }) => {
-      test.skip(
-        bug.id === 'scroll' && browserName === 'webkit',
-        'WebKit has no scroll anchoring: the late offer pushes the list back.'
-      );
+    test(`ax demo (${bug.id}): the bug is in the app`, async ({ page }) => {
       expect(await bug.check(page, originOf(servers.none))).not.toBeNull();
     });
 
@@ -105,8 +98,50 @@ test.describe('production build', () => {
     });
   }
 
+  // Corrections that look right at first and still leave a customer with it.
+  for (const { id, css, reason } of [
+    {
+      id: 'scroll',
+      css: '* { overflow-anchor: none }',
+      reason: /^The list jumps to its place after \d+ ms\.$/,
+    },
+    {
+      id: 'overlay',
+      css: '.toasts { min-height: 0 !important }',
+      reason: /^Something lies over "Place order"\.$/,
+    },
+  ])
+    test(`ax demo (${id}): half a correction does not count`, async ({
+      page,
+    }) => {
+      await page.addInitScript(text => {
+        addEventListener('DOMContentLoaded', () => {
+          const style = document.createElement('style');
+          style.textContent = text;
+          document.head.append(style);
+        });
+      }, css);
+      const { check } = bugs.find(bug => bug.id === id)!;
+      expect(await check(page, originOf(servers.none))).toMatch(reason);
+    });
+
+  test('ax demo: two quick presses place one order', async ({ page }) => {
+    const orders: string[] = [];
+    page.on('request', request => {
+      if (request.url().endsWith('/api/orders')) orders.push(request.url());
+    });
+    await page.goto(`${originOf(servers.overlay)}/products/silver-needle`);
+    await page.getByRole('button', { name: 'Add to cart' }).click();
+    await page.click('.tabs a:has-text("Cart")');
+    await expect(page.locator('.toast')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Place order' }).dblclick();
+    await expect(page.locator('main h1')).toContainText('is on its way');
+    expect(orders).toHaveLength(1);
+  });
+
   test('ax demo (race): the report of a customer replays the bug and the fix', async ({
     page,
+    browserName,
   }) => {
     await page.goto(originOf(servers.none));
     await page.waitForSelector('.promo');
@@ -128,6 +163,8 @@ test.describe('production build', () => {
       events.flatMap(event => (event.kind === 'loader' ? [event.result] : []))
     ).toEqual(['ok', 'aborted', 'ok']);
 
+    // A tape of any browser is replayed in Chromium, which only its jobs have.
+    if (browserName !== 'chromium') return;
     const replay = (name: string) =>
       replayTape(tape as never, {
         url: originOf(servers[name]),
@@ -192,7 +229,6 @@ for (const adapter of [false, true]) {
       page,
       browserName,
     }) => {
-      test.skip(browserName === 'webkit', 'WebKit does not show the bug.');
       const call = await open(page, '/');
       const position = async () => (await call('scroll_map')).page.scrollTop;
       await page.waitForSelector('.promo');

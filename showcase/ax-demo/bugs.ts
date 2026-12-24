@@ -48,6 +48,38 @@ const shelf = async (page: Page) => ({
 const tab = (page: Page, name: string) =>
   page.locator('nav[aria-label="Main"] a', { hasText: name });
 
+type Place = { time: number; top: number };
+
+/**
+ * Where a product is on the screen, from the first frame that has it until
+ * nothing moves. The times count from that frame.
+ */
+const watch = (page: Page, name: string) =>
+  page.evaluate(
+    name =>
+      new Promise<Place[]>(done => {
+        const places: Place[] = [];
+        let began: number | undefined;
+        const look = () => {
+          const card = [...document.querySelectorAll('.card')].find(
+            item => item.querySelector('h2')!.textContent === name
+          );
+          const now = performance.now();
+          if (card) began ??= now;
+          const time = now - (began ?? now);
+          const top = card?.getBoundingClientRect().top;
+          if (top !== undefined && top !== places.at(-1)?.top)
+            places.push({ time, top });
+          // Longer than the offer of the week takes.
+          if (time < 1500 || time - places.at(-1)!.time < 500)
+            requestAnimationFrame(look);
+          else done(places);
+        };
+        look();
+      }),
+    name
+  );
+
 const scroll: Bug = {
   id: 'scroll',
   report:
@@ -71,12 +103,22 @@ const scroll: Bug = {
     await card.click();
     await page.waitForURL('**/products/*');
     await page.locator('main h1', { hasText: name }).waitFor();
+    // Going back ends the watch when that loads the document again.
+    const watching = watch(page, name).catch(() => null);
     await page.goBack();
     await card.waitFor();
+    const places = (await watching) ?? (await watch(page, name));
     if (!(await appears(page, 'text=Spring harvest week')))
       return 'The offer of the week is gone.';
-    const moved = Math.round((await settled(page, top)) - before);
-    return Math.abs(moved) > 4 ? `The list has moved by ${moved}px.` : null;
+    const moved = places.map(({ top }) => Math.round(top - before));
+    if (Math.abs(moved.at(-1)!) > 4)
+      return `The list has moved by ${moved.at(-1)}px.`;
+    // A list that finds its place late has moved before the eyes of the
+    // customer. A frame or two is what a browser needs to put it back.
+    const { time } = places[moved.findLastIndex(px => Math.abs(px) > 4) + 1]!;
+    return time > 100
+      ? `The list jumps to its place after ${Math.round(time)} ms.`
+      : null;
   },
 };
 
@@ -98,6 +140,19 @@ const overlay: Bug = {
     await page
       .locator('[role=status] >> text=is in your cart')
       .waitFor({ state: 'detached' });
+    const isCovered = await button.evaluate(el => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return [
+        [width / 2, height / 2],
+        [3, height / 2],
+        [width - 3, height / 2],
+        [width / 2, 3],
+        [width / 2, height - 3],
+      ].some(
+        ([x, y]) => !el.contains(document.elementFromPoint(left + x!, top + y!))
+      );
+    });
+    if (isCovered) return 'Something lies over "Place order".';
     const box = (await button.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     return (await appears(page, 'main h1:has-text("is on its way")'))

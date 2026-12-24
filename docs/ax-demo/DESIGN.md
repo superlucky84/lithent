@@ -73,11 +73,12 @@ axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 �
 - [x] **DC-6 (확정 2026-12-24): 데모 앱에서 찾은 lithent의 버그 둘은 측정 전에 고친다** (RQ-1, RQ-5). `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router`를 새로 발행한 뒤에 잰다.
   - _근거_: 어댑터가 AI에게 보여 주는 이름이 모두 `Anonymous`면 "Lithent 어댑터" 구성을 제대로 잰 것이 아니다. `aria-current="undefined"`는 앱 개발자가 실제로 겪는 버그다.
   - _이름_: HMR 변환이 감싼 컴포넌트에 내보낸 이름을 `displayName`으로 붙인다. `default`는 파일을 함께 적는다. 이유는 앱의 함수와 파일이고, lithent와 라우터의 프레임은 건너뛴다. 코어는 첫 프레임의 파일로 알아본다.
-  - _`undefined`_: 처음 그릴 때처럼 없는 prop으로 다룬다. 두 코어와 SSR이 같다. `src/utils/unsetProp.ts`가 요소를 그 prop이 없던 때로 돌린다. 없어진 prop을 먼저 지운다. `className`과 `class`는 같은 속성을 쓰기 때문이다.
-  - _함께 고친 것_: props에서 아예 빠져도 남아 있던 `className`, `htmlFor`, `checked`, `selected`, `indeterminate`, `innerHTML`, `defaultValue`, textarea의 `value`. 같은 함수를 지난다.
+  - _`undefined`_: 처음 그릴 때처럼 없는 prop으로 다룬다. 두 코어와 SSR이 같다. 두 코어가 함께 쓰는 `src/utils/updateProps.ts`가 없어진 prop을 먼저 지우고, 같은 것을 쓰는 남은 prop(`class`와 `className`, `checked`와 `defaultChecked`)을 다시 넣는다.
+  - _입력란_: `value`가 없어진 입력란은 한 번 비우고, 그 뒤로는 사용자가 쓴 글을 둔다. `<select>`는 고른 것이 없게 된다. `defaultValue`로 돌아가지 않는다. 화면에 있던 글이 사라졌다가 옛 값이 나타나면 앱이 쓰지 않은 값이 보내질 수 있다.
+  - _함께 고친 것_: props에서 아예 빠져도 남아 있던 `className`, `htmlFor`, `checked`, `selected`, `indeterminate`, `innerHTML`, `defaultValue`, `valueAsNumber`, textarea의 `value`. 스타일 하나가 `undefined`가 되면 지운다. concurrent에서 `border` 대신 `borderColor`를 쓰면 새 값까지 지우던 것도 고쳤다. SSR은 `className`과 `htmlFor`를 `class`와 `for`로 쓴다.
   - _바뀌는 동작_: `<input value={undefined}>`는 다시 그릴 때마다 비우지 않고 한 번만 비운다([라우터 설계](../router/DESIGN.md) DC-24). `null`과 `false`는 그대로다.
-  - _크기_: 기본 코어 4,859 → 4,892B(예산 4,900B). 처음 구현은 4,948B여서 이미 걸러진 값을 다시 비교하던 곳을 줄였다.
-  - _남은 차이_: SSR은 `aria-*`, `data-*`의 `false`를 빼고 클라이언트는 `"false"`로 쓴다. 전부터 있던 차이이고 hydration이 맞춘다. 여기서는 고치지 않는다.
+  - _크기_: 기본 코어 4,859 → 4,894B(예산 4,900B).
+  - _남은 차이_: `httpEquiv`, `acceptCharset`, `<option text>`는 속성 이름이 다르거나 없어서 되돌리지 못한다. `innerHTML` 옆에 함께 준 자식은 `innerHTML`이 없어져도 그리지 않는다. 둘 다 릴리스 노트에 적었다. SSR은 `aria-*`, `data-*`의 `false`를 빼고 클라이언트는 `"false"`로 쓴다. 전부터 있던 차이이고 hydration이 맞춘다.
   - _버린 대안_: 발행된 버전으로 먼저 재는 방법. 고친 뒤 다시 재야 한다.
   - _검증_: `src/tests/core-undefinedProps.test.tsx`(두 코어), SSR·hmr-parser·라우터의 단위 테스트, `e2e/ax-demo.spec.ts`가 데모 앱의 `recentRenews`를 본다.
 
@@ -98,6 +99,15 @@ axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 �
 - 측정할 도구 구성마다 달라지는 파일은 `setups/<구성>/`에 있다. `axtape`는 Lithent 어댑터가 없는 앱, `screenshots`는 axtape도 없는 앱이고, `app/`이 세 번째 구성이다.
 - 가짜 API는 Vite 개발 서버와 `vite preview`가 함께 쓰는 한 파일이고, 응답과 지연은 늘 같다.
 
+### 고친 것으로 세는 기준
+
+`bugs.ts`의 검사는 고객이 겪는 일로 정한다. AI에게는 알려 주지 않는다.
+
+- `scroll`: 돌아왔을 때 상품이 **처음부터** 제자리에 있어야 한다. `overflow-anchor: none`처럼 다른 곳을 보여 주다가 배너가 온 뒤에 튀어 돌아오는 것은 고친 것으로 세지 않는다. 고객이 신고한 "다 움직인다"가 그대로 남는다. 세 브라우저에서 제대로 고친 앱은 첫 프레임부터 제자리였고, 그런 앱은 250ms 가까이 다른 곳을 보였다. 기준은 100ms다.
+- `overlay`: 버튼의 가운데와 네 변의 가운데가 모두 눌려야 한다. 덮는 영역의 높이만 줄이면 아래쪽이 여전히 막힌다.
+- `blocker`: 확인 창이 뜨고, 머물면 고친 내용이 남고, 떠나면 가게로 간다. 막는 것을 없애면 세지 않는다.
+- `race`: 나중에 고른 분류의 상품이 남고, 그 뒤에 분류를 다시 바꿔도 된다.
+
 ## 4. 측정
 
 `showcase/ax-demo/measure/`의 `pnpm --filter lithent-ax-demo measure --model <모델>`이 버그 × 구성 × 반복만큼 AI를 돌린다. 이미 결과가 있는 실행은 건너뛰므로 멈췄다가 이어서 할 수 있다.
@@ -110,19 +120,27 @@ axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 �
 | `axtape`      | axtape가 있고 Lithent 어댑터는 없다     | 위의 것 + axtape MCP와 `axtape repro`                                |
 | `lithent`     | `app/` 그대로. 어댑터와 녹화기까지 있다 | 위와 같다                                                            |
 
-- 세 구성은 신고 문장, 부탁하는 말, 창 크기(1280×844), 모델, 예산, 시간 제한이 같다. axtape가 있는 구성에만 "axtape 도구가 있고 쓰는 법은 SKILL.md에 있다"는 문장이 붙는다.
+- 세 구성은 신고 문장, 부탁하는 말, 창 크기(1280×844), 모델, 생각하는 정도(`--effort`), 예산, 시간 제한이 같다. axtape가 있는 구성에만 "axtape 도구가 있고 쓰는 법은 SKILL.md에 있다"는 문장이 붙는다. 브라우저 앞에 사람이 없으므로, 사람을 기다리는 `axtape_wait_for_tape`는 뺀다.
 - 브라우저 도구는 `@playwright/mcp`에서 보고 누르는 것만 남긴다. 화면을 글로 읽거나 페이지에서 코드를 돌리는 도구(`snapshot`, `evaluate`, 콘솔, 네트워크)는 세 구성 모두에서 뺀다. 그러므로 `screenshots`는 "브라우저를 다루는 모든 방법"이 아니라 "화면만 보는 AI"의 결과이고, 결과 페이지에 그렇게 밝힌다.
 - `race`는 고객이 "Report a problem"을 누르고 신고한 경우다. 그때 앱이 저장한 파일을 구성마다 운영 빌드에서 미리 만들어 `reports/`에 넣는다. `screenshots`의 파일에는 주소와 시각만, `axtape`에는 테이프가, `lithent`에는 테이프와 라우터의 기록이 있다.
 
 ### 공정하게 재기
 
 - AI가 받는 폴더는 저장소 밖의 새 git 저장소다. 폴더 이름에도 버그나 구성의 이름이 없다. 파일 도구는 그 폴더 밖을 읽지 못하고, 명령은 검사·빌드·`axtape repro`만 된다. 사용자의 `CLAUDE.md`, 훅, 스킬, 다른 MCP 서버는 섞이지 않는다.
-- 판정은 AI가 남긴 `src/`에 원래의 서버와 설정 파일을 다시 씌워 운영 빌드로 만들고, `bugs.ts`의 검사로 한다. 서버의 응답을 빠르게 바꿔 피하는 것은 고친 것으로 세지 않는다.
+- 고칠 수 있는 곳은 `src/`뿐이다. `package.json`의 스크립트, Vite와 ESLint의 설정, `node_modules`는 이 컴퓨터에서 실행되는 코드라, 그것을 고칠 수 있으면 명령의 제한이 소용없다.
+- 환경 변수는 정해 둔 것만 넘긴다. 토큰이 들어 있을 수 있는 나머지는 보이지 않는다. 로그인에 더 필요한 것은 `--env 이름,이름`으로 준다.
+- 브라우저는 가게의 주소만 연다. 답이 모두 들어 있는 이 저장소는 웹에 공개돼 있다. 같은 이유로 앱의 README에 저장소 링크가 없고, 받은 패키지에서 `@axtape/core`의 `CHANGELOG.md`(이 가게의 버그 때문에 고친 것들)를 지운다.
+- 판정은 AI가 남긴 `src/`에 원래의 서버와 설정 파일을 다시 씌워 운영 빌드로 만들고, `bugs.ts`의 검사로 한다. 서버의 응답을 빠르게 바꿔 피하는 것은 고친 것으로 세지 않는다. 검사하던 브라우저나 서버가 죽으면 다시 검사하고, 세 번 그러면 그 실행을 버린다.
 - 같은 반복의 세 구성을 이어서 돌려, 느린 시간대가 한 구성에 몰리지 않게 한다.
-- 시간이나 예산이 다 된 실행은 그대로 결과에 넣는다. AI 서비스의 오류로 끝난 실행은 도구와 상관없으므로 세지 않고 다시 돌린다.
-- 모델, 도구, 패키지의 버전이나 제한이 앞의 결과와 다르면 이어서 돌리지 않는다.
+- 시간이나 예산이 다 된 실행, 대화가 너무 길어지거나 그림이 너무 커서 끝난 실행은 그대로 결과에 넣는다. 도구가 다르면 그렇게 될 가능성도 다르기 때문이다.
+- AI 서비스의 오류(사용 한도, 로그인, 서버 오류)나 도구 서버가 뜨지 않은 실행은 세지 않고 다시 돌린다. 버린 실행도 이유와 비용을 `results.json`의 `discarded`에 남겨, 무엇을 뺐는지 볼 수 있게 한다.
+- 모델, 생각하는 정도, 도구·브라우저·Node·패키지의 버전, 제한, 그리고 AI가 받는 모든 것과 검사의 해시(`tasks`)가 앞의 결과와 다르면 이어서 돌리지 않는다. `opus` 같은 이름이 가리키는 모델은 실행마다 적고, 앞과 다르면 그 실행을 버린다.
+- Ctrl-C로 멈추면 AI, 개발 서버, 브라우저를 모두 끝내고 임시 폴더를 지운다. AI는 자기 프로세스 그룹에 있어서, 그냥 두면 계속 돌며 비용이 든다.
 
 ### 확인한 것 (2026-12-24)
 
-- 가짜 에이전트(`measure/fake-agent.ts`)로 고침, 서버만 고침, 빌드가 깨짐, 시간 초과, 서비스 오류, 이어서 하기를 `e2e/ax-demo-measure.spec.ts`가 확인한다.
-- 실제 `claude` 프로그램 2.1.357을 이 컴퓨터 안의 가짜 API에 붙여, AI 사용량 없이 위의 제한을 확인했다. 심어 둔 사용자 설정이 요청에 들어가지 않았고, 폴더 밖 읽기와 다른 명령은 거절됐고, 뺀 도구는 보이지 않았다.
+- 가짜 에이전트(`measure/fake-agent.ts`)로 고침, 서버만 고침, 빌드가 깨짐, 시간·예산·문맥 초과, 서비스와 도구 서버의 오류, 검사 중에 죽은 브라우저, 멈추기, 이어서 하기를 `e2e/ax-demo-measure.spec.ts`가 확인한다.
+- 실제 `claude` 프로그램 2.1.358을 이 컴퓨터 안의 가짜 API에 붙여, AI 사용량 없이 위의 제한을 확인했다.
+  - 되는 것: 폴더 안 읽기, `src/`의 새 파일과 수정, `npm run type-check`·`lint`, `axtape repro`(`REPRODUCED`), 가게 열기와 스크린샷, axtape가 그 탭을 보는 것.
+  - 거절된 것: 폴더 밖 읽기와 쓰기, `package.json`·`vite.config.ts`·`eslint.config.js`·`node_modules` 쓰기, 새 `postcss.config.js`, `env`, 허용된 명령 뒤에 붙인 다른 명령과 출력 돌리기, GitHub와 다른 주소 열기, 개발 서버의 `/@fs/`로 폴더 밖 읽기.
+  - 문맥 초과와 큰 그림은 `terminal_reason`이 `prompt_too_long`과 `image_error`이고, 로그인과 잔액 오류는 `api_error`다. 이 값으로 나눈다.

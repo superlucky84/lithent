@@ -1,6 +1,6 @@
 # Leaf & Cup
 
-A small tea shop made with [Lithent](https://github.com/superlucky84/lithent) and `@lithent/router`.
+A small tea shop made with Lithent and `@lithent/router`.
 
 ```bash
 npm install

@@ -1,17 +1,29 @@
-import { constants } from 'node:fs';
+import { constants, readdirSync } from 'node:fs';
 import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { Browser } from 'playwright-core';
+import { chromium } from 'playwright-core';
+import type { Page } from 'playwright-core';
 import { viewport } from '../bugs.ts';
 import type { Bug } from '../bugs.ts';
 import { appDir, setupOf } from '../variants.ts';
 import type { Setup } from '../variants.ts';
 import { must, run, serve } from './processes.ts';
+import { RunFailure } from './results.ts';
 
 /** `install`: from npm, as a user gets the app. `link`: those of this repository. */
 export type Packages = 'install' | 'link';
 
 const LEFT_OUT = new Set(['node_modules', 'dist', 'reports']);
+
+/** Every file that goes along from the app, or from a folder that replaces a part of it. */
+export const filesOfApp = (folder: string): string[] =>
+  readdirSync(folder, { withFileTypes: true })
+    .filter(entry => !LEFT_OUT.has(entry.name))
+    .flatMap(entry => {
+      const path = join(folder, entry.name);
+      return entry.isDirectory() ? filesOfApp(path) : [path];
+    })
+    .sort();
 
 /**
  * Copies the app for one set of tools. Nothing of this folder besides the app
@@ -43,7 +55,13 @@ export const prepare = async (
   await copyApp(setup, dir);
   if (packages === 'link')
     await symlink(join(appDir, 'node_modules'), join(dir, 'node_modules'));
-  else await must('npm', ['install', '--no-audit', '--no-fund'], dir);
+  else {
+    await must('npm', ['install', '--no-audit', '--no-fund'], dir);
+    // It describes bugs of this shop that axtape was improved for.
+    await rm(join(dir, 'node_modules/@axtape/core/CHANGELOG.md'), {
+      force: true,
+    });
+  }
 };
 
 const git = (dir: string, ...args: string[]) =>
@@ -75,28 +93,33 @@ export const changesIn = async (dir: string) => {
   return git(dir, 'diff', '--cached');
 };
 
-const visit = async <T>(
-  browser: Browser,
-  act: (page: import('playwright-core').Page) => Promise<T>
-) => {
-  const page = await browser.newPage({ viewport });
-  page.setDefaultTimeout(5000);
+/** Opens a page in a browser of its own, so that one that ends takes no other along. */
+const visit = async <T>(chrome: string, act: (page: Page) => Promise<T>) => {
+  const browser = await chromium.launch({
+    executablePath: chrome,
+    // The measurement cleans up more than the browser when it is stopped.
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
+  });
   try {
+    const page = await browser.newPage({ viewport });
+    page.setDefaultTimeout(5000);
     return await act(page);
   } finally {
-    await page.close();
+    await browser.close();
   }
 };
 
 const build = (dir: string) => run('npm', ['run', 'build'], dir);
 
 /** Leaves the report of the customer in `reports/`, made with a production build. */
-export const leaveReport = async (bug: Bug, dir: string, browser: Browser) => {
+export const leaveReport = async (bug: Bug, dir: string, chrome: string) => {
   if (!bug.leaveReport) return;
   await must('npm', ['run', 'build'], dir);
   const site = await serve(dir, 'preview');
   try {
-    await visit(browser, page => bug.leaveReport!(page, site.origin));
+    await visit(chrome, page => bug.leaveReport!(page, site.origin));
   } finally {
     await site.stop();
     await rm(join(dir, 'dist'), { recursive: true });
@@ -104,8 +127,8 @@ export const leaveReport = async (bug: Bug, dir: string, browser: Browser) => {
 };
 
 /** Loads the page once, so that Vite does not reload it under the agent. */
-export const warmUp = (origin: string, browser: Browser) =>
-  visit(browser, async page => {
+export const warmUp = (origin: string, chrome: string) =>
+  visit(chrome, async page => {
     await page.goto(origin);
     await page.waitForSelector('.promo');
     await page.waitForTimeout(500);
@@ -121,7 +144,7 @@ export const judge = async (
   bug: Bug,
   setup: Setup,
   dir: string,
-  browser: Browser
+  chrome: string
 ): Promise<Verdict> => {
   const original = `${dir}-original`;
   await copyApp(setup, original);
@@ -140,13 +163,28 @@ export const judge = async (
   const built = await build(dir);
   if (!built.ok)
     return { fixed: false, reason: `It does not build.\n${built.output}` };
-  const site = await serve(dir, 'preview');
-  try {
-    const reason = await visit(browser, page =>
-      bug.check(page, site.origin).catch((error: Error) => error.message)
-    );
-    return { fixed: reason === null, reason };
-  } finally {
-    await site.stop();
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const site = await serve(dir, 'preview');
+    try {
+      const { reason, isSound } = await visit(chrome, async page => {
+        let hasCrashed = false;
+        page.once('crash', () => (hasCrashed = true));
+        const reason = await bug
+          .check(page, site.origin)
+          .catch((error: Error) => error.message);
+        const isSound =
+          !hasCrashed &&
+          site.isRunning() &&
+          page.context().browser()!.isConnected();
+        return { reason, isSound };
+      });
+      // A browser or a server that ended says nothing about the bug.
+      if (reason === null || isSound) return { fixed: reason === null, reason };
+    } finally {
+      await site.stop();
+    }
   }
+  throw new RunFailure(
+    'The browser or the server ended three times during the check.'
+  );
 };

@@ -195,11 +195,74 @@ Files:
 - `ssr/src/renderToString.ts` (modified)
 - `ssr/src/tests/renderToString.test.tsx` (modified)
 
+## Phase 4b — 첫 PR의 리뷰와 수정: done
+
+Refs: RQ-1, RQ-5, RQ-7, DC-1, DC-2, DC-6
+
+- 시작 조건: Phase 4a. 사용자가 PR 전에 리뷰를 먼저 하고 지적을 모두 고치기로 했다(2026-12-24).
+- [x] 코어·SSR·라우터·hmr-parser와, 데모 앱·측정 도구를 둘로 나눠 읽기 전용으로 리뷰했다.
+- [x] prop을 넣고 지우는 코드를 두 코어가 함께 쓰는 `src/utils/updateProps.ts`로 모으고, 없어진 `value`가 `defaultValue`로 돌아가던 것을 비우도록 고쳤다(DC-6).
+- [x] 라우터의 나머지 컴포넌트와 이름 없는 default export도 이름을 갖는다.
+- [x] Firefox와 WebKit에서 실패했을 E2E 두 곳(건너뛴 테스트의 뒷정리, Chromium으로만 되는 재생)을 고쳤다. WebKit에서 건너뛰던 `scroll` 테스트는 이제 통과해 건너뛰지 않는다.
+- [x] 측정 도구: 멈추면 모두 끝내기, `src/`만 고치기, 정해 둔 환경 변수만 넘기기, 가게만 여는 브라우저, 도구 서버가 뜬 것을 확인하기, 버린 실행 남기기, 결과를 차례로 쓰기, 죽은 브라우저를 실패로 세지 않기(설계 4장).
+- [x] 검사: 튀어 돌아오는 목록과 버튼의 일부만 여는 수정은 고친 것으로 세지 않는다(설계 3장).
+- [x] 앱: "Place order"를 빠르게 두 번 눌러도 주문은 하나다.
+- 기본 테스트: 고친 동작마다 그것을 잡는 테스트. 실제 `claude` 프로그램의 제한은 가짜 API로 손으로 확인한다(설계 4장).
+- 끝 조건: 두 코어의 전체 테스트와 세 브라우저의 데모 테스트가 통과한다.
+- [x] 기본 코어 731개, concurrent 468개, 라우터 408개씩, 위성 패키지(두 코어)와 도구 테스트가 통과한다. Chromium E2E는 210개가 통과하고 2개는 전부터 건너뛰던 것이다. 데모와 녹화기의 E2E는 Firefox와 WebKit에서도 통과한다. 측정 도구를 지키는 코드 다섯 곳을 되돌리면 테스트가 실패한다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `docs/element/DESIGN.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `e2e/ax-demo-measure.spec.ts` (modified)
+- `e2e/ax-demo.spec.ts` (modified)
+- `lithentConcurrent/package.json` (modified)
+- `lithentConcurrent/src/render.ts` (modified)
+- `package.json` (modified)
+- `packages/hmrParser/package.json` (modified)
+- `packages/hmrParser/src/strings.ts` (modified)
+- `packages/hmrParser/src/tests/bootstrap.test.ts` (modified)
+- `packages/hmrParser/src/transform/componentRegister.ts` (modified)
+- `packages/hmrParser/src/utils/ast/componentCollector.ts` (modified)
+- `packages/lithentVite/package.json` (modified)
+- `packages/lithentVite/src/agentMcp.ts` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/src/axtape.tsx` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/tests/axtape.test.tsx` (modified)
+- `showcase/ax-demo/app/README.md` (modified)
+- `showcase/ax-demo/app/server/api.ts` (modified)
+- `showcase/ax-demo/app/src/data/catalog.ts` (modified)
+- `showcase/ax-demo/app/src/routes/cart.tsx` (modified)
+- `showcase/ax-demo/bugs.ts` (modified)
+- `showcase/ax-demo/fixes/race/src/data/catalog.ts` (modified)
+- `showcase/ax-demo/measure/agent.ts` (modified)
+- `showcase/ax-demo/measure/fake-agent.ts` (modified)
+- `showcase/ax-demo/measure/processes.ts` (modified)
+- `showcase/ax-demo/measure/results.ts` (modified)
+- `showcase/ax-demo/measure/run.ts` (modified)
+- `showcase/ax-demo/measure/workspace.ts` (modified)
+- `showcase/ax-demo/setups/screenshots/README.md` (modified)
+- `src/hook/internal/unmount.ts` (modified)
+- `src/render.ts` (modified)
+- `src/tests/core-undefinedProps.test.tsx` (modified)
+- `src/utils/predicator.ts` (modified)
+- `src/utils/unsetProp.ts` (deleted)
+- `src/utils/updateProps.ts` (added)
+- `ssr/src/helper/index.ts` (modified)
+- `ssr/src/renderToString.ts` (modified)
+- `ssr/src/tests/renderToString.test.tsx` (modified)
+
 ## Phase 5 — 측정
 
 Refs: RQ-5, DC-1, DC-3
 
-- 시작 조건: Phase 4. axtape의 수정이 npm에 발행됐고, 사용자가 예상 사용량을 보고 승인했다.
+- 시작 조건: Phase 4b. axtape와 고친 lithent 패키지가 npm에 발행됐고(DC-6), 앱의 버전을 올렸고, 사용자가 예상 사용량을 보고 승인했다.
 - [ ] 버그 네 개 × 구성 세 개 × 5번 이상. 모델·버전·날짜와 함께 `results.json`에 남긴다.
 - 끝 조건: 빠진 실행이 없고, 실패한 실행도 그대로 실린다.
 
@@ -230,8 +293,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–4a, 설계 결정 DC-1–DC-6.
-- **다음 순서**: 하나씩 사용자의 승인을 받는다. (1) 이 브랜치의 첫 PR(앱, 측정 도구, 고친 lithent)·병합. (2) `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router` 발행과 앱의 버전 올리기. (3) Phase 5의 AI 사용량을 알리고 승인받아 측정. 결과 페이지는 둘째 PR이다.
+- **완료**: Phase 0–4b, 설계 결정 DC-1–DC-6.
+- **다음 순서**: (1) 첫 PR(앱, 측정 도구, 고친 lithent)을 만들고 CI가 통과하면 병합한다. (2) `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router`를 발행한다. 여기까지 사용자가 승인했다(2026-12-24). (3) 앱의 버전을 올리고, Phase 5의 AI 사용량을 알리고 따로 승인받아 측정한다. 결과 페이지는 둘째 PR이다.
 - **막힌 것**: 없음.
 - **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 둘은 고치지 않았다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).

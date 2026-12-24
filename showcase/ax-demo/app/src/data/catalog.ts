@@ -2,7 +2,7 @@ import { store } from 'lithent/helper';
 import { getJson } from '@/data/api';
 import type { Product } from '@/data/types';
 
-/** The products on the shelf. The home page and the header read them. */
+/** The products on the shelf. The home page reads them. */
 export const catalogStore = store<{ products: Product[] }>({ products: [] });
 
 const catalog = catalogStore();

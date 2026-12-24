@@ -8,11 +8,18 @@ import { formatPrice } from '@/data/format';
 export default mount(renew => {
   const cart = cartStore(renew);
   let order: { number: number } | null = null;
+  let isSending = false;
 
   const checkout = async () => {
-    order = await sendJson<{ number: number }>('POST', '/api/orders', {
-      items: cart.lines.map(({ product, count }) => [product.id, count]),
-    });
+    if (isSending) return;
+    isSending = true;
+    try {
+      order = await sendJson<{ number: number }>('POST', '/api/orders', {
+        items: cart.lines.map(({ product, count }) => [product.id, count]),
+      });
+    } finally {
+      isSending = false;
+    }
     emptyCart();
     renew();
   };
