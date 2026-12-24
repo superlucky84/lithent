@@ -259,13 +259,25 @@ Files:
 - `ssr/src/renderToString.ts` (modified)
 - `ssr/src/tests/renderToString.test.tsx` (modified)
 
-## Phase 5 — 측정
+## Phase 5 — 측정: done
 
 Refs: RQ-5, DC-1, DC-3
 
 - 시작 조건: Phase 4b. axtape와 고친 lithent 패키지가 npm에 발행됐고(DC-6), 앱의 버전을 올렸고, 사용자가 예상 사용량을 보고 승인했다.
-- [ ] 버그 네 개 × 구성 세 개 × 5번 이상. 모델·버전·날짜와 함께 `results.json`에 남긴다.
+- [x] 사용량을 어림하는 시험 측정 3회를 했고, 거기서 드러난 대로 셸에서 되는 명령을 AI에게 알려 주게 했다(설계 4장).
+- [x] 버그 네 개 × 구성 세 개 × 5번. 모델·버전·날짜와 함께 `results.json`에 남긴다. 2026-12-24에 Sonnet 5.6으로 60회를 돌렸고 $10.65가 들었다.
 - 끝 조건: 빠진 실행이 없고, 실패한 실행도 그대로 실린다.
+- [x] 60회가 모두 있고 버린 실행은 없다. 세 구성 모두 20번 중 20번 고쳤다(설계 4장).
+
+Files:
+
+- `RELEASING.md` (modified)
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `pnpm-lock.yaml` (modified)
+- `showcase/ax-demo/app/package.json` (modified)
+- `showcase/ax-demo/measure/agent.ts` (modified)
+- `showcase/ax-demo/results/results.json` (added)
 
 ## Phase 6 — 결과 페이지와 안내
 
@@ -294,9 +306,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–4b, 설계 결정 DC-1–DC-6. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
-- **시험 측정**: 3회를 마쳤다(2026-12-24, 합계 $0.91, 설계 4장). 60회는 $18 안팎으로 어림한다.
-- **다음 순서**: (1) Phase 5의 60회를 사용자에게 승인받아 돌린다. (2) 결과 페이지까지 둘째 PR로 만든다.
+- **완료**: Phase 0–5, 설계 결정 DC-1–DC-6. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
+- **다음 순서**: (1) 다른 모델로도 잴지 사용자가 정한다. (2) Phase 6의 결과 페이지부터 둘째 PR로 만든다.
 - **막힌 것**: 없음.
 - **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 둘은 고치지 않았다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `0d7f135`에서 다시 시작).
