@@ -20,11 +20,17 @@ import {
   componentRouter,
 } from './components';
 import { currentContext } from './context';
+import { RouterAgent } from './agent';
+import { RouterDevtools } from './devtools';
 import { inspectFetchers } from './fetcher';
+import { Form } from './form';
+import { Links, Meta } from './head';
 import type { Location } from './history';
 import { createPath } from './path';
 import { routerInternals } from './router';
 import type { Router, RouterInternals } from './router';
+import { Scripts } from './scripts';
+import { ScrollRestoration } from './scroll';
 
 export interface LithentRenewRecord {
   t: number;
@@ -399,6 +405,13 @@ const routerComponents = new Map<unknown, string>([
   [Outlet, 'Outlet'],
   [Link, 'Link'],
   [NavLink, 'NavLink'],
+  [Form, 'Form'],
+  [Meta, 'Meta'],
+  [Links, 'Links'],
+  [Scripts, 'Scripts'],
+  [ScrollRestoration, 'ScrollRestoration'],
+  [RouterAgent, 'RouterAgent'],
+  [RouterDevtools, 'RouterDevtools'],
 ]);
 
 const resolvedNames = new WeakMap<ComponentInfo, string>();

@@ -10,6 +10,7 @@ import {
   render,
   useRenew,
 } from 'lithent';
+import type { WDom } from 'lithent';
 import {
   AgentScope,
   createAgentBridge,
@@ -18,9 +19,13 @@ import {
 } from 'lithent/agent';
 import type { AgentBridge } from 'lithent/agent';
 import {
+  Form,
+  Links,
+  Meta,
   NavLink,
   Outlet,
   RouterProvider,
+  Scripts,
   ScrollRestoration,
   createMemoryRouter,
   useBlocker,
@@ -29,7 +34,8 @@ import {
 } from '../index';
 import type { Blocker } from '../blocker';
 import { routerInternals } from '../router';
-import { connectRouterAgent } from '../agent';
+import { RouterAgent, connectRouterAgent } from '../agent';
+import { RouterDevtools } from '../devtools';
 import {
   LithentAxtape,
   connectLithentAxtape,
@@ -207,6 +213,56 @@ describe('@lithent/router/axtape (#182)', () => {
       expect.arrayContaining(['RouterProvider', 'NavLink'])
     );
     expect(names).not.toContain('Anonymous');
+  });
+
+  it('names every other component of the router as well', async () => {
+    const Page = mount(() => {
+      const fetcher = useFetcher();
+      return () =>
+        h(
+          'main',
+          {},
+          h(Meta, {}),
+          h(Links, {}),
+          h(Scripts, {}),
+          h(ScrollRestoration, {}),
+          h(Form, { action: '/' }),
+          h(fetcher.Form, { action: '/' }),
+          h(RouterDevtools, {}),
+          h(RouterAgent, {})
+        );
+    });
+    const router = createMemoryRouter([{ path: '/', Component: Page }]);
+    const conn = connectLithentAxtape({ router, autoRegister: false });
+    cleanups.push(() => {
+      conn.dispose();
+      router.dispose();
+    });
+    const page = h(RouterProvider, { router });
+    mountDom(page);
+    await nextTick();
+
+    const redraw = (node: WDom) => {
+      (node.children ?? []).forEach(redraw);
+      if (node.compKey) lithentCore.componentMap.get(node.compKey)?.up();
+    };
+    redraw(page as WDom);
+    await nextTick();
+    const names = conn.adapter
+      .captureTurnTrace()
+      .recentRenews.map(renew => renew.component);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Meta',
+        'Links',
+        'Scripts',
+        'ScrollRestoration',
+        'Form',
+        'FetcherForm',
+        'RouterDevtools',
+        'RouterAgent',
+      ])
+    );
   });
 
   it('waitForStable awaits async navigation, in-flight fetchers, blocker.proceed(), viewTransition (coexisting with useViewTransitionState), and ScrollRestoration', async () => {

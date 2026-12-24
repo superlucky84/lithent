@@ -87,7 +87,7 @@ const __lithentSafeInvalidate = (reason, name = '') => {
   console.warn('[Lithent HMR] invalidating boundary:', reason);
   import.meta.hot?.invalidate(reason);
 };
-const __lithentWrapComponent = (name, implementation) => {
+const __lithentWrapComponent = (name, implementation, label = name) => {
   // Production/SSR builds retain the original component and never register hooks.
   if (!import.meta.hot) return implementation;
   let entry = __lithentModuleHotStore[name];
@@ -121,12 +121,12 @@ const __lithentWrapComponent = (name, implementation) => {
       const implementation = entry.implementation;
       return implementation(props, children);
     };
-    // What a tool calls it: the function that mount() returns has no name.
-    entry.component.displayName = implementation.displayName ||
-      (name === 'default' ? 'default (' + __lithentModuleUrl.pathname + ')' : name);
     __lithentModuleHotStore[name] = entry;
   }
   entry.implementation = implementation;
+  // What a tool calls it: the function that mount() returns has no name.
+  entry.component.displayName = implementation.displayName || (label === 'default'
+    ? 'default (' + __lithentModuleUrl.pathname + ')' : label);
   __lithentCurrentComponents[name] = entry;
   return entry.component;
 };
