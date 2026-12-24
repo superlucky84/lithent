@@ -158,6 +158,38 @@ Files:
 - `showcase/ax-demo/tsconfig.json` (modified)
 - `showcase/ax-demo/variants.ts` (modified)
 
+## Phase 4a — 측정 전에 고치는 lithent 버그: done
+
+Refs: RQ-1, RQ-5, DC-6
+
+- 시작 조건: Phase 4, DC-6이 정해졌다.
+- [x] 다시 그릴 때 `undefined`가 된 prop과 빠진 prop을 없던 때로 돌린다. 두 코어와 SSR.
+- [x] 다시 그리기 기록에 컴포넌트 이름과 앱의 함수·파일이 나온다. `@lithent/hmr-parser`와 `@lithent/router/axtape`.
+- 기본 테스트: 두 코어의 단위 테스트, 데모 앱의 E2E.
+- 끝 조건: 두 코어의 전체 테스트가 통과하고 크기 예산을 지킨다.
+- [x] 단위 테스트가 두 코어에서 모두 통과한다(기본 코어 715개, concurrent 456개, 라우터 407개씩). Chromium E2E는 설정대로 `workers: 1`에서 두 코어 198개가 통과한다. axtape는 `feat/race-replay`의 빌드를 썼다. 개발 서버 하나를 함께 쓰므로 `--workers`를 늘리면 HMR 테스트가 다른 테스트의 페이지를 새로고침한다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `docs/ax-runtime/DESIGN.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `e2e/ax-demo.spec.ts` (modified)
+- `lithentConcurrent/src/render.ts` (modified)
+- `packages/hmrParser/src/strings.ts` (modified)
+- `packages/hmrParser/src/tests/bootstrap.test.ts` (modified)
+- `packages/router/src/axtape.tsx` (modified)
+- `packages/router/src/tests/axtape.test.tsx` (modified)
+- `src/render.ts` (modified)
+- `src/tests/core-inputValue.test.tsx` (modified)
+- `src/tests/core-undefinedProps.test.tsx` (added)
+- `src/utils/index.ts` (modified)
+- `src/utils/unsetProp.ts` (added)
+- `ssr/src/renderToString.ts` (modified)
+- `ssr/src/tests/renderToString.test.tsx` (modified)
+
 ## Phase 5 — 측정
 
 Refs: RQ-5, DC-1, DC-3
@@ -193,8 +225,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–4, 설계 결정 DC-1–DC-5.
-- **다음 순서**: 사용자에게 셋을 묻는다. (1) 설계 1장의 `TBD` 넷을 어디까지 고칠지, (2) axtape `feat/race-replay`의 PR·병합·발행, (3) Phase 5의 AI 사용량. axtape(와 고친 lithent 패키지)를 발행하고 버전을 올린 뒤에 잰다.
+- **완료**: Phase 0–4a, 설계 결정 DC-1–DC-6.
+- **다음 순서**: 하나씩 사용자의 승인을 받는다. (1) axtape `feat/race-replay`의 PR·병합·발행. (2) 이 브랜치의 첫 PR(앱, 측정 도구, 고친 lithent)·병합. `showcase/ax-demo/app/package.json`과 루트의 `@axtape/core`를 새 버전으로 올려야 CI가 통과한다. (3) `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router` 발행과 앱의 버전 올리기. (4) Phase 5의 AI 사용량을 알리고 승인받아 측정. 결과 페이지는 둘째 PR이다.
 - **막힌 것**: 없음.
-- **만들다 찾은 것**: 설계 1장의 표에서 `TBD`인 넷. 어떻게 할지 사용자에게 묻는다.
+- **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 둘은 고치지 않았다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).

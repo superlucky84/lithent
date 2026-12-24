@@ -31,10 +31,12 @@
 | `act_and_trace`로 메뉴를 누르면 확인 창이 떠서 `blocker` 버그가 없는 것처럼 보인다                                 | `el.click()`은 입력란의 포커스를 옮기지 않는다                                                                                                                                 | axtape 수정 |
 | 글자만 바뀌는 클릭이 `DEAD_CLICK`으로 나온다                                                                       | 텍스트 노드의 변화를 세다가 오류가 난다                                                                                                                                        | axtape 수정 |
 | 신고 테이프를 재생하면 고친 앱에서도 `REPRODUCED`가 나온다                                                         | 운영 녹화기의 선택자 `a.chip`에 맞는 첫 요소를 누른다. "Tea" 대신 "Everything"을 눌렀다                                                                                        | axtape 수정 |
-| 다시 그리기 기록이 `Anonymous`와 잘린 주소뿐이다                                                                   | `mount(renew => …)`의 함수에는 이름이 없다. `@lithent/lithent-vite`는 이름을 알지만 감싼 컴포넌트에 붙이지 않는다. 이유를 찾는 쪽은 Vite가 묶은 lithent 파일을 건너뛰지 못한다 | `TBD`       |
-| 다시 그릴 때 속성 값이 `undefined`가 되면 `aria-current="undefined"`가 남는다. 처음 그릴 때는 속성을 만들지 않는다 | lithent 코어가 바뀐 값을 그대로 `setAttribute`에 넘긴다. 앱은 `'false'`를 써서 피했다                                                                                          | `TBD`       |
-| 390px 화면에서 axtape의 떠 있는 버튼 줄이 아래 탭 메뉴를 덮는다                                                    | 버튼 줄이 화면 아래에 고정되어 있다. 개발 서버는 넓은 창으로 본다                                                                                                              | `TBD`       |
-| `layout_audit`가 스크롤하면 드러날 상품 카드도 `CLICK_OCCLUDED`로 알린다                                           | 고정된 탭 메뉴 뒤에 잠시 놓인 것과 늘 가려진 것을 구별하지 않는다                                                                                                              | `TBD`       |
+| 다시 그리기 기록이 `Anonymous`와 잘린 주소뿐이다                                                                   | `mount(renew => …)`의 함수에는 이름이 없다. `@lithent/lithent-vite`는 이름을 알지만 감싼 컴포넌트에 붙이지 않는다. 이유를 찾는 쪽은 Vite가 묶은 lithent 파일을 건너뛰지 못한다 | DC-6        |
+| 다시 그릴 때 속성 값이 `undefined`가 되면 `aria-current="undefined"`가 남는다. 처음 그릴 때는 속성을 만들지 않는다 | lithent 코어가 바뀐 값을 그대로 `setAttribute`에 넘긴다. 앱은 `'false'`를 써서 피했다                                                                                          | DC-6        |
+| 390px 화면에서 axtape의 떠 있는 버튼 줄이 아래 탭 메뉴를 덮는다                                                    | 버튼 줄이 화면 아래에 고정되어 있다. 개발 서버는 넓은 창으로 본다                                                                                                              | 기록만      |
+| `layout_audit`가 스크롤하면 드러날 상품 카드도 `CLICK_OCCLUDED`로 알린다                                           | 고정된 탭 메뉴 뒤에 잠시 놓인 것과 늘 가려진 것을 구별하지 않는다                                                                                                              | 기록만      |
+
+axtape의 버튼 줄과 `layout_audit`는 이번에 고치지 않고 적어만 둔다. 측정에 영향을 주면 결과에 함께 적는다.
 
 막힌 이동은 진짜 클릭이면 입력란의 안내 글이 사라지므로 `DEAD_CLICK`이 아니다. 어댑터가 없으면 "주소가 그대로"까지만 알 수 있고, 어댑터가 있으면 테이프에 `blockers`가 남는다.
 
@@ -63,9 +65,21 @@
   - _Send to Agent_: 개발 서버에 axtape를 붙이면 바로 된다. 자동으로 잴 수 없어 수동으로 확인한다.
   - _버린 대안_: 네 장면을 한 PR에 넣는 방법. 첫 결과가 늦어지고 PR이 커진다.
 - [x] **DC-5 (확정 2026-12-24): 결과 페이지만 GitHub Pages에 올리고, 앱은 로컬에서 돌린다** (RQ-5). [widget-compare](../widget-compare/DESIGN.md)처럼 문서 사이트와 함께 배포한다. 비교표, 측정 조건, 버그마다 도구가 돌려준 결과를 싣는다.
+
   - _근거_: axtape 도구는 개발 서버에서만 되므로, 앱을 공개해도 방문자는 버그만 보고 도구는 써 볼 수 없다. Pages에는 서버가 없어 응답을 서비스 워커로 흉내 내야 하는데, 그 응답은 `repro`와 내보낸 테스트가 가로채지 못한다(2026-12-24 Chromium에서 확인).
   - _버린 대안_: 앱까지 공개하는 방법, README에만 적는 방법.
   - _검증_: E2E가 빌드된 결과 페이지를 열어 결과 파일의 숫자와 같은지 본다.
+
+- [x] **DC-6 (확정 2026-12-24): 데모 앱에서 찾은 lithent의 버그 둘은 측정 전에 고친다** (RQ-1, RQ-5). `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router`를 새로 발행한 뒤에 잰다.
+  - _근거_: 어댑터가 AI에게 보여 주는 이름이 모두 `Anonymous`면 "Lithent 어댑터" 구성을 제대로 잰 것이 아니다. `aria-current="undefined"`는 앱 개발자가 실제로 겪는 버그다.
+  - _이름_: HMR 변환이 감싼 컴포넌트에 내보낸 이름을 `displayName`으로 붙인다. `default`는 파일을 함께 적는다. 이유는 앱의 함수와 파일이고, lithent와 라우터의 프레임은 건너뛴다. 코어는 첫 프레임의 파일로 알아본다.
+  - _`undefined`_: 처음 그릴 때처럼 없는 prop으로 다룬다. 두 코어와 SSR이 같다. `src/utils/unsetProp.ts`가 요소를 그 prop이 없던 때로 돌린다. 없어진 prop을 먼저 지운다. `className`과 `class`는 같은 속성을 쓰기 때문이다.
+  - _함께 고친 것_: props에서 아예 빠져도 남아 있던 `className`, `htmlFor`, `checked`, `selected`, `indeterminate`, `innerHTML`, `defaultValue`, textarea의 `value`. 같은 함수를 지난다.
+  - _바뀌는 동작_: `<input value={undefined}>`는 다시 그릴 때마다 비우지 않고 한 번만 비운다([라우터 설계](../router/DESIGN.md) DC-24). `null`과 `false`는 그대로다.
+  - _크기_: 기본 코어 4,859 → 4,892B(예산 4,900B). 처음 구현은 4,948B여서 이미 걸러진 값을 다시 비교하던 곳을 줄였다.
+  - _남은 차이_: SSR은 `aria-*`, `data-*`의 `false`를 빼고 클라이언트는 `"false"`로 쓴다. 전부터 있던 차이이고 hydration이 맞춘다. 여기서는 고치지 않는다.
+  - _버린 대안_: 발행된 버전으로 먼저 재는 방법. 고친 뒤 다시 재야 한다.
+  - _검증_: `src/tests/core-undefinedProps.test.tsx`(두 코어), SSR·hmr-parser·라우터의 단위 테스트, `e2e/ax-demo.spec.ts`가 데모 앱의 `recentRenews`를 본다.
 
 ## 3. 앱
 

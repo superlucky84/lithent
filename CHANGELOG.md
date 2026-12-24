@@ -2,10 +2,35 @@
 
 ## Unreleased
 
-### lithent (with its next release)
+### lithent and lithent-concurrent (with their next releases)
 
+- **A prop that becomes `undefined` is removed.** A redraw used to write the
+  text: `aria-current="undefined"`, `href="undefined"`, `title="undefined"`.
+  Now the element is as if the prop were not there, which is how the first
+  render has always read `undefined`. `null` and `false` are unchanged.
+- A prop that is left out on a redraw is undone where the element used to keep
+  it: `className`, `htmlFor`, `checked`, `selected`, `indeterminate`,
+  `innerHTML`, `defaultValue` and the `value` of a `<textarea>`.
+- `<input value={undefined}>` empties the input once, like an input whose
+  `value` prop is gone, and then keeps what the user types. It used to be
+  emptied on every redraw.
+- `lithent/ssr` leaves out a prop that is `undefined` too.
 - The bundled skill (`dist/skills/lithent`) covers `@lithent/router/recorder`
   and race replay.
+
+### @lithent/hmr-parser and @lithent/lithent-vite (with their next releases)
+
+- In development, a component has the name of its export in tools such as
+  `@lithent/router/axtape`. It was `Anonymous`, because the function given to
+  `mount()` has no name. A default export is `default (/src/routes/home.tsx)`.
+  A `displayName` you set is kept.
+
+### @lithent/router (with its next release)
+
+- `@lithent/router/axtape`: the `reason` of a recorded redraw is the app's own
+  function and file, such as `update (/src/data/cart.ts)`. In a Vite dev server
+  it was a part of the address of the pre-bundled `lithent`. `RouterProvider`,
+  `Outlet`, `Link` and `NavLink` have their names.
 
 ## 2026-12-24
 
