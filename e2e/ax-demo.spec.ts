@@ -30,6 +30,15 @@ let config: (folders: string[]) => InlineConfig;
 const originOf = (server: PreviewServer | ViteDevServer) =>
   server.resolvedUrls!.local[0].replace(/\/$/, '');
 
+const addStyle = (page: Page, css: string) =>
+  page.addInitScript(text => {
+    addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = text;
+      document.head.append(style);
+    });
+  }, css);
+
 test.use({ viewport });
 
 test.beforeAll(async ({}, info) => {
@@ -114,16 +123,19 @@ test.describe('production build', () => {
     test(`ax demo (${id}): half a correction does not count`, async ({
       page,
     }) => {
-      await page.addInitScript(text => {
-        addEventListener('DOMContentLoaded', () => {
-          const style = document.createElement('style');
-          style.textContent = text;
-          document.head.append(style);
-        });
-      }, css);
+      await addStyle(page, css);
       const { check } = bugs.find(bug => bug.id === id)!;
       expect(await check(page, originOf(servers.none))).toMatch(reason);
     });
+
+  test('ax demo (scroll): the fonts of the machine do not change the verdict', async ({
+    page,
+  }) => {
+    // An offer on two lines would need more room than a correction holds.
+    await addStyle(page, '* { letter-spacing: 1.2px }');
+    const { check } = bugs.find(bug => bug.id === 'scroll')!;
+    expect(await check(page, originOf(servers.scroll))).toBeNull();
+  });
 
   test('ax demo: two quick presses place one order', async ({ page }) => {
     const orders: string[] = [];

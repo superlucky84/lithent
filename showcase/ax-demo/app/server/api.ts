@@ -47,7 +47,7 @@ const middleware = (root: string): Connect.NextHandleFunction => {
       await wait(LATENCY.promo);
       return {
         title: 'Spring harvest week',
-        text: 'Free shipping on every tea until Sunday.',
+        text: 'Free shipping until Sunday.',
       };
     }
     if (route === 'GET /api/profile') {

@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { writeResults } from '../showcase/ax-demo/measure/results';
@@ -204,20 +212,31 @@ kill -9 $!
 
 test('ax demo measure: a stopped measurement leaves nothing running', async () => {
   const note = join(work, 'pid');
-  const TMPDIR = join(work, 'tmp');
-  await mkdir(TMPDIR);
-  const { child, end } = start(`hang:${note}`, 'stop', axtape, { TMPDIR });
-  await expect
-    .poll(() => readFile(note, 'utf8').catch(() => ''), { timeout: 60_000 })
-    .not.toBe('');
-  const agent = Number(await readFile(note, 'utf8'));
-  child.kill('SIGINT');
-  expect((await end).code).toBe(130);
-  expect(() => process.kill(agent, 0)).toThrow('ESRCH');
-  expect(
-    (await readdir(TMPDIR)).filter(name => name.startsWith('shop-'))
-  ).toEqual([]);
-  expect(await runsIn('stop')).toEqual([]);
+  // Not in `work`: Chrome keeps a socket there, whose path may be 108 long.
+  const TMPDIR = await mkdtemp(join(tmpdir(), 'stop-'));
+  try {
+    const { child, end } = start(`hang:${note}`, 'stop', axtape, { TMPDIR });
+    // The agent has begun. Shows the output when the measurement ends first.
+    await expect
+      .poll(
+        async () =>
+          child.exitCode === null
+            ? readFile(note, 'utf8').catch(() => '')
+            : (await end).output,
+        { timeout: 60_000 }
+      )
+      .toMatch(/^\d+$/);
+    const agent = Number(await readFile(note, 'utf8'));
+    child.kill('SIGINT');
+    expect((await end).code).toBe(130);
+    expect(() => process.kill(agent, 0)).toThrow('ESRCH');
+    expect(
+      (await readdir(TMPDIR)).filter(name => name.startsWith('shop-'))
+    ).toEqual([]);
+    expect(await runsIn('stop')).toEqual([]);
+  } finally {
+    await rm(TMPDIR, { recursive: true, force: true });
+  }
 });
 
 test('ax demo measure: runs that end at the same time are all written', async () => {
