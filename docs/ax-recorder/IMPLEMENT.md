@@ -149,8 +149,7 @@ Files:
 
 - **완료**: Phase 0~7. axtape 0.4.0은 2026-12-23에 발행했다.
 - **정한 것**: 리뷰는 두 저장소의 구현이 모두 끝난 뒤 한 번에 했고 지적을 모두 고쳤다(2026-12-23). PR, 병합, 발행은 단계마다 사용자 승인을 받는다.
-- **다음 순서**:
-  1. 이 브랜치의 PR → 병합.
-  2. `@lithent/router` 0.7.0 발행([RELEASING](../../RELEASING.md)) → `create-lithent` 템플릿의 라우터 범위 상향, 이슈 #183과 로드맵 #186 갱신. 스킬 문서는 다음 `lithent` 발행에 함께 나간다.
+- **발행**: PR [#211](https://github.com/superlucky84/lithent/pull/211)을 병합하고 2026-12-24에 `@lithent/router` 0.7.0을 발행했다([RELEASING](../../RELEASING.md)). 이슈 #183을 닫고 로드맵 #186에 표시했다.
+- **다음 순서**: 이 기능에 남은 일은 없다. 스킬 문서는 다음 `lithent` 발행에 함께 나간다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3e7dda0`에서 시작), axtape `feat/race-replay`.

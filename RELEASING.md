@@ -8,7 +8,12 @@
 - **`@axtape/core`**: 라우터는 이 패키지를 import하지 않는다. 앱이 `@axtape/core/recorder`를 직접 설치해 쓰고, 재생에는 0.4.0 이상이 필요하다. 저장소에서는 통합 테스트용 `devDependencies`다.
 - **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에 더한 내용은 다음 `lithent` 발행에 함께 나간다.
 - **크기**: 기본 9,487 / 9,500B, `agent` 3,487 / 3,500B, 녹화기를 더한 앱 11,522 / 11,700B(brotli). 라우터 크기는 이제 번들한 뒤 압축해서 잰다.
-- **템플릿**: 발행을 확인한 뒤 후속 PR에서 `@lithent/router` 범위를 `^0.7.0`으로 올린다. `^0.6.0`은 0.7.0을 받지 않는다.
+- **템플릿**: `^0.6.0`은 0.7.0을 받지 않으므로, 발행을 확인한 뒤 후속 PR에서 `basic`, `express`, `agent-app`의 `@lithent/router`를 `^0.7.0`으로 올렸다.
+
+**발행 기록 (2026-12-24)**: PR [#211](https://github.com/superlucky84/lithent/pull/211)을 merge commit `e31acf5`로 병합하고 push Validate run [51466608782](https://github.com/superlucky84/lithent/actions/runs/51466608782) 통과 뒤, `main`에서 수동 실행한 Validate run [51469571128](https://github.com/superlucky84/lithent/actions/runs/51469571128)으로 `@lithent/router@0.7.0`을 발행했다.
+
+- **발행 확인**: npm `latest`는 0.7.0이고 SLSA v1 provenance가 있다. 태그 `@lithent/router@0.7.0`은 `e31acf5`를 가리킨다. 빈 프로젝트에 설치해 `npm audit signatures`와 `@lithent/router/recorder`의 ESM·CJS import를 확인했다.
+- **템플릿 확인**: `check-templates-fresh`로 `basic`, `express`, `agent-app`을 npm에서 새로 설치해 빌드와 운영 서버 응답을 확인했다.
 
 ## lithent 1.30.0 / @lithent/router 0.6.0 / create-lithent 0.6.0 / @lithent/lithent-vite 0.6.0 릴리스
 
