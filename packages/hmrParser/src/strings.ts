@@ -121,6 +121,9 @@ const __lithentWrapComponent = (name, implementation) => {
       const implementation = entry.implementation;
       return implementation(props, children);
     };
+    // What a tool calls it: the function that mount() returns has no name.
+    entry.component.displayName = implementation.displayName ||
+      (name === 'default' ? 'default (' + __lithentModuleUrl.pathname + ')' : name);
     __lithentModuleHotStore[name] = entry;
   }
   entry.implementation = implementation;

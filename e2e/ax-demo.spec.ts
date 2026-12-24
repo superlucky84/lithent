@@ -206,6 +206,19 @@ for (const adapter of [false, true]) {
       await page.goBack();
       await page.waitForSelector('.promo');
       await expect.poll(position).toBeGreaterThan(before + 100);
+
+      if (!adapter) return;
+      // What was drawn late, and where that came from.
+      const { adapterTraces } = await call('get_latest_tape');
+      expect(adapterTraces.lithent.recentRenews).toContainEqual(
+        expect.objectContaining({
+          component: 'Promo',
+          reason:
+            browserName === 'chromium'
+              ? '/src/components/Promo.tsx'
+              : 'renew()',
+        })
+      );
     });
 
     test('ax demo (overlay): the tools name what covers the button', async ({

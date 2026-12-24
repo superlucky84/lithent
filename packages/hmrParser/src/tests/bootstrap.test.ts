@@ -48,6 +48,7 @@ const runtime = (ignoredExports?: string[]) => {
       mountCallback: vi.fn(),
       componentMap: new WeakMap(),
       render: vi.fn(() => vi.fn()),
+      mount: (component: unknown) => component,
     },
     'lithent/devHelper': { createBoundary },
     'lithent/jsx-runtime': {
@@ -80,6 +81,29 @@ const badge = (label: string) =>
   `export const Badge = () => <span>${label}</span>;`;
 
 describe('HMR component proxies and invalidation budget', () => {
+  it('names the components for the tools that show them', async () => {
+    const {
+      Badge,
+      Card,
+      Own,
+      default: Page,
+    } = await runtime().load(
+      `
+      import { mount } from 'lithent';
+      export const Badge = () => <span/>;
+      export const Card = mount(() => () => <div/>);
+      const named = Object.assign(() => <i/>, { displayName: 'Its own' });
+      export const Own = mount(named);
+      export default mount(() => () => <main/>);
+    `,
+      'http://localhost/src/routes/account.tsx?t=1'
+    );
+    expect(Badge.displayName).toBe('Badge');
+    expect(Card.displayName).toBe('Card');
+    expect(Own.displayName).toBe('Its own');
+    expect(Page.displayName).toBe('default (/src/routes/account.tsx)');
+  });
+
   it('refreshes existing imports and keeps per-component identities', async () => {
     const r = runtime();
     const first = await r.load(

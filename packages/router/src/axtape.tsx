@@ -12,7 +12,13 @@ import type { CompKey, ComponentInfo } from 'lithent';
 import { useAgentBridge } from 'lithent/agent';
 import type { AgentBridge, ToolCallResult } from 'lithent/agent';
 import { inspectBlockers } from './blocker';
-import { componentRouter } from './components';
+import {
+  Link,
+  NavLink,
+  Outlet,
+  RouterProvider,
+  componentRouter,
+} from './components';
 import { currentContext } from './context';
 import { inspectFetchers } from './fetcher';
 import type { Location } from './history';
@@ -343,34 +349,40 @@ let componentMapPatched = false;
 let prevSetDescriptor: PropertyDescriptor | undefined;
 let prevGetDescriptor: PropertyDescriptor | undefined;
 
-const extractCallerFrame = (): string => {
-  const stack = new Error().stack;
-  if (!stack) return 'renew()';
-  const lines = stack.split('\n').slice(1);
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (
-      !line ||
-      line.includes('axtape.') ||
-      line.includes('extractCallerFrame') ||
-      line.includes('emitRenew') ||
-      line.includes('componentUpdate') ||
-      line.includes('redraw.') ||
-      line.includes('lithent.mjs') ||
-      line.includes('lithentConcurrent')
-    ) {
-      continue;
-    }
-    const fnMatch = line.match(/^at\s+([^\s(]+)/);
-    const fn = fnMatch?.[1]?.replace(/^Object\./, '');
-    if (fn && fn !== 'renew' && fn !== 'up') {
-      return fn.slice(0, 64);
-    }
+// Files of lithent, its helpers and the router: installed (Vite bundles them
+// into node_modules/.vite), or the builds of this repository.
+const LIBRARY_FILE =
+  /\/node_modules\/|\/dist\/lithent\w*\.|\/packages\/router\/dist\//;
+
+/**
+ * The code of the app that asked for the redraw: `onInput (/src/cart.tsx)`, or
+ * the file alone when the function has no name. The stack begins below
+ * `above`, for browsers keep only its first ten frames.
+ */
+const findCaller = (above: Function): string => {
+  const { captureStackTrace } = Error as {
+    captureStackTrace?: (target: object, above: Function) => void;
+  };
+  const caller: { stack?: string } = captureStackTrace ? {} : new Error();
+  captureStackTrace?.(caller, above);
+
+  // The first frame is the core, which calls `above`.
+  let core: string | undefined;
+  for (const line of (caller.stack ?? '').split('\n')) {
+    const frame = /^\s*at (?:async )?(?:(.+) \()?(.+):\d+:\d+\)?$/.exec(line);
+    if (!frame) continue;
+    const file = frame[2]!.replace(/^[\w-]+:\/\/[^/]*|\?.*$/g, '');
+    core ??= file;
+    if (file === core || LIBRARY_FILE.test(file)) continue;
+    const name = (frame[1] ?? '')
+      .replace(/^Object\.| \[as .+\]$/g, '')
+      .replace(/^.*<anonymous>$/, '');
+    return name ? `${name} (${file})` : file;
   }
   return 'renew()';
 };
 
-const resolveRenewReason = (): string => {
+const resolveRenewReason = (above: Function): string => {
   if (activeActionStack.length > 0) {
     return activeActionStack[activeActionStack.length - 1]!.label;
   }
@@ -378,8 +390,16 @@ const resolveRenewReason = (): string => {
     const r = provide();
     if (r) return r;
   }
-  return extractCallerFrame();
+  return findCaller(above);
 };
+
+// The build leaves these without a name.
+const routerComponents = new Map<unknown, string>([
+  [RouterProvider, 'RouterProvider'],
+  [Outlet, 'Outlet'],
+  [Link, 'Link'],
+  [NavLink, 'NavLink'],
+]);
 
 const resolvedNames = new WeakMap<ComponentInfo, string>();
 
@@ -408,6 +428,7 @@ const resolveComponentName = (info: ComponentInfo): string => {
 
   const ctor = info.ctor ?? (info.vd?.value?.ctor as ComponentInfo['ctor']);
   let name =
+    routerComponents.get(ctor) ||
     (ctor as { displayName?: string; name?: string } | undefined)
       ?.displayName ||
     ctor?.name ||
@@ -432,10 +453,10 @@ const resolveComponentName = (info: ComponentInfo): string => {
   return finalName;
 };
 
-const emitRenew = (info: ComponentInfo) => {
+const emitRenew = (info: ComponentInfo, above: Function) => {
   if (renewListeners.size === 0) return;
   const name = resolveComponentName(info);
-  const reason = resolveRenewReason();
+  const reason = resolveRenewReason(above);
   for (const listener of renewListeners) {
     try {
       listener(name, reason);
@@ -452,7 +473,7 @@ const instrumentComponentInfo = (info: ComponentInfo) => {
   const wrapUp = (fn: () => void): (() => void) => {
     if (typeof fn !== 'function') return fn;
     return function wrappedRenewUp(this: unknown) {
-      emitRenew(info);
+      emitRenew(info, wrappedRenewUp);
       return fn.call(this);
     };
   };

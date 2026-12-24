@@ -18,6 +18,7 @@ import {
 } from 'lithent/agent';
 import type { AgentBridge } from 'lithent/agent';
 import {
+  NavLink,
   Outlet,
   RouterProvider,
   ScrollRestoration,
@@ -132,6 +133,80 @@ describe('@lithent/router/axtape (#182)', () => {
     bumpManual!();
     await nextTick();
     expect(conn.adapter.captureTurnTrace().recentRenews.length).toBe(beforeLen);
+  });
+
+  it('tells the code of the app that asked for a redraw', async () => {
+    const conn = connectLithentAxtape({ autoRegister: false });
+    cleanups.push(() => conn.dispose());
+    let redraw = () => {};
+    const Counter = mount(renew => {
+      redraw = renew;
+      return () => h('span', {});
+    });
+    mountDom(h(Counter, {}));
+    const lastReason = () =>
+      conn.adapter.captureTurnTrace().recentRenews.at(-1)?.reason;
+
+    function addOne() {
+      redraw();
+    }
+    addOne();
+    expect(lastReason()).toMatch(/^addOne \(\/.*\/axtape\.test\.tsx\)$/);
+
+    // As Chrome gives it for the dev server of Vite.
+    const origin = 'http://localhost:5173';
+    const bundled = `
+    at ${origin}/node_modules/.vite/deps/lithent-BqbE7Rch.js?v=1:488:14
+    at f (${origin}/node_modules/.vite/deps/lithent_helper.js?v=1:64:185)`;
+    const stackOf = vi.spyOn(Error, 'captureStackTrace');
+    for (const [frame, reason] of [
+      [`at update (${origin}/src/cart.ts:9:3)`, 'update (/src/cart.ts)'],
+      [`at async load (${origin}/src/a.ts?t=1:9:3)`, 'load (/src/a.ts)'],
+      [`at ${origin}/src/Promo.tsx:138:17`, '/src/Promo.tsx'],
+      [
+        `at HTMLInputElement.onInput (${origin}/src/a.tsx:1:3)`,
+        'HTMLInputElement.onInput (/src/a.tsx)',
+      ],
+      [
+        `at HTMLFormElement.<anonymous> (${origin}/src/a.tsx:1:3)`,
+        '/src/a.tsx',
+      ],
+      ['at Array.forEach (<anonymous>)', 'renew()'],
+    ] as const) {
+      stackOf.mockImplementation(target => {
+        (target as { stack?: string }).stack = `Error${bundled}\n    ${frame}`;
+      });
+      addOne();
+      expect(lastReason()).toBe(reason);
+    }
+  });
+
+  it('names the components of the router', async () => {
+    const Home = mount(() => () => h('p', {}, 'home'));
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        Component: mount(
+          () => () => h('nav', {}, h(NavLink, { to: '/a' }), h(Outlet, {}))
+        ),
+        children: [{ path: 'a', Component: Home }],
+      },
+    ]);
+    const conn = connectLithentAxtape({ router, autoRegister: false });
+    cleanups.push(() => {
+      conn.dispose();
+      router.dispose();
+    });
+    mountDom(h(RouterProvider, { router }));
+    await router.navigate('/a');
+    await nextTick();
+    const names = conn.adapter
+      .captureTurnTrace()
+      .recentRenews.map(renew => renew.component);
+    expect(names).toEqual(
+      expect.arrayContaining(['RouterProvider', 'NavLink'])
+    );
+    expect(names).not.toContain('Anonymous');
   });
 
   it('waitForStable awaits async navigation, in-flight fetchers, blocker.proceed(), viewTransition (coexisting with useViewTransitionState), and ScrollRestoration', async () => {
