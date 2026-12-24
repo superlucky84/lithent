@@ -124,6 +124,21 @@ describe('renderToString — attribute escaping', () => {
     expect(render(Comp)).toBe('<a title="x">y</a>');
   });
 
+  it('leaves out a style property that is undefined', () => {
+    const style = { color: undefined, borderTop: '1px solid' };
+    const Comp = mount(_r => () => h('p', { style }));
+    expect(render(Comp)).toBe('<p style="border-top: 1px solid;"></p>');
+  });
+
+  it('writes className and htmlFor as class and for', () => {
+    const Comp = mount(_r => () => (
+      <label class="base" className="a" htmlFor="b">
+        c
+      </label>
+    ));
+    expect(render(Comp)).toBe('<label class="a" for="b">c</label>');
+  });
+
   it('drops a prop whose name could not be an attribute name', () => {
     const props = { 'x onmouseover="alert(1)"': 'y', id: 'ok' };
     const Comp = mount(_r => () => <div {...props} />);

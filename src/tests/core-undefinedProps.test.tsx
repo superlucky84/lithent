@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Fragment, h, render, mount } from '@/index';
+import { h, render, mount } from '@/index';
 import type { WDom } from '@/index';
 
 // A prop that becomes `undefined` is a prop that is not there, as in the
@@ -49,12 +49,16 @@ const cases: [tag: string, key: string, value: unknown, others?: Props][] = [
   ['input', 'type', 'checkbox'],
   ['input', 'value', 'x'],
   ['input', 'defaultValue', 'x'],
+  ['input', 'valueAsNumber', 5, { type: 'number' }],
   ['input', 'disabled', true],
   ['input', 'checked', true, { type: 'checkbox' }],
   ['input', 'indeterminate', true, { type: 'checkbox' }],
+  ['input', 'defaultChecked', true, { type: 'checkbox' }],
   ['textarea', 'value', 'x'],
+  ['textarea', 'defaultValue', 'x'],
   ['option', 'selected', true],
   ['x-undefined', 'foo', 'x'],
+  ['x-undefined', 'defaultValue', 'x'],
 ];
 
 describe('a prop that becomes undefined', () => {
@@ -83,6 +87,20 @@ describe('a prop that becomes undefined', () => {
       await update({ style: undefined });
       expect(element.getAttribute('style') || '').toBe('');
     }
+  });
+
+  it('empties one property of a style', async () => {
+    const { element, update } = draw('div', {
+      style: { color: 'red', top: '1px' },
+    });
+    await update({ style: { color: undefined, top: '1px' } });
+    expect(element.getAttribute('style')).toBe('top: 1px;');
+  });
+
+  it('keeps the longhand that takes the place of its shorthand', async () => {
+    const { element, update } = draw('div', { style: { margin: '1px' } });
+    await update({ style: { marginTop: '2px' } });
+    expect(element.getAttribute('style')).toBe('margin-top: 2px;');
   });
 
   it('removes a listener', async () => {
@@ -114,12 +132,76 @@ describe('a prop that becomes undefined', () => {
     expect(wrap.innerHTML).toBe('<div><i>y</i></div>');
   });
 
-  it('shows the text of a textarea that has one', async () => {
-    const { element, update } = draw('textarea', { value: 'x' }, () => [
-      h(Fragment, {}, 'text'),
-    ]);
+  it('draws an innerHTML that takes the place of the children', async () => {
+    let children: (WDom | null)[] = [h('i', {}, 'y')];
+    const { wrap, update } = draw('div', {}, () => children as WDom[]);
+    children = [null];
+    await update({ innerHTML: '<b>x</b>' });
+    expect(wrap.innerHTML).toBe('<div><b>x</b></div>');
+  });
+
+  it('keeps the children of an innerHTML that drew nothing', async () => {
+    for (const innerHTML of [null, false]) {
+      const { wrap, update } = draw('p', { innerHTML }, () => [
+        h('i', {}, 'y'),
+      ]);
+      await update({ innerHTML: undefined });
+      expect(wrap.innerHTML).toBe('<p><i>y</i></p>');
+    }
+  });
+
+  it('shows no choice in a select', async () => {
+    const { element, update } = draw('select', { value: 'b' }, () =>
+      ['a', 'b'].map(value => h('option', { value }, value))
+    );
+    expect(element.value).toBe('b');
     await update({ value: undefined });
-    expect(element.value).toBe('text');
+    expect(element.value).toBe('');
+  });
+
+  it('empties a field, one with a default as well', async () => {
+    for (const tag of ['input', 'textarea']) {
+      const { element, update } = draw(tag, {
+        defaultValue: 'first',
+        value: 'x',
+      });
+      const form = document.createElement('form');
+      form.append(element);
+      await update({ defaultValue: 'first', value: undefined });
+      expect(element.value).toBe('');
+      // The default is there for a reset.
+      form.reset();
+      expect(element.value).toBe('first');
+    }
+  });
+
+  it('empties a field that was drawn by the server', async () => {
+    for (const tag of ['input', 'textarea']) {
+      const { element, update } = draw(tag, {});
+      // As hydration finds it: the server's text is the default.
+      element.setAttribute('value', 'server');
+      element.textContent = 'server';
+      await update({ value: 'server' });
+      await update({ value: undefined });
+      expect(element.value).toBe('');
+    }
+  });
+
+  it('keeps the other prop of the same attribute', async () => {
+    const box = draw('input', {
+      type: 'checkbox',
+      defaultChecked: true,
+      checked: true,
+    });
+    await box.update({ type: 'checkbox', defaultChecked: true });
+    expect(box.element.checked).toBe(false);
+    expect(box.element.defaultChecked).toBe(true);
+
+    const two = draw('div', { class: 'base', className: 'x' });
+    await two.update({ class: 'base' });
+    expect(two.element.className).toBe('base');
+    await two.update({ className: 'y' });
+    expect(two.element.className).toBe('y');
   });
 
   it('leaves what the user typed in an input without a value', async () => {
@@ -130,15 +212,6 @@ describe('a prop that becomes undefined', () => {
     await update({ value: undefined, title: 'x' });
     await update({ title: 'y' });
     expect(element.value).toBe('typed');
-  });
-
-  it('shows the default value of an input that has one', async () => {
-    const { element, update } = draw('input', {
-      defaultValue: 'first',
-      value: 'x',
-    });
-    await update({ defaultValue: 'first', value: undefined });
-    expect(element.value).toBe('first');
   });
 
   it('unsets the properties of a custom element, one like an input too', async () => {
@@ -160,6 +233,42 @@ describe('a prop that becomes undefined', () => {
     await update({ value: true });
     await update({});
     expect(seen).toEqual(['x', undefined, true, undefined]);
+  });
+
+  it('leaves undefined in a custom element that reflects its attribute', async () => {
+    const reads: string[] = [];
+    customElements.define(
+      'x-undefined-reflect',
+      class extends HTMLElement {
+        static observedAttributes = ['tone'];
+        kept: unknown;
+        get tone(): unknown {
+          reads.push('tone');
+          return this.kept;
+        }
+        set tone(value: unknown) {
+          this.kept = value;
+          if (value !== undefined) this.setAttribute('tone', String(value));
+        }
+        attributeChangedCallback(_: string, __: unknown, value: unknown) {
+          if (value !== String(this.kept)) this.kept = value;
+        }
+      }
+    );
+    const { element, update } = draw('x-undefined-reflect', { tone: 'warm' });
+    expect(element.outerHTML).toContain('tone="warm"');
+    await update({ tone: undefined });
+    // Set only: a getter is the element's own code.
+    expect(reads).toEqual([]);
+    expect(element.kept).toBe(undefined);
+    expect(element.hasAttribute('tone')).toBe(false);
+  });
+
+  it('writes htmlFor as "for" on a tag without that property', async () => {
+    const { element, update } = draw('x-undefined', { htmlFor: 'a' });
+    expect(element.outerHTML).toBe('<x-undefined for="a"></x-undefined>');
+    await update({ htmlFor: undefined });
+    expect(element.outerHTML).toBe('<x-undefined></x-undefined>');
   });
 
   it('keeps null and false as they were', async () => {

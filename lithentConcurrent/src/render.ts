@@ -3,14 +3,10 @@ import {
   namespaceForChildren,
   parentNamespace,
 } from '@/utils/domNamespace';
-import { WDom, Props } from '@/types';
+import { WDom } from '@/types';
 import {
-  checkStyleData,
-  checkRefData,
   checkExisty,
   checkVirtualType,
-  hasAccessorMethods,
-  isPendingCustomElement,
   checkPortalElement,
 } from '@/utils/predicator';
 
@@ -19,13 +15,8 @@ import { runUnmountQueueFromWDom } from '@/hook/internal/unmount';
 import { execMountedQueue, addMountedQueue } from '@/hook/mountCallback';
 import { runWDomCallbacksFromWDom } from '@/hook/mountReadyCallback';
 import { runUpdatedQueueFromWDom } from '@/hook/internal/useUpdate';
-import {
-  getParent,
-  isObject,
-  hasEnumerableProp,
-  makeParentGetter,
-} from '@/utils';
-import { unsetProp } from '@/utils/unsetProp';
+import { getParent, makeParentGetter } from '@/utils';
+import { updateProps } from '@/utils/updateProps';
 import { cloneWDom } from '@/wDom';
 
 const DF = () => new DocumentFragment();
@@ -167,16 +158,17 @@ export const typeDelete = (newWDom: WDom) => {
 
 const deleteRealDom = (newWDom: WDom, parent: HTMLElement) => {
   if (parent && newWDom.el) {
-    const nt = newWDom.el.nodeType;
     // A portal's children are in its target, which itself stays.
     const isPortal = checkPortalElement(newWDom);
-    if (nt === 11 || isPortal) {
+    if (newWDom.el.nodeType === 11 || isPortal) {
       findChildWithRemoveElement(
         newWDom,
         isPortal ? (newWDom.el as HTMLElement) : parent
       );
-    } else if (nt === 1 || nt === 3) {
-      parent.removeChild(newWDom.el);
+    } else {
+      // Not removeChild: an `innerHTML` set in the same update already took a
+      // child away.
+      (newWDom.el as Element).remove();
     }
 
     newWDom.el = undefined;
@@ -210,14 +202,15 @@ const findChildWithRemoveElement = (newWDom: WDom, parent: HTMLElement) => {
   }
 
   items.forEach(item => {
-    const nt = item.el && item.el.nodeType;
+    const el = item.el as HTMLElement;
     if (checkPortalElement(item)) {
-      findChildWithRemoveElement(item, item.el as HTMLElement);
-    } else if (nt === 1 || nt === 3) {
-      const el = item.el as HTMLElement;
-      el.tagName === 'HTML' ? (el.innerHTML = '') : el.remove();
-    } else if (nt === 11) {
-      findChildWithRemoveElement(item, parent);
+      findChildWithRemoveElement(item, el);
+    } else if (el) {
+      if (el.nodeType === 11) {
+        findChildWithRemoveElement(item, parent);
+      } else {
+        el.tagName === 'HTML' ? (el.innerHTML = '') : el.remove();
+      }
     }
   });
 };
@@ -410,7 +403,7 @@ const typeUpdate = (newWDom: WDom) => {
 
   if (newWDom.el) {
     const { op: oldProps, props } = newWDom;
-    updateProps(props, newWDom.el, oldProps);
+    updateProps(props, newWDom.el, oldProps, newWDom.tag);
 
     // Only an input that has a `value` prop is controlled: the others keep
     // what the user typed or picked (DC-24). The input reads `null` as empty.
@@ -651,111 +644,6 @@ const updateText = (newWDom: WDom) => {
   }
 };
 
-const updateProps = (
-  props?: Props,
-  element?: HTMLElement | Element | DocumentFragment | Text,
-  oldProps?: Props | null,
-  isHydration?: boolean
-) => {
-  const originalProps = oldProps || {};
-
-  // Props that are gone. `undefined` counts as gone: the first render leaves
-  // such a prop out as well. They go first, for `className` and `class` write
-  // the same attribute. The previous props object is left as it was: it may be
-  // the caller's own object.
-  for (const dataKey in originalProps) {
-    if (
-      originalProps[dataKey] === undefined ||
-      (props &&
-        props[dataKey] !== undefined &&
-        hasEnumerableProp(props, dataKey))
-    ) {
-      continue;
-    }
-
-    if (dataKey[0] === 'o' && dataKey[1] === 'n') {
-      updateEvent(
-        element as HTMLElement,
-        dataKey,
-        undefined,
-        originalProps[dataKey] as (e: Event) => void
-      );
-    } else {
-      unsetProp(element as Element, dataKey);
-    }
-  }
-
-  for (const dataKey in props) {
-    const dataValue: unknown = props[dataKey];
-
-    if (dataValue === undefined || dataValue === originalProps[dataKey]) {
-      continue;
-    }
-
-    const isEvent = dataKey[0] === 'o' && dataKey[1] === 'n';
-
-    if (isHydration && isEvent) {
-      updateEvent(
-        element as HTMLElement,
-        dataKey,
-        dataValue as (e: Event) => void,
-        originalProps[dataKey] as (e: Event) => void
-      );
-    } else {
-      if (dataKey === 'key') {
-        // Do nothing
-      } else if (dataKey === 'portal' && isObject(dataValue)) {
-        // Do nothing
-      } else if (dataKey === 'innerHTML' && typeof dataValue === 'string') {
-        (element as HTMLElement).innerHTML = dataValue;
-      } else if (checkStyleData(dataKey, dataValue)) {
-        updateStyle(
-          dataValue,
-          checkStyleData(dataKey, originalProps.style)
-            ? originalProps.style
-            : {},
-          element
-        );
-      } else if (checkRefData(dataKey, dataValue)) {
-        dataValue.value = element;
-      } else if (isEvent) {
-        updateEvent(
-          element as HTMLElement,
-          dataKey,
-          dataValue as (e: Event) => void,
-          originalProps[dataKey] as (e: Event) => void
-        );
-      } else if (dataKey) {
-        if (dataKey !== 'type' && hasAccessorMethods(element, dataKey)) {
-          (element as HTMLElement & Record<string, unknown>)[dataKey] =
-            dataValue;
-        } else {
-          setAttr(
-            dataKey === 'className' ? 'class' : dataKey,
-            element as HTMLElement,
-            dataValue as string
-          );
-          // Keep the real value too: once defined, the element absorbs own
-          // properties through its accessors, so an object or `false` is not
-          // left as the attribute string (B-3).
-          // Only keys HTMLElement lacks: `textContent` or `offsetWidth` would
-          // run a DOM setter or throw.
-          if (
-            isPendingCustomElement(element) &&
-            !(dataKey in HTMLElement.prototype)
-          ) {
-            (element as HTMLElement & Record<string, unknown>)[dataKey] =
-              dataValue;
-          }
-        }
-      }
-    }
-  }
-};
-
-const setAttr = (k: string, el: HTMLElement, v: string) =>
-  el.setAttribute(k, v);
-
 type Recorder = { ready: WDom[]; mounted: WDom[]; hasPortal?: boolean };
 
 const wDomToDom = (
@@ -821,7 +709,7 @@ const wDomToDom = (
     namespaceForChildren(element, namespace)
   );
 
-  updateProps(props, element, null, isHydration);
+  updateProps(props, element, null, tag);
 
   if (record) {
     if (wDom.compKey) {
@@ -865,46 +753,6 @@ const wDomChildrenToDom = (
       }
     }
   });
-};
-
-export const updateEvent = (
-  element: HTMLElement,
-  eventKey: string,
-  newEventHandler: ((e: Event) => void) | undefined,
-  oldEventHandler: (e: Event) => void
-) => {
-  const eventName = eventKey.slice(2).toLowerCase();
-
-  if (oldEventHandler) {
-    element.removeEventListener(eventName, oldEventHandler);
-  }
-
-  if (newEventHandler) {
-    element.addEventListener(eventName, newEventHandler);
-  }
-};
-
-const updateStyle = (
-  style: Record<string, string>,
-  oldStyle: Record<string, string>,
-  element?: HTMLElement | Element | DocumentFragment | Text
-) => {
-  const orig = { ...oldStyle };
-  const htmlElement = element instanceof HTMLElement ? element : null;
-  const cssStyle = htmlElement?.style;
-
-  if (!cssStyle) return;
-
-  const styleProxy = cssStyle as unknown as Record<string, string>;
-
-  for (const k in style) {
-    styleProxy[k] = style[k];
-    delete orig[k];
-  }
-
-  for (const k in orig) {
-    styleProxy[k] = '';
-  }
 };
 
 const findRealParentElement = (

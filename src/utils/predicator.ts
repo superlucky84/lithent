@@ -101,19 +101,6 @@ export const checkKeyedChildren = (target?: WDom) =>
 export const checkExisty = (value: unknown) =>
   value !== null && value !== undefined;
 
-export const checkStyleData = (
-  dataKey: string,
-  dataValue: unknown
-): dataValue is Record<string, string> =>
-  dataKey === 'style' && isObject(dataValue);
-
-export const checkRefData = (
-  dataKey: string,
-  dataValue: unknown
-): dataValue is {
-  value: HTMLElement | Element | DocumentFragment | Text | undefined;
-} => dataKey === 'ref' && isObject(dataValue);
-
 // Descriptor lookups are cached per prototype+key. Keying by prototype
 // rather than nodeName matters for custom elements: one rendered before its
 // definition is upgraded later and gets a new prototype, which must be looked
@@ -134,12 +121,6 @@ export const hasAccessorMethods = (target: unknown, dataKey: string) => {
 
   return result;
 };
-
-// A custom element tag whose definition has not arrived, or whose instance
-// has not been upgraded yet: still a plain HTMLElement, with no accessors.
-export const isPendingCustomElement = (target: unknown) =>
-  (target as Element).localName.includes('-') &&
-  (target as Element).constructor === HTMLElement;
 
 /**
  * Get WDom type as a single character code

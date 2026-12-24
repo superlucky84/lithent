@@ -154,7 +154,8 @@ function wDomToString(
  * Creates and attaches a prop string to the tag.
  */
 function makeProp(props?: Props) {
-  let attrGroup: string[] = [];
+  // By name: of `class` and `className` the last one counts, as in the client.
+  const attrs = new Map<string, string>();
 
   Object.entries(props || {}).forEach(
     ([dataKey, dataValue]: [string, unknown]) => {
@@ -165,23 +166,29 @@ function makeProp(props?: Props) {
       const isEvent = dataKey.match(/^on/);
 
       const isInvalid = invalidAttrName.test(dataKey);
+      const name =
+        dataKey === 'className'
+          ? 'class'
+          : dataKey === 'htmlFor'
+            ? 'for'
+            : dataKey;
 
       if (!(isKey || isPortal || isHtml || isRef || isEvent || isInvalid)) {
         if (checkStyleData(dataKey, dataValue)) {
           const cssString = styleObjectToString(dataValue);
-          attrGroup.push(`style="${escapeAttr(cssString)}"`);
+          attrs.set('style', escapeAttr(cssString));
         } else if (dataKey && dataValue === true) {
-          attrGroup.push(`${dataKey}="${dataKey}"`);
+          attrs.set(name, dataKey);
         } else if (
           dataKey &&
           dataValue !== undefined &&
           typeof dataValue !== 'boolean'
         ) {
-          attrGroup.push(`${dataKey}="${escapeAttr(String(dataValue))}"`);
+          attrs.set(name, escapeAttr(String(dataValue)));
         }
       }
     }
   );
 
-  return attrGroup.length ? ' ' + attrGroup.join(' ') : '';
+  return Array.from(attrs, ([name, value]) => ` ${name}="${value}"`).join('');
 }

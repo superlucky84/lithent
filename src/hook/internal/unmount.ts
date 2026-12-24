@@ -1,6 +1,6 @@
 import { WDom } from '@/types';
 import { checkEventKey } from '@/utils/predicator';
-import { updateEvent } from '@/render';
+import { updateEvent } from '@/utils/updateProps';
 import {
   componentMap,
   getCurrentComponent,
