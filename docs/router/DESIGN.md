@@ -976,6 +976,8 @@ plugins: [lithentRouter({ appDirectory: 'src' }), lithentVitePlugin(), ...]
   - 크기: base 4,845 → 4,859B(+14B, 예산 4,900B), concurrent 6,974 → 6,997B(+23B). `'value' in props`만 보는 첫 안(+12B/+15B)은
     B-4를 깨서 버렸다
   - 영향: lithent·lithent-concurrent 패치 릴리스가 필요하고, 라우터의 `lithent` peer 하한을 그 패치 버전으로 올린다(Phase 12, DC-17)
+  - 2026-12-24에 고침([ax-demo DC-6](../ax-demo/DESIGN.md)): 값이 `undefined`인 prop은 없는 prop과 같다. `value={undefined}`는 이제
+    `value`를 뺀 것처럼 한 번만 비우고, 그 뒤로는 사용자가 쓴 글을 둔다. `null`은 그대로 매 갱신마다 `''`다
   - 버린 안: (B) "입력란에는 늘 `value`를 준다"고 문서화 — 파일 입력은 값을 넣을 수 없어 피할 방법이 없고, 피해야 하는 사용법을 남긴다
 - [x] **DC-25 개발 서버에서 라우트 모듈 수정은 페이지를 유지한다 — React Router처럼 (F-2).** (사용자, 2026-12-03, A) 사실:
   lithent-vite의 accept는 컴포넌트가 아닌 export의 값이 바뀌면(`Object.is`) 무효화한다. 라우트 모듈의 `mount` 컴포넌트

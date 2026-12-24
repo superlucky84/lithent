@@ -3,7 +3,7 @@ import { h, render, mount } from '@/index';
 import type { WDom } from '@/index';
 
 // DC-24 (docs/router/DESIGN.md): a redraw syncs `<input>`'s value only when
-// it has a `value` prop now or had one in the previous render. Runs on both
+// it has a `value` prop now, and empties it once when the prop goes. Runs on both
 // cores (the concurrent runner includes src/tests).
 
 const flush = async () => {

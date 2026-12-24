@@ -18,12 +18,8 @@ export const isEnumerableProp = (props: Props, key: string) =>
 // key shadows the same name on the prototype and must not keep an old prop.
 export const hasEnumerableProp = (props: Props, key: string): boolean => {
   if (isEnumerableProp(props, key)) return true;
-  const prototype = Object.getPrototypeOf(props);
-  return (
-    !Object.prototype.hasOwnProperty.call(props, key) &&
-    !!prototype &&
-    hasEnumerableProp(prototype, key)
-  );
+  for (const name in props) if (name === key) return true;
+  return false;
 };
 
 export const isObject = (target: unknown): target is Record<string, unknown> =>

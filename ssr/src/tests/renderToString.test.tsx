@@ -115,6 +115,15 @@ describe('renderToString — attribute escaping', () => {
     expect(render(Comp)).toBe('<div class="a b" data-id="3"></div>');
   });
 
+  it('leaves out a prop that is undefined, as the client does', () => {
+    const Comp = mount(_r => () => (
+      <a aria-current={undefined} title="x">
+        y
+      </a>
+    ));
+    expect(render(Comp)).toBe('<a title="x">y</a>');
+  });
+
   it('drops a prop whose name could not be an attribute name', () => {
     const props = { 'x onmouseover="alert(1)"': 'y', id: 'ok' };
     const Comp = mount(_r => () => <div {...props} />);

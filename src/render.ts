@@ -20,6 +20,7 @@ import {
   hasEnumerableProp,
   makeParentGetter,
 } from '@/utils';
+import { unsetProp } from '@/utils/unsetProp';
 import { cloneWDom } from '@/wDom';
 
 const DF = () => new DocumentFragment();
@@ -289,14 +290,10 @@ const typeUpdate = (newWDom: WDom) => {
     const { op: oldProps, props } = newWDom;
     updateProps(props, newWDom.el, oldProps, newWDom.tag);
 
-    // Only an input that has (or just lost) a `value` prop is controlled:
-    // the others keep what the user typed or picked (DC-24).
-    if (
-      newWDom.tag === 'input' &&
-      ((props && 'value' in props) || (oldProps && 'value' in oldProps))
-    ) {
-      (newWDom.el as HTMLInputElement).value =
-        props && props.value != null ? String(props.value) : '';
+    // Only an input that has a `value` prop is controlled: the others keep
+    // what the user typed or picked (DC-24). The input reads `null` as empty.
+    if (newWDom.tag === 'input' && props && props.value !== undefined) {
+      (newWDom.el as HTMLInputElement).value = props.value as string;
     }
   }
 
@@ -525,10 +522,36 @@ const updateProps = (
   // its target): the others skip reading the element for each prop set.
   const custom = !tag || tag === 'portal' || tag.includes('-');
 
+  // Props that are gone. `undefined` counts as gone: the first render leaves
+  // such a prop out as well. They go first, for `className` and `class` write
+  // the same attribute. The previous props object is left as it was: it may be
+  // the caller's own object.
+  for (const dataKey in originalProps) {
+    if (
+      originalProps[dataKey] === undefined ||
+      (props &&
+        props[dataKey] !== undefined &&
+        hasEnumerableProp(props, dataKey))
+    ) {
+      continue;
+    }
+
+    if (checkEventKey(dataKey)) {
+      updateEvent(
+        element as HTMLElement,
+        dataKey,
+        undefined,
+        originalProps[dataKey] as (e: Event) => void
+      );
+    } else {
+      unsetProp(element as Element, dataKey);
+    }
+  }
+
   for (const dataKey in props) {
     const dataValue: unknown = props[dataKey];
 
-    if (dataValue === originalProps[dataKey]) {
+    if (dataValue === undefined || dataValue === originalProps[dataKey]) {
       continue;
     }
 
@@ -581,39 +604,6 @@ const updateProps = (
           }
         }
       }
-    }
-  }
-
-  // Props that are gone. The previous props object is left as it was: it may
-  // be the caller's own object.
-  for (const dataKey in originalProps) {
-    if (props && hasEnumerableProp(props, dataKey)) {
-      continue;
-    }
-
-    if (checkEventKey(dataKey)) {
-      updateEvent(
-        element as HTMLElement,
-        dataKey,
-        undefined,
-        originalProps[dataKey] as (e: Event) => void
-      );
-      continue;
-    }
-
-    (element as HTMLElement).removeAttribute(dataKey);
-    // A prop that went in as a custom element property is unset there too
-    // (B-4). Not upgraded yet: drop the value kept for it (B-3); `delete`
-    // never touches an inherited DOM property such as `title`. Upgraded:
-    // only through the element's own accessors, never built-in ones such as
-    // input.value, where `undefined` would read as "undefined".
-    if (isPendingCustomElement(element)) {
-      delete (element as HTMLElement & Record<string, unknown>)[dataKey];
-    } else if (
-      (element as Element).localName.includes('-') &&
-      hasAccessorMethods(element, dataKey)
-    ) {
-      (element as HTMLElement & Record<string, unknown>)[dataKey] = undefined;
     }
   }
 };
@@ -711,14 +701,12 @@ export const updateEvent = (
 ) => {
   const eventName = eventKey.slice(2).toLowerCase();
 
-  if (oldEventHandler !== newEventHandler) {
-    if (oldEventHandler) {
-      element.removeEventListener(eventName, oldEventHandler);
-    }
+  if (oldEventHandler) {
+    element.removeEventListener(eventName, oldEventHandler);
+  }
 
-    if (newEventHandler) {
-      element.addEventListener(eventName, newEventHandler);
-    }
+  if (newEventHandler) {
+    element.addEventListener(eventName, newEventHandler);
   }
 };
 

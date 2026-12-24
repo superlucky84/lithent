@@ -172,7 +172,11 @@ function makeProp(props?: Props) {
           attrGroup.push(`style="${escapeAttr(cssString)}"`);
         } else if (dataKey && dataValue === true) {
           attrGroup.push(`${dataKey}="${dataKey}"`);
-        } else if (dataKey && typeof dataValue !== 'boolean') {
+        } else if (
+          dataKey &&
+          dataValue !== undefined &&
+          typeof dataValue !== 'boolean'
+        ) {
           attrGroup.push(`${dataKey}="${escapeAttr(String(dataValue))}"`);
         }
       }
