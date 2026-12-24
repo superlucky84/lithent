@@ -125,14 +125,38 @@ Files:
 - `showcase/ax-demo/tsconfig.json` (modified)
 - `showcase/ax-demo/fixes.ts` -> `showcase/ax-demo/variants.ts` (renamed)
 
-## Phase 4 — 측정 도구
+## Phase 4 — 측정 도구: done
 
 Refs: RQ-5, DC-1, DC-2
 
 - 시작 조건: Phase 3.
-- [ ] 앱만 복사한 폴더에서 AI 에이전트를 세 가지 구성으로 돌리고, 도구 호출 수·시간·성공 여부를 남기는 스크립트.
+- [x] 앱만 복사한 폴더에서 AI 에이전트를 세 가지 구성으로 돌리고, 도구 호출 수·시간·성공 여부를 남기는 스크립트.
+- [x] AI에게 보이는 앱과 폴더에 버그를 알려 주는 말이 없는지 확인한다.
 - 기본 테스트: AI 대신 정해진 답을 내는 가짜 에이전트로 성공, 실패, 시간 초과를 확인한다.
 - 끝 조건: AI 사용량 없이 전체 흐름이 돈다.
+- [x] `e2e/ax-demo-measure.spec.ts` 4개가 Chromium에서 통과한다. 실제 `claude` 프로그램은 가짜 API에 붙여 손으로 확인했다(설계 4장).
+
+Files:
+
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `e2e/ax-demo-measure.spec.ts` (added)
+- `e2e/ax-demo.spec.ts` (modified)
+- `e2e/tsconfig.json` (modified)
+- `playwright.config.ts` (modified)
+- `showcase/ax-demo/app/server/api.ts` (modified)
+- `showcase/ax-demo/bugs.ts` (modified)
+- `showcase/ax-demo/measure/agent.ts` (added)
+- `showcase/ax-demo/measure/fake-agent.ts` (added)
+- `showcase/ax-demo/measure/processes.ts` (added)
+- `showcase/ax-demo/measure/results.ts` (added)
+- `showcase/ax-demo/measure/run.ts` (added)
+- `showcase/ax-demo/measure/workspace.ts` (added)
+- `showcase/ax-demo/package.json` (modified)
+- `showcase/ax-demo/results/.gitignore` (added)
+- `showcase/ax-demo/setups/screenshots/README.md` (added)
+- `showcase/ax-demo/tsconfig.json` (modified)
+- `showcase/ax-demo/variants.ts` (modified)
 
 ## Phase 5 — 측정
 
@@ -169,8 +193,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–3, 설계 결정 DC-1–DC-5.
-- **다음 순서**: Phase 4부터 차례로. axtape 수정은 `feat/race-replay`에 푸시했고, PR과 발행은 앱을 만들다 나오는 다른 수정과 모아 Phase 5 전에 승인받는다.
+- **완료**: Phase 0–4, 설계 결정 DC-1–DC-5.
+- **다음 순서**: 사용자에게 셋을 묻는다. (1) 설계 1장의 `TBD` 셋을 어디까지 고칠지, (2) axtape `feat/race-replay`의 PR·병합·발행, (3) Phase 5의 AI 사용량. axtape(와 고친 lithent 패키지)를 발행하고 버전을 올린 뒤에 잰다.
 - **막힌 것**: 없음.
 - **만들다 찾은 것**: 설계 1장의 표에서 `TBD`인 셋. 어떻게 할지 사용자에게 묻는다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).

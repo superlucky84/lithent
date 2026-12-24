@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { products } from './products.ts';
 
-/** Milliseconds each answer takes. Fixed, so that local runs are repeatable. */
+/** Milliseconds each answer takes: always the same, so that runs are repeatable. */
 const LATENCY = {
   products: { all: 200, tea: 900, cups: 120, snacks: 150 },
   product: 60,

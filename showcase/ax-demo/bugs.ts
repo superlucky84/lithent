@@ -10,6 +10,8 @@ export type Bug = {
    * nothing around it was removed to get there.
    */
   check: (page: Page, origin: string) => Promise<string | null>;
+  /** Lets the bug happen and presses "Report a problem", if the customer did. */
+  leaveReport?: (page: Page, origin: string) => Promise<void>;
 };
 
 /** The size of a phone: the layout of the shop is made for it. */
@@ -129,28 +131,41 @@ const blocker: Bug = {
   },
 };
 
+const chooseShelf = (page: Page, name: string) =>
+  page.locator('.chip', { hasText: name }).click();
+
 const race: Bug = {
   id: 'race',
   report:
-    'Sometimes the shop shows the wrong products. I pressed "Tea" and right after it "Cups & pots", and under "Cups & pots" I got a list of teas.',
+    'Sometimes the shop shows the wrong products. I pressed "Tea" and right after it "Cups & pots", and under "Cups & pots" I got a list of teas. I pressed "Report a problem" right after that.',
   check: async (page, origin) => {
     await openShop(page, origin);
-    const choose = (name: string) => page.locator('.chip', { hasText: name });
-    await choose('Tea').click();
+    await chooseShelf(page, 'Tea');
     await page.waitForTimeout(150);
-    await choose('Cups').click();
+    await chooseShelf(page, 'Cups');
     // Longer than the slowest answer.
     await page.waitForTimeout(1200);
     const cups = await settled(page, () => shelf(page));
     if (cups.title !== 'Cups & pots' || cups.products !== 4)
       return `"${cups.title}" shows ${cups.products} products.`;
 
-    await choose('Tea').click();
+    await chooseShelf(page, 'Tea');
     await page.waitForTimeout(1200);
     const tea = await settled(page, () => shelf(page));
     return tea.title === 'Tea' && tea.products === 24
       ? null
       : `"${tea.title}" shows ${tea.products} products.`;
+  },
+  leaveReport: async (page, origin) => {
+    await openShop(page, origin);
+    await page.waitForSelector('.promo');
+    await chooseShelf(page, 'Tea');
+    await page.waitForTimeout(150);
+    await chooseShelf(page, 'Cups');
+    await page.locator('#count:has-text("4 products")').waitFor();
+    await page.locator('#count:has-text("24 products")').waitFor();
+    await page.getByRole('button', { name: 'Report a problem' }).click();
+    await page.waitForSelector('[role=status] >> text=We saved');
   },
 };
 

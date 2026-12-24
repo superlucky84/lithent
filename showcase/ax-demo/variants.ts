@@ -8,8 +8,12 @@ export const appDir = resolve(import.meta.dirname, 'app');
 export const fixOf = (bug: string) =>
   resolve(import.meta.dirname, 'fixes', bug);
 
+/** What an agent gets besides the source: every set has all of the one before. */
+export const setups = ['screenshots', 'axtape', 'lithent'] as const;
+export type Setup = (typeof setups)[number];
+
 /** Folder with the files of the app that differ for one set of tools. */
-export const setupOf = (setup: 'screenshots' | 'axtape') =>
+export const setupOf = (setup: Exclude<Setup, 'lithent'>) =>
   resolve(import.meta.dirname, 'setups', setup);
 
 /** Path in the app of every file that a folder replaces. */

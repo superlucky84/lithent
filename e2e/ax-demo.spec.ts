@@ -159,7 +159,10 @@ for (const adapter of [false, true]) {
 
     test.afterAll(() => server.close());
 
-    const callTool = async (name: string, args: object = {}) => {
+    const callTool = async (
+      name: string,
+      args: Record<string, unknown> = {}
+    ): Promise<any> => {
       const { payload, isError } = await mcp.callTool(`axtape_${name}`, args);
       if (isError) throw new Error(`${name}: ${JSON.stringify(payload)}`);
       return payload;
@@ -181,7 +184,7 @@ for (const adapter of [false, true]) {
           return sessionId;
         })
         .toBeTruthy();
-      return (tool: string, args: object = {}) =>
+      return (tool: string, args: Record<string, unknown> = {}) =>
         callTool(tool, { sessionId, ...args });
     };
 
