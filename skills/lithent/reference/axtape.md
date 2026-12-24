@@ -63,7 +63,7 @@ Once connected, `axtape_get_latest_tape`, `axtape_wait_for_tape`, and `axtape_ac
 - **Router-aware `waitForStable()`**: waits deterministically for `lithent-concurrent` (`whenIdle` / `hasPending`), `nextTick()`, `router.state.navigation.state === 'idle'`, all in-flight `useFetcher`s, active `viewTransition`s, and `ScrollRestoration` microtask flushes.
   - If a `useBlocker` intercepts navigation (`state === 'blocked'`), `waitForStable()` settles immediately with `{ settled: true, blocked: true, pending: { blockers } }` instead of timing out.
   - On timeout, `pending` lists exact unfinished work (`navigationState`, `fetchers`, `blockers`, `viewTransitionActive`, `concurrentPending`).
-- **Zero-touch `renew()` causality**: automatically records `{ t, component, reason }` for `mount`, `lmount`, and `useRenew` redraws—including components mounted before `<LithentAxtape />`—without modifying app components.
+- **Zero-touch `renew()` causality**: automatically records `{ t, component, reason }` (`t` is on the clock of `tape.events`) for `mount`, `lmount`, and `useRenew` redraws—including components mounted before `<LithentAxtape />`—without modifying app components.
 - **Semantic action causal traces (`callSemanticAction`)**: executes a `lithent/agent` tool via `bridge.callTool()` (respecting `confirm` policies and optional `readOnly` mode), settles via `waitForStable()`, and captures:
   - `tool`: `{ name, ok, value | error }`
   - `router`: `{ before, after, navigated, navigationState, blockerIntercepted, blockers, inFlightFetchers, viewTransitionActive, actionData, errors }`

@@ -333,10 +333,15 @@ for (const adapter of [false, true]) {
         page,
       }) => {
         const tape = await handOver(bug, page, originOf(server), mcp);
-        expect(causesOf(linesOf(bug, tape))).toEqual(
-          causesOf(await recordedLinesOf(bug))
-        );
+        const lines = linesOf(bug, tape);
+        expect(causesOf(lines)).toEqual(causesOf(await recordedLinesOf(bug)));
         expect(JSON.stringify(tape)).not.toContain('Mina');
+        if (bug !== 'scroll') return;
+        // Both on one clock: the offer is drawn once its answer is there.
+        const answer = lines.findLast(line => line.kind === 'answer')!;
+        const drawn = lines.find(line => line.kind === 'drawn')!;
+        expect(answer).toMatchObject({ path: '/api/promo' });
+        expect(drawn.at).toBeGreaterThanOrEqual(answer.at!);
       });
   });
 }

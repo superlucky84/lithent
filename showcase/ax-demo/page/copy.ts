@@ -87,10 +87,10 @@ export const copy = (facts: { moved: number; late: number }) => {
       blocked: ({ destination }) =>
         `a blocker is holding the navigation to ${code(destination)}`,
       covered: ({ target, by }) => `${target} lies under ${code(by)}`,
-      drawnLast: ({ component, reason }) =>
-        `drawn last: ${code(component)} <small>${reason}</small>`,
-      calledOff: ({ ms }) =>
-        `the router had called off the request that took ${inEnglish(ms)}`,
+      drawn: ({ component, reason }) =>
+        `Lithent drew ${code(component)} <small>${reason}</small>`,
+      calledOff: ({ sentAt }) =>
+        `the router called off the request sent at ${inEnglish(sentAt)}`,
     },
     whole: 'The whole tape',
     bugs: {
@@ -173,10 +173,10 @@ export const copy = (facts: { moved: number; late: number }) => {
       blocked: ({ destination }) =>
         `블로커가 주소 ${code(destination)}로 가는 이동을 붙잡고 있음`,
       covered: ({ target, by }) => `${target} 위를 ${code(by)}가 덮고 있음`,
-      drawnLast: ({ component, reason }) =>
-        `마지막에 그린 것: ${code(component)} <small>${reason}</small>`,
-      calledOff: ({ ms }) =>
-        `${inKorean(ms)} 걸린 요청은 라우터가 이미 취소한 것`,
+      drawn: ({ component, reason }) =>
+        `Lithent가 ${code(component)}를 그림 <small>${reason}</small>`,
+      calledOff: ({ sentAt }) =>
+        `${inKorean(sentAt)}에 보낸 요청을 라우터가 취소함`,
     },
     whole: '테이프 전체',
     bugs: {

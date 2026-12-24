@@ -2,6 +2,17 @@
 
 ## 2026-12-24
 
+### @lithent/router 0.7.2
+
+- `@lithent/router/axtape`: the `t` of a recorded redraw is on the clock of the
+  tape, like the `t` of its clicks, answers and scrolls. It counted from the
+  moment the adapter connected, 60 to 130 ms later in a small app, so a redraw
+  seemed to come before the answer that caused it.
+- The README explains how to hand a bug to an AI agent with
+  `@lithent/router/axtape`. A [page with four
+  bugs](https://superlucky84.github.io/lithent/ax-demo/) shows what an agent
+  gets (#184).
+
 ### lithent 1.30.1 and lithent-concurrent 0.3.3
 
 - **A prop that becomes `undefined` is removed**, and so is one that is left

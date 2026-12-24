@@ -1,9 +1,9 @@
 {
   "schema": "axtape@1",
-  "id": "bt_my25znk2_xkftjc",
-  "createdAt": "2026-12-24T23:00:03.458Z",
+  "id": "bt_my27pd22_wqdebr",
+  "createdAt": "2026-12-24T23:48:02.522Z",
   "source": "dev-live",
-  "startedAt": "2026-12-24T22:59:59.842Z",
+  "startedAt": "2026-12-24T23:47:58.857Z",
   "startUrl": "http://127.0.0.1:5173/products/silver-needle",
   "env": {
     "url": "http://127.0.0.1:5173/cart",
@@ -19,24 +19,24 @@
   },
   "events": [
     {
-      "t": 99,
+      "t": 106,
       "kind": "network",
       "seq": 0,
       "method": "GET",
       "path": "/api/products/silver-needle",
       "status": 200,
-      "durationMs": 64,
+      "durationMs": 63,
       "ok": true
     },
     {
-      "t": 180,
+      "t": 198,
       "kind": "viewport",
       "visualHeight": 844,
       "keyboardInsetPx": 0,
       "focusedOccluded": false
     },
     {
-      "t": 182,
+      "t": 200,
       "kind": "click",
       "target": {
         "selector": "div.shell > main > article.product > button.primary",
@@ -47,7 +47,7 @@
       "point": { "x": 640, "y": 557 }
     },
     {
-      "t": 230,
+      "t": 264,
       "kind": "click",
       "target": {
         "selector": "#app > div.shell > nav.tabs > a:nth-of-type(2)",
@@ -58,7 +58,7 @@
       "point": { "x": 640, "y": 814 }
     },
     {
-      "t": 3079,
+      "t": 3133,
       "kind": "click",
       "target": {
         "selector": "#app > div.shell > div.toasts",
@@ -92,39 +92,39 @@
     "lithent": {
       "recentRenews": [
         {
-          "t": 45,
+          "t": 111,
           "component": "Toasts",
           "reason": "/src/components/Toasts.tsx"
         },
-        { "t": 45, "component": "TabBar", "reason": "/src/root.tsx" },
+        { "t": 112, "component": "TabBar", "reason": "/src/root.tsx" },
         {
-          "t": 125,
+          "t": 201,
           "component": "TabBar",
           "reason": "update (/src/data/cart.ts)"
         },
         {
-          "t": 126,
+          "t": 201,
           "component": "Toasts",
           "reason": "showToast (/src/data/toasts.ts)"
         },
-        { "t": 174, "component": "NavLink", "reason": "router:loading:/cart" },
-        { "t": 174, "component": "NavLink", "reason": "router:loading:/cart" },
-        { "t": 174, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
         {
-          "t": 174,
+          "t": 265,
           "component": "RouterProvider",
           "reason": "router:loading:/cart"
         },
-        { "t": 175, "component": "NavLink", "reason": "renew()" },
-        { "t": 175, "component": "NavLink", "reason": "renew()" },
-        { "t": 175, "component": "NavLink", "reason": "renew()" },
-        { "t": 176, "component": "RouterProvider", "reason": "renew()" },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "RouterProvider", "reason": "renew()" },
         {
-          "t": 176,
+          "t": 268,
           "component": "default (/src/routes/cart.tsx)",
           "reason": "/src/routes/cart.tsx"
         },
-        { "t": 2626, "component": "Toasts", "reason": "/src/data/toasts.ts" }
+        { "t": 2702, "component": "Toasts", "reason": "/src/data/toasts.ts" }
       ],
       "pendingConcurrent": false,
       "router": {

@@ -1,9 +1,9 @@
 {
   "schema": "axtape@1",
-  "id": "bt_my25zjj4_lyw2wh",
-  "createdAt": "2026-12-24T22:59:58.240Z",
+  "id": "bt_my27p8yg_ymqnet",
+  "createdAt": "2026-12-24T23:47:57.208Z",
   "source": "dev-live",
-  "startedAt": "2026-12-24T22:59:57.487Z",
+  "startedAt": "2026-12-24T23:47:56.400Z",
   "startUrl": "http://127.0.0.1:5173/account",
   "env": {
     "url": "http://127.0.0.1:5173/account",
@@ -19,24 +19,24 @@
   },
   "events": [
     {
-      "t": 106,
+      "t": 141,
       "kind": "network",
       "seq": 0,
       "method": "GET",
       "path": "/api/profile",
       "status": 200,
-      "durationMs": 62,
+      "durationMs": 65,
       "ok": true
     },
     {
-      "t": 165,
+      "t": 208,
       "kind": "viewport",
       "visualHeight": 844,
       "keyboardInsetPx": 0,
       "focusedOccluded": false
     },
     {
-      "t": 169,
+      "t": 218,
       "kind": "input",
       "target": {
         "selector": "main > form.account > label:nth-of-type(1) > input",
@@ -48,7 +48,7 @@
       "redacted": true
     },
     {
-      "t": 222,
+      "t": 265,
       "kind": "click",
       "target": {
         "selector": "#app > div.shell > nav.tabs > a:nth-of-type(1)",
@@ -64,28 +64,28 @@
     "lithent": {
       "recentRenews": [
         {
-          "t": 25,
+          "t": 148,
           "component": "Toasts",
           "reason": "/src/components/Toasts.tsx"
         },
-        { "t": 25, "component": "TabBar", "reason": "/src/root.tsx" },
+        { "t": 148, "component": "TabBar", "reason": "/src/root.tsx" },
         {
-          "t": 80,
+          "t": 209,
           "component": "default (/src/routes/account.tsx)",
           "reason": "/src/routes/account.tsx"
         },
         {
-          "t": 85,
+          "t": 220,
           "component": "default (/src/routes/account.tsx)",
           "reason": "HTMLInputElement.onInput (/src/routes/account.tsx)"
         },
         {
-          "t": 135,
+          "t": 262,
           "component": "default (/src/routes/account.tsx)",
           "reason": "/src/routes/account.tsx"
         },
         {
-          "t": 137,
+          "t": 267,
           "component": "default (/src/routes/account.tsx)",
           "reason": "renew()"
         }

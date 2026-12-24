@@ -71,7 +71,7 @@ export interface LithentStableResult {
 }
 
 export interface LithentRenewRecord {
-  t: number;
+  t: number; // 테이프 사건의 t와 같은 시계(ms). axtape가 없으면 어댑터가 연결된 때부터
   component: string;
   reason: string;
 }
@@ -96,7 +96,11 @@ export interface LithentTurnTrace {
     navigationState: string;
     blockerIntercepted: boolean;
     blockers: Array<{ state: string; destination?: string }>;
-    inFlightFetchers: Array<{ key: string; state: string; formAction?: string }>;
+    inFlightFetchers: Array<{
+      key: string;
+      state: string;
+      formAction?: string;
+    }>;
     viewTransitionActive: boolean;
     actionData: Record<string, unknown> | null;
     errors: Record<string, unknown> | null;
@@ -114,7 +118,11 @@ export interface LithentAxtapeAdapter {
     router?: {
       location: string;
       navigationState: string;
-      inFlightFetchers: Array<{ key: string; state: string; formAction?: string }>;
+      inFlightFetchers: Array<{
+        key: string;
+        state: string;
+        formAction?: string;
+      }>;
       blockers: Array<{ state: string; destination?: string }>;
       viewTransitionActive: boolean;
     };
@@ -146,6 +154,7 @@ export interface LithentAxtapeConnection {
 ## 3. 세부 동작 설계
 
 ### 3.1 무수정 자동 `renew()` 추적 (`componentMap.set` 인스턴스 래핑)
+
 - `lithent`와 `lithent-concurrent` 모두 `componentMap: WeakMap<CompKey, ComponentInfo>` 싱글턴을 export하며, 마운트 시 `componentMap.set(compKey, info)` 직후 `bindRedraw`/`setRedrawAction`이 `info.up = fn`을 대입한다.
 - 개발 전용 트레이서는 전역 `WeakMap.prototype`을 건드리지 않고, `componentMap` 인스턴스의 own `set` 프로퍼티만 래핑한다(참조 카운트 관리, 마지막 연결 `dispose()` 시 `delete (componentMap as any).set`으로 완전 복원).
 - 각 `info`에 대해 `up` 프로퍼티를 accessor로 감싸 `bindRedraw`/`setRedrawAction`이 할당한 실제 redraw 함수를 래핑한다.
@@ -156,6 +165,7 @@ export interface LithentAxtapeConnection {
     - `mount(renew => …)`의 함수에는 이름이 없으므로, 이름은 `@lithent/lithent-vite`의 HMR 변환이 붙인 `displayName`에서 온다.
 
 ### 3.2 Router-Aware `waitForStable(timeoutMs)`
+
 - `routerInternals.get(router)`의 `v` 훅을 체이닝(기존 `useViewTransitionState` 핸들러 보존, `dispose()` 시 복원)하여 활성 ViewTransition 여부를 실시간 추적한다.
 - 안정화 판정 루프(구독 + 짧은 폴링 폴백 16ms, 타임아웃 보장):
   1. `whenIdle()`(concurrent 코어에 존재 시) + `nextTick()` 실행.
@@ -170,6 +180,7 @@ export interface LithentAxtapeConnection {
   5. `timeoutMs` 초과 시 `{ settled: false, reason, pending }`에 미완료 항목을 정확히 보고한다.
 
 ### 3.3 시맨틱 액션 + 인과 트레이스 (`callSemanticAction`)
+
 1. `readOnly`가 켜져 있으면 `bridge.callTool`을 실행하지 않고 `{ ok: false, error: { code: 'REJECTED', message: 'Read-only mode enabled.' } }`와 빈 트레이스를 반환한다.
 2. 실행 전 `beforeLocation`, `beforeBlockers`, `beforeState = bridge.getState()`, `renewStartIdx`를 캡처하고 활성 액션 컨텍스트(`agent:${name}`)를 설정한다.
 3. `const result = await bridge.callTool(name, args)` (기존 `lithent/agent`의 파라미터 검증 및 `confirm` 승인 정책을 100% 그대로 통과).
@@ -181,26 +192,26 @@ export interface LithentAxtapeConnection {
 ## 4. 의사결정 체크리스트 (`DC-*`)
 
 - [x] **DC-1 (확정): 통합 모듈 위치 — `@lithent/router/axtape` 개발 전용 서브패스 엔트리.**
-  - *결정*: `@lithent/router` 패키지의 별도 서브패스 `@lithent/router/axtape` (`packages/router/src/axtape.tsx`)로 제공한다. `router` 인자는 선택 사항이므로 라우터 없는 Lithent 앱에서도 동일 엔트리를 쓸 수 있다.
-  - *근거*: `inspectFetchers`, `inspectBlockers`, `routerInternals`, `currentContext`, `componentRouter` 등 `@lithent/router` 내부 읽기 훅에 직접 접근하면서도 `@lithent/router` 기본 번들(`ROUTER_TYPICAL`, 11B 여유)과 `lithent`/`lithent-concurrent` 코어를 **0 B**도 늘리지 않는다.
-  - *검증*: `pnpm size` (`ROUTER_TYPICAL`, `lithent`, `lithent-concurrent` 0B 변화) + `axtape.test.tsx`.
+  - _결정_: `@lithent/router` 패키지의 별도 서브패스 `@lithent/router/axtape` (`packages/router/src/axtape.tsx`)로 제공한다. `router` 인자는 선택 사항이므로 라우터 없는 Lithent 앱에서도 동일 엔트리를 쓸 수 있다.
+  - _근거_: `inspectFetchers`, `inspectBlockers`, `routerInternals`, `currentContext`, `componentRouter` 등 `@lithent/router` 내부 읽기 훅에 직접 접근하면서도 `@lithent/router` 기본 번들(`ROUTER_TYPICAL`, 11B 여유)과 `lithent`/`lithent-concurrent` 코어를 **0 B**도 늘리지 않는다.
+  - _검증_: `pnpm size` (`ROUTER_TYPICAL`, `lithent`, `lithent-concurrent` 0B 변화) + `axtape.test.tsx`.
 - [x] **DC-2 (확정): 프로덕션 0 B 경계 — 별도 서브패스 + 인라인 `NODE_ENV === 'production'` no-op 가드.**
-  - *결정*: `@lithent/router/axtape`는 별도 엔트리로 트리쉐이킹되며, 실수로 프로덕션에 import되더라도 `process.env.NODE_ENV === 'production'`이면 리스너/래퍼/글로벌을 전혀 등록하지 않는 경량 no-op 연결을 반환한다.
-  - *근거*: 프로덕션 번들 0 B 제약을 유지하면서 오용 시에도 런타임 오버헤드나 정보 노출을 방지한다.
-  - *검증*: 프로덕션 가드 단위 테스트 + `pnpm size`.
+  - _결정_: `@lithent/router/axtape`는 별도 엔트리로 트리쉐이킹되며, 실수로 프로덕션에 import되더라도 `process.env.NODE_ENV === 'production'`이면 리스너/래퍼/글로벌을 전혀 등록하지 않는 경량 no-op 연결을 반환한다.
+  - _근거_: 프로덕션 번들 0 B 제약을 유지하면서 오용 시에도 런타임 오버헤드나 정보 노출을 방지한다.
+  - _검증_: 프로덕션 가드 단위 테스트 + `pnpm size`.
 - [x] **DC-3 (확정): 코어 무수정 자동 `renew()` 추적 — `componentMap` 싱글턴 `set`/`get` 래핑.**
-  - *결정*: `lithent`/`lithent-concurrent` 코어에 훅을 추가하지 않고, 개발 전용 어댑터가 `componentMap.set`과 `componentMap.get` 인스턴스 메서드(기존 디스크립터 보존) 및 `ComponentInfo.up` 프로퍼티를 참조 카운트로 안전하게 래핑한다.
-  - *근거*: 코어 0 B 변경 제약을 엄격히 지키면서 `<LithentAxtape />` 마운트 이전 초기 트리에 이미 마운트된 컴포넌트까지 포함해 `mount`, `lmount`, `useRenew`, base/concurrent 코어 전체의 `renew()`를 앱 코드 변경 없이 자동 수집한다.
-  - *검증*: base 및 `LITHENT_CORE=concurrent` 양쪽에서 `<LithentAxtape />` 초기 마운트 컴포넌트·`mount`/`lmount`/`dispose` 복원 단위 테스트.
+  - _결정_: `lithent`/`lithent-concurrent` 코어에 훅을 추가하지 않고, 개발 전용 어댑터가 `componentMap.set`과 `componentMap.get` 인스턴스 메서드(기존 디스크립터 보존) 및 `ComponentInfo.up` 프로퍼티를 참조 카운트로 안전하게 래핑한다.
+  - _근거_: 코어 0 B 변경 제약을 엄격히 지키면서 `<LithentAxtape />` 마운트 이전 초기 트리에 이미 마운트된 컴포넌트까지 포함해 `mount`, `lmount`, `useRenew`, base/concurrent 코어 전체의 `renew()`를 앱 코드 변경 없이 자동 수집한다.
+  - _검증_: base 및 `LITHENT_CORE=concurrent` 양쪽에서 `<LithentAxtape />` 초기 마운트 컴포넌트·`mount`/`lmount`/`dispose` 복원 단위 테스트.
 - [x] **DC-4 (확정): Blocker `'blocked'` 상태의 `waitForStable` 처리.**
-  - *결정*: `'proceeding'`은 진행 중 전환으로 대기하고, `'blocked'`는 사용자/에이전트 결정(`proceed`/`reset`)을 기다리는 정지 상태이므로 타임아웃까지 걸리지 않고 `{ settled: true, blocked: true, pending: { blockers } }`로 즉시 반환한다.
-  - *근거*: `useBlocker`가 네비게이션을 차단했을 때 에이전트가 2초씩 타임아웃을 기다리지 않고 차단 원인과 목적지를 즉각 파악할 수 있다.
-  - *검증*: `useBlocker` 차단 + `blocker.proceed()` 비동기 대기 + `callSemanticAction` 인과 트레이스(`blockerIntercepted`) 테스트.
+  - _결정_: `'proceeding'`은 진행 중 전환으로 대기하고, `'blocked'`는 사용자/에이전트 결정(`proceed`/`reset`)을 기다리는 정지 상태이므로 타임아웃까지 걸리지 않고 `{ settled: true, blocked: true, pending: { blockers } }`로 즉시 반환한다.
+  - _근거_: `useBlocker`가 네비게이션을 차단했을 때 에이전트가 2초씩 타임아웃을 기다리지 않고 차단 원인과 목적지를 즉각 파악할 수 있다.
+  - _검증_: `useBlocker` 차단 + `blocker.proceed()` 비동기 대기 + `callSemanticAction` 인과 트레이스(`blockerIntercepted`) 테스트.
 - [x] **DC-5 (확정): ViewTransition 감지를 `routerInternals.v` 체이닝으로 구현 (코어/라우터 기본 번들 0 B).**
-  - *결정*: `router.ts`를 수정하지 않고 기존 `routerInternals.get(router).v` 훅을 체이닝하여 `useViewTransitionState`와 공존하면서 진행 중 ViewTransition을 감지한다.
-  - *근거*: `ROUTER_TYPICAL` 사이즈 예산(11 B 여유)을 건드리지 않고도 `document.startViewTransition` 완료 대기를 완벽히 지원한다.
-  - *검증*: mock `document.startViewTransition` + `useViewTransitionState` `data-vt` 공존 및 언마운트/해제 순서 테스트.
+  - _결정_: `router.ts`를 수정하지 않고 기존 `routerInternals.get(router).v` 훅을 체이닝하여 `useViewTransitionState`와 공존하면서 진행 중 ViewTransition을 감지한다.
+  - _근거_: `ROUTER_TYPICAL` 사이즈 예산(11 B 여유)을 건드리지 않고도 `document.startViewTransition` 완료 대기를 완벽히 지원한다.
+  - _검증_: mock `document.startViewTransition` + `useViewTransitionState` `data-vt` 공존 및 언마운트/해제 순서 테스트.
 - [x] **DC-6 (확정): `#179` 연동을 위한 `window.__LITHENT_AXTAPE__` 개발 핸들 계약.**
-  - *결정*: `connectLithentAxtape`가 `window.__AXTAPE__.registerAdapter(adapter)` 등록과 함께(아직 `__AXTAPE__`가 늦게 로드된 경우 지연 체크 지원) `window.__LITHENT_AXTAPE__`에 활성 연결 핸들(`callSemanticAction`, `waitForStable`, `getLatestTrace`, `bridge`, `router`, `adapter`)을 노출하고 다중 연결 해제 시 이전 활성 핸들을 복원한다.
-  - *근거*: 범용 프로브(`window.__LITHENT_AGENT__`)를 중복하지 않으면서 `#179` MCP 브릿지가 브라우저의 `AgentBridge` + `#182` 인과 트레이스를 단일 계약으로 호출할 수 있다.
-  - *검증*: `window.__AXTAPE__` 지연 등록 및 `window.__LITHENT_AXTAPE__` 다중 연결/역순 해제 통합 테스트.
+  - _결정_: `connectLithentAxtape`가 `window.__AXTAPE__.registerAdapter(adapter)` 등록과 함께(아직 `__AXTAPE__`가 늦게 로드된 경우 지연 체크 지원) `window.__LITHENT_AXTAPE__`에 활성 연결 핸들(`callSemanticAction`, `waitForStable`, `getLatestTrace`, `bridge`, `router`, `adapter`)을 노출하고 다중 연결 해제 시 이전 활성 핸들을 복원한다.
+  - _근거_: 범용 프로브(`window.__LITHENT_AGENT__`)를 중복하지 않으면서 `#179` MCP 브릿지가 브라우저의 `AgentBridge` + `#182` 인과 트레이스를 단일 계약으로 호출할 수 있다.
+  - _검증_: `window.__AXTAPE__` 지연 등록 및 `window.__LITHENT_AXTAPE__` 다중 연결/역순 해제 통합 테스트.

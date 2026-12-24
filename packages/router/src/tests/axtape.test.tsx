@@ -556,6 +556,46 @@ describe('@lithent/router/axtape (#182)', () => {
     );
   });
 
+  it('counts redraws from the start of the tape, also the ones before axtape was there', async () => {
+    let renew = () => {};
+    const Counter = mount(function Counter(renewCounter) {
+      renew = renewCounter;
+      return () => h('p', {});
+    });
+    mountDom(h(Counter, {}));
+    const bridge = createAgentBridge();
+    registerAgentTool(bridge, {
+      name: 'count',
+      description: 'Redraws the counter',
+      run: () => renew(),
+    });
+
+    // Also for an app that registers the adapter by itself.
+    const conn = connectLithentAxtape({ bridge, autoRegister: false });
+    cleanups.push(() => conn.dispose());
+    const connectedAt = Date.now();
+    await conn.callSemanticAction('count');
+    const times = () =>
+      conn.adapter.captureTurnTrace().recentRenews.map(({ t }) => t);
+    const [before] = times();
+    expect(before).toBeLessThan(1000);
+
+    // The tape began five seconds before the adapter connected.
+    (window as unknown as Record<string, unknown>).__AXTAPE__ = {
+      observer: { startTime: connectedAt - 5000 },
+    };
+    // The trace of the call has the same record: it must not be moved twice.
+    const [inCall] = conn.getLatestTrace()!.renews;
+    expect(inCall.t).toBeGreaterThan(before + 4900);
+    expect(inCall.t).toBeLessThan(before + 5100);
+    expect(times()).toEqual([inCall.t]);
+
+    renew();
+    expect(times()).toHaveLength(2);
+    expect(times()[1]).toBeGreaterThanOrEqual(times()[0]);
+    expect(times()[1]).toBeLessThan(Date.now() - connectedAt + 5100);
+  });
+
   it('declarative <LithentAxtape /> traces initial-tree sibling renew(), supports delayed window.__AXTAPE__ registration, and cleans up on unmount', async () => {
     const registered: LithentAxtapeAdapter[] = [];
     const unregistered: string[] = [];

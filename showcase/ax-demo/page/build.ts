@@ -53,7 +53,7 @@ const models = readdirSync(join(root, 'results'), { withFileTypes: true })
 const scrolls = tapes.get('scroll')!.lines.filter(l => l.kind === 'scroll');
 const answers = tapes.get('race')!.lines.filter(l => l.kind === 'answer');
 const pages = copy({
-  moved: scrolls.at(-1)!.to - scrolls.at(-2)!.to,
+  moved: scrolls.at(-1)!.to - scrolls[0]!.to,
   late: answers.at(-1)!.at! - answers.at(-2)!.at!,
 });
 type Copy = (typeof pages)['en'];

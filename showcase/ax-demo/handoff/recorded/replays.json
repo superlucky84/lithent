@@ -1,7 +1,7 @@
 {
   "shop": {
     "status": "REPRODUCED",
-    "tapeId": "bt_my25zrsq_equlh",
+    "tapeId": "bt_my27phff_lv3dz",
     "targetUrl": "http://127.0.0.1:4173/",
     "recordedAnomalyCodes": [],
     "observedAnomalyCodes": [],
@@ -16,7 +16,7 @@
   },
   "corrected": {
     "status": "FIXED",
-    "tapeId": "bt_my25zrsq_equlh",
+    "tapeId": "bt_my27phff_lv3dz",
     "targetUrl": "http://127.0.0.1:4173/",
     "recordedAnomalyCodes": [],
     "observedAnomalyCodes": [],

@@ -328,13 +328,36 @@ Files:
 - `showcase/ax-demo/page/style.css` (added)
 - `showcase/ax-demo/tsconfig.json` (modified)
 
-## Phase 7 — 테스트 보강
+## Phase 7 — 테스트 보강: done
 
-Refs: RQ-6, RQ-7, DC-1, DC-2
+Refs: RQ-4, RQ-5, RQ-6, RQ-7, DC-1, DC-2
 
-- [ ] 버그와 고친 파일의 핵심 줄을 하나씩 되돌려 테스트가 잡는지 본다.
-- [ ] 느린 기계에서도 같은 결과가 나오는지 부하를 걸고 반복한다.
-- [ ] 앱 소스에 버그를 알려 주는 표시가 없는지 본다.
+- [x] 버그와 고친 파일의 핵심 줄을 하나씩 되돌려 테스트가 잡는지 본다. 고친 파일을 앱의 원래 파일로 바꾸면 5개, 앱을 고친 파일로 바꾸면 4개가 모두 실패했다.
+- [x] 느린 기계에서도 같은 결과가 나오는지 부하를 걸고 반복한다. 네 코어를 모두 바쁘게 두고 Chromium 23개가 통과했다.
+- [x] 앱 소스에 버그를 알려 주는 표시가 없는지 본다. 없다.
+- [x] 다시 그리기의 시각을 테이프의 시계에 맞춘다(설계 1장). 페이지는 이제 그 시각을 보여 준다. 시계를 되돌리면 단위 테스트와 이어받기 테스트가 실패한다.
+- [x] 배포를 준비한다: `@lithent/router` 0.7.2의 버전, `CHANGELOG.md`, `RELEASING.md`. 발행은 병합 뒤 따로 승인받는다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `docs/ax-runtime/DESIGN.md` (modified)
+- `e2e/ax-demo.spec.ts` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/src/axtape.tsx` (modified)
+- `packages/router/src/tests/axtape.test.tsx` (modified)
+- `showcase/ax-demo/handoff/lines.ts` (modified)
+- `showcase/ax-demo/handoff/recorded/blocker.json` (modified)
+- `showcase/ax-demo/handoff/recorded/overlay.json` (modified)
+- `showcase/ax-demo/handoff/recorded/race.json` (modified)
+- `showcase/ax-demo/handoff/recorded/replays.json` (modified)
+- `showcase/ax-demo/handoff/recorded/scroll.json` (modified)
+- `showcase/ax-demo/page/build.ts` (modified)
+- `showcase/ax-demo/page/copy.ts` (modified)
+- `skills/lithent/reference/axtape.md` (modified)
 
 ## Phase 8 — 통합 테스트와 마무리
 
@@ -346,8 +369,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–6, 설계 결정 DC-1–DC-7. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
-- **다음 순서**: Phase 7의 테스트 보강, Phase 8의 전체 리뷰와 둘째 PR. 측정은 끝났고 더 하지 않는다(DC-7).
+- **완료**: Phase 0–7, 설계 결정 DC-1–DC-7. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
+- **다음 순서**: Phase 8의 전체 리뷰와 둘째 PR. 병합한 뒤 `@lithent/router` 0.7.2를 발행한다(따로 승인). 측정은 끝났고 더 하지 않는다(DC-7).
 - **막힌 것**: 없음.
-- **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 둘은 고치지 않았다.
+- **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 것은 고치지 않았다.
 - **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `0d7f135`에서 다시 시작).

@@ -1,9 +1,9 @@
 {
   "schema": "axtape@1",
-  "id": "bt_my25zq8t_2rnoz2",
-  "createdAt": "2026-12-24T23:00:06.941Z",
+  "id": "bt_my27pfso_8kws7d",
+  "createdAt": "2026-12-24T23:48:06.072Z",
   "source": "dev-live",
-  "startedAt": "2026-12-24T23:00:03.631Z",
+  "startedAt": "2026-12-24T23:48:02.740Z",
   "startUrl": "http://127.0.0.1:5173/",
   "env": {
     "url": "http://127.0.0.1:5173/",
@@ -19,7 +19,7 @@
   },
   "events": [
     {
-      "t": 251,
+      "t": 238,
       "kind": "network",
       "seq": 0,
       "method": "GET",
@@ -29,17 +29,17 @@
       "ok": true
     },
     {
-      "t": 516,
+      "t": 504,
       "kind": "network",
       "seq": 1,
       "method": "GET",
       "path": "/api/promo",
       "status": 200,
-      "durationMs": 253,
+      "durationMs": 254,
       "ok": true
     },
     {
-      "t": 1069,
+      "t": 1083,
       "kind": "scroll",
       "container": {
         "selector": "html",
@@ -50,14 +50,14 @@
       "scrollHeight": 5057
     },
     {
-      "t": 1390,
+      "t": 1413,
       "kind": "viewport",
       "visualHeight": 844,
       "keyboardInsetPx": 0,
       "focusedOccluded": false
     },
     {
-      "t": 1391,
+      "t": 1414,
       "kind": "click",
       "target": {
         "selector": "ul.products > li:nth-of-type(10) > a.card > h2",
@@ -68,17 +68,17 @@
       "point": { "x": 755, "y": 329 }
     },
     {
-      "t": 1455,
+      "t": 1479,
       "kind": "network",
       "seq": 2,
       "method": "GET",
       "path": "/api/products/jasmine-pearls",
       "status": 200,
-      "durationMs": 63,
+      "durationMs": 64,
       "ok": true
     },
     {
-      "t": 1662,
+      "t": 1689,
       "kind": "scroll",
       "container": {
         "selector": "html",
@@ -88,19 +88,19 @@
       "scrollTop": 0,
       "scrollHeight": 844
     },
-    { "t": 1983, "kind": "nav", "to": "http://127.0.0.1:5173/" },
+    { "t": 2013, "kind": "nav", "to": "http://127.0.0.1:5173/" },
     {
-      "t": 2188,
+      "t": 2218,
       "kind": "network",
       "seq": 3,
       "method": "GET",
       "path": "/api/products",
       "status": 200,
-      "durationMs": 204,
+      "durationMs": 205,
       "ok": true
     },
     {
-      "t": 2396,
+      "t": 2430,
       "kind": "scroll",
       "container": {
         "selector": "html",
@@ -111,7 +111,7 @@
       "scrollHeight": 4932
     },
     {
-      "t": 2446,
+      "t": 2480,
       "kind": "network",
       "seq": 4,
       "method": "GET",
@@ -121,7 +121,7 @@
       "ok": true
     },
     {
-      "t": 2652,
+      "t": 2692,
       "kind": "scroll",
       "container": {
         "selector": "html",
@@ -137,69 +137,69 @@
     "lithent": {
       "recentRenews": [
         {
-          "t": 181,
+          "t": 242,
           "component": "default (/src/routes/home.tsx)",
           "reason": "/src/routes/home.tsx"
         },
         {
-          "t": 183,
+          "t": 244,
           "component": "Toasts",
           "reason": "/src/components/Toasts.tsx"
         },
-        { "t": 183, "component": "TabBar", "reason": "/src/root.tsx" },
+        { "t": 244, "component": "TabBar", "reason": "/src/root.tsx" },
         {
-          "t": 443,
+          "t": 505,
           "component": "Promo",
           "reason": "/src/components/Promo.tsx"
         },
         {
-          "t": 1318,
+          "t": 1415,
           "component": "NavLink",
           "reason": "router:loading:/products/jasmine-pearls"
         },
         {
-          "t": 1318,
+          "t": 1415,
           "component": "NavLink",
           "reason": "router:loading:/products/jasmine-pearls"
         },
         {
-          "t": 1318,
+          "t": 1415,
           "component": "NavLink",
           "reason": "router:loading:/products/jasmine-pearls"
         },
         {
-          "t": 1318,
+          "t": 1415,
           "component": "RouterProvider",
           "reason": "router:loading:/products/jasmine-pearls"
         },
-        { "t": 1382, "component": "NavLink", "reason": "renew()" },
-        { "t": 1383, "component": "NavLink", "reason": "renew()" },
-        { "t": 1383, "component": "NavLink", "reason": "renew()" },
-        { "t": 1383, "component": "RouterProvider", "reason": "renew()" },
-        { "t": 1909, "component": "NavLink", "reason": "router:loading:/" },
-        { "t": 1909, "component": "NavLink", "reason": "router:loading:/" },
-        { "t": 1909, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "RouterProvider", "reason": "renew()" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
         {
-          "t": 1909,
+          "t": 2013,
           "component": "RouterProvider",
           "reason": "router:loading:/"
         },
         {
-          "t": 2115,
+          "t": 2219,
           "component": "default (/src/routes/home.tsx)",
           "reason": "router:loading:/"
         },
-        { "t": 2115, "component": "NavLink", "reason": "renew()" },
-        { "t": 2115, "component": "NavLink", "reason": "renew()" },
-        { "t": 2115, "component": "NavLink", "reason": "renew()" },
-        { "t": 2115, "component": "RouterProvider", "reason": "renew()" },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2221, "component": "RouterProvider", "reason": "renew()" },
         {
-          "t": 2116,
+          "t": 2221,
           "component": "default (/src/routes/home.tsx)",
           "reason": "/src/routes/home.tsx"
         },
         {
-          "t": 2373,
+          "t": 2481,
           "component": "Promo",
           "reason": "/src/components/Promo.tsx"
         }
