@@ -15,7 +15,7 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2024-11-05',
 ]);
 const SERVER_NAME = 'lithent-agent-mcp';
-const SERVER_VERSION = '0.6.0';
+const SERVER_VERSION = '0.6.1';
 const MAX_CLIENT_EVENTS = 20;
 const MIN_CALL_TIMEOUT_MS = 100;
 export const MAX_CALL_TIMEOUT_MS = 120_000;
