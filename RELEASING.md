@@ -16,6 +16,10 @@
 - **`@lithent/lithent-mdx` 제외**: `@lithent/hmr-parser`는 테스트용 `devDependencies`라 배포물이 바뀌지 않는다.
 - **템플릿**: 지금 범위(`^1.30.0`, `^0.6.0`, `^0.7.0`)가 새 버전을 받는다.
 
+**발행 기록 (2026-12-24)**: PR [#213](https://github.com/superlucky84/lithent/pull/213)을 merge commit `0d7f135`로 병합하고 push Validate run [51594680012](https://github.com/superlucky84/lithent/actions/runs/51594680012) 통과 뒤, `main`에서 수동 실행한 Validate run [51597127513](https://github.com/superlucky84/lithent/actions/runs/51597127513)이 첫 시도에 다섯 패키지를 발행했다. 태그 5개는 `0d7f135`를 가리키고, docs dispatch(run [51602238285](https://github.com/superlucky84/lithent/actions/runs/51602238285))도 통과했다.
+
+- **발행 확인**: npm `latest`는 위 표의 버전이고 모두 SLSA v1 provenance가 있다. 새 프로젝트에 설치한 두 코어에서 `undefined`가 된 `aria-current`와 `className`이 지워지고, `value`가 없어진 입력칸이 친 글자를 지킨다. 1.30.0은 둘 다 틀렸다. 데모 앱을 저장소 밖에 복사해 npm 패키지로 돌리면 테이프에 컴포넌트와 함수의 이름이 나온다. 전에는 모두 `Anonymous`였다.
+
 ## @lithent/router 0.7.0 릴리스
 
 라우터와 에이전트의 사건을 운영 환경에서 기록하는 `@lithent/router/recorder`(#183)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24), 설계는 [ax-recorder](./docs/ax-recorder/DESIGN.md)에 있다.

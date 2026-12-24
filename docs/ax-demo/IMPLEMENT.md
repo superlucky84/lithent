@@ -294,8 +294,8 @@ Refs: RQ-6, RQ-7, DC-4, M-1
 
 ## Current Handoff
 
-- **완료**: Phase 0–4b, 설계 결정 DC-1–DC-6.
-- **다음 순서**: (1) 첫 PR(앱, 측정 도구, 고친 lithent)을 만들고 CI가 통과하면 병합한다. (2) `lithent`, `lithent-concurrent`, `@lithent/hmr-parser`, `@lithent/lithent-vite`, `@lithent/router`를 발행한다. 여기까지 사용자가 승인했다(2026-12-24). (3) 앱의 버전을 올리고, Phase 5의 AI 사용량을 알리고 따로 승인받아 측정한다. 결과 페이지는 둘째 PR이다.
+- **완료**: Phase 0–4b, 설계 결정 DC-1–DC-6. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
+- **다음 순서**: (1) 시험 측정 3회(`scroll` × 구성 셋, Sonnet 5.6, 상한 합계 9달러)로 사용량을 본다. 여기까지 사용자가 승인했다(2026-12-24). (2) 60회의 예상 사용량을 알리고 따로 승인받아 Phase 5를 한다. (3) 결과 페이지까지 둘째 PR로 만든다.
 - **막힌 것**: 없음.
 - **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 둘은 고치지 않았다.
-- **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `3819f41`에서 시작).
+- **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `0d7f135`에서 다시 시작).
