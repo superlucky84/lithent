@@ -1,13 +1,53 @@
 # Release notes
 
-## Unreleased
+## 2026-12-24
 
-### lithent (with its next release)
+### lithent 1.30.1 and lithent-concurrent 0.3.3
 
+- **A prop that becomes `undefined` is removed**, and so is one that is left
+  out. A redraw used to write the text: `aria-current="undefined"`,
+  `href="undefined"`, `title="undefined"`. Now the attribute goes, and with it
+  what the element had kept in a property: `className`, `htmlFor`, `checked`,
+  `selected`, `indeterminate`, `value`, `defaultValue`, `valueAsNumber`,
+  `popoverTargetElement` and the like. `null` and `false` are unchanged.
+  - A field without its `value` any more is emptied once and then keeps what the
+    user types: an `<input>` or a `<textarea>` shows no text, also when it has a
+    `defaultValue` or came from the server, and a `<select>` shows no choice.
+    `<input value={undefined}>` used to be emptied on every redraw.
+  - An element without its `innerHTML` any more is empty. Children given next to
+    the `innerHTML` are not drawn; give them only when there is no `innerHTML`.
+  - Not undone, because the attribute has another name or there is none:
+    `httpEquiv`, `acceptCharset` and the `text` of an `<option>`. Write
+    `http-equiv` and `accept-charset`, and give an option its text as a child.
+- When `className` goes and the element has a `class` too, or `checked` goes and
+  it has a `defaultChecked`, the one that stays counts.
+- `style={{ color: undefined }}` clears that property of the last draw. In
+  `lithent-concurrent`, a longhand that takes the place of its shorthand
+  (`border` by `borderColor`) is no longer cleared with it.
+- `innerHTML` that takes the place of a child in the same redraw no longer
+  throws `NotFoundError`.
+- `htmlFor` on an element without that property, such as a custom element, is
+  the attribute `for`. It was `htmlfor`.
+- `lithent/ssr` leaves out a prop or a style property that is `undefined`, and
+  writes `className` and `htmlFor` as `class` and `for`.
 - The bundled skill (`dist/skills/lithent`) covers `@lithent/router/recorder`
   and race replay.
 
-## 2026-12-24
+### @lithent/hmr-parser 0.3.1 and @lithent/lithent-vite 0.6.1
+
+- In development, a component has the name of its export in tools such as
+  `@lithent/router/axtape`. It was `Anonymous`, because the function given to
+  `mount()` has no name. A default export has the name of its function, or is
+  `default (/src/routes/home.tsx)` when that has none.
+  A `displayName` you set is kept.
+
+### @lithent/router 0.7.1
+
+- `@lithent/router/axtape`: the `reason` of a recorded redraw is the app's own
+  function and file, such as `update (/src/data/cart.ts)`. In a Vite dev server
+  it was a part of the address of the pre-bundled `lithent`. The components of
+  the router (`RouterProvider`, `Outlet`, `Link`, `Form` and the others) have
+  their names.
 
 ### create-lithent templates (no package release)
 

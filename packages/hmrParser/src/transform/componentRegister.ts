@@ -16,7 +16,10 @@ export const stitchComponentRegistration = (
       );
     } else {
       ms.appendLeft(component.start, `__lithentWrapComponent(${name}, `);
-      ms.appendRight(component.end, ')');
+      ms.appendRight(
+        component.end,
+        component.ownName ? `, ${JSON.stringify(component.ownName)})` : ')'
+      );
     }
   }
   return hoisted.join('\n');

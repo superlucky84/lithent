@@ -3,6 +3,8 @@ import type { File, Node } from '@babel/types';
 
 export type MountInfo = {
   componentName: string;
+  /** The function's own name, for a default export without a binding. */
+  ownName?: string;
   declarationEnd: number;
   start: number;
   end: number;
@@ -184,11 +186,20 @@ export const collectComponentMounts = (
     return returnsRender(node);
   };
 
+  // `export default mount(function Page() {…})`
+  const functionName = (raw: Node): string | undefined => {
+    const node = unwrap(raw);
+    if (node.type === 'CallExpression' && isRuntimeCall(node, true))
+      return node.arguments[0] && functionName(node.arguments[0]);
+    return node.type === 'FunctionExpression' ? node.id?.name : undefined;
+  };
+
   const results: MountInfo[] = [];
   const add = (node: Node, name: string, end: number, declaration = false) => {
     if (!isComponent(node, name)) return;
     results.push({
       componentName: name,
+      ownName: name === 'default' ? functionName(node) : undefined,
       declarationEnd: end,
       start: node.start!,
       end: node.end!,

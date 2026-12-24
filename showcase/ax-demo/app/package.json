@@ -1,0 +1,35 @@
+{
+  "name": "leaf-and-cup",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "type-check": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@axtape/core": "^0.5.0",
+    "@lithent/router": "^0.7.0",
+    "lithent": "^1.30.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.16.0",
+    "@lithent/lithent-vite": "^0.6.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.16.0",
+    "eslint-config-prettier": "^9.1.0",
+    "playwright-core": "^1.63.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.17.0",
+    "vite": "^8.3.6"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

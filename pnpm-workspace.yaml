@@ -19,6 +19,8 @@ packages:
   - 'createLithent/basic'
   - 'createLithent/widget'
   - 'createLithent/agent-app'
+  - 'showcase/ax-demo'
+  - 'showcase/ax-demo/app'
   - 'showcase/widget-compare'
   - 'packages/hmrParser'
   - 'packages/lithentVite'
@@ -37,5 +39,5 @@ allowBuilds:
   esbuild: true
   msw: false
 minimumReleaseAgeExclude:
-  - '@axtape/core@0.4.0'
+  - '@axtape/core@0.5.0'
   - '@lithent/router@0.4.0'

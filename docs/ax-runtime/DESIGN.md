@@ -151,7 +151,9 @@ export interface LithentAxtapeConnection {
 - 각 `info`에 대해 `up` 프로퍼티를 accessor로 감싸 `bindRedraw`/`setRedrawAction`이 할당한 실제 redraw 함수를 래핑한다.
 - `info.up()` 호출 시:
   - 컴포넌트명: `info.ctor?.name || info.vd?.value?.ctor?.name || 'Anonymous'`
-  - 원인(`reason`): 활성 시맨틱 액션 컨텍스트(`agent:<name>`) > 라우터 전환 중(`router:<state>:<path>`) > 호출 스택 첫 사용자 프레임(`fn@file:line`) 순으로 간결하게 기록.
+  - 원인(`reason`): 활성 시맨틱 액션 컨텍스트(`agent:<name>`) > 라우터 전환 중(`router:<state>:<path>`) > 호출 스택 첫 사용자 프레임 순으로 간결하게 기록.
+    - 2026-12-24에 고침([ax-demo DC-6](../ax-demo/DESIGN.md)): 사용자 프레임은 `update (/src/data/cart.ts)`처럼 함수와 파일이고, 이름이 없으면 파일만 적는다. lithent와 라우터의 프레임(Vite가 미리 묶은 파일 포함)은 건너뛴다. 스택 형식이 다른 Firefox와 WebKit에서는 `renew()`다.
+    - `mount(renew => …)`의 함수에는 이름이 없으므로, 이름은 `@lithent/lithent-vite`의 HMR 변환이 붙인 `displayName`에서 온다.
 
 ### 3.2 Router-Aware `waitForStable(timeoutMs)`
 - `routerInternals.get(router)`의 `v` 훅을 체이닝(기존 `useViewTransitionState` 핸들러 보존, `dispose()` 시 복원)하여 활성 ViewTransition 여부를 실시간 추적한다.

@@ -1,5 +1,21 @@
 # 릴리스 절차
 
+## lithent 1.30.1 / lithent-concurrent 0.3.3 / @lithent/hmr-parser 0.3.1 / @lithent/lithent-vite 0.6.1 / @lithent/router 0.7.1 릴리스
+
+데모 쇼핑몰(#184)을 만들며 찾은 버그를 고쳐 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24), 설계는 [ax-demo DC-6](./docs/ax-demo/DESIGN.md)에 있다.
+
+| 패키지                  | 이전 → 배포 버전 | 내용                                                                          |
+| ----------------------- | ---------------- | ----------------------------------------------------------------------------- |
+| `lithent`               | 1.30.0 → 1.30.1  | 사라졌거나 `undefined`가 된 속성을 되돌린다. `lithent/ssr`도 같다             |
+| `lithent-concurrent`    | 0.3.2 → 0.3.3    | 위와 같은 코드(`src/utils/updateProps.ts`)를 쓴다                             |
+| `@lithent/hmr-parser`   | 0.3.0 → 0.3.1    | 개발 중에 컴포넌트가 내보내기 이름을 갖는다                                   |
+| `@lithent/lithent-vite` | 0.6.0 → 0.6.1    | 기능은 그대로다. 발행하면 `@lithent/hmr-parser`의 버전이 고정되어 같이 올린다 |
+| `@lithent/router`       | 0.7.0 → 0.7.1    | `./axtape`가 다시 그린 이유와 라우터 컴포넌트의 이름을 바르게 적는다          |
+
+- **패치인 이유**: 공개 API와 `peerDependencies`는 그대로다. 다시 그릴 때 글자 `"undefined"`가 남던 자리만 처음 그릴 때와 같아진다. `null`과 `false`는 바뀌지 않는다.
+- **`@lithent/lithent-mdx` 제외**: `@lithent/hmr-parser`는 테스트용 `devDependencies`라 배포물이 바뀌지 않는다.
+- **템플릿**: 지금 범위(`^1.30.0`, `^0.6.0`, `^0.7.0`)가 새 버전을 받는다.
+
 ## @lithent/router 0.7.0 릴리스
 
 라우터와 에이전트의 사건을 운영 환경에서 기록하는 `@lithent/router/recorder`(#183)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24), 설계는 [ax-recorder](./docs/ax-recorder/DESIGN.md)에 있다.

@@ -791,8 +791,8 @@ const makeFetcherForm = (
     options: FetcherSubmitOptions,
     context: RouteContext | undefined
   ) => Promise<void>
-) =>
-  mount<FetcherFormProps>((renew, props, children) => {
+) => {
+  const Form = mount<FetcherFormProps>((renew, props, children) => {
     const key = getComponentKey() as CompKey;
     let context = currentContext();
     if (context && context.router !== router) context = undefined;
@@ -863,6 +863,10 @@ const makeFetcherForm = (
       );
     };
   });
+  // Made anew for each fetcher, so no list can name it for the tools.
+  (Form as { displayName?: string }).displayName = 'FetcherForm';
+  return Form;
+};
 
 export type FetcherForm = ReturnType<typeof makeFetcherForm>;
 

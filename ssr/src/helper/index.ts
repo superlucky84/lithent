@@ -46,6 +46,7 @@ export function checkRefData(
 
 export function styleObjectToString(styleObj: Record<string, string>) {
   return Object.entries(styleObj)
+    .filter(([, value]) => value !== undefined)
     .map(([key, value]) => {
       // camelCase를 kebab-case로 변환 (예: borderTop -> border-top)
       const kebabKey = key.replace(/([A-Z])/g, '-$1').toLowerCase();
