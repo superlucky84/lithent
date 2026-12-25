@@ -107,7 +107,7 @@ test('ax demo measure: an agent gets the app of its tools and no hint', async ()
 test('ax demo measure: a corrected app counts as fixed for every set of tools', async () => {
   const { code, output } = await measure('fix', 'fix', ['--jobs', '3']);
   expect(output).toContain('3 runs to go, 0 are done.');
-  expect(code).toBe(0);
+  expect(code, output).toBe(0);
   const runs = await runsIn('fix');
   expect(runs.map(run => run.setup)).toEqual([...setups]);
   for (const run of runs) {

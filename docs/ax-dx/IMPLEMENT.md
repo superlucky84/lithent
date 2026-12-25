@@ -57,7 +57,7 @@ Refs: RQ-1, RQ-6, RQ-8, DC-1, DC-2, DC-7, M-1, M-2
 - 시작 조건: Phase 3.
 - [x] 수동 확인 목록, CHANGELOG, 버전(`@lithent/router` 0.8.0, `@lithent/lithent-vite` 0.6.2).
 - [x] 전체 빌드, `pnpm size`(라우터 9,487B로 그대로), 두 코어의 라우터 단위 테스트, `verify:release`, `release:plan`.
-- [x] Chromium E2E 224개 통과. 도중에 테스트끼리 부딪히는 것을 찾아 고쳤다. 데모 앱을 `.e2e-work/`에 복사하는 테스트가 `tsconfig.json`도 만들어서, Vite가 열려 있던 다른 테스트의 페이지까지 새로고침했다. E2E 서버가 그 폴더를 보지 않게 했다. CI는 하나씩 돌려 드러나지 않았다.
+- [x] Chromium E2E 224개 통과. 데모 앱을 `.e2e-work/`에 복사하는 테스트가 `tsconfig.json`도 만들어서, Vite가 열려 있는 모든 페이지를 새로고침하던 것을 고쳤다. E2E는 설정대로 하나씩(`workers: 1`) 돌린다. 여러 개를 함께 돌리면 `hmr-storm`과 `hmr-propagation`이 시작 파일을 고칠 때마다 같은 서버의 다른 페이지도 새로고침되어, HMR 테스트가 가끔 실패한다.
 - [x] 리뷰(2026-12-25)와 지적 수정. 지적마다 테스트가 있고, 고친 규칙을 지우면 그 테스트가 실패한다.
   - 라우트 파일에는 `.server` 이름을 쓸 수 없다(사용자 결정). 전에는 `src/routes/tasks.server.ts`가 오류 없이 브라우저로 나갔다.
   - Worker가 가져온 서버 파일도 막고, `server.warmup`으로 먼저 변환한 파일도 나중에 다시 검사한다.
@@ -75,6 +75,7 @@ Files:
 - `docs/ax-dx/IMPLEMENT.md` (modified)
 - `docs/ax-dx/MANUAL_TEST_CHECKLIST.md` (added)
 - `docs/ax-dx/REQUIREMENTS.md` (modified)
+- `e2e/ax-demo-measure.spec.ts` (modified)
 - `e2e/server.mjs` (modified)
 - `lithentDocs/src/pages/RouterFiles.tsx` (modified)
 - `packages/lithentVite/package.json` (modified)
