@@ -151,6 +151,9 @@ const common = port => ({
     strictPort: true,
     open: false,
     fs: { allow: [repo] },
+    // Apps that other tests copy there. A new `tsconfig.json` anywhere under the
+    // root would reload every open page, in the middle of a test.
+    watch: { ignored: ['**/.e2e-work/ax-*/**'] },
   },
 });
 
