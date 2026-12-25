@@ -223,6 +223,14 @@ const Status = mount(() => {
   after "Could not be read" too: something may be missing from the answer there.
   Names are found with `resolve.alias` and `resolve.tsconfigPaths`, not with
   those that only a plugin knows.
+- **Size limit of a screen (0.11)**: add `screenSize({ max: '45 kB' })` from
+  `@lithent/router/vite` to `plugins`. `vite build` then fails when the
+  JavaScript and CSS that the browser loads to open a screen (Brotli) is over
+  the limit, and lists the largest parts with the imports that bring them in.
+  Fix the cause first: load what is not needed at once with `import()`, or use a
+  smaller package. Raise `max`, or set `screens: { '/editor/:id': '120 kB' }`,
+  only when the screen needs it all, and tell the user. Without `max` the build
+  prints the size of every screen.
 - **Resource routes & document `headers()`**: a route without a component (or a
   leaf loader/action returning a non-redirect `Response`) streams the `Response`
   directly (use `<Link reloadDocument>` / `<Form reloadDocument>`). Export
