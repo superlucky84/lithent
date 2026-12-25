@@ -239,7 +239,7 @@ Files:
 
 ## Current Handoff
 
-- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다.
-- **다음 순서**: 템플릿의 `@lithent/router`를 `^0.9.0`으로 올리는 PR을 병합한다. 그다음은 셋째 PR(앱 구조 명령)의 설계로, DC-4와 DC-5를 정한다.
+- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
+- **다음 순서**: 셋째 PR(앱 구조 명령)의 설계. 조사는 [DESIGN](./DESIGN.md) 1.3에 있다. DC-4의 가, 나, 다와 DC-5를 하나씩 사용자와 정한 뒤 단계를 적는다. 구현은 아직 없다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
