@@ -53,7 +53,7 @@ React Router는 이름이 `.server`로 끝나는 파일이나 `.server/` 폴더�
 | `action`이 없는 라우트에 제출      | `405 Method Not Allowed`                               | 없음                                           | 없음   |
 
 - **운영 서버**도 `loader`가 실패하면 500을 돌려주고 로그를 남기지 않는다. README에도 남기는 방법이 없다.
-- **운영에서 오류 메시지가 새어 나간다**: 브라우저로 보내는 데이터에서는 메시지를 "Unexpected Server Error"로 바꾸지만, 서버가 그린 HTML에는 원래 메시지가 그대로 있다(`ErrorBoundary`가 `error.message`를 그릴 때. 템플릿도 그렇다). React Router는 그리기 전에 바꾼다.
+- **운영에서 오류 메시지가 새어 나간다**: 브라우저로 보내는 데이터에서는 메시지를 "Unexpected Server Error"로 바꾸지만, 서버가 그린 HTML에는 원래 메시지가 그대로 있다. 앱의 `ErrorBoundary`가 `error.message`를 그릴 때(템플릿도 그렇다)와 `ErrorBoundary`가 없어 기본 오류 화면이 나올 때 모두 그렇다. 브라우저가 이어받으면 가린 메시지로 바뀐다. React Router는 그리기 전에 바꾼다.
 - **`render` 안의 `useFetcher`**: 제출은 되지만 `state`와 `data`가 끝까지 `idle`과 빈 값이다. 아무 말이 없다.
 - **하이드레이션**: 글자가 다르거나, 속성이 다르거나, 서버 HTML에만 요소가 있으면 아무 말이 없다.
 - **두 코어를 섞은 앱**: 화면, 라우터 훅, fetcher가 모두 동작했다. `lithent`를 `lithent-concurrent`로 바꾸는 설정 없이 `deferRender`만 가져다 쓰면, 미룬 줄 안 갱신이 바로 그려진다.
