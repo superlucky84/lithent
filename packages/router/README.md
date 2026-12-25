@@ -199,6 +199,32 @@ With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility)
   optional `clientLoader.hydrate = true`) and
   `clientAction({ params, request, serverAction })` for browser-side logic.
 
+### Server-only files
+
+Put `.server` before the extension of a file that must stay on the server
+(`src/data/tasks.server.ts`), or put it in a folder named `.server`. The names
+are React Router's. Loaders, actions, middleware and headers may import such a
+file. When browser code imports one, the dev server shows an error and the
+build fails, with the way from the route to the file:
+
+```
+Server-only module in browser code: src/data/tasks.server.ts
+
+  src/routes/tasks.$id.tsx  (/tasks/:id)
+  -> src/label.ts
+  -> src/data/tasks.server.ts
+```
+
+Types may be imported anywhere: they are gone before the check. The check is
+part of `lithentRouter()`. Without `serverLoaders: true` the loaders run in the
+browser too, so they cannot import these files either. A route file may have
+the name: `reports.server.tsx` is the page `/reports/server`. Packages in
+`node_modules` and tests under Vitest are not checked.
+
+A build also names the route when browser code imports a Node module such as
+`node:fs`. That stays a warning, because code that never calls it in the browser
+works.
+
 ### Initial loading UI
 
 Export `HydrateFallback` from a route module or set it on a route object.

@@ -185,6 +185,15 @@ const Status = mount(() => {
   via `?_data=` GET and submit server actions via `?_data=` POST/PUT/PATCH/DELETE.
   Use `clientLoader` (`clientLoader.hydrate = true`) and `clientAction` for
   browser logic.
+- **Server-only files**: name a file that must stay on the server
+  `*.server.ts` (or put it in a `.server/` folder): database access, secrets,
+  `node:*` code. Import it only in `loader`, `action`, `middleware` or
+  `headers`, with `serverLoaders: true`; types may be imported anywhere. If
+  browser code imports it, the dev server and the build stop with "Server-only
+  module in browser code" and the import chain. Fix the file above the last
+  line of the chain: read the value in the loader and use `loaderData`, or move
+  what the browser needs to a file without `.server`. Do not rename the file to
+  get past the error.
 - **Route typegen (`+types` & `+register.d.ts`)**: enabled by default
   (`typegen: true`), writing `.lithent-router/types/.../+types/<file>.d.ts` and
   `+register.d.ts` (typing `href()`). Add

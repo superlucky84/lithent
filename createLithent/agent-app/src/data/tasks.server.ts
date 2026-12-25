@@ -1,3 +1,5 @@
+// `.server` in the name keeps this file on the server: only loaders and actions
+// may import it. If browser code does, the dev server and the build stop.
 export type TaskStatus = 'open' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';
 

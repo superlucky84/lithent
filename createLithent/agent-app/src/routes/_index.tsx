@@ -7,8 +7,8 @@ import type {
   RouteProps,
 } from '@lithent/router';
 import { defineRouteAgent } from '@lithent/router/agent';
-import { createTask, listTasks } from '@/data/tasks';
-import type { TaskPriority, TaskStatus } from '@/data/tasks';
+import { createTask, listTasks } from '@/data/tasks.server';
+import type { TaskPriority, TaskStatus } from '@/data/tasks.server';
 
 type BoardSearch = {
   status: 'all' | TaskStatus;

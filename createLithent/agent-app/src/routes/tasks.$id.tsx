@@ -7,8 +7,8 @@ import type {
   RouteProps,
 } from '@lithent/router';
 import { defineRouteAgent } from '@lithent/router/agent';
-import { deleteTask, getTask, updateTaskStatus } from '@/data/tasks';
-import type { TaskStatus } from '@/data/tasks';
+import { deleteTask, getTask, updateTaskStatus } from '@/data/tasks.server';
+import type { TaskStatus } from '@/data/tasks.server';
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   const task = params.id ? getTask(params.id) : undefined;

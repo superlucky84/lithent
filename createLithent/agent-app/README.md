@@ -17,6 +17,7 @@ Open `http://localhost:3000`, interact with the Task Board directly, or press **
 - **Deny-by-default security** (`src/routes/_index.tsx`, `src/routes/tasks.$id.tsx`):
   - Only explicitly allow-listed `loaderData` / `actionData` fields enter `agentState` (`internalAuditNote` and `internalToken` stay hidden).
   - Mutating route actions (`POST`, `PATCH`, `DELETE`) require explicit confirmation through `ConfirmModal` (`src/components/ConfirmModal.tsx`) by default.
+- **Server-only data** (`src/data/tasks.server.ts`): only loaders and actions may import a file with `.server` in its name. If browser code imports one, the dev server and the build stop and show the way to it.
 - **Vendor-agnostic `Cmd+K` Copilot** (`src/components/CopilotPanel.tsx`, `src/agent/copilot.ts`):
   - **Local Demo** mode works out of the box without any API key.
   - **OpenAI / Ollama compatible** and **Anthropic Messages** modes call your chosen endpoint directly with `fetch` (zero LLM SDK dependencies). API keys stay in browser memory only.
