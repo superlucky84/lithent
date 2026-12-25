@@ -151,9 +151,6 @@ const common = port => ({
     strictPort: true,
     open: false,
     fs: { allow: [repo] },
-    // Apps that other tests copy there. A new `tsconfig.json` anywhere under the
-    // root would reload every open page, in the middle of a test.
-    watch: { ignored: ['**/.e2e-work/ax-*/**'] },
   },
 });
 
@@ -229,6 +226,9 @@ try {
   // Emit after each completed write so the next edit is observed reliably.
   config.server.watch = {
     awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 10 },
+    // Apps that other tests copy there. A new `tsconfig.json` anywhere under the
+    // root would reload every open page, in the middle of a test.
+    ignored: ['**/.e2e-work/ax-*/**'],
   };
   config.cacheDir = resolve(work, 'fixture-cache');
   config.plugins = [identity(), ssrPage];
