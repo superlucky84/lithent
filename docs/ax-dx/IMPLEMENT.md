@@ -81,6 +81,7 @@ Files:
 - `packages/lithentVite/src/agentMcp.ts` (modified)
 - `packages/lithentVite/src/plugin.ts` (modified)
 - `packages/lithentVite/src/tests/build-warnings.test.ts` (modified)
+- `packages/lithentVite/vite.config.ts` (modified)
 - `packages/router/README.md` (modified)
 - `packages/router/package.json` (modified)
 - `packages/router/src/server-only.ts` (modified)

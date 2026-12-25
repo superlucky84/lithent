@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'fs';
-import { dirname, join } from 'path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Plugin, PluginOption, ResolvedConfig } from 'vite';
 import lithentTemplateVite from '@lithent/lithent-template-vite';
 import type { LithentTemplateViteOptions } from '@lithent/lithent-template-vite';

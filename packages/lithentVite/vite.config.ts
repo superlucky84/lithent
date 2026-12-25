@@ -65,6 +65,7 @@ export default defineConfig({
     },
     rolldownOptions: {
       external: [
+        /^node:/,
         'vite',
         'lithent',
         '@lithent/hmr-parser',
@@ -73,6 +74,8 @@ export default defineConfig({
       output: {
         exports: 'named',
         globals: {
+          'node:fs': 'fs',
+          'node:path': 'path',
           vite: 'vite',
           lithent: 'lithent',
           '@lithent/hmr-parser': 'lithentHmrParser',
