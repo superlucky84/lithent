@@ -87,8 +87,10 @@ React Router는 이름이 `.server`로 끝나는 파일이나 `.server/` 폴더�
 - [ ] **DC-4: 앱 구조 명령의 이름, 내용, `routes.ts`가 없는 앱** (RQ-3, RQ-4). `TBD`
 - [ ] **DC-5: 앱 구조를 MCP 도구로도 낼지** (RQ-3). `TBD`
 - [ ] **DC-6: 크기 한도를 만들지** (RQ-5). `TBD`
-- [ ] **DC-8: 운영 서버의 오류 기록과 메시지 가리기** (1.5). `TBD`
-  - _제안_: React Router처럼 서버는 오류를 기본으로 `console.error`에 남기고, 앱이 `createStaticHandler(routes, { onError })`로 바꿀 수 있다. 운영에서 서버가 그리는 `ErrorBoundary`는 원래 오류 대신 "Unexpected Server Error"를 받는다. `query()`가 돌려주는 `context.errors`는 원래 오류 그대로다.
+- [ ] **DC-8: 운영에서 오류를 React Router 7처럼 다룬다** (1.5). `TBD`(사용자 의견 2026-12-25: 오류 페이지로 가고, 일부러 감싸 던진 메시지는 운영에서도 화면에 보여야 한다)
+  - _일부러 던진 것_(`throw data('메시지', { status })`, `throw new Response(...)`): 운영에서도 메시지가 화면에 그대로 간다. 0.8.0에서도 이미 그렇다(주소로 열기, 링크로 이동, `action` 모두 확인). 로그에는 적지 않는다.
+  - _예상하지 못한 `Error`_: 오류 페이지는 그대로 나오고, 메시지는 서버가 그린 HTML에서도 "Unexpected Server Error"로 가린다. 원래 오류는 서버가 기본으로 `console.error`에 남긴다. 앱이 `createStaticHandler(routes, { onError })`를 주면 그것이 대신한다. `query()`가 돌려주는 `context.errors`는 원래 오류 그대로다.
+  - _템플릿과 문서_: 템플릿의 오류 페이지는 일부러 던진 메시지도 "Something went wrong while loading this route."로 덮는다. `error.data`가 글이면 보여 주게 고치고, README와 문서 사이트에 화면에 메시지를 보내는 방법을 적는다.
 - [x] **DC-7 (확정 2026-12-25): 빌드 경고는 플러그인의 `onLog` 훅에서 거른다** (RQ-1, RQ-6). DC-1에서 승인한 1.4의 정리다.
   - _거르는 것_: 이미 거르던 두 가지(패키지의 `"use client"`, 소스맵 위치)와, 설치한 패키지와 링크된 lithent 패키지에서 나온 두 함수 이름의 경고. 앱과 작업 공간의 다른 패키지에서 나온 같은 경고는 남긴다. 거기서는 실수다.
   - _버린 대안_: 라우터와 helper의 코드를 바꾸는 방법. 경고가 안 나오게 쓰면 묶음 도구가 코어에서 안 쓰는 부분을 빼지 못해, 작은 앱에서 Brotli 약 540바이트가 늘었다.
