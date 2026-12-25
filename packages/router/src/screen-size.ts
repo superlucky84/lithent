@@ -139,12 +139,12 @@ const screensOf = (routes: Route[]) => {
 };
 
 /** The files of a build, by what the browser loads together. */
-const filesOf = (bundle: Bundle, config: ResolvedConfig) => {
+const filesOf = (bundle: Bundle, cssCodeSplit: boolean) => {
   const chunks = Object.values(bundle).filter(
     (output): output is Chunk => output.type === 'chunk'
   );
   /** With `build.cssCodeSplit: false` every page has the one stylesheet. */
-  const everywhere = config.build.cssCodeSplit
+  const everywhere = cssCodeSplit
     ? []
     : Object.values(bundle)
         .filter(
@@ -250,7 +250,7 @@ type Part = { name: string; bytes: number; way: string };
 const createParts = (
   context: Context,
   { chunks, sizeOf }: Files,
-  config: ResolvedConfig,
+  isMinified: boolean,
   root: string
 ) => {
   const nameOf = createNames(root);
@@ -259,7 +259,7 @@ const createParts = (
   const sizeAlone = (code: string) => {
     let size = sizes.get(code);
     if (!size) {
-      const small = config.build.minify
+      const small = isMinified
         ? minify('part.js', code, {
             module: true,
             compress: { unused: false },
@@ -357,6 +357,8 @@ export const screenSize = ({
   let config: ResolvedConfig;
   /** Printed after Vite's own list of files. */
   let report = '';
+  /** The outputs for old browsers that were not measured. */
+  let skipped = 0;
 
   const measure = async (context: Context, files: Files) => {
     const { source, routers } = await readApp(config).catch(error =>
@@ -460,11 +462,26 @@ export const screenSize = ({
     configResolved(resolved) {
       config = resolved;
     },
+    buildStart() {
+      report = '';
+      skipped = 0;
+    },
     generateBundle: {
       // After Vite has put the last names into the files.
       order: 'post',
-      async handler(_options, bundle) {
-        const files = filesOf(bundle, config);
+      async handler(options, bundle) {
+        const { minify, cssCodeSplit, rolldownOptions } =
+          this.environment.config.build;
+        // @vitejs/plugin-legacy writes the app a second time for old browsers.
+        // It says so to Vite on the config, which has no type for it.
+        const { isOutputOptionsForLegacyChunks: isLegacy } = config as {
+          isOutputOptionsForLegacyChunks?: (output: typeof options) => boolean;
+        };
+        // An app with no other files is measured by these.
+        const outputs = [rolldownOptions.output].flat().length;
+        if (isLegacy?.(options) && ++skipped < outputs) return;
+
+        const files = filesOf(bundle, cssCodeSplit);
         const { screens, root } = await measure(this, files);
 
         const known = new Set(screens.map(({ address }) => address));
@@ -481,7 +498,7 @@ export const screenSize = ({
 
         const over = screens.filter(({ bytes, limit }) => bytes > limit);
         if (over.length) {
-          const partsOf = createParts(this, files, config, root);
+          const partsOf = createParts(this, files, !!minify, root);
           const shown = new Set<string>();
           const causes: string[] = [];
           for (const screen of over) {
@@ -544,7 +561,6 @@ export const screenSize = ({
     },
     closeBundle() {
       if (report) config.logger.info(`\n[${NAME}] ${report}`);
-      report = '';
     },
   };
 };

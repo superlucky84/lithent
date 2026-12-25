@@ -394,6 +394,34 @@ describe('what screenSize() measures', () => {
     expect(sizes).toEqual({ '/': sizeOf('src/heavy.ts', 'src/pages/home.ts') });
   });
 
+  it('measures the files for browsers of today, not their old copies', async () => {
+    const old = { entryFileNames: 'old.js', chunkFileNames: 'old-[hash].js' };
+    // What @vitejs/plugin-legacy does: a first output that Vite is told about.
+    const legacy: Plugin = {
+      name: 'legacy',
+      configResolved(config) {
+        Object.assign(config, {
+          isOutputOptionsForLegacyChunks: (output: {
+            entryFileNames: unknown;
+          }) => output.entryFileNames === old.entryFileNames,
+        });
+      },
+    };
+    const banner = `globalThis.old = '${noise(9000, 2)}';`;
+    const output = [{ ...old, banner }, {}];
+    const input = 'src/main.ts';
+    const apps = [output, output.slice(0, 1)].map(output =>
+      buildApp(
+        { files: objects.files, plugins: () => [legacy] },
+        {},
+        { build: { rolldownOptions: { input, output } } }
+      )
+    );
+    const [both, only] = await Promise.all(apps);
+    expect(both.sizes['/']).toBe(both.sizeOf('src/pages/home.ts'));
+    expect(only.sizes['/']).toBeGreaterThan(both.sizes['/'] + 5);
+  });
+
   it('names the router of a screen when the app has two', async () => {
     const { report, error } = await buildApp({
       files: {
