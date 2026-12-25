@@ -259,6 +259,7 @@ Files:
 - `packages/router/src/tests/describe-routes.test.ts` (added)
 - `docs/ax-dx/DESIGN.md` (modified)
 - `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/REQUIREMENTS.md` (modified)
 
 ## Phase 11 — 라우트 객체 읽기: 완료
 
@@ -356,9 +357,52 @@ Files:
 - `packages/router/src/tests/describe-routes.test.ts` (modified)
 - `skills/lithent/reference/router.md` (modified)
 
+## Phase 15 — 셋째 PR의 리뷰 지적 수정: 완료
+
+Refs: RQ-3, RQ-4, RQ-6, RQ-8, DC-4, DC-5, M-5
+
+- [x] 코드가 바꾸는 라우트 배열을 직접 부른 `push()`만 찾았다. `for…of`, 배열을 받는 앱의 함수, `find()`의 결과, `forEach`, `delete`로 바꾸면 틀린 답을 말없이 줬다. 배열이 쓰이는 곳을 끝까지 따라간다(`changes.ts`).
+- [x] 앱 밖에 읽을 수 없는 라우터가 하나 있으면(`test/render.tsx`, 스토리) 명령과 MCP 도구가 모두 멈췄다. DC-4 라의 "앱 곁의 라우터"대로 한다.
+- [x] `public` 폴더의 파일을 물으면 "쓰는 라우트가 없다"고 했다. 주소로 쓰는 것은 찾지 않는다고 말한다.
+- [x] 플러그인만 아는 이름을 "앱이 찾는 방법 그대로 찾는다"고 문서에 적었다. 문서를 고치고, 오류와 `gaps`가 `resolve.alias`와 `resolve.tsconfigPaths`를 알려 준다.
+- [x] 이 문서의 상태와 `Files:`에서 빠진 `REQUIREMENTS.md`를 채웠다.
+- [x] 반복문, `catch`, `switch` 안의 이름을 같은 이름의 import로 잘못 봤다.
+- [x] 주소의 답에 컴포넌트가 등록한 AI 도구를 더했다.
+- [x] `src` 같은 하위 폴더에서 실행해도 앱을 찾는다.
+- [x] 파일 2,100개인 앱에서 주소 4.2초 → 2.7초, 파일 6.6초 → 2.9초, 앱 전체 7.3초 → 2.7초. 파일 사이의 걸음을 한 번만 찾는다.
+- 기본 테스트: 지적마다 그 모양의 앱. 배열을 바꾸는 모양 76개, 바꿀 수도 있는 코드에 넘기는 모양 17개, 읽기만 하는 모양 32개.
+- 끝나는 조건: 위의 테스트, 전체 테스트, 저장소 밖의 앱(M-5) 통과.
+
+고치면서 더 찾은 것:
+
+- `router.navigate()`를 부르려고 라우터를 가져온 화면이 앱의 모든 파일을 쓰는 것으로 나왔다. 라우터의 목록 앞에서 멈춘다.
+- 라우터가 여러 파일에 있으면, 시작 파일이 다른 라우터의 화면까지 쓰는 것으로 나왔다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/ax-dx/REQUIREMENTS.md` (modified)
+- `lithentDocs/src/pages/RouterFiles.tsx` (modified)
+- `packages/lithentVite/src/agentMcp.ts` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/changes.ts` (added)
+- `packages/router/src/cli.ts` (modified)
+- `packages/router/src/code.ts` (added)
+- `packages/router/src/describe-routes.ts` (modified)
+- `packages/router/src/route-objects.ts` (modified)
+- `packages/router/src/source.ts` (modified)
+- `packages/router/src/tests/changes.test.ts` (added)
+- `packages/router/src/tests/cli.test.ts` (modified)
+- `packages/router/src/tests/describe-routes.test.ts` (modified)
+- `packages/router/src/tests/routes-app.ts` (added)
+- `skills/lithent/reference/router.md` (modified)
+
 ## Current Handoff
 
 - **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
-- **다음 순서**: 셋째 PR(Phase 10–14)의 구현과 테스트가 끝났다. 리뷰와 PR은 사용자의 결정을 기다린다. 병합한 뒤 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0을 발행하고, 템플릿의 `@lithent/router`를 `^0.10.0`으로, `@lithent/lithent-vite`를 `^0.7.0`으로 올린다. 그다음은 DC-6(라우트 크기 한도, RQ-5)이다.
+- **다음 순서**: 셋째 PR(Phase 10–15)의 구현, 테스트, 리뷰, 지적 수정이 끝났다. PR은 사용자의 결정을 기다린다. 병합한 뒤 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0을 발행하고, 템플릿의 `@lithent/router`를 `^0.10.0`으로, `@lithent/lithent-vite`를 `^0.7.0`으로 올린다. 그다음은 DC-6(라우트 크기 한도, RQ-5)이다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

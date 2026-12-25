@@ -459,8 +459,8 @@ npx lithent-router routes                    # every route of the app
 ```
 
 An address gives its files from the layout to the page, with what the route
-takes from each one, the agent tools it registers, its `+types` file and the
-tests that import it:
+takes from each one, the agent tools that it and its components register, its
+`+types` file and the tests that import it:
 
 ```text
 /tasks/:id  (id = 42)  from src/routes.ts
@@ -476,6 +476,9 @@ tests that import it:
     tools     set_task_status, delete_task
     types     .lithent-router/types/src/routes/+types/tasks.$id.d.ts
 ```
+
+A tool of a component is shown with its file, such as
+`tools  add_comment  (src/components/Comments.tsx)`.
 
 A file gives every screen that uses it, also through other files, and its tests:
 what to check after a change.
@@ -497,14 +500,19 @@ No test imports it.
 - It works with `routes.ts` and with route objects that the app gives to
   `createBrowserRouter()` or another router itself. Your code does not run, only
   the Vite config and `routes.ts`. Route objects are read from the source, so
-  they must be written out: an array that a function call makes, or that other
-  code changes with `push()`, stops the command with its file and line.
-- Imports are found the way your app finds them, with its aliases. When one could
-  not be followed, for example `import()` of a computed name, the answer says so
-  at the end, with the line.
+  they must be written out: an array that a function call makes, or that your
+  code changes anywhere, stops the command with its file and line. A router in a
+  test or a story (`*.test.*`, `*.stories.*`) is not a part of the app.
+- Imports are found with the `resolve.alias` and `resolve.tsconfigPaths` of your
+  Vite config. A name that only a plugin knows, such as one of
+  `vite-tsconfig-paths`, is not followed.
+- When something could not be followed, for example `import()` of a computed
+  name, the answer says so at the end, with the line. Files in `public` are used
+  by their address, which is not looked for.
 - A test counts when it imports the file. A browser test that opens the page by
   its address does not import it.
-- Flags: `--root <dir>`, `--config <file>`, `--app-dir <dir>`.
+- It finds the app from any folder in it. Flags: `--root <dir>`,
+  `--config <file>`, `--app-dir <dir>`.
 
 In a build script or a plugin, `describeRoutes({ config, target })` from
 `@lithent/router/vite` returns the same object.

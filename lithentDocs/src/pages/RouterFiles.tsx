@@ -109,11 +109,11 @@ const copy = {
       'Generated namespaces include Route.LoaderArgs, ClientLoaderArgs, ActionArgs, ClientActionArgs, MiddlewareArgs, ClientMiddlewareArgs, HeadersArgs, ShouldRevalidateFunctionArgs, ComponentProps, ErrorBoundaryProps and MetaArgs with typed params, search, loaderData, actionData and parent matches. +register.d.ts also augments href() so route patterns and required params are type-checked, while safely encoding dynamic and splat segments and rejecting "." / ".." traversal. For CI typechecking without starting Vite, run npx lithent-router typegen.',
     structure: 'The files behind a screen',
     structureText:
-      'lithent-router routes answers two questions from the source files, for you and for an AI agent. An address gives the files of that screen from the layout to the page, with what the route takes from each one, its agent tools, its +types file and the tests that import it. A file gives every screen that uses it, also through other files: what to check after a change. Without either it shows every route.',
+      'lithent-router routes answers two questions from the source files, for you and for an AI agent. An address gives the files of that screen from the layout to the page, with what the route takes from each one, the agent tools that it and its components register, its +types file and the tests that import it. A file gives every screen that uses it, also through other files: what to check after a change. Without either it shows every route.',
     structureNotes: [
       '--json prints the same answer as JSON. With agentMcp on, @lithent/lithent-vite gives it to AI agents as the tool lithent_get_routes.',
-      'It works with routes.ts and with route objects that the app gives to createBrowserRouter() itself. Those must be written out in the code: an array that a function call makes, or that other code changes with push(), stops the command with its file and line.',
-      'Your code does not run, only the Vite config and routes.ts. When an import could not be followed, for example import() of a computed name, the answer says so with the line.',
+      'It works with routes.ts and with route objects that the app gives to createBrowserRouter() itself. Those must be written out in the code: an array that a function call makes, or that your code changes anywhere, stops the command with its file and line.',
+      'Your code does not run, only the Vite config and routes.ts. Imports are found with resolve.alias and resolve.tsconfigPaths of the Vite config, not with names that only a plugin knows. When an import could not be followed, the answer says so with the line.',
     ],
     prerender: 'Static prerendering (SSG)',
     prerenderText:
@@ -159,11 +159,11 @@ const copy = {
       '생성된 네임스페이스는 params, search, loaderData, actionData, 부모 matches 타입이 모두 연결된 Route.LoaderArgs, ClientLoaderArgs, ActionArgs, ClientActionArgs, MiddlewareArgs, ClientMiddlewareArgs, HeadersArgs, ShouldRevalidateFunctionArgs, ComponentProps, ErrorBoundaryProps, MetaArgs를 제공합니다. +register.d.ts는 href()의 경로 패턴과 필수 파라미터까지 타입 검사하며, 동적·splat 세그먼트를 안전하게 인코딩하고 "." / ".." 경로 순회를 거부합니다. Vite 없이 CI에서 타입 검사할 때는 npx lithent-router typegen을 실행합니다.',
     structure: '화면을 만드는 파일 찾기',
     structureText:
-      'lithent-router routes는 사람과 AI 에이전트의 두 가지 질문에 소스 파일을 읽어 답합니다. 주소를 주면 레이아웃부터 화면까지의 파일을 보여 줍니다. 파일마다 라우트가 가져다 쓰는 것, 에이전트 도구, +types 파일, 그 파일을 가져오는 테스트가 함께 나옵니다. 파일을 주면 그 파일을 쓰는 화면을 모두 보여 줍니다. 다른 파일을 거쳐 쓰는 화면도 나오므로, 고친 뒤 무엇을 확인할지 알 수 있습니다. 아무것도 주지 않으면 모든 라우트를 보여 줍니다.',
+      'lithent-router routes는 사람과 AI 에이전트의 두 가지 질문에 소스 파일을 읽어 답합니다. 주소를 주면 레이아웃부터 화면까지의 파일을 보여 줍니다. 파일마다 라우트가 가져다 쓰는 것, 그 파일과 컴포넌트가 등록하는 에이전트 도구, +types 파일, 그 파일을 가져오는 테스트가 함께 나옵니다. 파일을 주면 그 파일을 쓰는 화면을 모두 보여 줍니다. 다른 파일을 거쳐 쓰는 화면도 나오므로, 고친 뒤 무엇을 확인할지 알 수 있습니다. 아무것도 주지 않으면 모든 라우트를 보여 줍니다.',
     structureNotes: [
       '--json은 같은 답을 JSON으로 출력합니다. agentMcp를 켜면 @lithent/lithent-vite가 AI 에이전트에게 lithent_get_routes 도구로 줍니다.',
-      'routes.ts를 쓰는 앱과, 라우트 객체를 createBrowserRouter()에 직접 넘기는 앱에서 모두 동작합니다. 라우트 객체는 코드에 그대로 적혀 있어야 합니다. 함수 호출로 만들거나 다른 코드가 push()로 바꾸는 배열이 있으면 그 파일과 줄을 말하고 멈춥니다.',
-      '앱의 코드는 실행하지 않고, Vite 설정과 routes.ts만 실행합니다. 이름을 계산하는 import()처럼 따라갈 수 없는 것이 있으면 그 줄을 함께 알려 줍니다.',
+      'routes.ts를 쓰는 앱과, 라우트 객체를 createBrowserRouter()에 직접 넘기는 앱에서 모두 동작합니다. 라우트 객체는 코드에 그대로 적혀 있어야 합니다. 함수 호출로 만드는 배열이나 코드 어디에서든 바꾸는 배열이 있으면 그 파일과 줄을 말하고 멈춥니다.',
+      '앱의 코드는 실행하지 않고, Vite 설정과 routes.ts만 실행합니다. import는 Vite 설정의 resolve.alias와 resolve.tsconfigPaths로 찾고, 플러그인만 아는 이름은 따라가지 않습니다. 따라갈 수 없는 import가 있으면 그 줄을 함께 알려 줍니다.',
     ],
     prerender: '정적 프리렌더링 (SSG)',
     prerenderText:

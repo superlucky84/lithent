@@ -6,14 +6,14 @@
 
 - **`lithent-router routes` finds the files of a screen.** Give it an address
   and it prints the files from the layout to the page, with what the route takes
-  from each one, its agent tools, its `+types` file and the tests that import
-  it. Give it a file and it prints every screen that uses the file, to know what
+  from each one, the agent tools of it and its components, its `+types` file and
+  the tests that import it. Give it a file and it prints every screen that uses the file, to know what
   to check after a change. Without either it prints every route. `--json` for
   tools (#188).
   - It works with `routes.ts` and with route objects that the app gives to
     `createBrowserRouter()` itself. The code of the app does not run. An array
-    of routes that is not written out in the code, or that other code changes,
-    stops the command with its file and line.
+    of routes that is not written out in the code, or that code changes
+    anywhere, stops the command with its file and line.
   - `describeRoutes()` of `@lithent/router/vite` returns the same answer.
 - `typegen` says that `routes.ts` has to export an array, when it does not.
 - Files that reach the browser are the same as in 0.9.0.

@@ -213,12 +213,16 @@ const Status = mount(() => {
   `npx lithent-router typegen` in CI.
 - **Find the files of a screen (0.10)**: before searching the project, run
   `npx lithent-router routes /tasks/42` for the files behind an address (layout
-  to page, with loader, action, agent tools, `+types` and tests), and
+  to page, with loader, action, agent tools, also those of the components,
+  `+types` and tests), and
   `npx lithent-router routes src/data/tasks.ts` for every screen that uses a
   file, to know what to check after a change. `--json` for JSON, no argument
   for the whole app. Works with `routes.ts` and with route objects. Keep route
-  objects written out: an array that a function call makes, or that other code
-  changes with `push()`, cannot be read, and the command stops with its line.
+  objects written out: an array that a function call makes, or that code changes
+  anywhere, cannot be read, and the command stops with its line. Read the lines
+  after "Could not be read" too: something may be missing from the answer there.
+  Names are found with `resolve.alias` and `resolve.tsconfigPaths`, not with
+  those that only a plugin knows.
 - **Resource routes & document `headers()`**: a route without a component (or a
   leaf loader/action returning a non-redirect `Response`) streams the `Response`
   directly (use `<Link reloadDocument>` / `<Form reloadDocument>`). Export
