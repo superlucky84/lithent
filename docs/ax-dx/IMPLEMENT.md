@@ -239,7 +239,7 @@ Files:
 
 ## Current Handoff
 
-- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)의 구현, 리뷰, 지적 수정이 끝났다. 버전은 `@lithent/router` 0.9.0, `lithent` 1.31.0이다.
-- **다음 순서**: 사용자가 정하면 둘째 PR을 만든다. 병합하면 두 패키지를 발행하고([RELEASING](../../RELEASING.md)), 템플릿의 `@lithent/router`를 `^0.9.0`으로 올린다. 그다음은 셋째 PR(앱 구조 명령)의 DC-4와 DC-5다.
+- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다.
+- **다음 순서**: 템플릿의 `@lithent/router`를 `^0.9.0`으로 올리는 PR을 병합한다. 그다음은 셋째 PR(앱 구조 명령)의 설계로, DC-4와 DC-5를 정한다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
