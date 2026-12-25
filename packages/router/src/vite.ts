@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { createServer, normalizePath, runnerImport } from 'vite';
+import { createServer, normalizePath } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite';
 import type { RouteObject } from './router';
-import type { RouteConfig, RouteConfigEntry } from './routes';
-import { joinPaths, normalizePathname } from './path';
+import type { RouteConfigEntry } from './routes';
+import { appFiles, loadRouteConfig, patternOf } from './route-config';
 import { collectStaticPaths, prerenderRoutes } from './prerender';
 import type {
   PrerenderConfig,
@@ -21,6 +21,7 @@ import {
   serverOnlyGuard,
 } from './server-only';
 import type { AppInfo } from './server-only';
+import { ROUTES_MODULE } from './source';
 import { stripServerLoader } from './split-route';
 import {
   DEFAULT_TYPEGEN_DIR,
@@ -43,6 +44,15 @@ export {
   collectStaticPaths,
   prerenderRoutes,
 };
+export { ROUTES_MODULE };
+export { describeRoutes } from './describe-routes';
+export { runCli } from './cli';
+export type {
+  DescribeRoutesOptions,
+  RouteFileReport,
+  RouteReport,
+  RoutesReport,
+} from './describe-routes';
 export type {
   GenerateRouteTypesOptions,
   GenerateRouteTypesResult,
@@ -94,7 +104,6 @@ export type RouteManifest = Record<
   { file: string; imports: string[]; css: string[] }
 >;
 
-export const ROUTES_MODULE = 'virtual:lithent-router/routes';
 export const MANIFEST_FILE = 'lithent-router-manifest.json';
 const RESOLVED = `\0${ROUTES_MODULE}`;
 const HMR_MODULE = 'virtual:lithent-router/hmr';
@@ -287,12 +296,7 @@ if (import.meta.hot) {
       () => import.meta.hot.invalidate('route module update without a router'));
   });
 }`;
-const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js'];
-
 const routeId = (file: string) => file.replace(/\.[^/.]+$/, '');
-
-const findFile = (base: string) =>
-  EXTENSIONS.map(ext => base + ext).find(path => existsSync(path));
 
 const lithentRouter = ({
   appDirectory = 'src',
@@ -322,26 +326,13 @@ const lithentRouter = ({
   });
   const guard = serverOnlyGuard(app);
 
-  const routesFile = () => findFile(resolve(appDir, 'routes'));
-  const rootFile = () => findFile(resolve(appDir, 'root'));
-
   const loadRoutes = async () => {
-    const file = routesFile();
-    if (!file) throw new Error(`@lithent/router: no routes file in ${appDir}.`);
-    // flatRoutes() reads the app directory from here, as React Router's
-    // reads it from its plugin (src/fs-routes.ts).
-    (globalThis as Record<string, unknown>).__lithentRouterAppDirectory =
-      appDir;
-    const result = await runnerImport<{ default: RouteConfig }>(file, {
+    const loaded = await loadRouteConfig({
       root: config.root,
-      configFile: false,
-      logLevel: 'error',
-      resolve: { alias: config.resolve.alias },
+      appDir,
+      alias: config.resolve.alias,
     });
-    entries = await result.module.default;
-    dependencies = [file, ...result.dependencies].map(dependency =>
-      normalizePath(resolve(config.root, dependency))
-    );
+    ({ entries, dependencies } = loaded);
     routeFiles = new Map();
     routeUrls = new Map();
     code = toCode();
@@ -349,7 +340,7 @@ const lithentRouter = ({
       generateRouteTypes({
         root: config.root,
         appDir,
-        rootFile: rootFile()!,
+        rootFile: loaded.rootFile!,
         entries,
         outDir: typegenOutDir,
       });
@@ -363,7 +354,7 @@ const lithentRouter = ({
 
   /** The route objects as code: every module behind `lazy: () => import()`. */
   const toCode = () => {
-    const root = rootFile();
+    const root = appFiles(appDir).rootFile;
     if (!root) throw new Error(`@lithent/router: no root file in ${appDir}.`);
     const lazyOf = (absolute: string, id: string, url?: string) => {
       const file = normalizePath(absolute);
@@ -379,7 +370,7 @@ const lithentRouter = ({
     const write = (list: RouteConfigEntry[], parent = '/'): string =>
       `[${list
         .map(entry => {
-          const url = normalizePathname(joinPaths([parent, entry.path || '']));
+          const url = patternOf(parent, entry.path);
           const id = entry.id || routeId(normalizePath(entry.file));
           const fields = [
             `id: ${JSON.stringify(id)}`,
@@ -403,6 +394,7 @@ const lithentRouter = ({
   /** The routes file, the root file and every file `routes.ts` names. */
   const isRouteFile = (file: string) => {
     const path = normalizePath(file);
+    const { routesFile, rootFile } = appFiles(appDir);
     const named = (list: RouteConfigEntry[]): boolean =>
       list.some(
         entry =>
@@ -410,8 +402,8 @@ const lithentRouter = ({
           (!!entry.children && named(entry.children))
       );
     return (
-      path === normalizePath(routesFile() || '') ||
-      path === normalizePath(rootFile() || resolve(appDir, 'root.tsx')) ||
+      path === normalizePath(routesFile || '') ||
+      path === normalizePath(rootFile || resolve(appDir, 'root.tsx')) ||
       named(entries)
     );
   };
@@ -467,6 +459,8 @@ const lithentRouter = ({
       dev = config.command === 'serve' && !process.env.VITEST;
     },
     api: {
+      /** Where the app keeps its routes: see src/describe-routes.ts. */
+      app: () => ({ appDir, typesDir: typegenOutDir }),
       // lithent-vite (LithentHmrApi): route modules leave their loader and
       // handle to this plugin.
       lithentHmr: {
