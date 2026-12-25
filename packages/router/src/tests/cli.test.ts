@@ -148,6 +148,68 @@ it('takes the config, the root and the app directory', async () => {
   );
 });
 
+it('shows route objects with their place, and each router apart', async () => {
+  const files = {
+    'src/main.ts': `import { createBrowserRouter, createMemoryRouter } from '@lithent/router';
+import Home, { loader } from './home';
+import { load } from './load';
+createBrowserRouter([
+  { path: '/', Component: Home, loader: load, children: [{ path: ':id' }] },
+]);
+createMemoryRouter([{ path: '/', Component: Home }]);`,
+    'src/home.ts': 'export default 1;',
+    'src/load.ts': 'export const load = 1;',
+    'node_modules/@lithent/router/package.json': '{ "main": "./index.js" }',
+    'node_modules/@lithent/router/index.js': '',
+  };
+  const dir = join(root, 'objects');
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+  const textOf = async (...target: string[]) => {
+    const logs: string[] = [];
+    await runCli(['routes', '--root', dir, ...target], {
+      log: text => logs.push(text),
+    });
+    return logs.join('\n');
+  };
+  expect(await textOf()).toBe(`src/main.ts:4
+
+/       src/home.ts    Component
+        src/load.ts    loader
+  /:id  src/main.ts:5
+
+src/main.ts:7
+
+/  src/home.ts  Component`);
+  expect(await textOf('/')).toBe(`/  from src/main.ts:4
+
+/  src/main.ts:5
+  src/home.ts
+    provides  Component
+  src/load.ts
+    provides  loader
+
+/  from src/main.ts:7
+
+/  src/main.ts:7
+  src/home.ts
+    provides  Component`);
+  expect(await textOf('src/home.ts')).toBe(`src/home.ts
+
+Screens that use it, from src/main.ts:4
+  through src/home.ts
+    /
+    /:id
+
+Screens that use it, from src/main.ts:7
+  through src/home.ts
+    /
+
+No test imports it.`);
+});
+
 it('explains itself, and says what is wrong with an option', async () => {
   const helpOf = async (...argv: string[]) => {
     const logs: string[] = [];

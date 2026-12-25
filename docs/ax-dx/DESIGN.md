@@ -117,6 +117,10 @@ React Router는 이름이 `.server`로 끝나는 파일이나 `.server/` 폴더�
     - _JSON의 모양_: 라우터마다 한 묶음이다(`routers`). 라우터가 여러 개인 앱에서도 답이 섞이지 않는다. 화면이 갖는 것은 `provides`에 라우트 객체의 이름으로 적는다(`Component`는 파일의 `default`다). 두 방식의 앱이 같은 모양이 된다.
     - _묶어서 다시 내보내는 파일_(`components/index.ts`): 가져온 이름만 따라간다. 파일 단위로 따라가면 `Button` 하나를 쓴 화면이 모든 컴포넌트를 쓰는 것으로 나온다(RQ-8).
     - _따라가지 못한 import_(`import.meta.glob`, 계산한 `import()`, 플러그인만 아는 이름): 답에서 빠질 수 있으므로 `gaps`에 파일과 줄을 적는다. 라우트와 달리 멈추지 않는다. 답의 대부분은 맞고, 무엇을 모르는지 알려 주기 때문이다. 답을 만들 때 지나간 파일의 것만 적는다. 화면과 상관없는 스크립트나 `vite.config.ts`의 것은 답에 영향이 없으므로 뺀다.
+    - _코드가 바꾸는 배열_(`routes.push()`, `routes[0] = …`, `Object.assign()`): 다른 파일에서 바꿔도 찾아서, 바꾸는 줄을 말하고 멈춘다. 배열에 적힌 것만 보여 주면 더한 라우트가 말없이 빠진다(RQ-8).
+    - _타입으로 찾는 배열_: 라우터가 함수를 거쳐 라우트를 받거나, 라우터를 만드는 코드가 앱에 없을 때만 본다. 모든 라우터의 배열을 이미 읽었으면, 아무 데도 넘기지 않은 `RouteObject[]` 배열 때문에 명령이 멈추지 않는다.
+    - _라우트가 다른 곳에 있는 라우터_: `recorder.connect(createBrowserRouter, routes)`처럼 다른 함수가 만드는 라우터와, 앱의 다른 파일을 거쳐 온 `createBrowserRouter`도 읽는다. 어느 배열인지 알 수 없는 라우터가 있으면, 읽은 라우터가 하나도 없을 때는 멈추고, 있을 때는 `gaps`에 적는다. 앱을 돕는 함수 하나 때문에 답 전체를 막지 않으면서, 빠진 것이 있다는 사실은 숨기지 않는다(RQ-8).
+    - _스크립트가 아닌 파일_: 스타일(`@import`, `@use`, `composes`, `url()`), HTML(`<script>`, `<link>`, `<img>`), 마크다운의 `import`도 Vite의 규칙으로 따라간다. HTML이 직접 가져오는 파일은 모든 화면이 쓰는 것으로 본다. `public` 폴더의 파일은 뺀다.
 - [x] **DC-5 (확정 2026-12-25): 앱 구조를 명령과 MCP 도구로 함께 낸다** (RQ-3, RQ-4). 계산하는 코드와 JSON은 하나이고, 도구 `lithent_get_routes`를 `@lithent/lithent-vite`의 MCP 서버(`/__lithent_mcp`)에 더한다.
   - _근거_: 로드맵 [#186](https://github.com/superlucky84/lithent/issues/186)의 목표는 AI가 화면을 보고, 고치고, 확인하는 일을 이어서 하는 것이다. 지금 MCP 서버는 열린 화면의 주소(`lithent_list_clients`), 동작(`lithent_call_tool`), 결과(`lithent_get_trace`)를 준다. 그 화면을 만드는 파일만 빠져 있다. MCP 도구는 AI의 도구 목록에 저절로 보이지만, 명령은 문서를 읽은 AI만 안다.
   - _명령도 필요한 이유_: 개발 서버를 켜지 않은 때, CI, 사람이 터미널에서 볼 때.

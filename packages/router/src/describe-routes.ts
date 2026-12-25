@@ -86,7 +86,7 @@ const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
-/** Every script of the project, with the tests apart. */
+/** Every script of the project, with the pages and the tests apart. */
 const scan = (root: string, config: ResolvedConfig) => {
   const skip = new Set(
     [
@@ -102,6 +102,7 @@ const scan = (root: string, config: ResolvedConfig) => {
       .map(normalizePath)
   );
   const sources: string[] = [];
+  const pages: string[] = [];
   const tests: string[] = [];
   const visit = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -109,14 +110,19 @@ const scan = (root: string, config: ResolvedConfig) => {
       if (entry.isDirectory()) {
         if (entry.name[0] === '.' || entry.name === 'node_modules') continue;
         if (!skip.has(path)) visit(path);
-      } else if (TEST.test(entry.name)) tests.push(path);
+      } else if (entry.name.endsWith('.html')) pages.push(path);
+      else if (TEST.test(entry.name)) tests.push(path);
       else if (SCRIPT.test(entry.name) && !/\.d\.[cm]?ts$/.test(entry.name)) {
         sources.push(path);
       }
     }
   };
   visit(root);
-  return { sources: sources.sort(), tests: tests.sort() };
+  return {
+    sources: sources.sort(),
+    pages: pages.sort(),
+    tests: tests.sort(),
+  };
 };
 
 const withPatterns = (routes: RouteCode[], parent = '/'): Route[] =>
@@ -159,7 +165,7 @@ export const describeRoutes = async ({
   const source = createSource(config, () => routeFiles);
   const { root, real, show, load, reach, follow, gaps } = source;
   const objects = routeObjects(source, config);
-  const { sources, tests } = scan(root, config);
+  const { sources, pages, tests } = scan(root, config);
 
   // --- the routes --------------------------------------------------------------
 
@@ -306,8 +312,11 @@ export const describeRoutes = async ({
 
   /** Every script was looked at; what another one could not follow is left out. */
   const finish = (report: RoutesReport): RoutesReport => {
-    const left = [...gaps].filter(([, file]) => !file || seen.has(file));
-    return left.length ? { ...report, gaps: left.map(([gap]) => gap) } : report;
+    const left = [...gaps]
+      .filter(([, file]) => !file || seen.has(file))
+      .map(([gap]) => gap)
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    return left.length ? { ...report, gaps: left } : report;
   };
 
   // --- the whole app -----------------------------------------------------------
@@ -334,8 +343,21 @@ export const describeRoutes = async ({
         ? (await follow((await objects.linksOf(code)).links)).has(path)
         : (await reach(file)).has(path);
 
+    // Every route object by its file: what a router leads to besides them must
+    // not have those of another router in the same file.
+    const written = new Map<string, Set<AstNode>>();
+    const placesOf = (list: Route[]): string[] =>
+      list.flatMap(({ place, children = [] }) => {
+        const below = placesOf(children);
+        if (!place) return below;
+        const nodes = written.get(place.file) || new Set();
+        written.set(place.file, nodes.add(place.node));
+        return [place.file, ...below];
+      });
+    const places = routers.map(({ routes }) => new Set(placesOf(routes)));
+
     const reports: RoutesReport['routers'] = [];
-    for (const { source, routes, listedIn } of routers) {
+    for (const [i, { source, routes, listedIn }] of routers.entries()) {
       const through = new Map<string, Set<string>>();
       const add = (name: string, screens: string[]) => {
         const paths = through.get(name) || new Set();
@@ -347,20 +369,14 @@ export const describeRoutes = async ({
       const lists = new Set([
         ...listedIn,
         ...(listedIn.length ? [ROUTES_MODULE] : []),
+        ...places[i],
       ]);
-      const written = new Set<AstNode>();
-      const collect = (list: Route[]): void =>
-        list.forEach(({ place, children }) => {
-          if (place) {
-            lists.add(place.file);
-            written.add(place.node);
-          }
-          if (children) collect(children);
-        });
-      collect(routes);
       if (lists.has(path)) add(show(path), allScreens(routes));
-      for (const list of written.size ? lists : []) {
-        const links = await objects.linksBesides(await load(list), written);
+      for (const list of places[i]) {
+        const links = await objects.linksBesides(
+          await load(list),
+          written.get(list)!
+        );
         if ((await follow(links, lists)).has(path)) {
           add(show(list), allScreens(routes));
         }
@@ -387,6 +403,17 @@ export const describeRoutes = async ({
       for (const entry of entries) {
         const files = await follow([{ to: entry, names: null }], lists);
         if (files.has(path)) add(show(entry), allScreens(routes));
+      }
+      // What a page names itself, besides the scripts that load the routes.
+      for (const page of pages) {
+        const files = await reach(page);
+        if (![...lists].some(list => files.has(list))) continue;
+        await reachOf(page);
+        const own = await follow(
+          [{ to: page, names: null }],
+          new Set([...lists, ...entries])
+        );
+        if (own.has(path)) add(show(page), allScreens(routes));
       }
 
       const visit = async (route: Route): Promise<void> => {
@@ -437,7 +464,7 @@ export const describeRoutes = async ({
     }
     const address = url
       ? hash
-        ? url.hash.slice(1) || '/'
+        ? url.hash.slice(1)
         : url.pathname
       : target.replace(/^#/, '');
     const { pathname = '/' } = parsePath(address);

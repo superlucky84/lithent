@@ -497,8 +497,8 @@ No test imports it.
 - It works with `routes.ts` and with route objects that the app gives to
   `createBrowserRouter()` or another router itself. Your code does not run, only
   the Vite config and `routes.ts`. Route objects are read from the source, so
-  they must be written out: an array made by a function call stops the command
-  with its file and line.
+  they must be written out: an array that a function call makes, or that other
+  code changes with `push()`, stops the command with its file and line.
 - Imports are found the way your app finds them, with its aliases. When one could
   not be followed, for example `import()` of a computed name, the answer says so
   at the end, with the line.

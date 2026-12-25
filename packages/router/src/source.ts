@@ -2,9 +2,8 @@
 // (docs/ax-dx DC-4): what a file imports and exports, and every file it leads
 // to. Names are found the way the app's Vite config finds them.
 
-import { readFileSync, realpathSync } from 'node:fs';
-import { isBuiltin } from 'node:module';
-import { dirname, isAbsolute, relative } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, join, relative } from 'node:path';
 import {
   BuildEnvironment,
   createIdResolver,
@@ -24,30 +23,58 @@ export type Link = {
   names: string[] | null;
 };
 
+/** Where an imported name comes from; `name` is `null` for `* as a`. */
+export type Imported = { specifier: string; to?: string; name: string | null };
+
 export type SourceFile = {
   path: string;
   text: string;
   /** `import` statements, `import()` and `new URL()`; no names: for its effects. */
   imports: Link[];
   /** The local names of imports, with where they come from. */
-  imported: Map<
-    string,
-    { specifier: string; to?: string; name: string | null }
-  >;
+  imported: Map<string, Imported>;
   /** `export { a as b } from './c'`, and the same in two statements. */
   reexports: Map<string, { to?: string; name: string | null }>;
   /** `export * from`. */
   stars: (string | undefined)[];
-  /** The names this file exports itself, types left out. */
+  /** The names this file exports itself. */
   exports: Set<string>;
+  /** The names that are types. */
+  types: Set<string>;
   /** Why the file could not be read. */
   error?: string;
   body: () => AstNode[];
 };
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
-const STYLE = /\.(?:css|less|sass|scss|styl|pcss)$/;
-const MARKDOWN = /\.mdx?$/;
+
+/** Files that are not scripts: how they name other files, and their comments. */
+type Kind = { link: RegExp; comment: RegExp };
+const STYLE: Kind = {
+  // `@import "a"`, `@use "a"`, `composes: b from "a"` and `url(a)`.
+  link: /(?:@(?:import|use|forward)\s+(?:\([^)\n]*\)\s*)?|\bfrom\s+)(['"])([^'"\n]+)\1|\burl\(\s*(?:(['"])([^'"\n]+)\3|([^\s'"()]+))\s*\)/g,
+  comment: /\/\*[^]*?\*\/|^[ \t]*\/\/.*/gm,
+};
+const HTML: Kind = {
+  link: /<(?:script|link|img|source|video|audio)\b[^>]*?\s(?:src|href|poster)\s*=\s*(['"])([^'"]+)\1/gi,
+  comment: /<!--[^]*?-->/g,
+};
+const MARKDOWN: Kind = {
+  link: /^(?:import|export)\s(?:[^'"\n]*?\sfrom\s*)?(['"])([^'"\n]+)\1/gm,
+  comment: /^(`{3,}|~{3,})[^]*?^\1/gm,
+};
+const KINDS: Record<string, Kind> = {
+  ...Object.fromEntries(
+    ['.css', '.less', '.sass', '.scss', '.styl', '.pcss'].map(extension => [
+      extension,
+      STYLE,
+    ])
+  ),
+  '.html': HTML,
+  '.md': MARKDOWN,
+  '.mdx': MARKDOWN,
+};
+const HTML_SCRIPT = /<script\b[^>]*>([^]*?)<\/script>/gi;
 
 /** A string without `${}`. A `$` alone is part of a route file's name. */
 const STRING = /(?:'([^'\n]*)'|"([^"\n]*)"|`((?:[^`$]|\$(?!\{))*)`)/.source;
@@ -56,10 +83,6 @@ const NEW_URL = new RegExp(
   `\\bnew\\s+URL\\(\\s*${STRING}\\s*,\\s*import\\.meta\\.url\\s*,?\\s*\\)`,
   'g'
 );
-const STYLE_IMPORT = /@(?:import|use|forward)\s+(?:url\(\s*)?(['"])([^'"]+)\1/g;
-const MARKDOWN_IMPORT =
-  /^(?:import|export)\s(?:[^'"\n]*?\sfrom\s*)?(['"])([^'"\n]+)\1/gm;
-
 const languageOf = (file: string) =>
   /\.[cm]?ts$/.test(file) ? 'ts' : file.endsWith('.tsx') ? 'tsx' : 'jsx';
 
@@ -89,26 +112,43 @@ export const createSource = (
 
   const environment = new BuildEnvironment('client', config);
   const resolveId = createIdResolver(config);
-  const resolved = new Map<string, Promise<string | undefined>>();
-  const files = new Map<string, Promise<SourceFile>>();
+  const empty = (path: string, text = ''): SourceFile => ({
+    path,
+    text,
+    imports: [],
+    imported: new Map(),
+    reexports: new Map(),
+    stars: [],
+    exports: new Set(),
+    types: new Set(),
+    body: () => [],
+  });
+  const files = new Map<string, Promise<SourceFile>>([
+    [
+      ROUTES_MODULE,
+      Promise.resolve({
+        ...empty(ROUTES_MODULE),
+        exports: new Set(['default']),
+        get imports() {
+          return routeFiles().map(to => ({ to, names: null }));
+        },
+      }),
+    ],
+  ]);
   /**
    * What could not be followed, and in which file: an answer that comes from
    * that file may miss something. Without a file it is about every answer.
    */
   const gaps = new Map<string, string | null>();
 
-  const find = (specifier: string, importer: string) => {
-    const near = /^[./]/.test(specifier) ? dirname(importer) : '';
-    const key = `${near}\0${specifier}`;
-    let found = resolved.get(key);
-    if (!found) {
-      found = resolveId(environment, specifier, importer).catch(
-        () => undefined
-      );
-      resolved.set(key, found);
-    }
-    return found;
-  };
+  const nearResolvers = new Map<string, typeof resolveId>();
+
+  const find = (
+    specifier: string,
+    importer: string,
+    resolver = resolveId
+  ): Promise<string | undefined> =>
+    resolver(environment, specifier, importer).catch(() => undefined);
 
   /**
    * The project file a specifier names. Nothing for a package, a module of
@@ -117,12 +157,12 @@ export const createSource = (
   const resolve = async (
     specifier: string,
     importer: string,
-    missing: () => void
+    missing: () => void,
+    resolver?: typeof resolveId
   ) => {
     if (specifier === ROUTES_MODULE) return ROUTES_MODULE;
     if (/^(?:virtual|data|https?):|^\0|^\/\//.test(specifier)) return undefined;
-    if (isBuiltin(specifier)) return undefined;
-    const id = await find(specifier, importer);
+    const id = await find(specifier, importer, resolver);
     if (!id) {
       missing();
       return undefined;
@@ -136,13 +176,7 @@ export const createSource = (
 
   const readScript = async (path: string, text: string) => {
     const file: SourceFile = {
-      path,
-      text,
-      imports: [],
-      imported: new Map(),
-      reexports: new Map(),
-      stars: [],
-      exports: new Set(),
+      ...empty(path, text),
       body: () => result.program.body as unknown as AstNode[],
     };
     const gap = (offset: number, what: string) =>
@@ -189,25 +223,41 @@ export const createSource = (
       });
     }
 
+    /** The local names in `export { a as b }` without `from`, by the name outside. */
+    let locals: Map<string, string> | undefined;
+    const localOf = (name: string) => {
+      locals ||= new Map(
+        file
+          .body()
+          .filter(
+            node => node.type === 'ExportNamedDeclaration' && !node.source
+          )
+          .flatMap(node => node.specifiers as Record<string, AstNode>[])
+          .map(({ exported, local }) => [
+            (exported.name ?? exported.value) as string,
+            local.name as string,
+          ])
+      );
+      return locals.get(name);
+    };
     for (const entry of staticExports.flatMap(({ entries }) => entries)) {
-      const { moduleRequest, importName, exportName, localName, isType } =
-        entry;
-      if (isType) continue;
+      const { moduleRequest, importName, exportName, localName } = entry;
       const name = exportName.kind === 'Default' ? 'default' : exportName.name;
-      if (moduleRequest) {
-        const target = await to(moduleRequest.value, entry.start);
-        if (!name) file.stars.push(target);
-        else
-          file.reexports.set(name, {
-            to: target,
-            name: importName.kind === 'Name' ? importName.name : null,
-          });
+      if (entry.isType) {
+        if (name) file.types.add(name);
         continue;
       }
-      if (!name) continue;
-      const source = file.imported.get(localName.name || '');
-      if (source) file.reexports.set(name, source);
-      else file.exports.add(name);
+      // `import a from './a'; export { a }` passes a name on too. The parser
+      // gives its module as in `export { a } from './a'`, which has no default.
+      const local = localName.name ?? (name && localOf(name));
+      const passed = local && file.imported.get(local);
+      if (passed) file.reexports.set(name!, passed);
+      else if (!moduleRequest) file.exports.add(name!);
+      else {
+        const target = await to(moduleRequest.value, entry.start);
+        if (!name) file.stars.push(target);
+        else file.reexports.set(name, { to: target, name: importName.name });
+      }
     }
 
     for (const { moduleRequest, start } of dynamicImports) {
@@ -224,57 +274,76 @@ export const createSource = (
         gap(start, 'has an import.meta.glob()');
       }
     }
-    if (importMetas.length) {
-      for (const [, single, double, template] of text.matchAll(NEW_URL)) {
-        const specifier = single ?? double ?? template;
-        // A folder or a file of the server too: no gap when nothing is there.
-        const target = await resolve(specifier, path, () => {});
-        if (target) file.imports.push({ to: target, names: null });
-      }
+    for (const match of text.matchAll(NEW_URL)) {
+      const inside = (offset: number) =>
+        offset > match.index && offset < match.index + match[0].length;
+      if (!importMetas.some(({ start }) => inside(start))) continue;
+      const specifier = match[1] ?? match[2] ?? match[3];
+      // A folder or a file of the server too: no gap when nothing is there.
+      const to = await resolve(specifier, path, () => {});
+      file.imports.push({ to, names: null });
     }
     return file;
   };
 
-  /** A stylesheet, a markdown page or any other file: the files it names. */
+  /** Finds the names in a stylesheet or a page as Vite does: `a.css` is `./a.css`. */
+  const nearResolver = (extension: string) => {
+    let resolver = nearResolvers.get(extension);
+    if (!resolver) {
+      const sass = /^\.s[ac]ss$/.test(extension);
+      resolver = createIdResolver(config, {
+        extensions: [extension, ...(sass ? ['.scss', '.sass'] : []), '.css'],
+        mainFields: ['style'],
+        conditions: ['style'],
+        tryIndex: sass,
+        tryPrefix: sass ? '_' : undefined,
+        preferRelative: true,
+      });
+      nearResolvers.set(extension, resolver);
+    }
+    return resolver;
+  };
+
+  /** A stylesheet, a page or markdown, and any other file, which names none. */
   const readOther = async (path: string): Promise<SourceFile> => {
-    const style = STYLE.test(path);
-    const text = style || MARKDOWN.test(path) ? readFileSync(path, 'utf8') : '';
-    const imports: Link[] = [];
-    for (const [, , specifier] of text.matchAll(
-      style ? STYLE_IMPORT : MARKDOWN_IMPORT
-    )) {
-      let target: string | undefined;
-      // In a stylesheet `a.css` is `./a.css`, and Sass leaves out `_` and `.scss`.
-      const partial = specifier.replace(/([^/]+)$/, '_$1');
-      const extension = path.slice(path.lastIndexOf('.'));
-      const candidates = style
-        ? [specifier, partial].flatMap(name =>
-            [name, name + extension].flatMap(full =>
-              full.startsWith('.') ? [full] : [`./${full}`, full]
-            )
-          )
-        : [specifier];
-      for (const candidate of candidates) {
-        target ||= await resolve(candidate, path, () => {});
+    const extension = path.slice(path.lastIndexOf('.'));
+    const kind = KINDS[extension];
+    if (!kind) return empty(path);
+
+    const text = readFileSync(path, 'utf8');
+    const file = empty(path, text);
+    const gap = (offset: number, what: string) =>
+      gaps.set(`${show(path)}:${lineAt(text, offset)} ${what}`, path);
+    // Comments become spaces, so that every line keeps its number.
+    const code = text.replace(kind.comment, comment =>
+      comment.replace(/[^\n]/g, ' ')
+    );
+    for (const match of code.matchAll(kind.link)) {
+      const name = match[2] ?? match[4] ?? match[5];
+      if (/^(?:#(?!\{)|sass:)/.test(name)) continue;
+      const specifier = name.replace(/[?#].*$/, '');
+      const { publicDir } = config;
+      if (
+        specifier[0] === '/' &&
+        publicDir &&
+        existsSync(join(publicDir, specifier))
+      ) {
+        continue;
       }
-      if (target) imports.push({ to: target, names: null });
-      else if (specifier.startsWith('.')) {
-        gaps.set(
-          `${show(path)} imports "${specifier}", which was not found`,
-          path
-        );
+      const to = await resolve(
+        specifier,
+        path,
+        () => gap(match.index, `names "${name}", which was not found`),
+        kind === MARKDOWN ? undefined : nearResolver(extension)
+      );
+      file.imports.push({ to, names: null });
+    }
+    for (const match of kind === HTML ? code.matchAll(HTML_SCRIPT) : []) {
+      if (/\bimport\b/.test(match[1])) {
+        gap(match.index, 'has a script with imports in the page');
       }
     }
-    return {
-      path,
-      text,
-      imports,
-      imported: new Map(),
-      reexports: new Map(),
-      stars: [],
-      exports: new Set(),
-      body: () => [],
-    };
+    return file;
   };
 
   /** Reads a file once. `path` is a real path: see `real`. */
@@ -291,32 +360,40 @@ export const createSource = (
 
   /**
    * The file that declares a name another file exports, through every file
-   * that passes it on. Nothing when the name comes from a package.
+   * that passes it on. Nothing when the name comes from a package, and `null`
+   * for a type: an import of it is not there when the app runs.
    */
   const declarationOf = async (
     path: string,
     name: string,
     passed: SourceFile[] = []
-  ): Promise<{ file: SourceFile; name: string | null } | undefined> => {
+  ): Promise<{ file: SourceFile; name: string | null } | null | undefined> => {
     const file = await load(path);
     if (passed.includes(file)) return undefined;
     passed.push(file);
     const next = file.reexports.get(name);
     if (next) {
-      if (!next.to || next.to === ROUTES_MODULE) return undefined;
+      if (!next.to) return undefined;
       if (next.name === null) return { file: await load(next.to), name: null };
       return declarationOf(next.to, next.name, passed);
     }
-    if (file.exports.has(name) || !file.stars.length) return { file, name };
-    for (const star of file.stars) {
-      if (!star || name === 'default') continue;
+    if (file.exports.has(name)) return { file, name };
+    if (file.types.has(name)) return null;
+    if (!file.stars.length) return { file, name };
+    let result: null | undefined;
+    // `export *` passes on every name but the default.
+    for (const star of name === 'default' ? [] : file.stars) {
+      if (!star) continue;
       const branch = [...passed];
       const found = await declarationOf(star, name, branch);
-      if (!found?.name || !found.file.exports.has(found.name)) continue;
-      passed.push(...branch.slice(passed.length));
-      return found;
+      if (found === null) result = null;
+      if (!found) continue;
+      if (found.name === null || found.file.exports.has(found.name)) {
+        passed.push(...branch.slice(passed.length));
+        return found;
+      }
     }
-    return undefined;
+    return result;
   };
 
   /** Follows links and collects every file they lead to, `stop` left out. */
@@ -341,12 +418,6 @@ export const createSource = (
 
     const walk = async ({ to, names }: Link): Promise<void> => {
       if (!to) return;
-      if (to === ROUTES_MODULE) {
-        if (stop.has(to)) return;
-        found.add(to);
-        for (const file of routeFiles()) await enter(file, true);
-        return;
-      }
       if (!names) return enter(to, true);
       if (!names.length) return enter(to, false);
       for (const name of names) {
@@ -356,6 +427,7 @@ export const createSource = (
         // A file that only passes the name on: not what else it passes on.
         const passed: SourceFile[] = [];
         const declared = await declarationOf(to, name, passed);
+        if (declared === null) continue;
         for (const file of passed) {
           if (file === declared?.file || stop.has(file.path)) continue;
           found.add(file.path);
