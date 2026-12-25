@@ -204,6 +204,29 @@ describe('a failed navigation', () => {
     expect(errors[0]).toHaveLength(1);
   });
 
+  it('shows an answer that is not from the router, and keeps it out of data', async () => {
+    const page = '<html><body>Bad Gateway</body></html>';
+    const { router } = await open(
+      [{ id: 'bad', path: 'bad', hasServerLoader: true } as RouteObject],
+      '/ok',
+      {
+        fetch: (async () =>
+          new Response(page, {
+            status: 502,
+            statusText: 'Bad Gateway',
+          })) as typeof fetch,
+      }
+    );
+    await router.navigate('/bad');
+    const [text] = said();
+    expect(errors).toHaveLength(1);
+    expect(text).toContain('(502 Bad Gateway) is not from the router.');
+    expect(text).toContain(page);
+    const error = router.state.errors!.root;
+    expect(error).toMatchObject({ status: 502, statusText: 'Bad Gateway' });
+    expect((error as { data: unknown }).data).toBeInstanceOf(Error);
+  });
+
   it('says it for a page that the server drew with an error', async () => {
     await open([{ id: 'bad', path: 'bad', Component: Page }], '/bad', {
       hydrationData: {

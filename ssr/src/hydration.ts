@@ -1,5 +1,6 @@
 import { onRenderError, render } from 'lithent';
 import type { WDom } from 'lithent';
+import { compareChildren, reportMismatches, startMismatches } from './mismatch';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -33,9 +34,19 @@ type Unit = {
  * browser extension added, are left alone. Parts of the tree the server HTML
  * lacks, because the server and the browser rendered different markup, are
  * created here, put in place and reported with console.warn, so the page
- * still works.
+ * still works. In development, texts, attributes and left-over nodes that
+ * differ are reported too (see mismatch.ts).
  */
 export function hydration(wDom: WDom, wrapElement: HTMLElement) {
+  // The NODE_ENV checks stay inline: a production build drops them and what
+  // they call. Native ESM without a bundler has no process global.
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      startMismatches(wrapElement);
+    }
+  } catch {
+    // No build-time environment.
+  }
   onRenderError()?.();
   const list = flatFragmentFromList([wDom]);
 
@@ -43,6 +54,14 @@ export function hydration(wDom: WDom, wrapElement: HTMLElement) {
     hydrateChildren(list, [wrapElement], wrapElement.parentNode as Node);
   } else {
     hydrateChildren(list, Array.from(wrapElement.childNodes), wrapElement);
+  }
+
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      reportMismatches();
+    }
+  } catch {
+    // No build-time environment.
   }
 
   return render(wDom, wrapElement, null, true);
@@ -70,6 +89,14 @@ function hydrateChildren(list: WDom[], realList: ChildNode[], parent: Node) {
   let last: Node | null = null;
 
   align(units, reals);
+
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      compareChildren(units, reals, parent);
+    }
+  } catch {
+    // No build-time environment.
+  }
 
   // For each unit, the server node of the next paired unit: what a created
   // node goes before.

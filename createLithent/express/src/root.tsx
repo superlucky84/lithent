@@ -69,12 +69,21 @@ export const Layout = mount((_renew, _props, children) => {
 
 export default mount(() => () => <Outlet />);
 
+/**
+ * The text of `throw data('…', { status })`. It is for the visitor and arrives
+ * in production too.
+ */
+const messageOf = (error: unknown) =>
+  isRouteErrorResponse(error) && typeof error.data === 'string'
+    ? error.data
+    : '';
+
 /** Unknown addresses and `throw data(null, { status: 404 })`, or any error. */
 export const ErrorBoundary = mount<RouteErrorBoundaryProps>(
   (_renew, props) => () =>
     isRouteErrorResponse(props.error) && props.error.status === 404 ? (
-      <NotFound />
+      <NotFound message={messageOf(props.error)} />
     ) : (
-      <Oops />
+      <Oops message={messageOf(props.error)} />
     )
 );

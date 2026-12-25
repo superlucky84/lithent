@@ -18,6 +18,7 @@ import type { LinksFunction, MetaFunction } from './head';
 import {
   markServerErrors,
   reportFailure,
+  reportForeign,
   reportNavigation,
   routeName,
 } from './report';
@@ -744,8 +745,19 @@ export const readDataPayload = async (
   } catch {
     // non-JSON response
   }
-  if (!payload || !payload.__lithentData) {
-    throw new ErrorResponse(res.status || 500, res.statusText || '', text);
+  if (!payload?.__lithentData) {
+    try {
+      if (process.env.NODE_ENV === 'development') reportForeign(res, text);
+    } catch {
+      // No build-time environment.
+    }
+    // An `Error`, as in a 404: only the app's own answers have text as `data`.
+    throw new ErrorResponse(
+      res.status || 500,
+      res.statusText,
+      new Error(text),
+      true
+    );
   }
   if (payload.redirect) {
     throw new Response(null, {

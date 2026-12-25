@@ -21,12 +21,14 @@ import {
   Outlet,
   RouterProvider,
   data,
+  isRouteErrorResponse,
 } from '@lithent/router';
 import type { LoaderFunctionArgs, RouteProps } from '@lithent/router';
 
 const loader = async ({ params }: LoaderFunctionArgs) => {
   const item = await getItem(params.id!);
-  if (!item) throw data(null, { status: 404 }); // nearest ErrorBoundary
+  // Nearest ErrorBoundary: error.status 404, error.data 'No such item.', also in production.
+  if (!item) throw data('No such item.', { status: 404 });
   return item;
 };
 
@@ -45,7 +47,12 @@ const router = createBrowserRouter([
       </main>
     )),
     ErrorBoundary: mount<{ error: unknown }>((_renew, props) => () => (
-      <p>{String(props.error)}</p>
+      <p>
+        {isRouteErrorResponse(props.error) &&
+        typeof props.error.data === 'string'
+          ? props.error.data
+          : 'Something went wrong.'}
+      </p>
     )),
     children: [
       { path: 'items/:id', Component: Item, loader },
@@ -221,7 +228,14 @@ const Status = mount(() => {
   — or render `<Scripts />` in root `Layout` (with `<ScrollRestoration />`) so
   hydration data, matched `<link rel="modulepreload">` tags, and the entry
   module script are emitted declaratively with CSP `nonce` propagation (0B when
-  unused).
+  unused). Errors that are not thrown `data()`/`Response` go to the server's
+  console, or to `createStaticHandler(routes, { onError(error, { request, params, context, source, routeId }) {} })`;
+  in production the page shows "Unexpected Server Error" for them.
+- **Errors in development**: read the browser and server consoles.
+  `[lithent/router]` lines name the failed loader, action, middleware, module or
+  render, its route file and the URL, and say how to fix a 405.
+  `[lithent/ssr] Hydration mismatch` lists what the page had and what the
+  component drew.
 - **Web Standard cookies & sessions (`@lithent/router/server`)**:
   - `createCookie(name, { secrets?, secure?, httpOnly?, sameSite?, path?, domain?, maxAge?, expires? })`
     signs/verifies JSON values via Web Crypto HMAC-SHA-256 with key rotation

@@ -1,12 +1,13 @@
 import { mount } from 'lithent';
 
-const Oops = mount(() => {
+const Oops = mount<{ message?: string }>((_renew, props) => {
   return () => (
     <section class="py-16 text-center">
       <p class="text-5xl">🔥</p>
       <h1 class="mt-4 text-2xl font-bold">Something went wrong</h1>
       <p class="mt-2 text-stone-600">
-        The page failed to render. Check the server log for details.
+        {props.message ||
+          'The page failed to load. Check the server log for details.'}
       </p>
       <a
         href="/"

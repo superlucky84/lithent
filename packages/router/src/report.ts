@@ -113,6 +113,15 @@ export const reportFailure = (
   }
 };
 
+/** An answer to a data request that the router's server handler did not make. */
+export const reportForeign = (
+  { url, status, statusText }: Response,
+  text: string
+) =>
+  console.error(
+    `${PREFIX} The answer to ${url || 'a data request'} (${`${status} ${statusText}`.trim()}) is not from the router. The server has to send what \`createStaticHandler(routes).query(request)\` returns when that is a \`Response\`; a proxy or another handler answered here:\n${text.slice(0, 300)}`
+  );
+
 /** What a navigation found out, by the index of the match. */
 export type NavigationReport = {
   path: string;

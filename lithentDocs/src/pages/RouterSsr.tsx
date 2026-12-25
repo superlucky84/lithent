@@ -20,6 +20,11 @@ const copy = {
       'createStaticHandler(routes).query(request) matches the address, runs server middleware and executes loaders (or actions on POST/PUT/PATCH/DELETE, followed by loaders with actionData preserved for hydration). It returns a Response for a redirect, a resource response or a ?_data= JSON request, or a context for StaticRouterProvider. Passing entry and manifest to StaticRouterProvider lets <Scripts /> emit the hydration script, matched modulepreload links and client entry automatically; routeAssets supplies the CSS stylesheets to link in <head>. Read context.statusCode and context.headers after rendering: an error thrown while rendering makes statusCode 500, and headers set by middleware and route headers() (such as Set-Cookie or Cache-Control) live on context.headers.',
     perRequest:
       "Each request gets its own context (and RouterContextProvider for middleware) through props, never a global, so concurrent requests cannot see each other's data.",
+    errors: 'Errors on the server',
+    errorsText:
+      'An error that the app did not throw on purpose is written to the server console, once, with the route and the request, and the page shows "Unexpected Server Error" in production. Pass onError to send it elsewhere instead: createStaticHandler(routes, { onError(error, { request, params, context, source, routeId }) { … } }). What the app throws on purpose, data() or a Response, is an answer: it is not logged, and its status and text reach the ErrorBoundary in production too.',
+    mismatchText:
+      'If the browser draws something else than the server sent, the console lists the texts and attributes that differ and the elements that are left over, in development. What only the browser knows, such as the time, the window or localStorage, belongs in mountCallback.',
     client: 'Hydrating',
     clientText:
       "createBrowserRouter takes the server's data as hydrationData: the first render runs no loader and matches the server's HTML. The first navigation runs loaders in the browser (or via ?_data= when serverLoaders: true is enabled).",
@@ -58,6 +63,11 @@ const copy = {
       'createStaticHandler(routes).query(request)가 주소를 매치하고 서버 middleware와 loader(POST/PUT/PATCH/DELETE 요청이면 action 실행 뒤 loader 실행, actionData는 hydration용으로 보존)를 실행합니다. redirect나 리소스 응답, ?_data= JSON 요청이면 Response를, 아니면 StaticRouterProvider에 줄 context를 돌려줍니다. StaticRouterProvider에 entry와 manifest를 넘기면 <Scripts />가 hydration 스크립트·매치된 modulepreload·클라이언트 엔트리를 자동으로 출력하고, routeAssets는 <head>에 넣을 CSS 스타일시트 목록을 줍니다. context.statusCode와 context.headers는 그린 뒤에 읽으세요 — 그리다가 난 오류는 statusCode를 500으로 바꾸고, middleware와 headers()가 추가한 헤더(Set-Cookie, Cache-Control 등)는 context.headers에 모입니다.',
     perRequest:
       '요청마다 context(및 middleware용 RouterContextProvider)가 전역이 아니라 props로 전달되므로, 동시에 들어온 요청이 서로의 데이터를 볼 수 없습니다.',
+    errors: '서버에서 난 오류',
+    errorsText:
+      '앱이 일부러 던지지 않은 오류는 라우트, 요청과 함께 서버 콘솔에 한 번 남고, 운영에서 페이지에는 "Unexpected Server Error"만 보입니다. 다른 곳으로 보내려면 onError를 줍니다: createStaticHandler(routes, { onError(error, { request, params, context, source, routeId }) { … } }). data()나 Response처럼 앱이 일부러 던진 것은 오류가 아니라 응답입니다. 로그에 남지 않고, 상태와 글이 운영에서도 ErrorBoundary에 전달됩니다.',
+    mismatchText:
+      '브라우저가 서버와 다르게 그리면, 개발 중에는 다른 글자와 속성, 남은 요소를 콘솔에 적습니다. 시각, window, localStorage처럼 브라우저만 아는 값은 mountCallback에서 넣으세요.',
     client: 'Hydration',
     clientText:
       'createBrowserRouter가 서버 데이터를 hydrationData로 받으면 첫 render에서 loader를 실행하지 않고 서버 HTML과 같게 그립니다. 첫 이동부터 브라우저에서 loader를 실행합니다(serverLoaders: true를 켜면 ?_data=로 서버 호출).',
@@ -99,9 +109,12 @@ export const RouterSsrGuide = ({ language }: { language: Language }) => {
       <p>{t.serverText}</p>
       <p>{t.perRequest}</p>
       <CodeBlock language="tsx" code={entryServer} />
+      <h2>{t.errors}</h2>
+      <p>{t.errorsText}</p>
       <h2>{t.client}</h2>
       <p>{t.clientText}</p>
       <CodeBlock language="tsx" code={entryClient} />
+      <p>{t.mismatchText}</p>
       <h2>{t.scripts}</h2>
       <p>{t.scriptsText}</p>
       <ul>

@@ -142,16 +142,42 @@ Files:
 - `packages/router/src/tests/server-only.test.ts` (modified)
 - `scripts/size-report.js` (modified)
 
-## Phase 7 — 하이드레이션, 템플릿, 안내
+## Phase 7 — 하이드레이션, 템플릿, 안내: 완료
 
 Refs: RQ-2, RQ-6, RQ-8, DC-3, DC-8
 
 - 시작 조건: Phase 6.
-- [ ] `lithent/ssr`이 글자, 속성, 남은 요소를 개발 중에 알린다.
-- [ ] 템플릿의 오류 페이지가 `error.data`의 메시지를 보여 준다.
-- [ ] README, 문서 사이트(영어·한국어), `skills/lithent/`.
+- [x] `lithent/ssr`이 글자, 속성, 남은 요소를 개발 중에 알린다.
+- [x] 데이터 요청에 라우터가 아닌 곳이 답하면 콘솔에 적고, 그 글을 `error.data`에 넣지 않는다.
+- [x] 템플릿의 오류 페이지가 `error.data`의 메시지를 보여 준다.
+- [x] README, 문서 사이트(영어·한국어), `skills/lithent/`.
 - 기본 테스트: `ssr` 단위 테스트를 두 코어에서. 템플릿의 타입 검사와 빌드.
 - 끝나는 조건: 위의 테스트 통과.
+
+Files:
+
+- `createLithent/agent-app/src/root.tsx` (modified)
+- `createLithent/basic/src/components/NotFound.tsx` (modified)
+- `createLithent/basic/src/root.tsx` (modified)
+- `createLithent/express/README.md` (modified)
+- `createLithent/express/src/components/NotFound.tsx` (modified)
+- `createLithent/express/src/components/Oops.tsx` (modified)
+- `createLithent/express/src/root.tsx` (modified)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `lithentDocs/src/pages/Router.tsx` (modified)
+- `lithentDocs/src/pages/RouterSsr.tsx` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/report.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/tests/report.test.tsx` (modified)
+- `skills/lithent/reference/router.md` (modified)
+- `ssr/README.md` (modified)
+- `ssr/src/helper/index.ts` (modified)
+- `ssr/src/hydration.ts` (modified)
+- `ssr/src/mismatch.ts` (added)
+- `ssr/src/renderToString.ts` (modified)
+- `ssr/src/tests/hydrationReport.test.tsx` (added)
 
 ## Phase 8 — 테스트 보강과 통합 테스트
 
@@ -167,7 +193,7 @@ Refs: RQ-2, RQ-6, RQ-8, DC-1, DC-3, DC-8, M-3
 ## Current Handoff
 
 - **완료**: Phase 1–4. 첫 PR [#217](https://github.com/superlucky84/lithent/pull/217)을 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2를 발행했다. 템플릿도 [#218](https://github.com/superlucky84/lithent/pull/218)로 올렸다.
-- **다음 순서**: 둘째 PR(원인을 말하는 오류), Phase 7부터. 조사는 [DESIGN 1.5](./DESIGN.md)에 있고, DC-3과 DC-8은 정했다.
+- **다음 순서**: 둘째 PR(원인을 말하는 오류), Phase 8부터. 조사는 [DESIGN 1.5](./DESIGN.md)에 있고, DC-3과 DC-8은 정했다.
 - **둘째 PR에서 고칠 것**: 라우트 파일이 `node:fs` 같은 Node 모듈을 직접 가져오면, 경고가 그 파일 이름에 `.server`를 붙이라고 한다. 라우트 파일에는 쓸 수 없는 이름이므로, 그 코드를 서버 파일로 옮기라고 해야 한다(M-2에서 찾음).
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
