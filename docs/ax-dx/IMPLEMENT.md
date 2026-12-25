@@ -93,8 +93,8 @@ Files:
 
 ## Current Handoff
 
-- **완료**: Phase 1–4. 첫 PR [#217](https://github.com/superlucky84/lithent/pull/217)을 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2를 발행했다.
-- **다음 순서**: 템플릿의 `@lithent/router`를 `^0.8.0`으로 올리는 PR을 병합한다. `create-lithent`는 main의 템플릿을 내려받으므로 발행하지 않는다. 그다음이 DC-3과 둘째 PR(원인을 말하는 오류)이다.
+- **완료**: Phase 1–4. 첫 PR [#217](https://github.com/superlucky84/lithent/pull/217)을 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2를 발행했다. 템플릿도 [#218](https://github.com/superlucky84/lithent/pull/218)로 올렸다.
+- **다음 순서**: 둘째 PR(원인을 말하는 오류)의 설계. 조사는 [DESIGN 1.5](./DESIGN.md)에 있고, DC-3을 정할 차례다.
 - **둘째 PR에서 고칠 것**: 라우트 파일이 `node:fs` 같은 Node 모듈을 직접 가져오면, 경고가 그 파일 이름에 `.server`를 붙이라고 한다. 라우트 파일에는 쓸 수 없는 이름이므로, 그 코드를 서버 파일로 옮기라고 해야 한다(M-2에서 찾음).
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
