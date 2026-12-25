@@ -3,6 +3,8 @@
 // about to write, for apps with `routes.ts` and with route objects.
 
 import { existsSync, readFileSync } from 'node:fs';
+import { SourceMap } from 'node:module';
+import type { SourceMapPayload } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress } from 'node:zlib';
@@ -249,40 +251,96 @@ const CAUSES = 3;
 /** The code of one name in a screen: its size alone, and the way to it. */
 type Part = { name: string; bytes: number; way: string };
 
+/**
+ * The code of a chunk by the names of its modules, as the build writes it.
+ * Minifying drops code that nothing uses and moves code into its only caller:
+ * the source map tells what is left, and where it comes from.
+ */
+const splitCode = async (
+  { modules }: Chunk,
+  /** The whole chunk before it is minified. */
+  code: string,
+  isMinified: boolean,
+  nameOf: (id: string) => string
+) => {
+  const parts = new Map<string, string>();
+  const add = (name: string | undefined, text: string) =>
+    name && parts.set(name, (parts.get(name) || '') + text);
+
+  /** The name of every line of the chunk. */
+  const names: string[] = [];
+  let end = 0;
+  let line = 0;
+  for (const [id, { code: text }] of Object.entries(modules)) {
+    const start = text ? code.indexOf(text, end) : -1;
+    if (start < 0) continue;
+    if (!isMinified) add(nameOf(id), text!);
+    line += code.slice(end, start).split('\n').length - 1;
+    end = start + text!.length;
+    for (const last = line + text!.split('\n').length; line < last; line++) {
+      names[line] = nameOf(id);
+    }
+    line--;
+  }
+  if (!isMinified) return parts;
+
+  const small = await minify('chunk.js', code, {
+    module: true,
+    mangle: { toplevel: true },
+    sourcemap: true,
+  });
+  const map = new SourceMap(small.map as unknown as SourceMapPayload);
+  small.code.split('\n').forEach((text, row) => {
+    for (let column = 0; column < text.length; column++) {
+      const entry = map.findEntry(row, column);
+      if ('originalLine' in entry) add(names[entry.originalLine], text[column]);
+    }
+  });
+  return parts;
+};
+
 /** Finds what makes a screen heavy: its largest packages, files and styles. */
 const createParts = (
   context: Context,
   { chunks, sizeOf }: Files,
+  /** The chunks before they are minified, by their first names. */
+  rendered: Map<string, string>,
   isMinified: boolean,
   root: string
 ) => {
   const nameOf = createNames(root);
-  const sizes = new Map<string, Promise<number>>();
-  /** The size of code compressed alone. Nothing uses it there: it stays. */
-  const sizeAlone = (code: string) => {
-    let size = sizes.get(code);
-    if (!size) {
-      const small = isMinified
-        ? minify('part.js', code, {
-            module: true,
-            compress: { unused: false },
-            mangle: { toplevel: true },
-          }).then(result => result.code || code)
-        : Promise.resolve(code);
-      size = small.then(brotli);
-      sizes.set(code, size);
+  const sizes = new Map<string, Promise<Map<string, number>>>();
+  /** What a chunk has of each name, compressed alone. */
+  const sizesIn = (chunk: Chunk) => {
+    let found = sizes.get(chunk.fileName);
+    if (!found) {
+      const code = rendered.get(chunk.preliminaryFileName) || '';
+      found = splitCode(chunk, code, isMinified, nameOf).then(
+        async parts =>
+          new Map(
+            await Promise.all(
+              [...parts].map(
+                async ([name, text]) => [name, await brotli(text)] as const
+              )
+            )
+          )
+      );
+      sizes.set(chunk.fileName, found);
     }
-    return size;
+    return found;
   };
 
-  /** The names on the shortest way to every module, by static imports. */
+  /** The shortest way to every name by static imports, as names. */
   const waysFrom = (roots: string[]) => {
-    const ways = new Map(roots.map(id => [id, [nameOf(id)]]));
-    for (const [id, way] of ways) {
+    const modules = new Map(roots.map(id => [id, [nameOf(id)]]));
+    const ways = new Map<string, string[]>();
+    for (const [id, way] of modules) {
+      const name = way.at(-1)!;
+      if (!ways.has(name)) ways.set(name, way);
       for (const next of context.getModuleInfo(id)?.importedIds || []) {
-        if (ways.has(next)) continue;
-        const name = nameOf(next);
-        ways.set(next, way.at(-1) === name ? way : [...way, name]);
+        if (modules.has(next)) continue;
+        const to = nameOf(next);
+        modules.set(next, to === name ? way : [...way, to]);
       }
     }
     return ways;
@@ -292,33 +350,16 @@ const createParts = (
     const loaded = chunks.filter(({ fileName }) => files.has(fileName));
     const ways = waysFrom(roots);
 
-    const scripts = new Map<string, { code: string[]; way: string[] }>();
-    for (const { modules } of loaded) {
-      // Two chunks may use one name for two things: each is compressed alone.
-      const here = new Map<string, string>();
-      for (const [id, { code }] of Object.entries(modules)) {
-        if (!code) continue;
-        const name = nameOf(id);
-        here.set(name, `${here.get(name) || ''}${code}\n`);
-        const script = scripts.get(name) || { code: [], way: [] };
-        scripts.set(name, script);
-        const way = ways.get(id) || [];
-        if (!script.way.length || way.length < script.way.length) {
-          script.way = way;
-        }
+    const scripts = new Map<string, number>();
+    for (const parts of await Promise.all(loaded.map(sizesIn))) {
+      for (const [name, bytes] of parts) {
+        scripts.set(name, (scripts.get(name) || 0) + bytes);
       }
-      for (const [name, code] of here) scripts.get(name)!.code.push(code);
     }
-    const lengthOf = ({ code }: { code: string[] }) => code.join('').length;
-    const parts = [...scripts]
-      .sort(([, a], [, b]) => lengthOf(b) - lengthOf(a))
-      // Longer code may compress better.
-      .slice(0, 2 * PARTS)
-      .map(async ([name, { code, way }]) => ({
-        name,
-        bytes: (await Promise.all(code.map(sizeAlone))).reduce((a, b) => a + b),
-        way: way.length > 1 ? way.join(' → ') : '',
-      }));
+    const parts = [...scripts].map(([name, bytes]) => {
+      const way = ways.get(name) || [];
+      return { name, bytes, way: way.length > 1 ? way.join(' → ') : '' };
+    });
 
     const styles = [...files]
       .filter(name => !chunks.some(({ fileName }) => fileName === name))
@@ -329,7 +370,7 @@ const createParts = (
         const way = [...new Set(from.map(nameOf))].join(', ');
         return { name, bytes: await sizeOf(name), way: way && `from ${way}` };
       });
-    return (await Promise.all([...parts, ...styles]))
+    return [...parts, ...(await Promise.all(styles))]
       .sort((a, b) => b.bytes - a.bytes)
       .slice(0, PARTS);
   };
@@ -362,6 +403,8 @@ export const screenSize = ({
   let report = '';
   /** The outputs for old browsers that were not measured. */
   let skipped = 0;
+  /** The chunks before they are minified, by their first names. */
+  const rendered = new Map<string, string>();
 
   const measure = async (context: Context, files: Files) => {
     const { source, routers } = await readApp(config).catch(error =>
@@ -465,6 +508,15 @@ export const screenSize = ({
     buildStart() {
       report = '';
       skipped = 0;
+      rendered.clear();
+    },
+    renderChunk: {
+      // Before a plugin changes the code of the modules.
+      order: 'pre',
+      handler(code, { fileName }) {
+        if (limits.size || max !== undefined) rendered.set(fileName, code);
+        return null;
+      },
     },
     generateBundle: {
       // After Vite has put the last names into the files.
@@ -498,7 +550,7 @@ export const screenSize = ({
 
         const over = screens.filter(({ bytes, limit }) => bytes > limit);
         if (over.length) {
-          const partsOf = createParts(this, files, !!minify, root);
+          const partsOf = createParts(this, files, rendered, !!minify, root);
           const shown = new Set<string>();
           const causes: string[] = [];
           for (const screen of over) {

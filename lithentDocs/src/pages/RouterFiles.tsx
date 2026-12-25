@@ -392,9 +392,9 @@ export default defineConfig({
   55.25 kB  limit 45.00 kB  /tasks/:id
 
 The largest parts of /tasks/:id, each compressed alone:
-  21.93 kB  lodash                    src/routes/tasks.$id.tsx → src/lib/label.ts → lodash
-  14.42 kB  @lithent/router           src/routes/tasks.$id.tsx → @lithent/router
-   8.47 kB  lithent                   src/routes/tasks.$id.tsx → lithent
+  21.78 kB  lodash                    src/routes/tasks.$id.tsx → src/lib/label.ts → lodash
+  14.33 kB  @lithent/router           src/routes/tasks.$id.tsx → @lithent/router
+   8.17 kB  lithent                   src/routes/tasks.$id.tsx → lithent
    4.63 kB  assets/root-CzUIG3NV.css  from src/main.css
    2.01 kB  src/agent/copilot.ts      src/root.tsx → src/components/CopilotPanel.tsx → src/agent/copilot.ts
 

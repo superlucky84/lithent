@@ -742,6 +742,7 @@ describe('the limits of screenSize()', () => {
     expect((await limited({ '/tasks/:id': '30 kB' }, 5000)).error).toBe(null);
     const { error } = await limited({ '/tasks/:id': '5 kB' });
     expect(messageOf(error)).toContain('limit 5.00 kB  /tasks/:id\n');
+    expect(partsIn(error, '/tasks/:id')[0][0]).toBe('chart-kit');
   });
 
   it('tells every cause, and one cause once', async () => {
@@ -861,7 +862,8 @@ describe('the limits of screenSize()', () => {
           ...kit('kit-one'),
           ...kit('@acme/two'),
           ...kit('deep-kit', 'node_modules/kit-one/node_modules/deep-kit'),
-          'node_modules/kit-one/a.js': `import 'deep-kit'; globalThis.a = '${noise(4000, 3)}';`,
+          'node_modules/kit-one/c.js': "import 'deep-kit';",
+          'node_modules/kit-one/a.js': `import './c.js'; globalThis.a = '${noise(4000, 3)}';`,
           'src/main.ts': ONE,
           'src/pages/task.ts': page(
             'task',
@@ -944,7 +946,71 @@ describe('the limits of screenSize()', () => {
     // The text alone takes 0.35 kB: nothing is left out.
     expect(small).toBeGreaterThan(0.35);
     expect(small).toBeLessThan(0.6);
-    expect(await sizeWith(false)).toBeGreaterThan(0.7);
+    const large = await sizeWith(false);
+    expect(large).toBeGreaterThan(0.7);
+    expect(large).toBeLessThan(1.2);
+  });
+
+  it('adds up a package in two files, whatever plugins do to them', async () => {
+    const kit = 'node_modules/two-files';
+    const indent: Plugin = {
+      name: 'indent',
+      renderChunk: code => ({ code: code.replaceAll('\n', '\n '), map: null }),
+    };
+    const { error } = await buildApp(
+      {
+        plugins: () => [indent],
+        files: {
+          ...objects.files,
+          [`${kit}/package.json`]: '{"name":"two-files","type":"module"}',
+          [`${kit}/a.js`]: `globalThis.a = '${noise(4000, 30)}';`,
+          [`${kit}/b.js`]: `globalThis.b = '${noise(4000, 31)}';`,
+          'src/shared.ts': "import 'two-files/a.js';",
+          'src/pages/task.ts': page(
+            'task',
+            "import '../shared'; import 'two-files/b.js';"
+          ),
+        },
+      },
+      { max: 5000 }
+    );
+    const [, size] = /([\d.]+) kB {2}two-files /.exec(messageOf(error))!;
+    expect(Math.round(Number(size))).toBe(5);
+  });
+
+  it('counts what is left of a part, where it comes from', async () => {
+    const { error } = await buildApp(
+      {
+        files: {
+          ...objects.files,
+          'src/main.ts': ONE,
+          // Minifying moves a function into the one place that calls it.
+          'node_modules/chart-kit/index.js': `export function draw(list) {
+            const names = [];
+            for (const item of list) names.push(item + \`${noise(2000, 21)}
+              ${noise(2000, 24)}\`);
+            return names;
+          }`,
+          // And drops what nothing uses.
+          'src/unused.ts': `globalThis.f = () => {
+            class Unused { text() { return '${noise(8000, 22)}'; } }
+            return '${noise(2000, 23)}';
+          };`,
+          'src/pages/task.ts': page(
+            'task',
+            "import { draw } from 'chart-kit'; import '../unused'; globalThis.d = l => draw(l);"
+          ),
+        },
+      },
+      { max: 1 }
+    );
+    const sizes = [...messageOf(error).matchAll(/^ +([\d.]+) kB {2}(\S+)/gm)]
+      .map(([, size, name]) => [name, Math.round(Number(size))])
+      .slice(1, 3);
+    expect(sizes).toEqual([
+      ['chart-kit', 3],
+      ['src/unused.ts', 1],
+    ]);
   });
 
   it('names a stylesheet, a package of the workspace and a shared file', async () => {
