@@ -6,7 +6,7 @@
 
 - **`@lithent/router` 0.7.2 → 0.8.0**: `.server` 이름의 파일을 브라우저 코드에서 쓰고 있던 앱과, 라우트 파일에 그 이름을 쓴 앱은 빌드가 멈추므로 minor를 올린다. 바뀐 것은 Vite 플러그인(`./vite`)뿐이라 브라우저로 가는 코드는 그대로다. `peerDependencies`도 그대로다.
 - **`@lithent/lithent-vite` 0.6.1 → 0.6.2**: 빌드 경고만 달라진다.
-- **템플릿**: `^0.7.0`은 0.8.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `basic`, `express`, `agent-app`의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다. `agent-app`의 데이터 파일 이름은 이미 `tasks.server.ts`로 바꿨고, 0.7.x에서도 그대로 동작한다.
+- **템플릿**: `^0.7.0`은 0.8.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `basic`, `express`, `agent-app`의 `@lithent/router`를 `^0.8.0`으로 올린다. `create-lithent`는 main의 템플릿을 내려받으므로 발행하지 않는다. `agent-app`의 데이터 파일 이름은 이미 `tasks.server.ts`로 바꿨고, 0.7.x에서도 그대로 동작한다.
 - **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에 더한 규칙은 다음 `lithent` 발행에 함께 나간다.
 
 ## @lithent/router 0.7.2 릴리스

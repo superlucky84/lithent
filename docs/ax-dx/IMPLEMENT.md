@@ -64,7 +64,7 @@ Refs: RQ-1, RQ-6, RQ-8, DC-1, DC-2, DC-7, M-1, M-2
   - 오류가 `import type`과 파일 나누기를 알려 준다. 패키지가 Node 모듈을 가져온 경고에는 앱이 할 수 있는 일을 적는다.
   - 오류 화면은 페이지가 지금 쓰는 파일을 가리킨다. 스타일시트와 `?raw` 파일은 막지 않는다. 경고는 그 환경의 `onwarn`으로 간다.
   - 실패한 빌드 뒤에 `prerender`가 페이지를 쓰지 않는다(0.7.2에도 있던 문제).
-- [ ] PR과 세 브라우저의 CI.
+- [x] PR [#217](https://github.com/superlucky84/lithent/pull/217). Chromium, Firefox, WebKit을 포함한 CI가 첫 시도에 통과했고 `5613930`으로 병합했다.
 - 끝나는 조건: 위가 모두 끝났다.
 
 Files:
