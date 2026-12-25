@@ -1719,6 +1719,14 @@ export default 1;`,
       '`paths.a` is not written out'
     );
     await stops(`let routes = [];`, '`routes` is not written out');
+    // An array on several lines: more than its `[` is quoted.
+    await stops(
+      `const routes = [
+        { path: '/', lazy: () => import('./pages/home') },
+        { path: '/a' },
+      ]; routes.push({});`,
+      "`[ { path: '/', lazy: () => import('./pages/home') }, { path:…` is changed at src/router.ts:4"
+    );
   });
 
   it('stops at an array inside itself and at a lazy route of no file', async () => {

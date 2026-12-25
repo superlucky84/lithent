@@ -192,7 +192,8 @@ export const createCodeReader = ({ show, declarationOf }: Source) => {
     `${show(file.path)}:${lineAt(file.text, node.start)}`;
 
   const quote = ({ file, node }: Pick<Code, 'file' | 'node'>) => {
-    const line = file.text.slice(node.start, node.end).split('\n')[0];
+    // In one line: the first line of an array may be only its `[`.
+    const line = file.text.slice(node.start, node.end).replace(/\s+/g, ' ');
     return `\`${line.length > 60 ? `${line.slice(0, 60)}…` : line}\``;
   };
 
