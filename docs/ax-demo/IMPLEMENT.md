@@ -369,7 +369,25 @@ Refs: RQ-6, RQ-7, DC-4, M-1
   - 페이지가 네 버그 모두 테이프를 주고 잰 것처럼 읽혔다. 테이프는 `race`에만 있었고, 나머지에는 axtape의 도구만 있었다.
   - 어댑터의 시계 수정이 `window`가 없는 곳에서 오류를 냈다.
   - 라우터 README의 `connect` 명령에 개발 서버의 주소가 없어, 에이전트를 먼저 켜면 테이프가 닿지 않았다.
-- [ ] PR. 생성과 병합은 사용자 승인을 받는다.
+- [ ] PR. 생성은 승인받았고(2026-12-24), 병합은 따로 승인받는다.
+
+Files:
+
+- `RELEASING.md` (modified)
+- `docs/ax-demo/DESIGN.md` (modified)
+- `docs/ax-demo/IMPLEMENT.md` (modified)
+- `e2e/ax-demo-page.spec.ts` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/axtape.tsx` (modified)
+- `packages/router/src/tests/axtape-server.test.tsx` (added)
+- `packages/router/src/tests/axtape.test.tsx` (modified)
+- `showcase/ax-demo/README.md` (modified)
+- `showcase/ax-demo/handoff/lines.ts` (modified)
+- `showcase/ax-demo/handoff/record.ts` (modified)
+- `showcase/ax-demo/page/build.ts` (modified)
+- `showcase/ax-demo/page/copy.ts` (modified)
+- `showcase/ax-demo/page/style.css` (modified)
+- `skills/lithent/reference/axtape.md` (modified)
 
 ## Phase 9 — `lithent/live` 자가 수정 패널
 
