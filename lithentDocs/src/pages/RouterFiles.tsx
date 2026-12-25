@@ -100,7 +100,7 @@ const copy = {
       'Client navigations batch matched server loaders into a single ?_data= GET request, and server actions submit via ?_data= POST/PUT/PATCH/DELETE — both answered automatically by createStaticHandler().query(request).',
       'Export clientLoader({ params, request, serverLoader, search }) (with optional clientLoader.hydrate = true) and clientAction({ params, request, serverAction }) for browser-side caching, optimistic updates or calling the server handler.',
       'Server middleware runs on document requests and on ?_data= requests when a matched route has a server loader or action; use clientMiddleware for purely client-side guards.',
-      'Name a file that must stay on the server *.server.ts, or put it in a folder named .server, as in React Router. When browser code imports one, the dev server shows an error and the build fails, with the way from the route to the file. Types may be imported anywhere.',
+      'Name a file that must stay on the server *.server.ts, or put it in a folder named .server, as in React Router. When browser code imports one, the dev server shows an error and the build fails, with the way from the route to the file. Write import type for its types, and keep such files out of the routes folder: a route file cannot have the name.',
     ],
     typegen: 'Route type generation (+types) and typed href()',
     typegenText:
@@ -142,7 +142,7 @@ const copy = {
       '클라이언트 이동 시 매치된 서버 loader들을 단일 ?_data= GET 요청으로 묶어 호출하고, 서버 action은 ?_data= POST/PUT/PATCH/DELETE로 제출합니다. 둘 다 createStaticHandler().query(request)가 자동으로 응답합니다.',
       '브라우저 캐싱이나 낙관적 업데이트, 서버 핸들러 호출이 필요하면 clientLoader({ params, request, serverLoader, search })(선택적 clientLoader.hydrate = true)와 clientAction({ params, request, serverAction })을 export합니다.',
       '서버 middleware는 문서 요청과 서버 loader/action이 있는 라우트의 ?_data= 요청에서 실행됩니다. 순수 클라이언트 가드에는 clientMiddleware를 쓰세요.',
-      '서버에만 있어야 하는 파일은 React Router처럼 이름을 *.server.ts로 짓거나 .server 폴더에 넣으세요. 브라우저 코드가 가져오면 개발 서버는 오류를 띄우고 빌드는 실패하며, 라우트에서 그 파일까지의 길을 보여 줍니다. 타입은 어디서든 가져와도 됩니다.',
+      '서버에만 있어야 하는 파일은 React Router처럼 이름을 *.server.ts로 짓거나 .server 폴더에 넣으세요. 브라우저 코드가 가져오면 개발 서버는 오류를 띄우고 빌드는 실패하며, 라우트에서 그 파일까지의 길을 보여 줍니다. 타입은 import type으로 가져오세요. 라우트 파일에는 이 이름을 쓸 수 없으니 라우트 폴더 밖에 두세요.',
     ],
     typegen: '라우트 타입 자동 생성 (+types)과 타입 안전한 href()',
     typegenText:

@@ -4,12 +4,13 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { build, createServer, normalizePath } from 'vite';
+import { build, createBuilder, createServer, normalizePath } from 'vite';
 import type { InlineConfig, ViteDevServer } from 'vite';
 import lithentRouter, { ROUTES_MODULE } from '../vite';
 import type { LithentRouterOptions } from '../vite';
@@ -61,7 +62,10 @@ const config = (
   configFile: false,
   logLevel: 'silent',
   resolve: {
-    alias: { '@lithent/router/routes': resolve(__dirname, '../routes.ts') },
+    alias: {
+      '@lithent/router/routes': resolve(__dirname, '../routes.ts'),
+      '@lithent/router/fs-routes': resolve(__dirname, '../fs-routes.ts'),
+    },
   },
   plugins: [lithentRouter({ typegen: false, ...options })],
 });
@@ -109,8 +113,12 @@ describe('a build with a server-only module in browser code', () => {
         '  -> src/label.ts',
         '  -> src/data/tasks.server.ts',
         '',
-        'The router takes loader, action, middleware and headers out of browser files, with the imports only they use. Other code still uses this module.',
-        'Fix: read the value in a loader and use loaderData, or move what the browser needs to a file without ".server" in its path.',
+        "The router takes loader, action, middleware and headers out of the browser's copy of a route file, with the imports only they use. This import is still there.",
+        'Fix the file that imports it:',
+        '- For a value on the page, return it from a loader and read loaderData.',
+        '- For a type, write `import type`.',
+        '- If it has code for the server and code for the browser, or re-exports both, split it in two.',
+        'Or, if the browser may have tasks.server.ts, take ".server" out of its path.',
       ].join('\n')
     );
   });
@@ -215,26 +223,35 @@ describe('a build of a correct app', () => {
     expect(error).toBeUndefined();
   });
 
-  it('takes a route file with that name for a page', async () => {
-    const files = {
-      'src/routes.ts': `import { route } from '@lithent/router/routes';
-        export default [route('reports/server', 'routes/reports.server.ts'), route('a', 'routes/a.ts')];`,
-      'src/routes/reports.server.ts': `export const title = 'report page'; export default () => title;`,
-      'src/routes/a.ts': 'export default () => null;',
-    };
-    const page = await buildApp(project(files));
-    expect(page.error).toBeUndefined();
-    expect(page.code).toContain('report page');
+  it('passes with `import type` where TypeScript keeps other imports', async () => {
+    const app = (line: string) =>
+      buildApp(
+        project({
+          'tsconfig.json':
+            '{"compilerOptions":{"verbatimModuleSyntax":true},"include":["src"]}',
+          'src/routes/task.ts': `${line} export default (task: Task) => task.note;`,
+        })
+      );
+    const type = await app(`import type { Task } from '../data/tasks.server';`);
+    expect(type.error).toBeUndefined();
 
-    const { error } = await buildApp(
+    // Here TypeScript keeps `import '../data/tasks.server'`, which runs it.
+    const kept = await app(`import { type Task } from '../data/tasks.server';`);
+    expect(kept.error).toContain('- For a type, write `import type`.');
+  });
+
+  it('passes with a stylesheet of that name, and a file read as text', async () => {
+    const { error, code } = await buildApp(
       project({
-        ...files,
-        'src/routes/a.ts': `import { title } from './reports.server'; export default () => title;`,
+        'src/routes/task.ts': `import '../page.server.css';
+          import text from '../data/tasks.server.ts?raw';
+          export default () => text;`,
+        'src/page.server.css': 'main { color: red }',
       })
     );
-    expect(error).toContain(
-      '  src/routes/a.ts  (/a)\n  -> src/routes/reports.server.ts  (/reports/server)'
-    );
+
+    expect(error).toBeUndefined();
+    expect(code).toContain('export type Task');
   });
 
   it('does not look at packages, nor at where the project is', async () => {
@@ -269,6 +286,142 @@ describe('a build of a correct app', () => {
   });
 });
 
+describe('a route file with a server-only name', () => {
+  const flat = {
+    'src/routes.ts': `import { flatRoutes } from '@lithent/router/fs-routes';
+      export default flatRoutes();`,
+    'src/routes/task.ts': `import { getTask } from './tasks.server';
+      export const loader = () => getTask(); export default () => null;`,
+    'src/routes/tasks.server.ts': APP['src/data/tasks.server.ts'],
+  };
+
+  it('is refused in both builds: the browser would get the file', async () => {
+    const root = project(flat);
+    const { error } = await buildApp(root);
+
+    expect(error).toContain(
+      [
+        'Route file with a server-only name: src/routes/tasks.server.ts  (/tasks/server)',
+        '',
+        'The browser gets every route file, so a route file cannot be server-only.',
+        'Fix: if it is not a route, move it out of the routes folder, for example to src/data.',
+        'If it is a route, give it another name. tasks.[server].ts has the same URL with flatRoutes().',
+      ].join('\n')
+    );
+    expect((await buildApp(root, undefined, { ssr: true })).error).toContain(
+      'Route file with a server-only name'
+    );
+  });
+
+  it('has the same URL under the name the error gives', async () => {
+    const { error, code } = await buildApp(
+      project({
+        'src/routes.ts': flat['src/routes.ts'],
+        'src/routes/reports.[server].ts': `export default () => 'report page';`,
+      })
+    );
+
+    expect(error).toBeUndefined();
+    expect(code).toMatch(/path: "reports\/server"/);
+    expect(code).toContain('report page');
+  });
+
+  it('is refused behind a link with another name', async () => {
+    const root = project({ 'src/routes/task.ts': '' });
+    rmSync(join(root, 'src/routes/task.ts'));
+    symlinkSync(
+      join(root, 'src/data/tasks.server.ts'),
+      join(root, 'src/routes/task.ts')
+    );
+
+    expect((await buildApp(root)).error).toContain(
+      'Route file with a server-only name: src/data/tasks.server.ts'
+    );
+  });
+
+  it('is refused in a `.server` folder', async () => {
+    const { error } = await buildApp(
+      project({
+        'src/routes.ts': `import { route } from '@lithent/router/routes';
+          export default [route('a', '.server/a.ts'), route('b', '.server/b.ts')];`,
+        'src/.server/a.ts': 'export default () => null;',
+        'src/.server/b.ts': 'export default () => null;',
+      })
+    );
+
+    expect(error).toContain(
+      'Route file with a server-only name: src/.server/a.ts  (/a)\n  src/.server/b.ts  (/b)\n'
+    );
+    expect(error).toContain('move it out of the ".server" folder.');
+  });
+});
+
+describe('a worker', () => {
+  const page = (worker: string) => ({
+    'src/routes/task.ts': `${worker} export default () => start();`,
+    'src/worker.ts': `import { getTask } from './data/tasks.server';
+      postMessage(getTask());`,
+  });
+
+  it.each([
+    `const start = () => new Worker(new URL('../worker.ts', import.meta.url));`,
+    `import Task from '../worker?worker'; const start = () => new Task();`,
+  ])('stops the build: %s', async worker => {
+    const { error } = await buildApp(project(page(worker)));
+
+    expect(error).toContain(
+      '  src/worker.ts\n  -> src/data/tasks.server.ts\n\nA worker runs in the browser.'
+    );
+  });
+
+  it('stops the build when it is the server-only file itself', async () => {
+    const { error } = await buildApp(
+      project(
+        page(
+          `const start = () => new Worker(new URL('../data/tasks.server.ts', import.meta.url));`
+        )
+      )
+    );
+
+    expect(error).toContain(
+      'Server-only module in browser code: src/data/tasks.server.ts\n\n  src/data/tasks.server.ts\n'
+    );
+  });
+
+  it('is built with the plugins the app gives it', async () => {
+    const root = project({
+      'src/routes/task.ts': `import Task from '../worker?worker'; export default () => new Task();`,
+      'src/worker.ts': `postMessage('__TEXT__');`,
+    });
+    const files: string[] = [];
+    const transform = (code: string) =>
+      code.replace('__TEXT__', 'from the app');
+    const common = config(root);
+    await build({
+      ...common,
+      worker: { plugins: () => [{ name: 'app', transform }] },
+      build: {
+        write: false,
+        rolldownOptions: { input: join(root, 'src/entry.ts') },
+      },
+      plugins: [
+        ...common.plugins!,
+        {
+          name: 'read',
+          generateBundle: (_, bundle) =>
+            void files.push(
+              ...Object.values(bundle).map(file =>
+                String('source' in file ? file.source : file.code)
+              )
+            ),
+        },
+      ],
+    });
+
+    expect(files.join('\n')).toContain('from the app');
+  });
+});
+
 describe('a Node module in browser code', () => {
   // Vite reports these only in production builds.
   beforeEach(() => void vi.stubEnv('NODE_ENV', 'production'));
@@ -294,6 +447,58 @@ describe('a Node module in browser code', () => {
         '  -> node:fs',
       ].join('\n')
     );
+  });
+
+  it('gives advice the app can follow when a package imports it', async () => {
+    const { warnings } = await buildApp(
+      project({
+        'node_modules/kit/package.json':
+          '{"name":"kit","type":"module","main":"kit.js"}',
+        'node_modules/kit/kit.js': `import { readFileSync } from 'node:fs';
+          export const read = () => readFileSync('a').length;`,
+        'src/routes/task.ts': `import { read } from 'kit'; export default () => read();`,
+      })
+    );
+    const report = warnings.find(text => text.includes('externalized'));
+
+    expect(report).toContain(
+      '  src/routes/task.ts  (/tasks/:id)\n  -> node_modules/kit/kit.js\n  -> node:fs'
+    );
+    expect(report).toContain(
+      'If only the server needs this package, import it from a file with ".server" before its extension'
+    );
+    expect(report).not.toContain('If this file is only for the server');
+  });
+
+  it('is reported to the environment that has it', async () => {
+    const root = project({
+      'src/routes/task.ts': `import { readFileSync } from 'node:fs'; export default () => readFileSync('a');`,
+    });
+    const found: Record<string, string[]> = { client: [], ssr: [] };
+    const input = join(root, 'src/entry.ts');
+    const options = (name: string) => ({
+      build: {
+        write: false,
+        rolldownOptions: {
+          input,
+          onwarn: ({ message }: { message: string }) =>
+            void found[name].push(message),
+        },
+      },
+    });
+    const builder = await createBuilder({
+      ...config(root),
+      builder: { sharedPlugins: true },
+      environments: { client: options('client'), ssr: options('ssr') },
+    });
+    await Promise.all(
+      Object.values(builder.environments).map(environment =>
+        builder.build(environment)
+      )
+    );
+
+    expect(found.client.join()).toContain('  -> node:fs');
+    expect(found.ssr.join()).not.toContain('node:fs');
   });
 
   it('is not reported when only the loader uses it', async () => {
@@ -353,10 +558,45 @@ describe('the dev server', () => {
     ).toBe(0);
   });
 
-  it('lets a module through that nothing imports, such as a warmed-up one', async () => {
+  it('stops at a module that was warmed up before anything imported it', async () => {
     const { client } = await startDev(project(LEAK));
-
     expect((await client.transformRequest(DATA))!.code).toContain(SECRET);
+
+    await client.transformRequest(ROUTES_MODULE);
+    await client.transformRequest(PAGE);
+    await expect(client.transformRequest(DATA)).rejects.toThrow(
+      '  src/routes/task.ts  (/tasks/:id)\n  -> src/data/tasks.server.ts'
+    );
+  });
+
+  it('points at the file the page uses now, not at one it used before', async () => {
+    const root = project({
+      'src/routes/task.ts': `import { label } from '../label'; export default () => label();`,
+      'src/label.ts': `import { getTask } from './data/tasks.server';
+        export const label = () => getTask().note;`,
+    });
+    const { client } = await startDev(root);
+    for (const file of [ROUTES_MODULE, PAGE, '/src/label.ts']) {
+      await client.transformRequest(file);
+    }
+    writeFileSync(join(root, PAGE), route('() => getTask()'));
+    client.moduleGraph.onFileChange(`${root}${PAGE}`);
+    await client.transformRequest(PAGE);
+    const error = await client.transformRequest(DATA).catch(e => e);
+
+    expect(error.id).toBe(`${root}${PAGE}`);
+    expect(error.message).not.toContain('label.ts');
+  });
+
+  it('refuses a route file with a server-only name', async () => {
+    const root = project({
+      'src/routes.ts': `import { route } from '@lithent/router/routes';
+        export default [route('a', 'data/tasks.server.ts')];`,
+    });
+
+    await expect(startDev(root)).rejects.toThrow(
+      'Route file with a server-only name: src/data/tasks.server.ts  (/a)'
+    );
   });
 
   it('leaves server modules to the tests that import them', async () => {

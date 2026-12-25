@@ -10,11 +10,17 @@
   shows an error and the build fails, with the way from the route to the file.
   Until now such data went into the browser file without a word (#188).
   - **Upgrading:** an app whose browser code already imports a file with such a
-    name stops building. Rename the file if the browser may have it.
-  - Not checked: types, route files (`reports.server.tsx` is the page
-    `/reports/server`), packages in `node_modules`, and tests under Vitest.
+    name stops building. That includes a file that has code for the loader and
+    code for the page, and an `index.ts` that re-exports both, even where the
+    build used to drop the server half. Split such a file in two.
+  - A route file cannot have the name, because the browser gets every route
+    file. For the URL `/reports/server`, name it `reports.[server].tsx`.
+  - For types write `import type`. Workers are checked too.
+  - Not checked: packages in `node_modules`, stylesheets and pictures, files read
+    with `?raw` or `?url`, and tests under Vitest.
 - When browser code imports a Node module such as `node:fs`, the warning of the
   build shows the way from the route to the import. It stays a warning.
+- With `prerender`, a build that fails no longer writes pages.
 
 ### @lithent/lithent-vite 0.6.2
 

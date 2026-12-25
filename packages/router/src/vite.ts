@@ -15,10 +15,10 @@ import type {
   PrerenderRoutesOptions,
 } from './prerender';
 import {
-  externalizedMessage,
+  PLUGIN,
   isServerOnly,
-  parseExternalized,
-  serverOnlyMessage,
+  routeFileMessage,
+  serverOnlyGuard,
 } from './server-only';
 import type { AppInfo } from './server-only';
 import { stripServerLoader } from './split-route';
@@ -308,10 +308,19 @@ const lithentRouter = ({
   let dependencies: string[] = []; // routes.ts and what it imports
   let routeFiles = new Map<string, string[]>(); // absolute file → route ids
   let routeUrls = new Map<string, string[]>(); // absolute file → URL patterns
-  /** Vite's reports about Node modules, until the build knows every import. */
-  let externalized: { module: string; importer: string }[] = [];
   /** The dev server in the browser: where route module updates apply. */
   let dev = false;
+  /** Whether the build wrote its files: `closeBundle` runs after a failed one too. */
+  let written = false;
+
+  const app = (): AppInfo => ({
+    root: config.root,
+    serverLoaders,
+    mode: dev ? 'dev' : config.command === 'build' ? 'build' : null,
+    routesModule: RESOLVED,
+    routeOf: file => routeUrls.get(file),
+  });
+  const guard = serverOnlyGuard(app);
 
   const routesFile = () => findFile(resolve(appDir, 'routes'));
   const rootFile = () => findFile(resolve(appDir, 'root'));
@@ -345,6 +354,11 @@ const lithentRouter = ({
         outDir: typegenOutDir,
       });
     }
+    // After `code`: once the file is gone, the page reloads.
+    const wrong = [...routeFiles.keys()].filter(path =>
+      isServerOnly(path, config.root)
+    );
+    if (wrong.length) throw new Error(routeFileMessage(wrong, app()));
   };
 
   /** The route objects as code: every module behind `lazy: () => import()`. */
@@ -423,24 +437,8 @@ const lithentRouter = ({
       server.ws.send({ type: 'full-reload' });
     }));
 
-  const app = (): AppInfo => ({
-    root: config.root,
-    serverLoaders,
-    routeOf: file => routeUrls.get(file),
-  });
-
-  /**
-   * The browser modules that import a server-only one. The routes module
-   * imports every route file, whatever its name: `reports.server.tsx` is the
-   * page `/reports/server`.
-   */
-  const browserImporters = (id: string, importers: Iterable<string>) =>
-    isServerOnly(id, config.root)
-      ? [...importers].filter(importer => importer !== RESOLVED)
-      : [];
-
   return {
-    name: 'lithent-router',
+    name: PLUGIN,
     // The router and `lithent/*` subpaths (`lithent/ssr`, `lithent/helper`,
     // `lithent/test`, …) follow the app's `lithent` alias in Vite SSR and
     // Vitest too: left external, installed subpaths resolve `'lithent'` to the
@@ -449,6 +447,7 @@ const lithentRouter = ({
       ({
         ssr: { noExternal: ['@lithent/router', 'lithent'] },
         test: { server: { deps: { inline: ['@lithent/router', 'lithent'] } } },
+        worker: { plugins: () => [serverOnlyGuard(app, true)] },
       }) as UserConfig,
     configResolved(resolved) {
       config = resolved;
@@ -479,6 +478,7 @@ const lithentRouter = ({
       },
     },
     async buildStart() {
+      written = false;
       await loadRoutes();
       dependencies.forEach(file => this.addWatchFile(file));
     },
@@ -504,31 +504,8 @@ const lithentRouter = ({
     },
     transform(source, id, options) {
       if (options?.ssr) return null;
-      if (isServerOnly(id, config.root)) {
-        if (dev && this.environment.mode === 'dev') {
-          const { moduleGraph } = this.environment;
-          const importersOf = (of: string) =>
-            [...(moduleGraph.getModuleById(of)?.importers || [])].flatMap(
-              ({ id }) => id || []
-            );
-          const importers = browserImporters(id, importersOf(id));
-          if (importers.length) {
-            this.error({
-              message: serverOnlyMessage(id, importers, importersOf, app()),
-              id: importers[0],
-            });
-          }
-        }
-        // A build stops in `buildEnd`, when it knows the way to the module.
-        // Until then the module is empty, so what it imports cannot fail first.
-        if (
-          config.command === 'build' &&
-          !routeFiles.has(normalizePath(id.split('?')[0])) &&
-          !this.getModuleInfo(id)?.isEntry
-        ) {
-          return { code: 'export {};', map: null };
-        }
-      }
+      const empty = guard.transform.call(this, source, id, options);
+      if (empty) return empty;
       if (!serverLoaders) return null;
       const cleanId = normalizePath(id.split('?')[0]);
       if (!routeFiles.has(cleanId)) return null;
@@ -552,31 +529,10 @@ const lithentRouter = ({
       }
       return { code: result.code, map: null };
     },
-    onLog(_level, log) {
-      const found =
-        log.plugin !== 'lithent-router' && parseExternalized(log.message);
-      if (!found) return undefined;
-      externalized.push(found); // reported in `buildEnd`, with the way to it
-      return false;
-    },
-    buildEnd() {
-      const importersOf = (id: string) => {
-        const info = this.getModuleInfo(id);
-        return info ? [...info.importers, ...info.dynamicImporters] : [];
-      };
-      for (const found of externalized) {
-        this.warn(externalizedMessage(found, importersOf, app()));
-      }
-      externalized = [];
-      if (config.command !== 'build') return;
-      if (this.environment.config.consumer === 'server') return;
-      const messages = [...this.getModuleIds()].flatMap(id => {
-        const importers = browserImporters(id, importersOf(id));
-        return importers.length
-          ? serverOnlyMessage(id, importers, importersOf, app())
-          : [];
-      });
-      if (messages.length) this.error(messages.join('\n\n'));
+    onLog: guard.onLog,
+    buildEnd: guard.buildEnd,
+    writeBundle() {
+      written = true;
     },
     handleHotUpdate({ file, server }) {
       if (!serverLoaders || !dev) return;
@@ -694,7 +650,8 @@ const lithentRouter = ({
       });
     },
     async closeBundle() {
-      if (!prerender || config.build.ssr || config.command !== 'build') return;
+      if (!prerender || !written || config.build.ssr) return;
+      if (config.command !== 'build') return;
       const opts: PrerenderOptions =
         typeof prerender === 'object' && !Array.isArray(prerender)
           ? prerender
