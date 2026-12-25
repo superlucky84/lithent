@@ -28,6 +28,7 @@ packages:
   - 'packages/lithentTemplateVite'
   - 'packages/lithentTemplateParser'
   - 'packages/router'
+  - 'packages/fp'
 
 autoInstallPeers: true
 linkWorkspacePackages: true
@@ -41,3 +42,4 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@axtape/core@0.5.0'
   - '@lithent/router@0.4.0'
+  - 'fp-pack@0.23.0'
