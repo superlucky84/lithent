@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, mount } from 'lithent';
 import { renderToString } from 'lithent/ssr';
-import { Outlet, data, isRouteErrorResponse, redirect } from '../index';
+import { Meta, Outlet, data, isRouteErrorResponse, redirect } from '../index';
 import type { RouteErrorBoundaryProps, RouteObject } from '../index';
 import {
   StaticRouterProvider,
@@ -41,6 +41,7 @@ const routes: RouteObject[] = [
     Component: Layout,
     children: [
       { id: 'ok', path: 'ok', loader: () => 1, Component: Page },
+      { path: 'home', children: [{ id: 'home', index: true }] },
       {
         id: 'item',
         path: 'items/:id',
@@ -95,17 +96,26 @@ const routes: RouteObject[] = [
         Component: Page,
       },
       {
-        id: 'both',
-        path: 'both',
-        loader: fail('beside a redirect'),
-        action: fail('before a redirect'),
+        id: 'fence',
+        path: 'fence',
+        loader: () => redirect('/login'),
         Component: Layout,
-        ErrorBoundary: ErrorView,
         children: [
           {
-            id: 'login',
-            index: true,
-            loader: () => redirect('/login'),
+            id: 'mid',
+            path: 'mid',
+            validateSearch: fail('beside a redirect') as never,
+            Component: Layout,
+            children: [
+              {
+                id: 'behind',
+                path: 'behind',
+                loader: fail('beside a redirect'),
+                action: fail('before a redirect'),
+                Component: Page,
+                ErrorBoundary: ErrorView,
+              },
+            ],
           },
         ],
       },
@@ -182,6 +192,16 @@ describe('onError', () => {
     }
   );
 
+  it('gets a root module that fails for an address without a route', async () => {
+    const handler = createStaticHandler(
+      [{ id: 'root', path: '/', lazy: () => Promise.reject(new Error('no')) }],
+      { onError }
+    );
+    const context = await handler.query(new Request('http://localhost/x/y'));
+    expect((context as StaticHandlerContext).statusCode).toBe(500);
+    expect(seen()).toEqual(['module root: no']);
+  });
+
   it('gets an error while the page is drawn, also from a copy of the context', async () => {
     const context = (await run('/draw')) as StaticHandlerContext;
     expect(seen()).toEqual([]);
@@ -225,10 +245,11 @@ describe('onError', () => {
   });
 
   it('leaves out a loader beside one that redirects, and nothing else', async () => {
-    expect(((await run('/both')) as Response).status).toBe(302);
+    expect(((await run('/fence/mid/behind')) as Response).status).toBe(302);
     expect(seen()).toEqual([]);
-    await run('/both', post);
-    expect(seen()).toEqual(['action both: before a redirect']);
+    const sent = (await run('/fence/mid/behind', post)) as Response;
+    expect(sent.status).toBe(302);
+    expect(seen()).toEqual(['action behind: before a redirect']);
     calls = [];
     // The middleware redirects because of the failure: the failure is news.
     expect(((await run('/late')) as Response).status).toBe(302);
@@ -272,6 +293,20 @@ describe('without onError', () => {
     }
   });
 
+  it('writes an error of a page whose context no query() made', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const context = await run('/draw');
+    // Entries have no symbols.
+    draw(Object.fromEntries(Object.entries(context)) as never);
+    expect(calls).toEqual([]);
+    expect(logged).toEqual([
+      [
+        '[lithent/router] A component failed while a page was drawn.\n',
+        expect.objectContaining({ message: 'draw secret' }),
+      ],
+    ]);
+  });
+
   it('is quiet in tests', async () => {
     draw(await run('/items/1', undefined, {}));
     expect(logged).toEqual([]);
@@ -291,13 +326,13 @@ describe('without onError', () => {
   it('tells why a submission got a 405, in development only', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     await run('/ok?a=1', post, {});
-    await run('/both?index', post, {});
+    await run('/home?index', post, {});
     await run('/ok?index', post, {});
     const texts = logged.map(([text]) => text as string);
     expect(texts[0]).toContain(
       '405 Method Not Allowed: no route action handles POST /ok?a=1.\nIt matches route "root" (/), route "ok" (/ok), and none of them exports an action.\nExport `action`'
     );
-    expect(texts[1]).toContain('route "login" (/both) exports no action.');
+    expect(texts[1]).toContain('route "home" (/home) exports no action.');
     expect(texts[2]).toContain('route "ok" (/ok) is not one.');
     vi.stubEnv('NODE_ENV', 'production');
     logged = [];
@@ -341,6 +376,32 @@ describe('what the page shows in production', () => {
       expect(page).toContain('<p>Unexpected Server Error</p>');
       expect(page).not.toContain('secret');
     }
+  });
+
+  it('hides it from meta', async () => {
+    const handler = createStaticHandler(
+      [
+        {
+          id: 'root',
+          path: '/',
+          loader: fail('loader secret'),
+          meta: ({ error }) => [{ title: `Failed: ${error}` }],
+          Layout: mount((_renew, _props, children) => () => (
+            <div>
+              <Meta />
+              {children}
+            </div>
+          )),
+          ErrorBoundary: ErrorView,
+        } as RouteObject,
+      ],
+      { onError }
+    );
+    const page = draw(await handler.query(new Request('http://localhost/')));
+    expect(page).toContain(
+      '<title>Failed: Error: Unexpected Server Error</title>'
+    );
+    expect(page).not.toContain('secret');
   });
 
   it('shows what the app threw on purpose', async () => {

@@ -77,7 +77,6 @@ const compareAttributes = ({ tag, props }: WDom, element: Element) => {
 
   names.forEach(name => {
     if (
-      /^(on|key$|ref$|innerHTML$)/.test(name) ||
       typeof props![name] === 'function' ||
       // The browser hides a nonce, and a visitor opens a <details>.
       /^(nonce|open)$/i.test(name) ||

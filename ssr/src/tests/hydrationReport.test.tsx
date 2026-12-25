@@ -158,8 +158,8 @@ describe('no false alarm', () => {
 
   it('for what a script, a visitor or the browser changes as a rule', () => {
     const { lines } = hydrate(
-      () => (
-        <main>
+      browser => (
+        <main title={(browser ? () => 1 : () => 2) as never}>
           <details open={false}>
             <summary>s</summary>
           </details>
@@ -167,7 +167,10 @@ describe('no false alarm', () => {
             <i>in</i>
           </my-box>
           <button nonce="n">b</button>
-          <input value="v" />
+          <button is="my-button" title="1">
+            c
+          </button>
+          <input value="v" onInput={undefined} key={undefined} />
         </main>
       ),
       host => {
@@ -176,6 +179,7 @@ describe('no false alarm', () => {
         box.setAttribute('size', '2');
         box.append(document.createElement('b'));
         host.querySelector('button')!.setAttribute('nonce', '');
+        host.querySelector('[is]')!.setAttribute('title', '2');
         host.querySelector('input')!.value = 'typed';
         host.append(document.createElement('aside'));
         host.firstElementChild!.append(

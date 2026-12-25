@@ -7,6 +7,7 @@ import {
   writeFileSync,
   mkdirSync,
   existsSync,
+  readdirSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -138,6 +139,13 @@ describe('the Vite plugin, on a small project', () => {
       'routes/home',
       'routes/recipe',
     ]);
+    // The dev server names the files of the routes; a build has no use for it.
+    const entry = readdirSync(join(dir, 'dist/client/assets')).find(file =>
+      /^entry-.*\.js$/.test(file)
+    )!;
+    expect(
+      readFileSync(join(dir, 'dist/client/assets', entry), 'utf8')
+    ).not.toContain('src/routes');
     const files = new Set(Object.values(manifest).map(entry => entry.file));
     expect(files.size).toBe(5);
     files.forEach(file =>
@@ -905,6 +913,12 @@ export const loader = () => {
         error = thrown as Error;
       }
       expect(error!.stack).not.toContain('src/routes/a.tsx:11:');
+      // Node writes the lines of the files itself with source maps on.
+      const { stack } = error!;
+      process.setSourceMapsEnabled(true);
+      (globalThis as any).__lithentRouterFixStack(error);
+      expect(error!.stack).toBe(stack);
+      process.setSourceMapsEnabled(false);
       (globalThis as any).__lithentRouterFixStack(error);
       expect(error!.stack).toContain('src/routes/a.tsx:11:');
     } finally {

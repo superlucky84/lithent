@@ -154,17 +154,46 @@ describe('a failed navigation', () => {
         id: 'parent',
         path: 'parent',
         loader: fail('parent boom'),
-        shouldRevalidate: () => false,
-        children: [
-          { id: 'one', path: 'one', loader: fail('one boom') },
-          { id: 'two', path: 'two', Component: Page },
-        ],
+        children: [{ id: 'one', path: 'one', loader: fail('one boom') }],
       },
     ]);
     await router.navigate('/parent/one');
     expect(said()).toEqual([
       'The loader of route "parent" (/parent) failed on /parent/one. parent boom',
       'The loader of route "one" (/parent/one) failed on /parent/one. one boom',
+    ]);
+    // One route is loaded again: the errors of the others stay on the screen.
+    errors = [];
+    await router.invalidate('root');
+    expect(router.state.errors).not.toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it('names the URL of an absolute path, and none for a layout without a path', async () => {
+    const { router } = await open([
+      {
+        id: 'shop',
+        path: 'shop',
+        children: [
+          {
+            id: 'shell',
+            loader: fail('shell boom'),
+            children: [
+              { id: 'cart', path: '/shop/cart', loader: fail('cart boom') },
+              { id: 'home', index: true, loader: fail('home boom') },
+            ],
+          },
+        ],
+      },
+    ]);
+    await router.navigate('/shop/cart');
+    expect(said()).toEqual([
+      'The loader of route "shell" failed on /shop/cart. shell boom',
+      'The loader of route "cart" (/shop/cart) failed on /shop/cart. cart boom',
+    ]);
+    await router.navigate('/shop');
+    expect(said().slice(3)).toEqual([
+      'The loader of route "home" (/shop) failed on /shop. home boom',
     ]);
   });
 
@@ -237,23 +266,32 @@ describe('a failed navigation', () => {
     expect(said()).toEqual(['GET /bad failed on the server: server boom']);
   });
 
-  it('reports a validateSearch that fails on a page of the server, once', async () => {
-    await open(
-      [
-        {
-          id: 'bad',
-          path: 'bad',
-          validateSearch: (async () => fail('boom')()) as never,
-          Component: Page,
-        },
-      ],
-      '/bad',
-      { hydrationData: { loaderData: {} } }
-    );
-    expect(said()).toEqual([
-      'The validateSearch of route "bad" (/bad) failed on /bad. boom',
-    ]);
-  });
+  it.each(['', ', in a module that comes later', ', also when that hydrates'])(
+    'reports a validateSearch that fails on a page of the server, once%s',
+    async when => {
+      const validateSearch = (async () => fail('boom')()) as never;
+      const clientLoader = when.includes('hydrates')
+        ? Object.assign(() => 1, { hydrate: true as const })
+        : undefined;
+      await open(
+        [
+          {
+            id: 'bad',
+            path: 'bad',
+            Component: Page,
+            ...(when
+              ? { lazy: async () => ({ validateSearch, clientLoader }) }
+              : { validateSearch }),
+          },
+        ],
+        '/bad',
+        { hydrationData: { loaderData: {} } }
+      );
+      expect(said()).toEqual([
+        'The validateSearch of route "bad" (/bad) failed on /bad. boom',
+      ]);
+    }
+  );
 
   it('says that redirects go in a circle', async () => {
     const { router } = await open([
