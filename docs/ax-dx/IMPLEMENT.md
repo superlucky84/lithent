@@ -249,6 +249,7 @@ Refs: RQ-3, RQ-4, RQ-8, DC-4
 - 끝나는 조건: 위의 테스트와 기존 라우터 테스트 통과.
 
 Files:
+
 - `packages/router/src/route-config.ts` (added)
 - `packages/router/src/source.ts` (added)
 - `packages/router/src/describe-routes.ts` (added)
@@ -271,6 +272,7 @@ Refs: RQ-3, RQ-4, RQ-8, DC-4
 - 끝나는 조건: 위의 테스트 통과.
 
 Files:
+
 - `packages/router/src/route-objects.ts` (added)
 - `packages/router/src/describe-routes.ts` (modified)
 - `packages/router/src/tests/describe-routes.test.ts` (modified)
@@ -287,6 +289,7 @@ Refs: RQ-3, RQ-4, RQ-7, DC-4, DC-5
 - 끝나는 조건: 명령과 도구의 JSON이 같다.
 
 Files:
+
 - `packages/router/bin/lithent-router.mjs` (modified)
 - `packages/router/src/cli.ts` (added)
 - `packages/router/src/typegen.ts` (modified)
@@ -310,6 +313,7 @@ Refs: RQ-3, RQ-4, DC-4, DC-5
 - 끝나는 조건: 문서에 적은 출력이 실제 출력과 같다.
 
 Files:
+
 - `packages/router/README.md` (modified)
 - `packages/lithentVite/README.md` (modified)
 - `lithentDocs/src/pages/RouterFiles.tsx` (modified)
