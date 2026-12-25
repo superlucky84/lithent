@@ -78,6 +78,7 @@ Local AI Agent (Claude Code / Codex / Cursor / Antigravity)
   3. `lithent_get_state` (`{ clientId?: string; includeEvents?: boolean }`)
   4. `lithent_call_tool` (`{ name: string; args?: Record<string, unknown>; clientId?: string; timeoutMs?: number }`)
   5. `lithent_get_trace` (`{ clientId?: string }`)
+- **앱 구조 도구** (2026-12-25, [`docs/ax-dx` DC-5](../ax-dx/DESIGN.md)): `lithent_get_routes` (`{ target?: string }`). 브라우저 탭이 아니라 디스크의 파일을 읽으므로 탭이 없어도 답한다. 앱에 이 기능이 있는 `@lithent/router`가 있을 때만 `tools/list`에 나온다. 오류 코드는 `ROUTES_ERROR`다.
 - **결과 직렬화**: 모든 도구 응답은 `content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }]`와 함께 MCP `structuredContent: payload`를 포함하며, 도구 실행이 실패/거부되면 `isError: true`를 설정한다. 직렬화 시 순환 참조나 `BigInt`/`Error`가 있어도 안전하게 JSON 변환한다.
 
 ### DC-5 (보안 경계: Loopback-Only + Origin/Host 검증 + `readOnly` + Body 상한)
@@ -96,6 +97,7 @@ Local AI Agent (Claude Code / Codex / Cursor / Antigravity)
 ### DC-7 (얇은 stdio MCP 브릿지 & 무-Node-내장 코어 빌드 호환)
 - `packages/lithentVite/vite.config.ts`는 `src/index.ts`를 `es`, `umd`, `cjs` 3개 포맷으로 단일 엔트리 빌드한다 (`scripts/verify-release.mjs`가 ESM/CJS export 키 파리티와 타입 선언을 검증).
 - 따라서 `src/agentMcp.ts`와 `src/mcpStdio.ts`는 런타임 `node:*` import를 사용하지 않고(타입만 `import type` 사용, UUID는 `globalThis.crypto?.randomUUID?.()` + fallback, stdio 라인 파싱은 순수 버퍼링, HTTP 전송은 표준 `fetch` 주입 가능), 모든 포맷과 `.d.ts`/`.d.cts`가 경고 없이 빌드되도록 한다.
+- 앱의 `@lithent/router`를 찾는 코드는 `src/appRoutes.ts`에 따로 둔다. 이 파일은 `plugin.ts`처럼 `node:*`를 쓴다. Vite는 도구를 처음 물을 때 `import()`로 불러온다. 맨 위에서 가져오면 이 패키지를 `require()`할 때 ES 모듈인 Vite까지 불러온다.
 - 별도 실행 가능한 CLI `packages/lithentVite/bin/lithent-agent-mcp.mjs`는 `../dist/index.mjs`에서 `createAgentMcpStdioHandler`를 가져와 `process.stdin`/`process.stdout`과 `--url`/`--port`/`--path` 인자를 연결한다 (`package.json`의 `bin` 및 `files`에 등록).
 
 ### DC-8 (승인 대기는 타임아웃에서 제외)

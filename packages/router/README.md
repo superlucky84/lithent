@@ -447,6 +447,76 @@ npx lithent-router typegen
 # optional flags: --root <dir> --app-dir <dir> --out-dir <dir>
 ```
 
+## The files behind a screen (`lithent-router routes`)
+
+`lithent-router routes` answers two questions from the source files, for you and
+for an AI agent: which files make this screen, and which screens use this file.
+
+```bash
+npx lithent-router routes /tasks/42          # an address, or a whole URL
+npx lithent-router routes src/data/tasks.ts  # a file
+npx lithent-router routes                    # every route of the app
+```
+
+An address gives its files from the layout to the page, with what the route
+takes from each one, the agent tools that it and its components register, its
+`+types` file and the tests that import it:
+
+```text
+/tasks/:id  (id = 42)  from src/routes.ts
+
+/
+  src/root.tsx
+    provides  Component, Layout, ErrorBoundary, meta
+    types     .lithent-router/types/src/+types/root.d.ts
+
+/tasks/:id
+  src/routes/tasks.$id.tsx
+    provides  Component, loader, action, handle, meta
+    tools     set_task_status, delete_task
+    types     .lithent-router/types/src/routes/+types/tasks.$id.d.ts
+```
+
+A tool of a component is shown with its file, such as
+`tools  add_comment  (src/components/Comments.tsx)`.
+
+A file gives every screen that uses it, also through other files, and its tests:
+what to check after a change.
+
+```text
+src/data/tasks.server.ts
+
+Screens that use it, from src/routes.ts
+  through src/routes/tasks.$id.tsx
+    /tasks/:id
+  through src/routes/_index.tsx
+    /
+
+No test imports it.
+```
+
+- `--json` prints the same answer as JSON, and nothing else, on stdout. The MCP
+  server of `@lithent/lithent-vite` gives it as the tool `lithent_get_routes`.
+- It works with `routes.ts` and with route objects that the app gives to
+  `createBrowserRouter()` or another router itself. Your code does not run, only
+  the Vite config and `routes.ts`. Route objects are read from the source, so
+  they must be written out: an array that a function call makes, or that your
+  code changes anywhere, stops the command with its file and line. A router in a
+  test or a story (`*.test.*`, `*.stories.*`) is not a part of the app.
+- Imports are found with the `resolve.alias` and `resolve.tsconfigPaths` of your
+  Vite config. A name that only a plugin knows, such as one of
+  `vite-tsconfig-paths`, is not followed.
+- When something could not be followed, for example `import()` of a computed
+  name, the answer says so at the end, with the line. Files in `public` are used
+  by their address, which is not looked for.
+- A test counts when it imports the file. A browser test that opens the page by
+  its address does not import it.
+- It finds the app from any folder in it. Flags: `--root <dir>`,
+  `--config <file>`, `--app-dir <dir>`.
+
+In a build script or a plugin, `describeRoutes({ config, target })` from
+`@lithent/router/vite` returns the same object.
+
 ## Search schema, loader cache & intent preload
 
 - **Search schema**: export `validateSearch` (a plain function or any Standard
@@ -932,7 +1002,7 @@ waits for a timer runs at its local speed.
 | `@lithent/router/recorder`  | browser         | `createLithentRecorder` — records router and agent events for `@axtape/core` tapes in production, without values (about 2 kB Brotli when used, 0B when unused)                                                                                                                                                                                                                                                                        |
 | `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                                                                      |
+| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), app structure (`describeRoutes`), and the `lithent-router typegen` and `lithent-router routes` CLI (needs `vite` 8)                                                                                                                                                    |
 | `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                                                                                                                                                                                                                                                                                    |
 | `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                                                                                                                                                                                                                                                                                             |
 

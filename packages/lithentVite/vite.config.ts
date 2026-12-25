@@ -76,6 +76,7 @@ export default defineConfig({
         globals: {
           'node:fs': 'fs',
           'node:path': 'path',
+          'node:url': 'url',
           vite: 'vite',
           lithent: 'lithent',
           '@lithent/hmr-parser': 'lithentHmrParser',
