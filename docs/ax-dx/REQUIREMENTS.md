@@ -2,7 +2,7 @@
 
 이슈: [#188](https://github.com/superlucky84/lithent/issues/188). 로드맵 [#186](https://github.com/superlucky84/lithent/issues/186)의 Track 1이다.
 
-- **문서 위치**: `docs/ax-dx/`. 설계는 [DESIGN.md](./DESIGN.md)에 있다. `IMPLEMENT.md`와 `MANUAL_TEST_CHECKLIST.md`는 결정이 끝나면 쓴다.
+- **문서 위치**: `docs/ax-dx/`. 설계는 [DESIGN.md](./DESIGN.md)에 있다. 단계와 진행은 [IMPLEMENT.md](./IMPLEMENT.md)에 있다. `MANUAL_TEST_CHECKLIST.md`는 첫 PR의 결정이 끝나면 쓴다.
 - **코드 범위**: `packages/router/`(Vite 플러그인, `lithent-router` 명령, 오류 메시지)가 중심이다. 정해지는 것에 따라 `devHelper/`, `ssr/`, `packages/lithentVite/`가 더해진다.
 - **상태**: 설계 중(2026-12-25). `제안`이라고 적은 것은 아직 확정되지 않았다.
 
