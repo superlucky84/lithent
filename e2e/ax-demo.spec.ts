@@ -9,6 +9,10 @@ import type { LithentRecorderTrace } from '@lithent/router/recorder';
 import { build, createServer, preview } from 'vite';
 import type { InlineConfig, PreviewServer, ViteDevServer } from 'vite';
 import { bugs, viewport } from '../showcase/ax-demo/bugs';
+import type { Bug } from '../showcase/ax-demo/bugs';
+import { linesOf } from '../showcase/ax-demo/handoff/lines';
+import type { Line } from '../showcase/ax-demo/handoff/lines';
+import { handOver } from '../showcase/ax-demo/handoff/steps';
 import {
   appDir,
   filesOf,
@@ -38,6 +42,19 @@ const addStyle = (page: Page, css: string) =>
       document.head.append(style);
     });
   }, css);
+
+/** What the marked lines of the page name. The rest differs between machines. */
+const causesOf = (lines: Line[]) =>
+  lines
+    .filter(line => line.isCause)
+    .map(({ reason, ...line }: Line & { reason?: string }) =>
+      Object.values(line).filter(value => typeof value === 'string')
+    );
+
+const recordedLinesOf = async (bug: Bug['id']) => {
+  const file = `showcase/ax-demo/handoff/recorded/${bug}.json`;
+  return linesOf(bug, JSON.parse(await readFile(resolve(repo, file), 'utf8')));
+};
 
 test.use({ viewport });
 
@@ -168,6 +185,9 @@ test.describe('production build', () => {
     const [file] = await readdir(reports);
     const tape: RecorderTapeV1 = JSON.parse(
       await readFile(resolve(reports, file), 'utf8')
+    );
+    expect(causesOf(linesOf('race', tape as never))).toEqual(
+      causesOf(await recordedLinesOf('race'))
     );
     // The loader of the first shelf was called off, and its answer was used.
     const { events } = tape.adapterTraces!.lithent as LithentRecorderTrace;
@@ -305,5 +325,23 @@ for (const adapter of [false, true]) {
         ]);
       else expect(adapterTraces?.lithent).toBeUndefined();
     });
+
+    if (!adapter) return;
+
+    for (const bug of ['blocker', 'overlay', 'scroll'] as const)
+      test(`ax demo (${bug}): "Send to Agent" hands over what the page shows`, async ({
+        page,
+      }) => {
+        const tape = await handOver(bug, page, originOf(server), mcp);
+        const lines = linesOf(bug, tape);
+        expect(causesOf(lines)).toEqual(causesOf(await recordedLinesOf(bug)));
+        expect(JSON.stringify(tape)).not.toContain('Mina');
+        if (bug !== 'scroll') return;
+        // Both on one clock: the offer is drawn once its answer is there.
+        const answer = lines.findLast(line => line.kind === 'answer')!;
+        const drawn = lines.find(line => line.kind === 'drawn')!;
+        expect(answer).toMatchObject({ path: '/api/promo' });
+        expect(drawn.at).toBeGreaterThanOrEqual(answer.at!);
+      });
   });
 }

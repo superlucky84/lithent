@@ -63,10 +63,8 @@ const { values: options } = parseArgs({
     // Names of variables the agent needs besides the usual ones.
     env: { type: 'string', default: '' },
     packages: { type: 'string', default: 'install' },
-    out: {
-      type: 'string',
-      default: resolve(import.meta.dirname, '../results'),
-    },
+    // results/<model> when it is not given.
+    out: { type: 'string' },
   },
 });
 
@@ -116,7 +114,9 @@ const agentOptions: AgentOptions = {
   environment: options.env.split(',').filter(Boolean),
 };
 const { chrome } = agentOptions;
-const file = join(options.out, 'results.json');
+const out =
+  options.out ?? resolve(import.meta.dirname, '../results', options.model);
+const file = join(out, 'results.json');
 
 /** Changes with everything that an agent is given and with the checks. */
 const hashOfTasks = async () => {
@@ -216,7 +216,7 @@ const main = async (work: string) => {
   }
 
   const keepTranscript = async (name: string, transcript: string) => {
-    const transcripts = join(options.out, 'transcripts');
+    const transcripts = join(out, 'transcripts');
     await mkdir(transcripts, { recursive: true });
     await writeFile(join(transcripts, `${name}.jsonl`), transcript);
   };

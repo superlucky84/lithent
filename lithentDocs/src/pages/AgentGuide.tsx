@@ -1,4 +1,5 @@
 import { CodeBlock } from '@/components/CodeBlock';
+import { BASE_URL } from '@/store';
 
 export const AgentGuide = () => (
   <div class="prose prose-lg dark:prose-invert max-w-none">
@@ -362,5 +363,16 @@ cp node_modules/lithent/dist/lithent-agent-addon.md .github/copilot-instructions
         in your project. It won't interfere with non-Lithent codebases.
       </p>
     </div>
+
+    <h2 class="text-2xl md:text-3xl font-medium text-gray-900 dark:text-white mb-4">
+      Hand a bug to the agent
+    </h2>
+
+    <p class="text-sm md:text-base text-gray-700 dark:text-gray-300 leading-relaxed mb-6">
+      Instead of describing a bug, press a button when you see it: the agent
+      gets what you pressed, how the server answered and what Lithent was doing.{' '}
+      {/* Not a docs route: a static page deployed next to the site. */}
+      <a href={`${BASE_URL}ax-demo/`}>See four bugs, handed over →</a>
+    </p>
   </div>
 );

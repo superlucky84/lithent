@@ -724,6 +724,38 @@ const stopMcp = connectWebMCP(bridge);
   `conn.dispose()`, unmounting `<RouterAgent />`, or calling `router.dispose()`
   cleans up all subscriptions, states, and tools.
 
+## Handing a bug to an AI agent (`@lithent/router/axtape`)
+
+While you develop, [`@axtape/core`](https://www.npmjs.com/package/@axtape/core)
+puts a **Send to Agent** button on the page. Press it when you see a bug, and
+your coding agent gets what you pressed, the answers of the server and where the
+page stood. This entry point adds what Lithent knows: which components were drawn
+again and why, and whether a `useBlocker` is holding a navigation.
+
+```bash
+npm install -D @axtape/core
+npx @axtape/core init   # adds the Vite plugin
+
+# or codex, cursor, antigravity, with the address of your dev server
+npx @axtape/core connect claude --bridge-url http://localhost:5173
+```
+
+```tsx
+import { mount } from 'lithent';
+import { Outlet } from '@lithent/router';
+import { LithentAxtape } from '@lithent/router/axtape';
+
+export const Root = mount(() => () => (
+  <>
+    <Outlet />
+    {import.meta.env.DEV && <LithentAxtape />}
+  </>
+));
+```
+
+It does nothing in a production build. [Four bugs, handed
+over](https://superlucky84.github.io/lithent/ax-demo/) shows what an agent gets.
+
 ## Recording production bugs (`@lithent/router/recorder`)
 
 Keep the last events of a session in memory, and export them as a small JSON
@@ -800,6 +832,7 @@ waits for a timer runs at its local speed.
 | `@lithent/router/server`    | server          | `createStaticHandler`, `StaticRouterProvider`, `serializeHydrationData`, `routeAssets`, `createCookie`, `createCookieSessionStorage`, `createMemorySessionStorage`                                                                                                                                                                                                                                                                    |
 | `@lithent/router/devtools`  | browser (dev)   | `RouterDevtools`, `RouterDevtoolsProps`                                                                                                                                                                                                                                                                                                                                                                                               |
 | `@lithent/router/agent`     | browser, server | `connectRouterAgent`, `RouterAgent`, `defineRouteAgent` — opt-in `lithent/agent` + WebMCP adapter (deny-by-default `loaderData`/`actionData`, mutating actions require `confirm` by default, 0B when unused)                                                                                                                                                                                                                          |
+| `@lithent/router/axtape`    | browser (dev)   | `LithentAxtape`, `connectLithentAxtape` — adds redraws, blockers and agent actions to `@axtape/core` tapes in development (does nothing in production)                                                                                                                                                                                                                                                                                |
 | `@lithent/router/recorder`  | browser         | `createLithentRecorder` — records router and agent events for `@axtape/core` tapes in production, without values (about 2 kB Brotli when used, 0B when unused)                                                                                                                                                                                                                                                                        |
 | `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                                                                        |

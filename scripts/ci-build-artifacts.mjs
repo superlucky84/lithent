@@ -42,6 +42,7 @@ const directories = [
   'createLithent/widget/dist',
   'createLithent/agent-app/dist',
   'showcase/widget-compare/dist',
+  'showcase/ax-demo/dist',
   'artifacts/release',
   'artifacts/release-plan.json',
   'artifacts/release-plan.md',

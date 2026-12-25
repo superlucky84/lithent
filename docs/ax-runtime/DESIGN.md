@@ -71,7 +71,7 @@ export interface LithentStableResult {
 }
 
 export interface LithentRenewRecord {
-  t: number;
+  t: number; // 테이프 사건의 t와 같은 시계(ms). axtape가 없으면 어댑터가 연결된 때부터
   component: string;
   reason: string;
 }

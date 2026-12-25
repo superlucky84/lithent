@@ -7,7 +7,9 @@
   },
   "include": [
     "*.ts",
+    "handoff",
     "measure",
+    "page",
     "fixes",
     "setups/*/src",
     "app/src/vite-env.d.ts"

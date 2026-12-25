@@ -44,6 +44,8 @@ const OTHER_BROWSER_TOOLS = [
   'tabs',
   'type',
 ];
+/** The scripts of the app that an agent can run. */
+const SCRIPTS = ['type-check', 'lint', 'build'].map(name => `npm run ${name}`);
 const FILE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
 const browserTool = (name: string) => `mcp__browser__browser_${name}`;
 
@@ -82,10 +84,12 @@ export const promptFor = ({ bug, setup, origin }: Task) =>
         ]
       : []),
     `The dev server runs at ${origin} and shows your changes at once. Look at the problem in the browser, find its cause, and correct it in src/. Change only what the correction needs. Then check it, and answer with the cause in one or two sentences. Nobody else is at the browser: do yourself what the customer did.`,
+    // Without this, agents join commands and are refused all of them.
+    `Edit files with the Edit tool. In the shell you can read files and run ${SCRIPTS.map(script => `\`${script}\``).join(', ')}, each as a command of its own.`,
     ...(setup === 'screenshots'
       ? []
       : [
-          'You also have the axtape tools. node_modules/@axtape/core/skills/axtape/SKILL.md says how to use them.',
+          'You also have the axtape tools, and `npx @axtape/core repro` in the shell. node_modules/@axtape/core/skills/axtape/SKILL.md says how to use them.',
         ]),
   ].join('\n\n');
 
@@ -132,7 +136,7 @@ export const argumentsFor = (
       // Besides src/, everything runs on this computer: scripts, settings of
       // Vite and ESLint, packages.
       ...['Read', 'Glob', 'Grep', `Edit(/${join(task.dir, 'src')}/**)`],
-      ...['type-check', 'lint', 'build'].map(name => `Bash(npm run ${name})`),
+      ...SCRIPTS.map(script => `Bash(${script})`),
       ...BROWSER_TOOLS.map(browserTool),
       ...(withAxtape
         ? [

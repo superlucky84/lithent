@@ -10,7 +10,8 @@ on:
       - main
     paths:
       - 'lithentDocs/**'
-      # The widget comparison page deploys with the site (docs/widget-compare).
+      # The widget comparison and the hand-off page deploy with the site
+      # (docs/widget-compare, docs/ax-demo).
       - 'showcase/**'
       - 'createLithent/widget/**'
       - 'package.json'
@@ -71,14 +72,16 @@ jobs:
           path: site
 
       # Replace everything the previous build left (hashed assets included)
-      # with the new one. The branch's own .gitignore stays. The widget
-      # comparison page goes to /lithent/widget-compare/.
+      # with the new one. The branch's own .gitignore stays. The pages of
+      # showcase/ go to /lithent/widget-compare/ and /lithent/ax-demo/.
       - name: Replace the site with the new build
         run: |
           find site -mindepth 1 -maxdepth 1 ! -name .git ! -name .gitignore -exec rm -rf {} +
           cp -R lithentDocs/dist/. site/
-          mkdir -p site/widget-compare
-          cp -R showcase/widget-compare/dist/. site/widget-compare/
+          for page in widget-compare ax-demo; do
+            mkdir -p "site/$page"
+            cp -R "showcase/$page/dist/." "site/$page/"
+          done
 
       - name: Commit and push
         working-directory: site

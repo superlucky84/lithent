@@ -41,7 +41,8 @@ export default defineConfig({
     name: core,
     // The widget bundles (the template and the framework comparison) have
     // their framework built in, so they have nothing to check on the
-    // concurrent server. The measurement does not use that server.
+    // concurrent server. The measurement and the page of the demo do not use
+    // that server.
     testIgnore:
       core === 'base'
         ? '**/scheduler.spec.ts'
@@ -49,6 +50,7 @@ export default defineConfig({
             '**/widget-template.spec.ts',
             '**/widget-compare.spec.ts',
             '**/ax-demo-measure.spec.ts',
+            '**/ax-demo-page.spec.ts',
             // The template builds have the base core built in; the concurrent
             // core is checked by `pnpm check:scaffold:concurrent`.
             '**/templates.spec.ts',

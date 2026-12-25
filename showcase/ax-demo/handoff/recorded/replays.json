@@ -1,0 +1,32 @@
+{
+  "shop": {
+    "status": "REPRODUCED",
+    "tapeId": "bt_my27phff_lv3dz",
+    "targetUrl": "http://127.0.0.1:4173/",
+    "recordedAnomalyCodes": [],
+    "observedAnomalyCodes": [],
+    "observedAnomalies": [],
+    "replayedSteps": 3,
+    "expectation": {
+      "selector": "#count",
+      "text": "4 products",
+      "actual": "24 products"
+    },
+    "requests": { "replayed": 4, "missing": [], "unrecorded": 1 }
+  },
+  "corrected": {
+    "status": "FIXED",
+    "tapeId": "bt_my27phff_lv3dz",
+    "targetUrl": "http://127.0.0.1:4173/",
+    "recordedAnomalyCodes": [],
+    "observedAnomalyCodes": [],
+    "observedAnomalies": [],
+    "replayedSteps": 3,
+    "expectation": {
+      "selector": "#count",
+      "text": "4 products",
+      "actual": "4 products"
+    },
+    "requests": { "replayed": 4, "missing": [], "unrecorded": 1 }
+  }
+}

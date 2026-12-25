@@ -1,5 +1,13 @@
 # 릴리스 절차
 
+## @lithent/router 0.7.2 릴리스
+
+AI에게 넘기는 테이프에서 다시 그리기의 시각이 다른 사건과 어긋나던 것(#184)을 고쳐 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24)에 있다.
+
+- **범위**: `@lithent/router` 0.7.1 → 0.7.2만 발행한다. 공개 API와 `peerDependencies`는 그대로라 patch다. 개발용 하위 경로 `./axtape`만 바뀌어 운영 번들은 그대로다.
+- **`@axtape/core`**: 시작 시각은 지금까지 발행된 모든 버전(0.1.0–0.5.0)의 `__AXTAPE__.observer.startTime`에 있어, axtape를 함께 올리지 않아도 된다.
+- **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에서 고친 내용은 다음 `lithent` 발행에 함께 나간다.
+
 ## lithent 1.30.1 / lithent-concurrent 0.3.3 / @lithent/hmr-parser 0.3.1 / @lithent/lithent-vite 0.6.1 / @lithent/router 0.7.1 릴리스
 
 데모 쇼핑몰(#184)을 만들며 찾은 버그를 고쳐 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24), 설계는 [ax-demo DC-6](./docs/ax-demo/DESIGN.md)에 있다.
@@ -15,6 +23,10 @@
 - **패치인 이유**: 공개 API와 `peerDependencies`는 그대로다. 다시 그릴 때 글자 `"undefined"`가 남던 자리만 처음 그릴 때와 같아진다. `null`과 `false`는 바뀌지 않는다.
 - **`@lithent/lithent-mdx` 제외**: `@lithent/hmr-parser`는 테스트용 `devDependencies`라 배포물이 바뀌지 않는다.
 - **템플릿**: 지금 범위(`^1.30.0`, `^0.6.0`, `^0.7.0`)가 새 버전을 받는다.
+
+**발행 기록 (2026-12-24)**: PR [#213](https://github.com/superlucky84/lithent/pull/213)을 merge commit `0d7f135`로 병합하고 push Validate run [51594680012](https://github.com/superlucky84/lithent/actions/runs/51594680012) 통과 뒤, `main`에서 수동 실행한 Validate run [51597127513](https://github.com/superlucky84/lithent/actions/runs/51597127513)이 첫 시도에 다섯 패키지를 발행했다. 태그 5개는 `0d7f135`를 가리키고, docs dispatch(run [51602238285](https://github.com/superlucky84/lithent/actions/runs/51602238285))도 통과했다. [GitHub Release](https://github.com/superlucky84/lithent/releases/tag/lithent%401.30.1) 다섯 개는 사용자가 게시했고, 제목·본문·태그·링크와 `latest`(`lithent@1.30.1`)를 확인했다.
+
+- **발행 확인**: npm `latest`는 위 표의 버전이고 모두 SLSA v1 provenance가 있다. 새 프로젝트에 설치한 두 코어에서 `undefined`가 된 `aria-current`와 `className`이 지워지고, `value`가 없어진 입력칸이 친 글자를 지킨다. 1.30.0은 둘 다 틀렸다. 데모 앱을 저장소 밖에 복사해 npm 패키지로 돌리면 테이프에 컴포넌트와 함수의 이름이 나온다. 전에는 모두 `Anonymous`였다.
 
 ## @lithent/router 0.7.0 릴리스
 

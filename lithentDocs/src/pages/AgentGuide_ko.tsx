@@ -1,4 +1,5 @@
 import { CodeBlock } from '@/components/CodeBlock';
+import { BASE_URL } from '@/store';
 
 export const AgentGuideKo = () => (
   <div class="prose prose-lg dark:prose-invert max-w-none">
@@ -359,5 +360,19 @@ cp node_modules/lithent/dist/lithent-agent-addon.md .github/copilot-instructions
         활성화됩니다. Lithent가 아닌 코드베이스에는 간섭하지 않습니다.
       </p>
     </div>
+
+    <h2 class="text-2xl md:text-3xl font-medium text-gray-900 dark:text-white mb-4">
+      에이전트에게 버그 넘기기
+    </h2>
+
+    <p class="text-sm md:text-base text-gray-700 dark:text-gray-300 leading-relaxed mb-6">
+      버그를 글로 설명하는 대신, 버그가 보일 때 버튼을 누릅니다. 무엇을 눌렀고
+      서버가 어떻게 답했으며 Lithent가 무엇을 하고 있었는지가 에이전트에게
+      넘어갑니다.{' '}
+      {/* Not a docs route: a static page deployed next to the site. */}
+      <a href={`${BASE_URL}ax-demo/index.ko.html`}>
+        버그 네 개를 넘겨 본 페이지 →
+      </a>
+    </p>
   </div>
 );

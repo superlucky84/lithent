@@ -33,6 +33,10 @@ import { Scripts } from './scripts';
 import { ScrollRestoration } from './scroll';
 
 export interface LithentRenewRecord {
+  /**
+   * In ms, on the clock of the events in the axtape tape. Without axtape on the
+   * page, it counts from the connection of this adapter.
+   */
   t: number;
   component: string;
   reason: string;
@@ -165,6 +169,8 @@ export type LithentAxtapeProps = LithentAxtapeOptions;
 interface WindowWithAxtape {
   __AXTAPE__?: {
     registerAdapter?: (adapter: LithentAxtapeAdapter) => () => void;
+    /** `startTime` is the zero of the `t` of every event in a tape. */
+    observer?: { startTime?: number };
   };
   __LITHENT_AXTAPE__?: LithentAxtapeConnection;
 }
@@ -835,14 +841,40 @@ export const connectLithentAxtape = (
   const defaultTimeoutMs = options.defaultTimeoutMs ?? 2000;
   const maxRenews = Math.max(1, options.maxRenews ?? 60);
   const defaultReadOnly = Boolean(options.readOnly);
-  const startTs = Date.now();
+  let startTs = Date.now();
 
-  const renews: LithentRenewRecord[] = [];
+  let renews: LithentRenewRecord[] = [];
   let totalRenewCount = 0;
   let lastTurnTrace: LithentTurnTrace | null = null;
   let disposed = false;
 
+  /**
+   * Counts from the start of the tape once axtape is there, also in the records
+   * from before: axtape can load later than the app. It makes new records, as a
+   * tape that was handed out keeps its times.
+   */
+  const moveToTapeClock = () => {
+    if (typeof window === 'undefined') return;
+    const { observer } =
+      (window as unknown as WindowWithAxtape).__AXTAPE__ ?? {};
+    const time = observer?.startTime ?? startTs;
+    if (time === startTs) return;
+    const shift = startTs - time;
+    const move = (renew: LithentRenewRecord) => ({
+      ...renew,
+      t: renew.t + shift,
+    });
+    renews = renews.map(move);
+    if (lastTurnTrace)
+      lastTurnTrace = {
+        ...lastTurnTrace,
+        renews: lastTurnTrace.renews.map(move),
+      };
+    startTs = time;
+  };
+
   const pushRenew = (component: string, reason: string) => {
+    moveToTapeClock();
     totalRenewCount += 1;
     if (renews.length >= maxRenews) renews.shift();
     renews.push({ t: Date.now() - startTs, component, reason });
@@ -1020,6 +1052,7 @@ export const connectLithentAxtape = (
   };
 
   const captureTurnTrace = (): LithentAdapterTraceSnapshot => {
+    moveToTapeClock();
     const routerSummary =
       router && !isRouterDisposed(router)
         ? {
@@ -1218,7 +1251,10 @@ export const connectLithentAxtape = (
     bridge,
     waitForStable,
     callSemanticAction,
-    getLatestTrace: () => lastTurnTrace,
+    getLatestTrace: () => {
+      moveToTapeClock();
+      return lastTurnTrace;
+    },
     clear: () => {
       renews.length = 0;
       lastTurnTrace = null;
