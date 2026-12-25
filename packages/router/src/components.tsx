@@ -107,7 +107,7 @@ const initialFallback = (
 };
 
 /** Drawn for an error no route has an `ErrorBoundary` for. */
-const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
+export const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
   () =>
     ({ error }) =>
       isRouteErrorResponse(error) ? (

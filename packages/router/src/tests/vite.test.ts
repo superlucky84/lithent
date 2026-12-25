@@ -848,6 +848,73 @@ describe('route module updates in development (DC-25)', () => {
     }
   }, 60_000);
 
+  it('names the file of each route, and gives server errors the lines of the files (ax-dx DC-3)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lithent-router-names-'));
+    const write = (file: string, text: string) => {
+      mkdirSync(join(dir, file, '..'), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    };
+    write('src/root.tsx', 'export default () => null;\n');
+    write(
+      'src/routes/a.tsx',
+      `type Task = {
+  id: string;
+  title: string;
+  status: string;
+  tags: string[];
+  notes: string[];
+};
+
+export const loader = () => {
+  const task = undefined as unknown as Task;
+  return task.id;
+};
+`
+    );
+    write(
+      'src/routes.ts',
+      "import { route } from '@lithent/router/routes';\nexport default [route('a', 'routes/a.tsx')];\n"
+    );
+    // Vitest turns this on for itself; a dev server runs without it.
+    const { sourceMapsEnabled } = process;
+    process.setSourceMapsEnabled(false);
+    vi.stubEnv('VITEST', undefined);
+    const server = await createServer({
+      root: dir,
+      configFile: false,
+      logLevel: 'silent',
+      resolve: {
+        alias: { '@lithent/router/routes': resolve(__dirname, '../routes.ts') },
+      },
+      plugins: [lithentRouter()],
+      server: { middlewareMode: true, ws: false },
+      appType: 'custom',
+    });
+    vi.unstubAllEnvs();
+    try {
+      const { default: routes } = await server.ssrLoadModule(
+        'virtual:lithent-router/routes'
+      );
+      expect(routes[0].file).toBe('src/root.tsx');
+      expect(routes[0].children[0].file).toBe('src/routes/a.tsx');
+      const { loader } = await routes[0].children[0].lazy();
+      let error: Error | undefined;
+      try {
+        loader();
+      } catch (thrown) {
+        error = thrown as Error;
+      }
+      expect(error!.stack).not.toContain('src/routes/a.tsx:11:');
+      (globalThis as any).__lithentRouterFixStack(error);
+      expect(error!.stack).toContain('src/routes/a.tsx:11:');
+    } finally {
+      await server.close();
+      rmSync(dir, { recursive: true, force: true });
+      delete (globalThis as any).__lithentRouterFixStack;
+      process.setSourceMapsEnabled(sourceMapsEnabled);
+    }
+  }, 60_000);
+
   it('does nothing of it in a build or under Vitest', () => {
     const plugin = lithentRouter();
     (plugin.configResolved as (config: unknown) => void)({

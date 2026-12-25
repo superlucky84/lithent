@@ -91,16 +91,25 @@ Files:
 - `packages/router/src/vite.ts` (modified)
 - `skills/lithent/reference/router.md` (modified)
 
-## Phase 5 — 서버의 오류 기록과 메시지 가리기
+## Phase 5 — 서버의 오류 기록과 메시지 가리기: done
 
 Refs: RQ-2, RQ-7, RQ-8, DC-3, DC-8, M-3
 
 - 시작 조건: DC-3, DC-8 확정.
-- [ ] `createStaticHandler(routes, { onError })`와 기본 `console.error` 기록.
-- [ ] 운영에서 서버가 그리는 오류 화면의 메시지를 가린다. 일부러 던진 메시지는 그대로 보인다.
-- [ ] 개발 서버의 스택이 원래 파일의 줄을 가리킨다.
+- [x] `createStaticHandler(routes, { onError })`와 기본 `console.error` 기록.
+- [x] 운영에서 서버가 그리는 오류 화면의 메시지를 가린다. 일부러 던진 메시지는 그대로 보인다.
+- [x] 개발 서버의 스택이 원래 파일의 줄을 가리킨다.
 - 기본 테스트: 라우터 단위 테스트를 두 코어에서 돌린다. 실패한 곳(`loader`, `action`, 미들웨어, `validateSearch`, 모듈, 그리기)마다 기록이 한 번이고, 취소된 요청·`redirect()`·404·405·`data()`는 기록이 없다.
 - 끝나는 조건: 위의 테스트 통과, 라우터의 브라우저 파일 크기가 늘지 않음.
+
+Files:
+
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/report.ts` (added)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/server-errors.test.tsx` (added)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
 
 ## Phase 6 — 브라우저 콘솔의 라우트 오류와 실수
 
