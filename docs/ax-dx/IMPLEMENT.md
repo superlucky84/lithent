@@ -400,11 +400,53 @@ Files:
 - `packages/router/src/tests/routes-app.ts` (added)
 - `skills/lithent/reference/router.md` (modified)
 
+## Phase 16 — 화면의 크기 재기
+
+Refs: RQ-5, RQ-6, RQ-8, DC-6, DC-9
+
+- 시작 조건: DC-6, DC-9, DC-10 확정.
+- [ ] `describeRoutes()`에서 라우트를 읽는 부분을 떼어 함께 쓴다.
+- [ ] `screenSize()` 플러그인. 화면마다 시작 파일, 레이아웃, 화면의 파일과 거기서 이어지는 JS·CSS를 더한다.
+- [ ] `max` 없이 켜면 화면마다 크기를 보여 준다.
+- 기본 테스트: 두 방식의 앱을 실제로 빌드해, 계산한 크기가 쓰인 파일의 크기와 같은지 본다. 라이브러리를 넣은 네 자리와 `import()`(DESIGN 1.6).
+- 끝나는 조건: 위의 테스트 통과. 서버 빌드에서는 재지 않는다.
+
+## Phase 17 — 한도와 메시지
+
+Refs: RQ-5, RQ-7, RQ-8, DC-10
+
+- 시작 조건: Phase 16.
+- [ ] `max`와 `screens`. 잘못 쓴 크기와 없는 주소는 오류다.
+- [ ] 큰 부분, 가져온 길, 고칠 방법을 말한다.
+- [ ] 여러 줄로 쓴 배열을 멈추는 오류(DC-4)가 배열을 `[`로만 인용하는 것을 고친다.
+- 기본 테스트: 실패한 빌드의 글, 파일을 쓰지 않는 것, 화면마다 다른 한도.
+- 끝나는 조건: 위의 테스트 통과.
+
+## Phase 18 — 안내
+
+Refs: RQ-5, DC-6, DC-9, DC-10
+
+- 시작 조건: Phase 17.
+- [ ] `packages/router`의 README, 문서 사이트(영어·한국어), `skills/lithent/`.
+- 기본 테스트: 문서 사이트 빌드.
+- 끝나는 조건: 문서에 적은 출력이 실제 출력과 같다.
+
+## Phase 19 — 테스트 보강과 통합 테스트
+
+Refs: RQ-5, RQ-6, RQ-8, DC-6, DC-9, DC-10, M-7
+
+- 시작 조건: Phase 18.
+- [ ] 조건을 하나씩 바꿔 테스트가 알아채는지 본다.
+- [ ] 가장 낮은 Vite 8.0.0, 두 코어의 단위 테스트, 전체 빌드, `verify:release`, `release:plan`, `pnpm size`.
+- [ ] 저장소 밖에 설치한 앱에서 Chromium이 받은 파일과 비교한다(M-7).
+- [ ] CHANGELOG와 버전.
+- 끝나는 조건: 위가 모두 끝나고, 리뷰와 PR은 사용자가 정한다.
+
 ## Current Handoff
 
 - **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
 - **셋째 PR**(Phase 10–15)은 [#222](https://github.com/superlucky84/lithent/pull/222)로 병합하고 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0으로 발행했다. 발행한 패키지는 M-6으로 확인했다.
 - 템플릿은 [#223](https://github.com/superlucky84/lithent/pull/223)으로 새 버전에 올렸다.
-- **다음 순서**: 넷째 PR(라우트 크기 한도, RQ-5)의 설계다. 조사는 DESIGN 1.6에 있고, DC-6, DC-9, DC-10을 하나씩 정한다. 작은 것 하나를 함께 고친다: 여러 줄로 쓴 배열을 멈추는 오류가 배열을 `[`로만 인용한다. 줄 번호는 맞다.
+- **다음 순서**: 넷째 PR(화면 크기 한도, RQ-5)을 Phase 16부터 구현한다. 결정은 DC-6, DC-9, DC-10이다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
