@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'fs';
+import { dirname, join } from 'path';
 import type { Plugin, PluginOption, ResolvedConfig } from 'vite';
 import lithentTemplateVite from '@lithent/lithent-template-vite';
 import type { LithentTemplateViteOptions } from '@lithent/lithent-template-vite';
@@ -60,6 +62,20 @@ export const DEFAULT_BOUNDARY_MARKER = '/* lithent:hmr-boundary */';
  * core the bundler reports each as an import that is always undefined.
  */
 const CONCURRENT_ONLY = /`(?:deferRender|notifyStoreWrite)`/;
+
+/** An installed package, or one of lithent's own that a workspace links. */
+const isPackageFile = (id: string) => {
+  const file = id.split('?')[0].replace(/\\/g, '/');
+  if (file.includes('/node_modules/')) return true;
+  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
+    const path = join(dir, 'package.json');
+    const { name } = existsSync(path)
+      ? JSON.parse(readFileSync(path, 'utf8'))
+      : {};
+    if (name) return /^(?:@lithent\/|lithent(?:-|$))/.test(name);
+  }
+  return false;
+};
 
 const toRegExpArray = (value: RegExp | RegExp[] | undefined): RegExp[] => {
   if (!value) {
@@ -159,11 +175,12 @@ export const lithentVitePlugin = (
       ) {
         return false;
       }
-      // Not for the app's own files: there the same report is a mistake.
+      // Not for the app's own files and the packages of its workspace: there the
+      // same report is a mistake.
       if (
         log.code === 'IMPORT_IS_UNDEFINED' &&
         CONCURRENT_ONLY.test(log.message) &&
-        !isAppFile(log.id || '')
+        isPackageFile(log.id || '')
       ) {
         return false;
       }

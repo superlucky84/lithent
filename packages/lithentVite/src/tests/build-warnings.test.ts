@@ -3,6 +3,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'fs';
 import { tmpdir } from 'os';
@@ -28,17 +29,17 @@ describe('build reports', () => {
   };
 
   /** Builds the app and returns the reports its own `onwarn` gets. */
-  const reports = async () => {
+  const reports = async (folder = '', entry = 'src/entry.js') => {
     const found: string[] = [];
     await build({
-      root,
+      root: join(root, folder),
       configFile: false,
       logLevel: 'silent',
       plugins: [lithentVitePlugin()],
       build: {
         write: false,
         rolldownOptions: {
-          input: join(root, 'src/entry.js'),
+          input: join(root, folder, entry),
           onwarn: ({ code, message, id }) => {
             const name =
               code === 'IMPORT_IS_UNDEFINED' && /`(\w+)`/.exec(message);
@@ -73,6 +74,40 @@ describe('build reports', () => {
     );
 
     expect(await reports()).toEqual([]);
+  });
+
+  // The app is in `app/` here, next to the packages it links.
+  it("hides them in linked lithent packages, not in the workspace's own", async () => {
+    const link = (name: string) => {
+      write(
+        `packages/${name}/package.json`,
+        JSON.stringify({ name, type: 'module', main: 'dist/index.js' })
+      );
+      write(
+        `packages/${name}/dist/index.js`,
+        `import * as core from 'lithent'; export const run = () => core.deferRender?.();`
+      );
+      mkdirSync(dirname(join(root, 'app/node_modules', name)), {
+        recursive: true,
+      });
+      symlinkSync(
+        join(root, 'packages', name),
+        join(root, 'app/node_modules', name),
+        'dir'
+      );
+    };
+    link('@lithent/router');
+    link('lithent-helper');
+    link('kit');
+    write(
+      'app/entry.js',
+      `import { run as a } from '@lithent/router'; import { run as b } from 'lithent-helper';
+       import { run as c } from 'kit'; a(); b(); c();`
+    );
+
+    expect(await reports('app', 'entry.js')).toEqual([
+      'deferRender in packages/kit/dist/index.js',
+    ]);
   });
 
   it('hides the directives of packages', async () => {
