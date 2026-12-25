@@ -2,12 +2,16 @@
 
 ## @lithent/router 0.9.0 / lithent 1.31.0 릴리스
 
-라우트에서 난 오류의 원인을 콘솔과 서버 로그에 적고(#188), 운영에서 예상하지 못한 오류의 메시지를 가려 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#unreleased), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-3과 DC-8에 있다.
+라우트에서 난 오류의 원인을 콘솔과 서버 로그에 적고(#188), 운영에서 예상하지 못한 오류의 메시지를 가려 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-3과 DC-8에 있다.
 
 - **`@lithent/router` 0.8.0 → 0.9.0**: `createStaticHandler`에 `onError`가 생겼다. 운영 서버의 HTML에 나오던 오류 메시지가 "Unexpected Server Error"로 바뀌므로 minor를 올린다. 운영에서 브라우저로 가는 크기는 0.8.0과 거의 같다(기본 구성 9,444B → 9,451B, 모두 내보내면 17,143B → 16,936B). `peerDependencies`는 그대로다.
 - **`lithent` 1.30.1 → 1.31.0**: `lithent/ssr`이 개발 중에 다르게 그린 글자, 속성, 남은 요소를 알린다. 코어의 코드는 그대로이고, `hydration`의 운영 크기도 같다. 번들 스킬의 새 내용이 함께 나간다.
 - **순서**: 두 패키지는 서로의 새 버전이 필요 없다. 어느 것이 먼저 나가도 된다.
 - **템플릿**: 오류 페이지가 `throw data('…')`의 글을 보여 주도록 이 PR에서 함께 고쳤다. 0.8.0에서도 그대로 동작한다. `^0.8.0`은 0.9.0을 받지 않으므로, 발행을 확인한 뒤 후속 PR에서 `@lithent/router`를 `^0.9.0`으로 올린다.
+
+**발행 기록 (2026-12-25)**: PR [#219](https://github.com/superlucky84/lithent/pull/219)를 merge commit `3eefa9f`로 병합하고 push Validate run [51779448377](https://github.com/superlucky84/lithent/actions/runs/51779448377)과 Deploy docs run [51779448404](https://github.com/superlucky84/lithent/actions/runs/51779448404) 통과 뒤, `main`에서 수동 실행한 Validate run [51781169265](https://github.com/superlucky84/lithent/actions/runs/51781169265)가 첫 시도에 `lithent`, `@lithent/router` 순서로 발행했다.
+
+- **발행 확인**: npm `latest`는 `lithent` 1.31.0, `@lithent/router` 0.9.0이고 둘 다 SLSA v1 provenance가 있다. 태그 둘은 `3eefa9f`를 가리킨다. 저장소 밖의 `agent-app`에 npm 패키지를 설치해, 개발 콘솔에 나오는 원인과 운영에서 가려지는 메시지를 확인했다(M-4). 범위를 올린 템플릿 넷도 새로 설치해 빌드했다(`scripts/check-templates-fresh.mjs`).
 
 ## @lithent/router 0.8.0 / @lithent/lithent-vite 0.6.2 릴리스
 

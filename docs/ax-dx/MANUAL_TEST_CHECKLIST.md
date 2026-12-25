@@ -16,3 +16,7 @@
   3. 같은 앱을 운영 빌드로 연다. 오류 페이지의 HTML에는 "Unexpected Server Error"만 있고, 서버 로그에 원래 오류가 있어야 한다.
   4. `loader`에서 `throw data('This task is archived.', { status: 410 })`를 던진다. 운영에서도 그 글이 오류 페이지에 보이고, 서버 로그는 비어 있어야 한다.
   - 2026-12-25: 이 저장소에서 만든 패키지를 저장소 밖의 `agent-app`에 설치하고 Chromium을 스크립트로 움직여 확인했다. `middleware`, `clientLoader`, `action`이 없는 라우트로 보낸 폼, 렌더 함수에서 부른 `useFetcher`·`useBlocker`, 두 번째 `RouterProvider`, 서버와 다르게 그린 글자·속성·요소도 콘솔에 나온다. 고친 것이 없는 앱은 콘솔이 비어 있다. `onError`를 준 앱은 로그 대신 그 함수만 불린다.
+- [x] **M-4 발행한 0.9.0으로 오류 확인** (DC-3, DC-8)
+  1. 저장소 밖의 `agent-app`에 npm의 `@lithent/router` 0.9.0, `lithent` 1.31.0을 설치하고, M-3의 실수를 하나씩 넣는다.
+  2. 개발 서버에서는 콘솔에 원인이 나오고, 운영 빌드에서는 M-3의 3번과 4번이 맞아야 한다. 고친 것이 없는 앱은 조용해야 한다.
+  - 2026-12-25: 확인했다(Vite 8.4.6, Chromium). `middleware`가 돌려준 403의 글은 링크, 폼, 주소로 열 때 모두 보인다. 서버가 그린 405에는 라우터의 글이 없다.

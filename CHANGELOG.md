@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 2026-12-25
 
 ### @lithent/router 0.9.0
 
@@ -41,10 +41,8 @@
 
 ### create-lithent templates (no package release)
 
-- The error pages of `basic`, `express` and `agent-app` show the text of
-  `throw data('…', { status })`.
-
-## 2026-12-25
+- `basic`, `express` and `agent-app` now target `@lithent/router` `^0.9.0`.
+- Their error pages show the text of `throw data('…', { status })`.
 
 ### @lithent/router 0.8.0
 
