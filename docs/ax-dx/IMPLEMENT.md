@@ -322,20 +322,43 @@ Files:
 - `skills/lithent/reference/router.md` (modified)
 - `docs/ax-dx/IMPLEMENT.md` (modified)
 
-## Phase 14 — 테스트 보강과 통합 테스트: 예정
+## Phase 14 — 테스트 보강과 통합 테스트: 완료
 
 Refs: RQ-3, RQ-4, RQ-6, RQ-7, RQ-8, DC-1, DC-4, DC-5, M-5
 
 - 시작 조건: Phase 13.
-- [ ] 규칙을 하나씩 지우면 그 규칙의 테스트가 실패하는지 본다.
-- [ ] 전체 빌드, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`, `pnpm size`. 브라우저로 가는 파일은 한 바이트도 늘지 않아야 한다(RQ-6).
-- [ ] 저장소 밖에 설치한 템플릿 네 개와 데모 앱에서 확인한다(M-5).
-- [ ] CHANGELOG와 버전.
+- [x] 규칙을 하나씩 지우면 그 규칙의 테스트가 실패하는지 본다.
+  - 새 파일 네 개(`source.ts`, `route-objects.ts`, `describe-routes.ts`, `cli.ts`)의 조건을 하나씩 바꿔 가며(약 850개) 테스트를 돌렸다. 테스트가 몰랐던 규칙에 테스트를 더했고, 그러면서 찾은 버그를 고쳤다. 다른 파일이 바꾸는 라우트 배열, 다른 함수가 만드는 라우터, 두 문장으로 다시 내보내는 기본 내보내기, 스타일과 HTML이 가져오는 파일을 말없이 빠뜨리거나 잘못 말했다.
+  - 테스트가 모르는 채로 남은 약 90개는 대부분 바꿔도 결과가 같다(캐시, 타입 때문에 쓴 기본값). 나머지는 `.d.ts`나 마크다운 속 `<script>`처럼 답에 거의 영향이 없는 것이다.
+- [x] 전체 빌드, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`, `pnpm size`. 브라우저로 가는 파일은 한 바이트도 늘지 않아야 한다(RQ-6).
+  - `verify:release`가 CommonJS 앱에서 새 타입 선언이 오류를 내는 것을 찾았다. Vite의 타입이 추론을 거쳐 선언에 들어간 탓이라, 돌려주는 모양을 직접 적어 고쳤다.
+  - 다섯 앱을 0.9.0과 0.10.0으로 각각 빌드했다. 브라우저로 가는 파일의 내용은 모두 같다.
+- [x] 저장소 밖에 설치한 템플릿 네 개와 데모 앱에서 확인한다(M-5).
+- [x] CHANGELOG와 버전.
 - 끝나는 조건: 위가 모두 끝나고, 리뷰와 PR은 사용자가 정한다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/MANUAL_TEST_CHECKLIST.md` (modified)
+- `lithentDocs/src/pages/RouterFiles.tsx` (modified)
+- `package.json` (modified)
+- `packages/lithentVite/package.json` (modified)
+- `packages/lithentVite/src/agentMcp.ts` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/src/describe-routes.ts` (modified)
+- `packages/router/src/route-objects.ts` (modified)
+- `packages/router/src/source.ts` (modified)
+- `packages/router/src/tests/cli.test.ts` (modified)
+- `packages/router/src/tests/describe-routes.test.ts` (modified)
+- `skills/lithent/reference/router.md` (modified)
 
 ## Current Handoff
 
 - **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
-- **다음 순서**: 셋째 PR의 Phase 14(테스트 보강과 통합 테스트). Phase 10–13은 끝났다. Phase 14가 끝나면 리뷰와 PR을 사용자에게 묻는다.
+- **다음 순서**: 셋째 PR(Phase 10–14)의 구현과 테스트가 끝났다. 리뷰와 PR은 사용자의 결정을 기다린다. 병합한 뒤 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0을 발행하고, 템플릿의 `@lithent/router`를 `^0.10.0`으로, `@lithent/lithent-vite`를 `^0.7.0`으로 올린다. 그다음은 DC-6(라우트 크기 한도, RQ-5)이다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
