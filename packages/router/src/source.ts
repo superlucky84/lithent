@@ -91,8 +91,11 @@ export const createSource = (
   const resolveId = createIdResolver(config);
   const resolved = new Map<string, Promise<string | undefined>>();
   const files = new Map<string, Promise<SourceFile>>();
-  /** What could not be followed: the answer may miss a file because of it. */
-  const gaps = new Set<string>();
+  /**
+   * What could not be followed, and in which file: an answer that comes from
+   * that file may miss something. Without a file it is about every answer.
+   */
+  const gaps = new Map<string, string | null>();
 
   const find = (specifier: string, importer: string) => {
     const near = /^[./]/.test(specifier) ? dirname(importer) : '';
@@ -143,7 +146,7 @@ export const createSource = (
       body: () => result.program.body as unknown as AstNode[],
     };
     const gap = (offset: number, what: string) =>
-      gaps.add(`${show(path)}:${lineAt(text, offset)} ${what}`);
+      gaps.set(`${show(path)}:${lineAt(text, offset)} ${what}`, path);
     const result = parseSync(path, text, {
       lang: languageOf(path),
       sourceType: 'module',
@@ -152,7 +155,7 @@ export const createSource = (
     const error = result.errors.find(({ severity }) => severity === 'Error');
     if (error) {
       file.error = `${show(path)}:${lineAt(text, error.labels[0]?.start ?? 0)} does not parse: ${error.message}`;
-      gaps.add(file.error);
+      gaps.set(file.error, path);
       return file;
     }
     const { staticImports, staticExports, dynamicImports, importMetas } =
@@ -256,7 +259,10 @@ export const createSource = (
       }
       if (target) imports.push({ to: target, names: null });
       else if (specifier.startsWith('.')) {
-        gaps.add(`${show(path)} imports "${specifier}", which was not found`);
+        gaps.set(
+          `${show(path)} imports "${specifier}", which was not found`,
+          path
+        );
       }
     }
     return {

@@ -489,6 +489,10 @@ const router = createBrowserRouter([
 render(<RouterProvider router={router} />, root);
 ```
 
+`npx lithent-router routes /items/1` prints the files behind a screen, and
+`npx lithent-router routes <file>` the screens that use a file (0.10). Run it
+before searching the project.
+
 See `reference/router.md` for data mode, framework mode, SSR and the rules
 that differ from React Router.
 

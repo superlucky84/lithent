@@ -75,11 +75,11 @@ export type DescribeRoutesOptions = {
 };
 
 type Route = RouteCode & { pattern: string; children?: Route[] };
-type Router = Omit<RouterCode, 'routes'> & {
-  routes: Route[];
-  /** The files that list the routes. */
+type Listed = {
+  /** `routes.ts` and what it imports, when the routes come from there. */
   listedIn: string[];
 };
+type Router = Omit<RouterCode, 'routes'> & Listed & { routes: Route[] };
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
 const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -163,8 +163,7 @@ export const describeRoutes = async ({
 
   // --- the routes --------------------------------------------------------------
 
-  const routers: Router[] = [];
-  let own: RouterCode | undefined;
+  let own: (RouterCode & Listed) | undefined;
   if (app || appDirectory) {
     const loaded = await loadRouteConfig({
       root: config.root,
@@ -206,25 +205,18 @@ export const describeRoutes = async ({
           children: await read(loaded.entries),
         },
       ],
-      basename: '/',
       hash: false,
-    };
-    routers.push({
-      ...own,
-      routes: withPatterns(own.routes),
       listedIn: loaded.dependencies.map(real),
-    });
+    };
   }
   const written = await objects.readRouters(sources, own);
-  if (own)
-    Object.assign(routers[0], { basename: own.basename, hash: own.hash });
-  for (const router of written) {
-    routers.push({
+  const routers = [...(own ? [own] : []), ...written].map(
+    (router): Router => ({
+      listedIn: [],
       ...router,
       routes: withPatterns(router.routes),
-      listedIn: [],
-    });
-  }
+    })
+  );
   if (!routers.length) {
     throw new Error(
       `No routes found in ${config.root}. ` +
@@ -234,11 +226,19 @@ export const describeRoutes = async ({
 
   // --- files and tests ---------------------------------------------------------
 
+  /** The files this answer comes from. */
+  const seen = new Set<string>();
+  const reachOf = async (file: string) => {
+    const files = await reach(file);
+    files.forEach(file => seen.add(file));
+    return files;
+  };
+
   const testsOf = async (file: string) => {
     const found: string[] = [];
     for (const test of tests) {
-      if (test !== file && (await reach(test)).has(file))
-        found.push(show(test));
+      const files = await reachOf(test);
+      if (test !== file && files.has(file)) found.push(show(test));
     }
     return found;
   };
@@ -253,6 +253,7 @@ export const describeRoutes = async ({
     { file, provides, code }: RoutePart,
     withTypes: boolean
   ): Promise<RouteFileReport> => {
+    seen.add(file);
     const tools = code
       ? await objects.toolsIn((await objects.linksOf(code)).nodes)
       : await objects.toolsOfFile(file);
@@ -303,8 +304,11 @@ export const describeRoutes = async ({
     return reports;
   };
 
-  const finish = (report: RoutesReport): RoutesReport =>
-    gaps.size ? { ...report, gaps: [...gaps] } : report;
+  /** Every script was looked at; what another one could not follow is left out. */
+  const finish = (report: RoutesReport): RoutesReport => {
+    const left = [...gaps].filter(([, file]) => !file || seen.has(file));
+    return left.length ? { ...report, gaps: left.map(([gap]) => gap) } : report;
+  };
 
   // --- the whole app -----------------------------------------------------------
 
@@ -367,6 +371,7 @@ export const describeRoutes = async ({
         const files = await reach(other);
         if ([...lists].some(list => files.has(list))) loaders.push(other);
       }
+      for (const start of [...lists, ...loaders]) await reachOf(start);
       const entries: string[] = [];
       for (const loader of loaders) {
         const above = await Promise.all(
@@ -423,7 +428,13 @@ export const describeRoutes = async ({
     );
   }
   const reports: RoutesReport['routers'] = [];
-  for (const { source, routes, basename, hash } of routers) {
+  for (const { source, routes, basename, basenameAt, hash } of routers) {
+    if (basenameAt) {
+      gaps.set(
+        `${basenameAt} may have a basename that is not written out in the code: give the address without it`,
+        null
+      );
+    }
     const address = url
       ? hash
         ? url.hash.slice(1) || '/'
@@ -431,7 +442,7 @@ export const describeRoutes = async ({
       : target.replace(/^#/, '');
     const { pathname = '/' } = parsePath(address);
     const matches = matchRoutes(routes, {
-      pathname: stripBasename(pathname, basename) ?? pathname,
+      pathname: stripBasename(pathname, basename || '/') ?? pathname,
     });
     if (!matches) continue;
     const chain: RouteReport[] = [];

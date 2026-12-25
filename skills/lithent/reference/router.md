@@ -211,6 +211,14 @@ const Status = mount(() => {
   `ClientMiddlewareArgs`, `HeadersArgs`, `ShouldRevalidateFunctionArgs`,
   `ComponentProps`, `ErrorBoundaryProps`, `MetaArgs`), and run
   `npx lithent-router typegen` in CI.
+- **Find the files of a screen (0.10)**: before searching the project, run
+  `npx lithent-router routes /tasks/42` for the files behind an address (layout
+  to page, with loader, action, agent tools, `+types` and tests), and
+  `npx lithent-router routes src/data/tasks.ts` for every screen that uses a
+  file, to know what to check after a change. `--json` for JSON, no argument
+  for the whole app. Works with `routes.ts` and with route objects. Keep route
+  objects written out: an array made by a function call cannot be read, and the
+  command stops with its line.
 - **Resource routes & document `headers()`**: a route without a component (or a
   leaf loader/action returning a non-redirect `Response`) streams the `Response`
   directly (use `<Link reloadDocument>` / `<Form reloadDocument>`). Export

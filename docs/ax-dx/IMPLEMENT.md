@@ -237,46 +237,86 @@ Files:
 - `packages/router/src/tests/server-errors.test.tsx` (modified)
 - `skills/lithent/reference/router.md` (modified)
 
-## Phase 10 — `routes.ts` 앱의 구조 읽기: 예정
+## Phase 10 — `routes.ts` 앱의 구조 읽기: 완료
 
 Refs: RQ-3, RQ-4, RQ-8, DC-4
 
 - 시작 조건: DC-4와 DC-5 확정.
-- [ ] `routes.ts`를 실행하는 코드가 플러그인과 `typegen`에 따로 있다. 하나로 모으고, 배열을 내보내지 않는 `routes.ts`에는 이유를 말한다.
-- [ ] 파일의 import와 export를 읽어 화면에서 파일로, 테스트에서 파일로 따라간다. 이름은 Vite의 설정대로 찾는다.
-- [ ] `describeRoutes()`가 주소, 파일, 앱 전체의 답을 준다.
+- [x] `routes.ts`를 실행하는 코드가 플러그인과 `typegen`에 따로 있다. 하나로 모으고, 배열을 내보내지 않는 `routes.ts`에는 이유를 말한다.
+- [x] 파일의 import와 export를 읽어 화면에서 파일로, 테스트에서 파일로 따라간다. 이름은 Vite의 설정대로 찾는다.
+- [x] `describeRoutes()`가 주소, 파일, 앱 전체의 답을 준다.
 - 기본 테스트: 실제 파일로 만든 앱에서 세 가지 답, 별칭, 묶어서 다시 내보내는 파일, 타입만 가져오기, `gaps`.
 - 끝나는 조건: 위의 테스트와 기존 라우터 테스트 통과.
 
-## Phase 11 — 라우트 객체 읽기: 예정
+Files:
+- `packages/router/src/route-config.ts` (added)
+- `packages/router/src/source.ts` (added)
+- `packages/router/src/describe-routes.ts` (added)
+- `packages/router/src/split-route.ts` (modified)
+- `packages/router/src/typegen.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/describe-routes.test.ts` (added)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+
+## Phase 11 — 라우트 객체 읽기: 완료
 
 Refs: RQ-3, RQ-4, RQ-8, DC-4
 
 - 시작 조건: Phase 10.
-- [ ] 라우터를 만드는 함수에 넘긴 배열과 `RouteObject[]` 배열을 코드에서 읽는다.
-- [ ] 읽을 수 없는 것이 있으면 파일과 줄을 말하고 멈춘다.
-- [ ] `basename`과 해시 라우터의 주소를 뗀다.
+- [x] 라우터를 만드는 함수에 넘긴 배열과 `RouteObject[]` 배열을 코드에서 읽는다.
+- [x] 읽을 수 없는 것이 있으면 파일과 줄을 말하고 멈춘다.
+- [x] `basename`과 해시 라우터의 주소를 뗀다.
 - 기본 테스트: `basic` 템플릿과 `showcase/ax-demo/app`의 모양, 읽을 수 없는 모양마다 하나씩.
 - 끝나는 조건: 위의 테스트 통과.
 
-## Phase 12 — 명령과 MCP 도구: 예정
+Files:
+- `packages/router/src/route-objects.ts` (added)
+- `packages/router/src/describe-routes.ts` (modified)
+- `packages/router/src/tests/describe-routes.test.ts` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+
+## Phase 12 — 명령과 MCP 도구: 완료
 
 Refs: RQ-3, RQ-4, RQ-7, DC-4, DC-5
 
 - 시작 조건: Phase 11.
-- [ ] `lithent-router routes [주소나 파일] [--json]`. `--json`이면 표준 출력에 JSON만 나온다.
-- [ ] MCP 도구 `lithent_get_routes`. 라우터가 없거나 이 기능이 없는 버전이면 목록에 나오지 않는다.
+- [x] `lithent-router routes [주소나 파일] [--json]`. `--json`이면 표준 출력에 JSON만 나온다.
+- [x] MCP 도구 `lithent_get_routes`. 라우터가 없거나 이 기능이 없는 버전이면 목록에 나오지 않는다.
 - 기본 테스트: 명령을 실제로 실행한 출력, 실제 개발 서버의 MCP 응답.
 - 끝나는 조건: 명령과 도구의 JSON이 같다.
 
-## Phase 13 — 안내: 예정
+Files:
+- `packages/router/bin/lithent-router.mjs` (modified)
+- `packages/router/src/cli.ts` (added)
+- `packages/router/src/typegen.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+- `packages/router/src/tests/cli.test.ts` (added)
+- `packages/lithentVite/src/agentMcp.ts` (modified)
+- `packages/lithentVite/src/appRoutes.ts` (added)
+- `packages/lithentVite/src/tests/app-routes.test.ts` (added)
+- `packages/lithentVite/vite.config.ts` (modified)
+- `docs/vite-agent-mcp/DESIGN.md` (modified)
+- `docs/vite-agent-mcp/REQUIREMENTS.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+
+## Phase 13 — 안내: 완료
 
 Refs: RQ-3, RQ-4, DC-4, DC-5
 
 - 시작 조건: Phase 12.
-- [ ] `packages/router`와 `packages/lithentVite`의 README, 문서 사이트(영어·한국어), `skills/lithent/`.
+- [x] `packages/router`와 `packages/lithentVite`의 README, 문서 사이트(영어·한국어), `skills/lithent/`.
 - 기본 테스트: 문서 사이트 빌드.
 - 끝나는 조건: 문서에 적은 출력이 실제 출력과 같다.
+
+Files:
+- `packages/router/README.md` (modified)
+- `packages/lithentVite/README.md` (modified)
+- `lithentDocs/src/pages/RouterFiles.tsx` (modified)
+- `skills/lithent/SKILL.md` (modified)
+- `skills/lithent/reference/axtape.md` (modified)
+- `skills/lithent/reference/router.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
 
 ## Phase 14 — 테스트 보강과 통합 테스트: 예정
 
@@ -292,6 +332,6 @@ Refs: RQ-3, RQ-4, RQ-6, RQ-7, RQ-8, DC-1, DC-4, DC-5, M-5
 ## Current Handoff
 
 - **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
-- **다음 순서**: 셋째 PR의 구현(Phase 10부터). DC-4와 DC-5는 정했다.
+- **다음 순서**: 셋째 PR의 Phase 14(테스트 보강과 통합 테스트). Phase 10–13은 끝났다. Phase 14가 끝나면 리뷰와 PR을 사용자에게 묻는다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

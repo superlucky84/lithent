@@ -67,7 +67,9 @@ export type RouterCode = {
   /** The file of the routes, with the line in an app of route objects. */
   source: string;
   routes: RouteCode[];
-  basename: string;
+  basename?: string;
+  /** Where a `basename` may be given that the code does not write out. */
+  basenameAt?: string;
   /** `createHashRouter()`: the address is behind the `#`. */
   hash: boolean;
 };
@@ -596,32 +598,27 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
       : undefined;
   };
 
-  /** The `basename` the app gives, `/` without one. */
-  const basenameOf = async (options: Code | undefined) => {
-    if (!options) return '/';
-    const value = await valueOf(options);
-    if (isUndefined(value)) return '/';
-    const unknown = () => {
-      gaps.add(
-        `${at(options)} may have a basename that is not written out in the code: give the address without it`
-      );
-      return '/';
-    };
-    if (value.node.type !== 'ObjectExpression') return unknown();
-    const { properties } = value.node as unknown as { properties: AstNode[] };
+  /** The `basename` that the app gives, if it does. */
+  const basenameOf = async (
+    options: Code | undefined
+  ): Promise<Pick<RouterCode, 'basename' | 'basenameAt'>> => {
+    const value = options && (await valueOf(options));
+    if (!value || isUndefined(value)) return {};
+    const unknown = { basenameAt: at(options) };
+    if (value.node.type !== 'ObjectExpression') return unknown;
     const field = fieldOf(value, 'basename');
     if (!field) {
-      return properties.every(node => keyOf(node) !== undefined)
-        ? '/'
-        : unknown();
+      const properties = value.node.properties as AstNode[];
+      return properties.every(node => keyOf(node) !== undefined) ? {} : unknown;
     }
-    const { node } = await valueOf(field);
-    const text = field.file.text.slice(node.start, node.end);
+    const given = await valueOf(field);
+    if (isUndefined(given)) return {};
+    const text = given.file.text.slice(given.node.start, given.node.end);
     const basename =
-      text === 'import.meta.env.BASE_URL'
-        ? config.base
-        : ((await stringOf(field)) ?? (isUndefined(field) ? '/' : unknown()));
-    return `/${basename.replace(/^\/+|\/+$/g, '')}`;
+      text === 'import.meta.env.BASE_URL' ? config.base : await stringOf(field);
+    return basename == null
+      ? unknown
+      : { basename: `/${basename.replace(/^\/+|\/+$/g, '')}` };
   };
 
   /**
@@ -636,6 +633,7 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
     for (const path of files) {
       const file = await load(path);
       if (!MENTIONS.test(file.text)) continue;
+      if (file.error) gaps.set(file.error, null);
       const types = typeNames(file);
       const calls: { name: string; code: Code }[] = [];
       const arrays: Code[] = [];
@@ -670,19 +668,18 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
         const hash = name === 'createHashRouter';
         if (from?.to === ROUTES_MODULE && ownRoutes) {
           ownRoutes.hash ||= hash;
-          const basename = await basenameOf(options);
-          if (basename !== '/') ownRoutes.basename = basename;
+          Object.assign(ownRoutes, await basenameOf(options));
         } else if (array.node.type === 'ArrayExpression') {
           const basename = await basenameOf(options);
           const known = found.get(array.node);
           if (known) {
             known.hash ||= hash;
-            if (basename !== '/') known.basename = basename;
+            Object.assign(known, basename);
           } else {
             found.set(array.node, {
               source: at(array),
               routes: [],
-              basename,
+              ...basename,
               hash,
               array,
               made: true,
@@ -700,7 +697,6 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
           found.set(array.node, {
             source: at(array),
             routes: [],
-            basename: '/',
             hash: false,
             array,
             made: false,
@@ -722,14 +718,7 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
     if (given.length && !routers.length && !ownRoutes) {
       fail(given[0], 'gets its routes from another function');
     }
-    return routers.map(
-      ({ source, routes, basename, hash }): RouterCode => ({
-        source,
-        routes,
-        basename,
-        hash,
-      })
-    );
+    return routers as RouterCode[];
   };
 
   /** A parameter of the function around it: the routes come from its caller. */

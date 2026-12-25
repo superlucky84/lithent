@@ -60,7 +60,7 @@ const run = (...args: string[]) => {
 };
 
 const GAPS = `
-These could not be followed, so a file or a test may be missing above:
+Could not be read, so something may be missing above:
   app/task.tsx:3 imports "./gone", which was not found
 `;
 
@@ -111,7 +111,7 @@ No route uses this file.
 
 No test imports it.
 ${GAPS}`);
-  expect(run('/nope').stdout).toBe(`No route matches /nope\n${GAPS}`);
+  expect(run('/nope').stdout).toBe('No route matches /nope\n');
 });
 
 it('prints only JSON with --json', () => {

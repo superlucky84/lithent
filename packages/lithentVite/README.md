@@ -272,6 +272,7 @@ You can also register the standalone companion plugin directly via `lithentAgent
 - `lithent_get_state` — read `AgentBridge.getState()` + recent `tools-changed` / `state-changed` subscription events
 - `lithent_call_tool` — invoke a semantic tool (respects `readOnly` & `confirm`; returns `#182` `LithentTurnTrace` when `@lithent/router/axtape` is active, or `agentStateDiff` fallback otherwise)
 - `lithent_get_trace` — read latest `@lithent/router/axtape` causal trace & router/renew snapshot
+- `lithent_get_routes` — find the source files behind an address (such as the `url` of a tab), or every screen that uses a file. The same answer as `npx lithent-router routes --json`, read from the files on disk, so no tab has to be open. Listed when the app has `@lithent/router` 0.10 or later
 
 **Timeouts:** `callTimeoutMs` and the `timeoutMs` argument of `lithent_call_tool` limit tools without `requiresConfirm`. A timeout does not stop a tool that has started. An error says whether the tool did not start or may have run; in the second case the agent should read `lithent_get_state` before it calls the tool again. Your MCP client may have its own tool timeout; raise it if approvals take longer, because the action still runs if you approve it after the client gave up.
 

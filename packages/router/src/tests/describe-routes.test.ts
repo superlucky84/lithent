@@ -381,6 +381,30 @@ describe('describeRoutes, routes.ts', () => {
     expect(uses(await ask('src/chart.ts'))).toEqual({ 'src/c.mdx': ['/c'] });
   });
 
+  it('leaves out what another file could not follow', async () => {
+    const ask = framework({
+      'src/routes.ts': `export default [${route('a', 'a.tsx')}];`,
+      'src/a.tsx': `import './deep'; ${PAGE}`,
+      'src/deep.ts': `import './gone';`,
+      'scripts/build.ts': `import(name); import '../src/data';`,
+      'src/data.ts': '',
+      'src/broken.ts': 'createBrowserRouter([}',
+      'src/entry.ts': `import { createBrowserRouter } from '@lithent/router';
+        import routes from 'virtual:lithent-router/routes';
+        createBrowserRouter(routes, options());`,
+    });
+    // A file that makes a router and does not parse is about every answer.
+    const broken = 'src/broken.ts:1 does not parse: Unexpected token';
+    const deep = 'src/deep.ts:1 imports "./gone", which was not found';
+    expect((await ask()).gaps).toEqual([broken]);
+    expect((await ask('src/data.ts')).gaps).toEqual([broken, deep]);
+    // The basename is only about an address.
+    expect((await ask('/a')).gaps).toEqual([
+      broken,
+      'src/entry.ts:3 may have a basename that is not written out in the code: give the address without it',
+    ]);
+  });
+
   it('tells a file from an address', async () => {
     const ask = framework({
       'src/routes.ts': `export default [${route('*', 'a.tsx')}];`,

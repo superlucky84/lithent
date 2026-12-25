@@ -131,7 +131,7 @@ export const formatRoutes = (report: RoutesReport): string => {
 
   if (gaps) {
     block(
-      'These could not be followed, so a file or a test may be missing above:',
+      'Could not be read, so something may be missing above:',
       ...gaps.map(gap => `  ${gap}`)
     );
   }
