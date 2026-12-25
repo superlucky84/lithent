@@ -179,21 +179,35 @@ Files:
 - `ssr/src/renderToString.ts` (modified)
 - `ssr/src/tests/hydrationReport.test.tsx` (added)
 
-## Phase 8 — 테스트 보강과 통합 테스트
+## Phase 8 — 테스트 보강과 통합 테스트: 완료
 
 Refs: RQ-2, RQ-6, RQ-8, DC-1, DC-3, DC-8, M-3
 
 - 시작 조건: Phase 7.
-- [ ] 규칙을 하나씩 지우면 그 규칙의 테스트가 실패하는지 본다.
-- [ ] 전체 빌드, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`, `pnpm size`.
-- [ ] 저장소 밖의 `agent-app`에서 1.5의 실수를 다시 넣어 본다(M-3).
-- [ ] CHANGELOG와 버전.
+- [x] 규칙을 하나씩 지우면 그 규칙의 테스트가 실패하는지 본다. 84개 모두 실패한다. 처음에는 18개가 지나갔다. 셋은 필요 없는 코드라 지웠고, 하나는 지워도 결과가 같은 검사였고, 열넷은 테스트를 더했다. `onError`와 리다이렉트를 보던 테스트는 라우트에 화면이 없어 그 코드를 거치지 않았다.
+- [x] 전체 빌드, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`, `pnpm size`. E2E에서 `ax-recorder.spec.ts`가 앞선 테스트의 개발 서버가 남긴 `NODE_ENV`로 개발용 앱을 만들고 있어, 빌드 전에 지우게 했다.
+- [x] 저장소 밖의 `agent-app`에서 1.5의 실수를 다시 넣어 본다(M-3).
+- [x] CHANGELOG와 버전.
 - 끝나는 조건: 위가 모두 끝나고, 리뷰와 PR은 사용자가 정한다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/MANUAL_TEST_CHECKLIST.md` (modified)
+- `e2e/ax-recorder.spec.ts` (modified)
+- `package.json` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/src/tests/report.test.tsx` (modified)
+- `packages/router/src/tests/server-errors.test.tsx` (modified)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `ssr/src/mismatch.ts` (modified)
+- `ssr/src/tests/hydrationReport.test.tsx` (modified)
 
 ## Current Handoff
 
-- **완료**: Phase 1–4. 첫 PR [#217](https://github.com/superlucky84/lithent/pull/217)을 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2를 발행했다. 템플릿도 [#218](https://github.com/superlucky84/lithent/pull/218)로 올렸다.
-- **다음 순서**: 둘째 PR(원인을 말하는 오류), Phase 8부터. 조사는 [DESIGN 1.5](./DESIGN.md)에 있고, DC-3과 DC-8은 정했다.
-- **둘째 PR에서 고칠 것**: 라우트 파일이 `node:fs` 같은 Node 모듈을 직접 가져오면, 경고가 그 파일 이름에 `.server`를 붙이라고 한다. 라우트 파일에는 쓸 수 없는 이름이므로, 그 코드를 서버 파일로 옮기라고 해야 한다(M-2에서 찾음).
+- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–8)의 구현과 확인이 끝났다. 버전은 `@lithent/router` 0.9.0, `lithent` 1.31.0이다.
+- **다음 순서**: 둘째 PR의 리뷰 여부를 사용자가 정한 뒤 PR을 만든다. 병합하면 두 패키지를 발행하고([RELEASING](../../RELEASING.md)), 템플릿의 `@lithent/router`를 `^0.9.0`으로 올린다. 그다음은 셋째 PR(앱 구조 명령)의 DC-4와 DC-5다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

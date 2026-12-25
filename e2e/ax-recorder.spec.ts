@@ -47,6 +47,9 @@ test.beforeAll(async ({}, info) => {
   outDir = resolve(repo, `.e2e-work/ax-recorder-${info.project.name}`);
   const router = (file: string) =>
     resolve(repo, `packages/router/dist/${file}.mjs`);
+  // The dev server of another file sets it in this worker, and the build would
+  // keep the development messages.
+  delete process.env.NODE_ENV;
   await build({
     configFile: false,
     logLevel: 'error',
