@@ -190,8 +190,6 @@ const bindPattern = (node: AstNode, names: Scope['names']) => {
   else childNodes(node).forEach(child => bindPattern(child, names));
 };
 
-export type RouteObjects = ReturnType<typeof routeObjects>;
-
 export const routeObjects = (source: Source, config: ResolvedConfig) => {
   const { show, load, resolve, declarationOf, gaps } = source;
 

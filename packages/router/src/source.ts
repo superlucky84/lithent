@@ -89,7 +89,29 @@ const languageOf = (file: string) =>
 export const lineAt = (text: string, offset: number) =>
   text.slice(0, offset).split('\n').length;
 
-export type Source = ReturnType<typeof createSource>;
+/**
+ * The files of an app. Written out: the types of Vite would be in the
+ * declarations otherwise, where CommonJS code cannot import them.
+ */
+export type Source = {
+  /** The project, as a real path. */
+  root: string;
+  real: (file: string) => string;
+  show: (file: string) => string;
+  load: (path: string) => Promise<SourceFile>;
+  resolve: (
+    specifier: string,
+    importer: string,
+    missing: () => void
+  ) => Promise<string | undefined>;
+  declarationOf: (
+    path: string,
+    name: string
+  ) => Promise<{ file: SourceFile; name: string | null } | null | undefined>;
+  follow: (links: Link[], stop?: Set<string>) => Promise<Set<string>>;
+  reach: (path: string) => Promise<Set<string>>;
+  gaps: Map<string, string | null>;
+};
 
 /**
  * `routeFiles` gives the files behind `ROUTES_MODULE`, for a file that imports
@@ -98,7 +120,7 @@ export type Source = ReturnType<typeof createSource>;
 export const createSource = (
   config: ResolvedConfig,
   routeFiles: () => string[] = () => []
-) => {
+): Source => {
   const real = (file: string) => {
     try {
       return normalizePath(realpathSync.native(file));
