@@ -12,7 +12,7 @@
 
 **발행 기록 (2026-12-25)**: PR [#222](https://github.com/superlucky84/lithent/pull/222)를 merge commit `4b11de1`로 병합하고 push Validate run [51811343104](https://github.com/superlucky84/lithent/actions/runs/51811343104)과 Deploy docs run [51811343135](https://github.com/superlucky84/lithent/actions/runs/51811343135) 통과 뒤, `main`에서 수동 실행한 Validate run [51817790906](https://github.com/superlucky84/lithent/actions/runs/51817790906)이 첫 시도에 세 패키지를 발행했다. push Validate의 Firefox 작업은 첫 시도에 저장소를 내려받다 35분 동안 멈춰 취소됐고, 그 작업만 다시 돌려 통과했다.
 
-- **발행 확인**: npm `latest`는 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0이고 셋 다 SLSA v1 provenance가 있다. 태그 셋은 `4b11de1`을 가리킨다. 저장소 밖의 앱 다섯 개에 npm 패키지를 설치해, 명령의 답이 실제 빌드의 모듈 관계와 같고 MCP 도구가 같은 답을 주는 것을 확인했다(M-6).
+- **발행 확인**: npm `latest`는 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0이고 셋 다 SLSA v1 provenance가 있다. 태그 셋은 `4b11de1`을 가리킨다. 저장소 밖의 앱 다섯 개에 npm 패키지를 설치해, 명령의 답이 실제 빌드의 모듈 관계와 같고 MCP 도구가 같은 답을 주는 것을 확인했다(M-6). 범위를 올린 템플릿 넷도 새로 설치해 빌드했다(`scripts/check-templates-fresh.mjs`).
 
 ## @lithent/router 0.9.0 / lithent 1.31.0 릴리스
 
