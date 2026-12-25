@@ -9,11 +9,24 @@ import { runCli } from '../vite';
 const BIN = resolve(__dirname, '../../bin/lithent-router.mjs');
 const PLUGIN = resolve(__dirname, '../../dist/vite.mjs');
 
-const root = mkdtempSync(join(tmpdir(), 'lithent-cli-'));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+const [root, objects] = ['app', 'objects'].map(name =>
+  mkdtempSync(join(tmpdir(), `lithent-cli-${name}-`))
+);
+afterAll(() => {
+  for (const dir of [root, objects]) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const write = (dir: string, files: Record<string, string>) => {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+};
 
 beforeAll(() => {
-  const files = {
+  write(root, {
     // A config that prints, and that would keep the process alive.
     'vite.config.mjs': `
       import lithentRouter from ${JSON.stringify(PLUGIN)};
@@ -43,11 +56,7 @@ beforeAll(() => {
     'app/alone.ts': '',
     'node_modules/@lithent/router/package.json': '{}',
     'node_modules/@lithent/router/agent.js': '',
-  };
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, name)), { recursive: true });
-    writeFileSync(join(root, name), text);
-  }
+  });
 });
 
 const run = (...args: string[]) => {
@@ -149,7 +158,7 @@ it('takes the config, the root and the app directory', async () => {
 });
 
 it('shows route objects with their place, and each router apart', async () => {
-  const files = {
+  write(objects, {
     'src/main.ts': `import { createBrowserRouter, createMemoryRouter } from '@lithent/router';
 import Home, { loader } from './home';
 import { load } from './load';
@@ -161,15 +170,10 @@ createMemoryRouter([{ path: '/', Component: Home }]);`,
     'src/load.ts': 'export const load = 1;',
     'node_modules/@lithent/router/package.json': '{ "main": "./index.js" }',
     'node_modules/@lithent/router/index.js': '',
-  };
-  const dir = join(root, 'objects');
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, name)), { recursive: true });
-    writeFileSync(join(dir, name), text);
-  }
+  });
   const textOf = async (...target: string[]) => {
     const logs: string[] = [];
-    await runCli(['routes', '--root', dir, ...target], {
+    await runCli(['routes', '--root', objects, ...target], {
       log: text => logs.push(text),
     });
     return logs.join('\n');

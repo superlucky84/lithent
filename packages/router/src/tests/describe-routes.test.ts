@@ -766,6 +766,12 @@ describe('describeRoutes, routes.ts', () => {
     expect(await pathOf(hash, 'http://localhost/a/b#/x')).toEqual(['/x']);
     expect(await pathOf(hash, 'http://localhost/a/b')).toEqual(['/']);
     expect(await pathOf(hash, '#/x')).toEqual(['/x']);
+    expect(
+      await pathOf(
+        `${hash} createBrowserRouter(routes);`,
+        'http://localhost/a/b#/x'
+      )
+    ).toEqual(['/x']);
     expect(await pathOf(hash, '/x')).toEqual(['/x']);
     expect(await pathOf(literal, 'http://localhost/x#/a/b')).toEqual(['/x']);
   });
@@ -1031,6 +1037,8 @@ export const router = createBrowserRouter([
       'src/more.ts': `export * from './again'; export const Shown = 1;`,
       'src/again.ts': `export * from './more'; export const action = 1; export default 1;`,
       'src/star.ts': `export * from './again';`,
+      'src/api.ts': 'export const api = { load: 1 };',
+      'src/lib.ts': `export { api } from './api';`,
     };
     const partsOf = async (route: string) => {
       const ask = app({
@@ -1038,6 +1046,7 @@ export const router = createBrowserRouter([
         'src/router.ts': `${ROUTER}
           import Page, { loader, Page as Named } from './page';
           import * as page from './page';
+          import { api } from './lib';
           import { Outlet } from '@lithent/router';
           import * as router from '@lithent/router';
           function Local() {}
@@ -1062,6 +1071,14 @@ export const router = createBrowserRouter([
     expect(await partsOf('Component: page.default')).toEqual([
       ['src/page.tsx', ['Component']],
     ]);
+    expect(await partsOf('loader: api.load')).toEqual([
+      ['src/api.ts', ['loader']],
+    ]);
+    expect(
+      await partsOf(
+        `loader, lazy: () => import('./page').then(m => ({ Component: m.default }))`
+      )
+    ).toEqual([['src/page.tsx', ['Component', 'loader']]]);
     for (const name of ['Local', 'Old', 'Shown', 'Outlet', 'router.Outlet']) {
       expect(await partsOf(`Component: ${name}`)).toEqual([own('Component')]);
     }
@@ -1081,6 +1098,18 @@ export const router = createBrowserRouter([
     // `export *` does not pass on the default.
     expect(await partsOf(`lazy: () => import('./star')`)).toEqual([
       ['src/star.ts', ['action']],
+    ]);
+  });
+
+  it('takes no array for a router in an app of routes.ts', async () => {
+    const ask = framework({
+      'src/routes.ts': `export default [${route('a', 'a.tsx')}];`,
+      'src/a.tsx': PAGE,
+      'src/menu.ts': `import type { RouteObject } from '@lithent/router';
+        export const menu: RouteObject[] = [{ path: '/menu' }];`,
+    });
+    expect((await ask()).routers.map(({ source }) => source)).toEqual([
+      'src/routes.ts',
     ]);
   });
 
@@ -1119,6 +1148,27 @@ ${code}`,
     const typed = `const routes: RouteObject[] = [{ path: '/c' }];`;
     expect(await ask(`${plain} ${picked} ${typed}`)).toEqual([
       ['/a', '/c'],
+      undefined,
+    ]);
+    // The same, read once: a function that gets the maker, and no router at all.
+    expect(
+      await ask(`const routes: RouteObject[] = [{ path: '/c' }];
+createBrowserRouter(routes); make(createMemoryRouter);
+export { createMemoryRouter as makeRouter };`)
+    ).toEqual([
+      ['/c'],
+      [
+        'src/main.ts:5 `createMemoryRouter` is not called with its routes here',
+        'src/main.ts:6 `createMemoryRouter` is not called with its routes here',
+      ],
+    ]);
+    expect(
+      await ask(`const inner: RouteObject[] = [{ path: 'd' }];
+        const routes: RouteObject[] = [{ path: '/c', children: inner }];`)
+    ).toEqual([['/c'], undefined]);
+    // Every router can be read, so an array for something else is none.
+    expect(await ask(`${plain} createBrowserRouter([]); ${typed}`)).toEqual([
+      ['/a'],
       undefined,
     ]);
     // Names that are no use of the function.
@@ -1257,7 +1307,7 @@ ${code}`,
       'createStaticHandler(routes);',
       `createHashRouter(routes, { basename: '/shop' });`,
     ];
-    const hash = 'http://localhost/a#/shop/a';
+    const hash = 'http://localhost/x#/shop/a';
     expect(await pathOf(calls.join(''), hash)).toBe('/a');
     expect(await pathOf(calls.reverse().join(''), hash)).toBe('/a');
   });
@@ -1355,7 +1405,7 @@ ${code}`,
         import * as api from './api';
         import { load, save } from './load';
         import { style } from './style';
-        import { log } from './log';
+        import { log } from './log'; import { boot } from './boot';
         import { unused } from './unused';
         const Home = mount(() => <main log={1}><ui.Page /></main>);
         const later = async () => import('./later' + '');
@@ -1364,20 +1414,28 @@ ${code}`,
           { path: '/', Component: Home, loader: ({ load }) => load(api.get({ save: 1 }).save) },
           { path: '/b', Component: Home, action: () => { const save = 1; return save; }, loader: later },
         ]);
-        const { a } = log(router);
+        const { a } = log(router); const started = boot();
         export const App = () => <Shell><RouterProvider router={router} /></Shell>;
         const themed = style;
         export default themed;`,
       'src/main.tsx': `import { App } from './app';`,
       ...Object.fromEntries(
-        ['shell', 'page', 'api', 'load', 'style', 'log', 'unused', 'later'].map(
-          name => [`src/${name}.tsx`, '']
-        )
+        [
+          'shell',
+          'page',
+          'api',
+          'load',
+          'style',
+          'log',
+          'boot',
+          'unused',
+          'later',
+        ].map(name => [`src/${name}.tsx`, ''])
       ),
     });
     const at = async (name: string) => uses(await ask(`src/${name}.tsx`));
     const all = ['/', '/b'];
-    for (const name of ['shell', 'style', 'log']) {
+    for (const name of ['shell', 'style', 'log', 'boot']) {
       expect([name, await at(name)]).toEqual([name, { 'src/app.tsx': all }]);
     }
     expect(await at('page')).toEqual({
