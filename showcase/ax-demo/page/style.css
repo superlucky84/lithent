@@ -86,6 +86,7 @@ ol {
 .send {
   display: block;
   max-width: 100%;
+  height: auto;
   border-radius: 18px;
 }
 section {
@@ -157,6 +158,13 @@ blockquote {
 }
 .cause .at {
   color: inherit;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 details {
   margin-top: 8px;

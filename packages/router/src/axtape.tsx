@@ -843,22 +843,33 @@ export const connectLithentAxtape = (
   const defaultReadOnly = Boolean(options.readOnly);
   let startTs = Date.now();
 
-  const renews: LithentRenewRecord[] = [];
+  let renews: LithentRenewRecord[] = [];
   let totalRenewCount = 0;
   let lastTurnTrace: LithentTurnTrace | null = null;
   let disposed = false;
 
   /**
    * Counts from the start of the tape once axtape is there, also in the records
-   * from before. axtape can load later than the app.
+   * from before: axtape can load later than the app. It makes new records, as a
+   * tape that was handed out keeps its times.
    */
   const moveToTapeClock = () => {
+    if (typeof window === 'undefined') return;
     const { observer } =
       (window as unknown as WindowWithAxtape).__AXTAPE__ ?? {};
     const time = observer?.startTime ?? startTs;
     if (time === startTs) return;
-    const recorded = new Set([...renews, ...(lastTurnTrace?.renews ?? [])]);
-    for (const renew of recorded) renew.t += startTs - time;
+    const shift = startTs - time;
+    const move = (renew: LithentRenewRecord) => ({
+      ...renew,
+      t: renew.t + shift,
+    });
+    renews = renews.map(move);
+    if (lastTurnTrace)
+      lastTurnTrace = {
+        ...lastTurnTrace,
+        renews: lastTurnTrace.renews.map(move),
+      };
     startTs = time;
   };
 

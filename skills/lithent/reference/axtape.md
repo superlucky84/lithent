@@ -23,8 +23,11 @@ Use [`@axtape/core`](https://www.npmjs.com/package/@axtape/core) together with t
 ```bash
 npm install -D @axtape/core
 npx @axtape/core init
-npx @axtape/core connect claude   # or codex | cursor | antigravity
+# or codex | cursor | antigravity; the URL is that of the Vite dev server
+npx @axtape/core connect claude --bridge-url http://localhost:5173
 ```
+
+Without `--bridge-url`, an agent that starts before the dev server, or a dev server on another port, waits for a tape on a bridge that the page does not use.
 
 ### Step 2 — Connect `@lithent/router/axtape`
 

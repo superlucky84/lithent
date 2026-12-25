@@ -25,7 +25,9 @@ for (const file of ['index.html', 'index.ko.html'])
     }) => {
       for (const bug of ['blocker', 'overlay', 'scroll', 'race']) {
         const section = page.locator(`#${bug}`);
-        await expect(section.locator('.cause').last()).toBeVisible();
+        await expect(section.locator('.cause').last()).toContainText(
+          file === 'index.html' ? 'Cause: ' : '원인: '
+        );
         const tape = await section.locator('details code').textContent();
         expect(JSON.parse(tape!)).toEqual(
           await readJson(`handoff/recorded/${bug}.json`)
@@ -40,9 +42,9 @@ for (const file of ['index.html', 'index.ko.html'])
       }
       const replays = page.locator('.replays p');
       await expect(replays.first()).toContainText('REPRODUCED');
-      await expect(replays.first()).toContainText('24 products');
+      await expect(replays.first()).toContainText(/: 24 products$/);
       await expect(replays.last()).toContainText('FIXED');
-      await expect(replays.last()).toContainText('4 products');
+      await expect(replays.last()).toContainText(/: 4 products$/);
     });
 
     test('ax demo page: the numbers are the measured ones', async ({
@@ -56,8 +58,11 @@ for (const file of ['index.html', 'index.ko.html'])
       const runs = results.flatMap(result => result.runs);
       const fixed = runs.filter(run => run.fixed).length;
       const limits = page.locator('#limits');
-      await expect(limits.locator('strong')).toContainText(`${fixed}`);
-      await expect(limits.locator('strong')).toContainText(`${runs.length}`);
+      await expect(limits.locator('strong')).toContainText(
+        file === 'index.html'
+          ? `${fixed} of ${runs.length} runs`
+          : `${runs.length}번 중 ${fixed}번`
+      );
 
       for (const bug of ['blocker', 'overlay', 'scroll', 'race']) {
         const calls = results.flatMap(result =>

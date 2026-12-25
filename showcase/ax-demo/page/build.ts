@@ -53,6 +53,7 @@ const models = readdirSync(join(root, 'results'), { withFileTypes: true })
 const scrolls = tapes.get('scroll')!.lines.filter(l => l.kind === 'scroll');
 const answers = tapes.get('race')!.lines.filter(l => l.kind === 'answer');
 const pages = copy({
+  left: scrolls[0]!.to,
   moved: scrolls.at(-1)!.to - scrolls[0]!.to,
   late: answers.at(-1)!.at! - answers.at(-2)!.at!,
 });
@@ -60,6 +61,11 @@ type Copy = (typeof pages)['en'];
 
 const escape = (text: string) =>
   text.replace(/[&<>]/g, char => `&#${char.charCodeAt(0)};`);
+/** The pictures have two pixels for each one on the page. */
+const sizeOf = (picture: string) => {
+  const png = readFileSync(join(recorded, `${picture}.png`));
+  return `width="${png.readUInt32BE(16) / 2}" height="${png.readUInt32BE(20) / 2}"`;
+};
 /** The reports are written with the quotation marks of a keyboard. */
 const curly = (text: string) => text.replace(/"([^"]+)"/g, '“$1”');
 /** `claude-sonnet-5-6` is called Claude Sonnet 5.6. */
@@ -85,7 +91,7 @@ const tapeOf = (t: Copy, lines: Line[]) =>
           : line.kind === 'covered'
             ? 'axtape'
             : 'Lithent';
-      return `<li${line.isCause ? ' class="cause"' : ''}><span class="at">${from}</span><span>${say(safe)}</span></li>`;
+      return `<li${line.isCause ? ' class="cause"' : ''}><span class="at">${from}</span><span>${line.isCause ? `<span class="hidden">${t.cause}: </span>` : ''}${say(safe)}</span></li>`;
     })
     .join('')}</ol>`;
 
@@ -107,13 +113,13 @@ const replayOf = (t: Copy) => `
         .join('')}</div>`;
 
 const bugOf = (t: Copy, id: Bug['id']) => {
-  const { title, report, screen, settles } = t.bugs[id];
+  const { title, report, alt, screen, settles } = t.bugs[id];
   const { text, lines } = tapes.get(id)!;
   return `
   <section class="bug" id="${id}">
     <h2>${title}</h2>
     <figure>
-      <img src="./${id}.png" alt="${t.screenAlt}" width="480" height="844" loading="lazy" />
+      <img src="./${id}.png" alt="${escape(alt)}" ${sizeOf(id)} loading="lazy" />
       <figcaption>${escape(screen)}</figcaption>
     </figure>
     <div>
@@ -171,7 +177,7 @@ const render = (lang: string, t: Copy) => `<!doctype html>
 <main>
   <header><h1>${t.title}</h1><a href="./${t.other.file}" hreflang="${t.other.lang}">${t.other.label}</a></header>
   <p class="lede">${t.lede}</p>
-  <img class="send" src="./send.png" alt="${t.sendAlt}" width="309" height="36" />
+  <img class="send" src="./send.png" alt="${t.sendAlt}" ${sizeOf('send')} />
   <p>${t.handedOver}</p>
 ${order.map(id => bugOf(t, id)).join('\n')}
 
@@ -182,6 +188,7 @@ ${order.map(id => bugOf(t, id)).join('\n')}
       .map(text => `<p>${text}</p>`)
       .join('\n    ')}
     ${callsOf(t)}
+    <p>${t.setupsNote}</p>
   </section>
 
   <section id="try">

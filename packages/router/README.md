@@ -734,8 +734,10 @@ again and why, and whether a `useBlocker` is holding a navigation.
 
 ```bash
 npm install -D @axtape/core
-npx @axtape/core init             # adds the Vite plugin
-npx @axtape/core connect claude   # or codex, cursor, antigravity
+npx @axtape/core init   # adds the Vite plugin
+
+# or codex, cursor, antigravity, with the address of your dev server
+npx @axtape/core connect claude --bridge-url http://localhost:5173
 ```
 
 ```tsx

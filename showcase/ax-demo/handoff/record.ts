@@ -63,7 +63,7 @@ const replay = (url: string) =>
         '#count=4 products',
       ],
       { cwd: work },
-      // It ends with an error when the bug is still there.
+      // The answer is in the output, also when it ends with an error.
       (_, output, problems) =>
         output ? done(JSON.parse(output)) : fail(new Error(problems))
     )

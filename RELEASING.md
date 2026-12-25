@@ -6,6 +6,7 @@ AI에게 넘기는 테이프에서 다시 그리기의 시각이 다른 사건�
 
 - **범위**: `@lithent/router` 0.7.1 → 0.7.2만 발행한다. 공개 API와 `peerDependencies`는 그대로라 patch다. 개발용 하위 경로 `./axtape`만 바뀌어 운영 번들은 그대로다.
 - **`@axtape/core`**: 시작 시각은 지금까지 발행된 모든 버전(0.1.0–0.5.0)의 `__AXTAPE__.observer.startTime`에 있어, axtape를 함께 올리지 않아도 된다.
+- **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에서 고친 내용은 다음 `lithent` 발행에 함께 나간다.
 
 ## lithent 1.30.1 / lithent-concurrent 0.3.3 / @lithent/hmr-parser 0.3.1 / @lithent/lithent-vite 0.6.1 / @lithent/router 0.7.1 릴리스
 

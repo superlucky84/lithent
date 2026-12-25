@@ -1,4 +1,4 @@
-import type { AxTapeV1, SemanticTarget } from '@axtape/core';
+import type { AxTapeV1, LayoutAnomaly, SemanticTarget } from '@axtape/core';
 import type { LithentAdapterTraceSnapshot } from '@lithent/router/axtape';
 import type { LithentRecorderTrace } from '@lithent/router/recorder';
 import type { Bug } from '../bugs.ts';
@@ -92,11 +92,17 @@ const findCause: Record<
     );
   },
   overlay(lines, { anomalies }) {
-    const covered = anomalies.find(({ code }) => code === 'CLICK_OCCLUDED');
-    const press = lines.findLast(({ kind }) => kind === 'click');
+    const press = lines.findLast(line => line.kind === 'click');
+    const nameOfBlocker = ({ blocker }: LayoutAnomaly) =>
+      blocker && nameOf({ ...blocker, label: undefined });
+    const covered = anomalies.find(
+      anomaly =>
+        anomaly.code === 'CLICK_OCCLUDED' &&
+        nameOfBlocker(anomaly) === press?.on
+    );
     if (!covered || !press) return;
     press.isCause = true;
-    const by = nameOf({ ...covered.blocker!, label: undefined });
+    const by = press.on;
     const target = nameOf(covered.target!);
     return [...lines, { kind: 'covered', target, by, isCause: true }];
   },
@@ -117,24 +123,21 @@ const findCause: Record<
   race(lines, { adapterTraces, startedAt }) {
     const answers = lines.filter(line => line.kind === 'answer');
     const [second, first] = answers.slice(-2);
-    if (!first || !second || first.sentAt > second.sentAt) return;
-    first.isCause = true;
-    // The second navigation replaced the first one, with its request.
     const { events } = adapterTraces!.lithent as LithentRecorderTrace;
+    // The second navigation replaced the first one, with its request.
+    const replaced = events
+      .filter(event => event.kind === 'navigation')
+      .findLast(({ result }) => result === 'replaced');
+    if (!first || !second || first.sentAt > second.sentAt || !replaced) return;
+    first.isCause = true;
     return [
       ...lines,
-      ...events.flatMap((event): Line[] =>
-        event.kind === 'navigation' && event.result === 'replaced'
-          ? [
-              {
-                at: event.at + event.ms! - Date.parse(startedAt!),
-                kind: 'calledOff',
-                sentAt: first.sentAt,
-                isCause: true,
-              },
-            ]
-          : []
-      ),
+      {
+        at: replaced.at + replaced.ms! - Date.parse(startedAt!),
+        kind: 'calledOff',
+        sentAt: first.sentAt,
+        isCause: true,
+      },
     ];
   },
 };

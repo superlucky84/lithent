@@ -580,15 +580,20 @@ describe('@lithent/router/axtape (#182)', () => {
     const [before] = times();
     expect(before).toBeLessThan(1000);
 
+    const early = conn.adapter.captureTurnTrace();
+
     // The tape began five seconds before the adapter connected.
     (window as unknown as Record<string, unknown>).__AXTAPE__ = {
       observer: { startTime: connectedAt - 5000 },
     };
-    // The trace of the call has the same record: it must not be moved twice.
+    // The trace of the call has the same redraw.
     const [inCall] = conn.getLatestTrace()!.renews;
     expect(inCall.t).toBeGreaterThan(before + 4900);
     expect(inCall.t).toBeLessThan(before + 5100);
     expect(times()).toEqual([inCall.t]);
+    // What was handed out stays as it was.
+    expect(early.recentRenews[0].t).toBe(before);
+    expect(early.lastTurnTrace!.renews[0].t).toBe(before);
 
     renew();
     expect(times()).toHaveLength(2);

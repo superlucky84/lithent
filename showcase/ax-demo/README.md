@@ -24,9 +24,12 @@ git clone --depth 1 https://github.com/superlucky84/lithent.git
 cp -r lithent/showcase/ax-demo/app leaf-and-cup
 cd leaf-and-cup
 npm install
-npx axtape connect claude --bridge-url http://127.0.0.1:5173   # or codex, cursor, antigravity
+npx axtape connect claude --bridge-url http://127.0.0.1:5173   # or cursor, or codex --project
 npm run dev -- --host 127.0.0.1
 ```
+
+`connect antigravity` works too, but it changes the settings of all your
+projects.
 
 1. Open <http://127.0.0.1:5173> in a window at least 1,280 px wide. On a
    narrower one, the buttons of axtape cover the tabs of the shop.
@@ -46,7 +49,8 @@ the teas are there. The tape is now in `reports/`, and this plays it again:
 npx axtape repro reports/report-1.json --url http://localhost:4173 --expect '#count=4 products'
 ```
 
-It prints `REPRODUCED` until the bug is fixed, then `FIXED`.
+It prints `REPRODUCED`. Fix the bug, run `npm run build` again, and it prints
+`FIXED`.
 
 ## Change it
 
@@ -58,5 +62,5 @@ pnpm --filter lithent-ax-demo page      # rewrites the page
 `e2e/ax-demo.spec.ts` checks in every pull request that each bug is there, that
 its fix removes it, and that a new hand-off still points at the cause.
 `pnpm --filter lithent-ax-demo measure --model <model>` runs a real AI and costs
-money. A change to `app/`, `fixes/`, `setups/`, `measure/` or `bugs.ts` parts the
-committed results from the code they were made with.
+money. A change to `app/`, `setups/`, `measure/` or `bugs.ts` parts the committed
+results from the code they were made with.
