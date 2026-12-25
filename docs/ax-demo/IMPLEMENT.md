@@ -389,19 +389,16 @@ Files:
 - `showcase/ax-demo/page/style.css` (modified)
 - `skills/lithent/reference/axtape.md` (modified)
 
-## Phase 9 — `lithent/live` 자가 수정 패널
+## Phase 9 — `lithent/live` 자가 수정 패널: 하지 않음
 
-Refs: RQ-4, RQ-6, DC-4
+Refs: RQ-4, DC-4, DC-8
 
-- 시작 조건: 둘째 PR 병합. 무엇을 보여 줄지 사용자와 정한다(TBD).
-- [ ] 정한 내용을 `DESIGN.md`에 적고 구현한다. 키와 인터넷 없이 돌아야 한다.
-- 기본 테스트: 두 코어에서 패널이 오류를 받고 고친 코드로 돌아온다.
-- 끝 조건: 셋째 PR. 이슈 #184는 이때 닫는다.
+- 2026-12-25에 사용자가 만들지 않기로 했다(DC-8).
 
 ## Current Handoff
 
-- **완료**: Phase 0–8, 설계 결정 DC-1–DC-7. 두 PR([#213](https://github.com/superlucky84/lithent/pull/213), [#214](https://github.com/superlucky84/lithent/pull/214))을 병합하고 npm에 발행했다(`RELEASING.md`). 앱은 발행한 버전을 쓴다. 페이지는 공개됐다.
-- **다음 순서**: Phase 9의 `lithent/live` 패널. 무엇을 보여 줄지 사용자와 먼저 정한다. 측정은 끝났고 더 하지 않는다(DC-7).
+- **완료**: Phase 0–8, 설계 결정 DC-1–DC-8. 두 PR([#213](https://github.com/superlucky84/lithent/pull/213), [#214](https://github.com/superlucky84/lithent/pull/214))을 병합하고 npm에 발행했다(`RELEASING.md`). 앱은 발행한 버전을 쓴다. 페이지는 공개됐다.
+- **다음 순서**: 없음. 이슈 #184를 닫았다(2026-12-25). 측정(DC-7)과 패널(DC-8)은 더 하지 않는다.
 - **막힌 것**: 없음.
 - **사용자가 확인할 것**: M-1. 실제 AI가 "Send to Agent"를 받아 고치는지 본다.
 - **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 것은 고치지 않았다.
