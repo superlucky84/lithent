@@ -359,17 +359,17 @@ Files:
 - `showcase/ax-demo/page/copy.ts` (modified)
 - `skills/lithent/reference/axtape.md` (modified)
 
-## Phase 8 — 통합 테스트와 마무리
+## Phase 8 — 통합 테스트와 마무리: done
 
 Refs: RQ-6, RQ-7, DC-4, M-1
 
-- [ ] 세 브라우저의 CI에서 전체 테스트가 통과한다.
+- [x] 세 브라우저의 CI에서 전체 테스트가 통과한다. PR과 `main` 모두 첫 시도에 통과했다.
 - [x] 구현 전체를 한 번에 리뷰한다. #183에서 사용자가 정한 방식이다. 심각한 지적은 없었고 나머지는 모두 고쳤다. 큰 것은 넷이다.
   - 페이지가 `scroll`의 원인을 잘못 설명했다. 배너가 목록을 민 것이 아니라, 돌아온 순간 이미 어긋나 있었고 브라우저가 그 자리를 지켰다.
   - 페이지가 네 버그 모두 테이프를 주고 잰 것처럼 읽혔다. 테이프는 `race`에만 있었고, 나머지에는 axtape의 도구만 있었다.
   - 어댑터의 시계 수정이 `window`가 없는 곳에서 오류를 냈다.
   - 라우터 README의 `connect` 명령에 개발 서버의 주소가 없어, 에이전트를 먼저 켜면 테이프가 닿지 않았다.
-- [ ] PR. 생성은 승인받았고(2026-12-24), 병합은 따로 승인받는다.
+- [x] PR [#214](https://github.com/superlucky84/lithent/pull/214). 사용자 승인을 받아 병합하고 `@lithent/router` 0.7.2를 발행했다(2026-12-25, `RELEASING.md`). 페이지는 <https://superlucky84.github.io/lithent/ax-demo/>에 있다.
 
 Files:
 
@@ -389,19 +389,17 @@ Files:
 - `showcase/ax-demo/page/style.css` (modified)
 - `skills/lithent/reference/axtape.md` (modified)
 
-## Phase 9 — `lithent/live` 자가 수정 패널
+## Phase 9 — `lithent/live` 자가 수정 패널: 하지 않음
 
-Refs: RQ-4, RQ-6, DC-4
+Refs: RQ-4, DC-4, DC-8
 
-- 시작 조건: 둘째 PR 병합. 무엇을 보여 줄지 사용자와 정한다(TBD).
-- [ ] 정한 내용을 `DESIGN.md`에 적고 구현한다. 키와 인터넷 없이 돌아야 한다.
-- 기본 테스트: 두 코어에서 패널이 오류를 받고 고친 코드로 돌아온다.
-- 끝 조건: 셋째 PR. 이슈 #184는 이때 닫는다.
+- 2026-12-25에 사용자가 만들지 않기로 했다(DC-8).
 
 ## Current Handoff
 
-- **완료**: Phase 0–7과 Phase 8의 리뷰, 설계 결정 DC-1–DC-7. 첫 PR([#213](https://github.com/superlucky84/lithent/pull/213))을 병합하고 다섯 패키지를 발행했다(2026-12-24, `RELEASING.md`). 앱은 발행한 버전을 쓴다.
-- **다음 순서**: 둘째 PR의 CI와 병합 승인. 병합한 뒤 `@lithent/router` 0.7.2를 발행한다(따로 승인). 그다음이 Phase 9의 패널이다. 측정은 끝났고 더 하지 않는다(DC-7).
+- **완료**: Phase 0–8, 설계 결정 DC-1–DC-8. 두 PR([#213](https://github.com/superlucky84/lithent/pull/213), [#214](https://github.com/superlucky84/lithent/pull/214))을 병합하고 npm에 발행했다(`RELEASING.md`). 앱은 발행한 버전을 쓴다. 페이지는 공개됐다.
+- **다음 순서**: 없음. 이슈 #184를 닫았다(2026-12-25). 측정(DC-7)과 패널(DC-8)은 더 하지 않는다.
 - **막힌 것**: 없음.
+- **사용자가 확인할 것**: M-1. 실제 AI가 "Send to Agent"를 받아 고치는지 본다.
 - **만들다 찾은 것**: 설계 1장의 표에서 `기록만`인 것은 고치지 않았다.
-- **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `0d7f135`에서 다시 시작).
+- **브랜치**: `claude/inspiring-mayer-aalttk` (`main` `ae3c9c2`에서 다시 시작).

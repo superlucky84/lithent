@@ -5,6 +5,7 @@ import { createServer, normalizePath, runnerImport } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite';
 import type { RouteObject } from './router';
 import type { RouteConfig, RouteConfigEntry } from './routes';
+import { joinPaths, normalizePathname } from './path';
 import { collectStaticPaths, prerenderRoutes } from './prerender';
 import type {
   PrerenderConfig,
@@ -13,6 +14,13 @@ import type {
   PrerenderResult,
   PrerenderRoutesOptions,
 } from './prerender';
+import {
+  PLUGIN,
+  isServerOnly,
+  routeFileMessage,
+  serverOnlyGuard,
+} from './server-only';
+import type { AppInfo } from './server-only';
 import { stripServerLoader } from './split-route';
 import {
   DEFAULT_TYPEGEN_DIR,
@@ -299,8 +307,20 @@ const lithentRouter = ({
   let code = '';
   let dependencies: string[] = []; // routes.ts and what it imports
   let routeFiles = new Map<string, string[]>(); // absolute file → route ids
+  let routeUrls = new Map<string, string[]>(); // absolute file → URL patterns
   /** The dev server in the browser: where route module updates apply. */
   let dev = false;
+  /** Whether the build wrote its files: `closeBundle` runs after a failed one too. */
+  let written = false;
+
+  const app = (): AppInfo => ({
+    root: config.root,
+    serverLoaders,
+    mode: dev ? 'dev' : config.command === 'build' ? 'build' : null,
+    routesModule: RESOLVED,
+    routeOf: file => routeUrls.get(file),
+  });
+  const guard = serverOnlyGuard(app);
 
   const routesFile = () => findFile(resolve(appDir, 'routes'));
   const rootFile = () => findFile(resolve(appDir, 'root'));
@@ -323,6 +343,7 @@ const lithentRouter = ({
       normalizePath(resolve(config.root, dependency))
     );
     routeFiles = new Map();
+    routeUrls = new Map();
     code = toCode();
     if (typegenOutDir) {
       generateRouteTypes({
@@ -333,28 +354,40 @@ const lithentRouter = ({
         outDir: typegenOutDir,
       });
     }
+    // After `code`: once the file is gone, the page reloads.
+    const wrong = [...routeFiles.keys()].filter(path =>
+      isServerOnly(path, config.root)
+    );
+    if (wrong.length) throw new Error(routeFileMessage(wrong, app()));
   };
 
   /** The route objects as code: every module behind `lazy: () => import()`. */
   const toCode = () => {
     const root = rootFile();
     if (!root) throw new Error(`@lithent/router: no root file in ${appDir}.`);
-    const lazyOf = (absolute: string, id: string) => {
+    const lazyOf = (absolute: string, id: string, url?: string) => {
       const file = normalizePath(absolute);
       routeFiles.set(file, [...(routeFiles.get(file) || []), id]);
+      const urls = routeUrls.get(file) || [];
+      routeUrls.set(file, url ? [...urls, url] : urls);
       return `lazy: () => import(${JSON.stringify(normalizePath(absolute))})`;
     };
-    const write = (list: RouteConfigEntry[]): string =>
+    const write = (list: RouteConfigEntry[], parent = '/'): string =>
       `[${list
         .map(entry => {
+          const url = normalizePathname(joinPaths([parent, entry.path || '']));
           const id = entry.id || routeId(normalizePath(entry.file));
           const fields = [
             `id: ${JSON.stringify(id)}`,
             entry.path != null && `path: ${JSON.stringify(entry.path)}`,
             entry.index && 'index: true',
             entry.caseSensitive && 'caseSensitive: true',
-            lazyOf(resolve(appDir, entry.file), id),
-            entry.children && `children: ${write(entry.children)}`,
+            lazyOf(
+              resolve(appDir, entry.file),
+              id,
+              entry.index || entry.path ? url : undefined
+            ),
+            entry.children && `children: ${write(entry.children, url)}`,
           ].filter(Boolean);
           return `{ ${fields.join(', ')} }`;
         })
@@ -405,7 +438,7 @@ const lithentRouter = ({
     }));
 
   return {
-    name: 'lithent-router',
+    name: PLUGIN,
     // The router and `lithent/*` subpaths (`lithent/ssr`, `lithent/helper`,
     // `lithent/test`, …) follow the app's `lithent` alias in Vite SSR and
     // Vitest too: left external, installed subpaths resolve `'lithent'` to the
@@ -414,6 +447,7 @@ const lithentRouter = ({
       ({
         ssr: { noExternal: ['@lithent/router', 'lithent'] },
         test: { server: { deps: { inline: ['@lithent/router', 'lithent'] } } },
+        worker: { plugins: () => [serverOnlyGuard(app, true)] },
       }) as UserConfig,
     configResolved(resolved) {
       config = resolved;
@@ -444,6 +478,7 @@ const lithentRouter = ({
       },
     },
     async buildStart() {
+      written = false;
       await loadRoutes();
       dependencies.forEach(file => this.addWatchFile(file));
     },
@@ -468,7 +503,10 @@ const lithentRouter = ({
       return undefined;
     },
     transform(source, id, options) {
-      if (!serverLoaders || options?.ssr) return null;
+      if (options?.ssr) return null;
+      const empty = guard.transform.call(this, source, id, options);
+      if (empty) return empty;
+      if (!serverLoaders) return null;
       const cleanId = normalizePath(id.split('?')[0]);
       if (!routeFiles.has(cleanId)) return null;
       const result = stripServerLoader(
@@ -490,6 +528,11 @@ const lithentRouter = ({
         return null;
       }
       return { code: result.code, map: null };
+    },
+    onLog: guard.onLog,
+    buildEnd: guard.buildEnd,
+    writeBundle() {
+      written = true;
     },
     handleHotUpdate({ file, server }) {
       if (!serverLoaders || !dev) return;
@@ -607,7 +650,8 @@ const lithentRouter = ({
       });
     },
     async closeBundle() {
-      if (!prerender || config.build.ssr || config.command !== 'build') return;
+      if (!prerender || !written || config.build.ssr) return;
+      if (config.command !== 'build') return;
       const opts: PrerenderOptions =
         typeof prerender === 'object' && !Array.isArray(prerender)
           ? prerender

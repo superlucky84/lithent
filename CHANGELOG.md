@@ -1,5 +1,35 @@
 # Release notes
 
+## 2026-12-25
+
+### @lithent/router 0.8.0
+
+- **Server-only files.** Put `.server` before the extension of a file that must
+  stay on the server (`tasks.server.ts`), or put it in a folder named
+  `.server`, as in React Router. When browser code imports one, the dev server
+  shows an error and the build fails, with the way from the route to the file.
+  Until now such data went into the browser file without a word (#188).
+  - **Upgrading:** an app whose browser code already imports a file with such a
+    name stops building. That includes a file that has code for the loader and
+    code for the page, and an `index.ts` that re-exports both, even where the
+    build used to drop the server half. Split such a file in two.
+  - A route file cannot have the name, because the browser gets every route
+    file. For the URL `/reports/server`, name it `reports.[server].tsx`.
+  - For types write `import type`. Workers are checked too.
+  - Not checked: packages in `node_modules`, stylesheets and pictures, files read
+    with `?raw` or `?url`, and tests under Vitest.
+- When browser code imports a Node module such as `node:fs`, the warning of the
+  build shows the way from the route to the import. It stays a warning.
+- With `prerender`, a build that fails no longer writes pages.
+
+### @lithent/lithent-vite 0.6.2
+
+- The `onwarn` of an app's own Vite config runs again. The plugin set one too,
+  and it replaced the app's.
+- A production build no longer reports `deferRender` and `notifyStoreWrite` as
+  imports that are always undefined. The router and `lithent/helper` ask for
+  them only in case the app uses `lithent-concurrent`.
+
 ## 2026-12-24
 
 ### @lithent/router 0.7.2

@@ -1,5 +1,14 @@
 # 릴리스 절차
 
+## @lithent/router 0.8.0 / @lithent/lithent-vite 0.6.2 릴리스
+
+서버 전용 파일이 브라우저로 가는 것을 막고(#188), 앱이 설정한 `onwarn`을 되살려 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)에 있다.
+
+- **`@lithent/router` 0.7.2 → 0.8.0**: `.server` 이름의 파일을 브라우저 코드에서 쓰고 있던 앱과, 라우트 파일에 그 이름을 쓴 앱은 빌드가 멈추므로 minor를 올린다. 바뀐 것은 Vite 플러그인(`./vite`)뿐이라 브라우저로 가는 코드는 그대로다. `peerDependencies`도 그대로다.
+- **`@lithent/lithent-vite` 0.6.1 → 0.6.2**: 빌드 경고만 달라진다.
+- **템플릿**: `^0.7.0`은 0.8.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `basic`, `express`, `agent-app`의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다. `agent-app`의 데이터 파일 이름은 이미 `tasks.server.ts`로 바꿨고, 0.7.x에서도 그대로 동작한다.
+- **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에 더한 규칙은 다음 `lithent` 발행에 함께 나간다.
+
 ## @lithent/router 0.7.2 릴리스
 
 AI에게 넘기는 테이프에서 다시 그리기의 시각이 다른 사건과 어긋나던 것(#184)을 고쳐 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24)에 있다.
@@ -7,6 +16,10 @@ AI에게 넘기는 테이프에서 다시 그리기의 시각이 다른 사건�
 - **범위**: `@lithent/router` 0.7.1 → 0.7.2만 발행한다. 공개 API와 `peerDependencies`는 그대로라 patch다. 개발용 하위 경로 `./axtape`만 바뀌어 운영 번들은 그대로다.
 - **`@axtape/core`**: 시작 시각은 지금까지 발행된 모든 버전(0.1.0–0.5.0)의 `__AXTAPE__.observer.startTime`에 있어, axtape를 함께 올리지 않아도 된다.
 - **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에서 고친 내용은 다음 `lithent` 발행에 함께 나간다.
+
+**발행 기록 (2026-12-25)**: PR [#214](https://github.com/superlucky84/lithent/pull/214)을 merge commit `ae3c9c2`로 병합하고 push Validate run [51694273474](https://github.com/superlucky84/lithent/actions/runs/51694273474)과 Deploy docs run [51694273422](https://github.com/superlucky84/lithent/actions/runs/51694273422) 통과 뒤, `main`에서 수동 실행한 Validate run [51696580539](https://github.com/superlucky84/lithent/actions/runs/51696580539)이 첫 시도에 `@lithent/router@0.7.2`를 발행했다.
+
+- **발행 확인**: npm `latest`는 0.7.2이고 SLSA v1 provenance가 있다. 태그는 `ae3c9c2`를 가리킨다. 저장소 밖에 복사한 데모 앱에 npm 패키지를 설치해 `scroll` 버그를 버전마다 세 번 기록했다. 0.7.2는 매번 응답 다음에 다시 그리기가 오고, 0.7.1은 매번 앞섰다. `window`가 없는 Node에서도 ESM·CJS 모두 동작한다.
 
 ## lithent 1.30.1 / lithent-concurrent 0.3.3 / @lithent/hmr-parser 0.3.1 / @lithent/lithent-vite 0.6.1 / @lithent/router 0.7.1 릴리스
 

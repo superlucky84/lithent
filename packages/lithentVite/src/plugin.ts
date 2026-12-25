@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Plugin, PluginOption, ResolvedConfig } from 'vite';
 import lithentTemplateVite from '@lithent/lithent-template-vite';
 import type { LithentTemplateViteOptions } from '@lithent/lithent-template-vite';
@@ -54,6 +56,27 @@ export interface LithentHmrApi {
 
 export const DEFAULT_BOUNDARY_MARKER = '/* lithent:hmr-boundary */';
 
+/**
+ * Functions that only `lithent-concurrent` exports. `@lithent/router` and
+ * `lithent/helper` call them when the app's core has them, so on the base
+ * core the bundler reports each as an import that is always undefined.
+ */
+const CONCURRENT_ONLY = /`(?:deferRender|notifyStoreWrite)`/;
+
+/** An installed package, or one of lithent's own that a workspace links. */
+const isPackageFile = (id: string) => {
+  const file = id.split('?')[0].replace(/\\/g, '/');
+  if (file.includes('/node_modules/')) return true;
+  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
+    const path = join(dir, 'package.json');
+    const { name } = existsSync(path)
+      ? JSON.parse(readFileSync(path, 'utf8'))
+      : {};
+    if (name) return /^(?:@lithent\/|lithent(?:-|$))/.test(name);
+  }
+  return false;
+};
+
 const toRegExpArray = (value: RegExp | RegExp[] | undefined): RegExp[] => {
   if (!value) {
     return [/\.([cm]?[tj]sx?|mdx)$/];
@@ -109,43 +132,6 @@ export const lithentVitePlugin = (
     name: 'lithent:hmr-boundary',
     config() {
       const shared = {
-        build: {
-          rolldownOptions: {
-            onwarn(
-              warning: {
-                code?: string;
-                message: string;
-                pos?: number;
-              },
-              warn: (warning: {
-                code?: string;
-                message: string;
-                pos?: number;
-              }) => void
-            ) {
-              // Silence Rollup's module-level directive warnings re:"use client".
-              // They're likely to come from `node_modules` and won't be actionable.
-              if (
-                warning.code === 'MODULE_LEVEL_DIRECTIVE' &&
-                warning.message.includes('use client')
-              ) {
-                return;
-              }
-              // ESBuild seemingly doesn't include mappings for directives, causing
-              // Rollup to emit warnings about missing source locations. This too is
-              // likely to come from `node_modules` and won't be actionable.
-              // evanw/esbuild#3548
-              if (
-                warning.code === 'SOURCEMAP_ERROR' &&
-                warning.message.includes('resolve original location') &&
-                warning.pos === 0
-              ) {
-                return;
-              }
-              warn(warning);
-            },
-          },
-        },
         optimizeDeps: {
           include: sharedOptimizeDeps.include,
         },
@@ -170,6 +156,35 @@ export const lithentVitePlugin = (
         .filter((api): api is LithentHmrApi => !!api);
       devToolsEnabled =
         devToolsEnabled ?? (!config.isProduction || options.devtoolsInProd);
+    },
+    // Reports nobody can act on. A hook, not the `onwarn` option: an option set
+    // here would replace the one in the app's own config.
+    onLog(_level, log) {
+      // Module-level directives ("use client") of packages.
+      if (
+        log.code === 'MODULE_LEVEL_DIRECTIVE' &&
+        log.message.includes('use client')
+      ) {
+        return false;
+      }
+      // Missing source locations of directives (evanw/esbuild#3548).
+      if (
+        log.code === 'SOURCEMAP_ERROR' &&
+        log.message.includes('resolve original location') &&
+        log.pos === 0
+      ) {
+        return false;
+      }
+      // Not for the app's own files and the packages of its workspace: there the
+      // same report is a mistake.
+      if (
+        log.code === 'IMPORT_IS_UNDEFINED' &&
+        CONCURRENT_ONLY.test(log.message) &&
+        isPackageFile(log.id || '')
+      ) {
+        return false;
+      }
+      return undefined;
     },
     async transform(code, id, transformOptions) {
       // Skip transform in production unless devtoolsInProd is enabled

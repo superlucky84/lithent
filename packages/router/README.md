@@ -199,6 +199,44 @@ With `serverLoaders: true` (opt-in; defaults to `false` for 0.1.0 compatibility)
   optional `clientLoader.hydrate = true`) and
   `clientAction({ params, request, serverAction })` for browser-side logic.
 
+### Server-only files
+
+Put `.server` before the extension of a file that must stay on the server
+(`src/data/tasks.server.ts`), or put it in a folder named `.server`. The names
+are React Router's, for code and JSON files. Loaders, actions, middleware and headers may import such a
+file. When browser code imports one, the dev server shows an error and the
+build fails, with the way from the route to the file:
+
+```
+Server-only module in browser code: src/data/tasks.server.ts
+
+  src/routes/tasks.$id.tsx  (/tasks/:id)
+  -> src/label.ts
+  -> src/data/tasks.server.ts
+```
+
+The check is part of `lithentRouter()` and covers workers too. Without
+`serverLoaders: true` the loaders run in the browser as well, so they cannot
+import these files either.
+
+- **Types**: write `import type { Task } from '../data/tasks.server'`. With
+  TypeScript's `verbatimModuleSyntax`, `import { type Task }` keeps the import,
+  and the check stops at it.
+- **Mixed files**: a file with a function for the loader and one for the page
+  stops too when it imports a server-only file, even if a build would drop the
+  unused half: the dev server sends all of it. Split it in two. The same goes
+  for an `index.ts` that re-exports both.
+- **Route files** cannot have such a name, as in React Router, because the
+  browser gets every route file. Keep data files out of `src/routes`. For the
+  URL `/reports/server`, name the file `reports.[server].tsx`.
+- **Not checked**: packages in `node_modules` (a linked workspace package is),
+  stylesheets and pictures, files read with `?raw` or `?url`, and tests under
+  Vitest.
+
+A build also names the route when browser code imports a Node module such as
+`node:fs`. That stays a warning, because code that never calls it in the browser
+works.
+
 ### Initial loading UI
 
 Export `HydrateFallback` from a route module or set it on a route object.
@@ -227,7 +265,7 @@ mounting keep their existing HTML until the data is ready.
 Use a route module without a default component for a download or API. Register
 it like any other route in `routes.ts` or use `flatRoutes()`. Enable
 `serverLoaders: true` for server-only code. In this mode, use named re-exports
-such as `export { loader } from './report.server'`. Explicit namespaces such as
+such as `export { loader } from '../data/report.server'`. Explicit namespaces such as
 `export * as helpers from './helpers'` expose the entire namespace to the
 client unless its exported name is server-only. The client build rejects bare
 `export *` in route modules because it cannot identify server-only exports.

@@ -443,5 +443,21 @@ export default [
       )
     );
     expect(firstData.loaderData.post).toEqual({ slug: 'first' });
+
+    // 3. A build that fails leaves the pages of the last one alone.
+    write('src/main.ts', `import './note.server';`);
+    write('src/note.server.ts', `export const note = 'server';`);
+    await expect(
+      build({
+        root: dir,
+        configFile: false,
+        logLevel: 'silent',
+        oxc,
+        resolve: { alias },
+        build: { outDir: 'dist-failed' },
+        plugins: [lithentRouter({ typegen: false, prerender: true })],
+      })
+    ).rejects.toThrow('Server-only module in browser code: src/note.server.ts');
+    expect(existsSync(join(dir, 'dist-failed'))).toBe(false);
   }, 30_000);
 });
