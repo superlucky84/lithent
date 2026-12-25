@@ -695,20 +695,27 @@ describe('describeRoutes, routes.ts', () => {
   });
 
   it('goes on when a router besides routes.ts cannot be read', async () => {
-    const ask = framework({
-      'src/routes.ts': `export default [${route('a', 'a.tsx')}];`,
-      'src/a.tsx': PAGE,
-      'test/render.ts': `import { createMemoryRouter } from '@lithent/router';
-        createMemoryRouter(all());
-        createMemoryRouter([{ path: '/b' }, one()]);`,
-    });
-    const report = await ask('/a');
-    expect(report.routers).toHaveLength(1);
-    expect(report.gaps).toEqual([
-      'test/render.ts:2 `all()` is not written out in the code',
-      'test/render.ts:3 `one()` is not written out in the code',
-    ]);
-    expect((await ask('/b')).routers).toEqual([]);
+    for (const page of [
+      '',
+      '<script type="module" src="/render.ts"></script>',
+    ]) {
+      const ask = framework({
+        // Also when the app loads it: `routes.ts` is read as a whole.
+        'index.html': page,
+        'src/routes.ts': `export default [${route('a', 'a.tsx')}];`,
+        'src/a.tsx': PAGE,
+        'render.ts': `import { createMemoryRouter } from '@lithent/router';
+          createMemoryRouter(all());
+          createMemoryRouter([{ path: '/b' }, one()]);`,
+      });
+      const report = await ask('/a');
+      expect(report.routers).toHaveLength(1);
+      expect(report.gaps).toEqual([
+        'render.ts:2 `all()` is not written out in the code',
+        'render.ts:3 `one()` is not written out in the code',
+      ]);
+      expect((await ask('/b')).routers).toEqual([]);
+    }
   });
 
   it('says what it could not follow, with the line', async () => {

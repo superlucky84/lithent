@@ -27,6 +27,7 @@ describe('stops where the routes are changed', () => {
     'routes[0].index ||= true;',
     'delete routes[0].loader;',
     '[routes[0].path] = names;',
+    '[routes[0].path = "/"] = names;',
     '({ path: routes[0].path } = other);',
     '({ path: routes[0].path = "/" } = other);',
     'for (routes[0].path of names) go();',
@@ -83,13 +84,24 @@ describe('stops where the routes are changed', () => {
     `Array.of(routes)[0].push({});`,
     `const groups = {}; for (const route of routes) groups[route.id].push(route); groups.a[0].path = '/b';`,
     `const app = {}; Object.assign(app, { routes }); app.routes.push({});`,
+    '[routes].filter(Boolean)[0].push({});',
+    '[routes].flat()[0].path = "/b";',
+    '[[routes]].flat()[0].push({});',
+    'const list = [...rows, routes]; list[2].push({});',
+    'const by = { [key]: routes }; by.main.push({});',
+    'const by = { main: routes }; by[key].push({});',
+    'const by = { main: routes }; const { [key]: list } = by; list.push({});',
+    'routes.reduce((one, two) => { one.path = ""; return two; });',
     // Functions.
     `const add = list => { list.push({}); }; add(routes);`,
     'add(routes); function add(list) { list.push({}); }',
     'add(1, routes[0]); function add(n, { children }) { children.push({}); }',
     'add(...routes); function add(one, two) { two.path = "/b"; }',
     'add(1, routes); function add(...all) { all[1].push({}); }',
+    'const add = (list, ...more) => list.push({}); add(routes, 1);',
     'function add(list = routes) { list.push({}); }',
+    '(() => routes)().push({});',
+    'go().then(() => routes).then(list => list.push({}));',
     '(list => list.push({}))(routes);',
     'const all = () => routes; all().push({});',
     'function all() { return routes; } all().push({});',
@@ -134,6 +146,14 @@ describe('stops where the routes are changed', () => {
       `import * as router from './router'; router.all()[0].children = [];`,
       'const own = () => routes; export { own as all };'
     );
+    // An array that is an export of its own.
+    await expect(
+      app({
+        'src/routes.ts': `export default [{ path: '/' }];`,
+        'src/router.ts': `${ROUTER}import routes from './routes'; createBrowserRouter(routes);`,
+        'src/other.ts': `import list from './routes';\nlist.push({});`,
+      })()
+    ).rejects.toThrow('is changed at src/other.ts:2.');
   });
 });
 
@@ -183,6 +203,18 @@ describe('answers when the routes are only read', () => {
     `const menu = routes.map(route => ({ route, title: 'a' })); menu.push({}); for (const { title } of menu) register(title, menu[0].title);`,
     `const flat = list => list.flatMap(r => [r, ...flat(r.children || [])]); register(flat(routes).length);`,
     `let all = []; for (const route of routes) all = [...all, route]; all.push({});`,
+    'const all = routes.reduce((all, { path }) => { all.push(path); return all; }, []);',
+    'rows.forEach(() => routes); routes.some(route => route);',
+    'let current; current = routes[0]; if (!routes[0]) go();',
+    'console.log(`${routes}`, { first: routes[0] });',
+    'for (const child of routes[0].children) console.log(child);',
+    'const all = () => routes; if (all) go(typeof all); export { all };',
+    // Something beside them in the same list or object.
+    'const sets = [{ routes, seen: [] }].filter(Boolean); sets[0].seen.push(1);',
+    'const sets = [[{ routes, seen: [] }]].flat(); sets[0].seen.push(1);',
+    'const [, rows] = [routes, []]; rows.push(1);',
+    'const box = { rows: [] }; box.routes = routes; box.rows.push(1);',
+    'const box = Object.assign({ routes, rows: [] }, more); box.rows.push(1);',
     // What the answer does not tell.
     `routes[0].title = 'Home'; routes[0].handle.title = 'Home';`,
     'for (const route of routes) { route.id = "a"; }',
@@ -211,6 +243,17 @@ describe('answers when the routes are only read', () => {
       files: [{ provides: ['Component', 'loader'] }],
       children: [{ path: '/a' }],
     });
+  });
+
+  it('beside another export', async () => {
+    const report = await ask(
+      `export const rows = []; export const count = rows => rows.length;
+      count(routes);`,
+      `import * as router from './router'; import { rows, count } from './router';
+      rows.push(1); router.rows.push(1); router.count.calls = 1;`
+    );
+    expect(report.gaps).toBeUndefined();
+    expect(report.routers).toHaveLength(1);
   });
 
   it('gives them to a component', async () => {

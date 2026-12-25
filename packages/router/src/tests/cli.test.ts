@@ -1,10 +1,13 @@
 // The `lithent-router` command (docs/ax-dx DC-4, #188), as the app runs it.
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { runCli } from '../vite';
+
+// A test starts the command up to five times: longer on a busy computer.
+vi.setConfig({ testTimeout: 60_000 });
 
 const BIN = resolve(__dirname, '../../bin/lithent-router.mjs');
 const PLUGIN = resolve(__dirname, '../../dist/vite.mjs');
