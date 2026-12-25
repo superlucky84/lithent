@@ -78,6 +78,8 @@ const routerTypical = (file, extra = '') => {
     bundle: true,
     format: 'esm',
     external: ['lithent', 'lithent/*'],
+    // As in a production build: without it the development code counts too.
+    define: { 'process.env.NODE_ENV': '"production"' },
     write: false,
     logLevel: 'error',
   });

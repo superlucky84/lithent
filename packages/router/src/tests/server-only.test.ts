@@ -470,6 +470,20 @@ describe('a Node module in browser code', () => {
     expect(report).not.toContain('If this file is only for the server');
   });
 
+  it('asks to move the code out when the file is a route', async () => {
+    const { warnings } = await buildApp(
+      project({
+        'src/routes/task.ts': `import { readFileSync } from 'node:fs'; export default () => readFileSync('a');`,
+      })
+    );
+    const report = warnings.find(text => text.includes('externalized'));
+
+    expect(report).toContain(
+      'The browser gets this route file. Move the code that needs "node:fs" to a file with ".server" before its extension, and call it from the loader, the action or the middleware: the build then stops when browser code imports it.'
+    );
+    expect(report).not.toContain('If this file is only for the server');
+  });
+
   it('is reported to the environment that has it', async () => {
     const root = project({
       'src/routes/task.ts': `import { readFileSync } from 'node:fs'; export default () => readFileSync('a');`,

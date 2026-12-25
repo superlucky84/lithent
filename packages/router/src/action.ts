@@ -2,6 +2,7 @@ import { ErrorResponse, notFound } from './errors';
 import { createLocation } from './history';
 import { createPath, resolvePath } from './path';
 import { stripActionBasename } from './context';
+import { reportFailure, reportNoHandler, routeName } from './report';
 import { RouterContextProvider } from './route-context';
 import {
   DATA_PARAM,
@@ -64,6 +65,21 @@ export const methodNotAllowed = (method: string, target: string) =>
     new Error(`No route action handles ${method} "${target}"`),
     true
   );
+
+/**
+ * The route on the screen that shows an error of a submission or a fetcher
+ * whose target matched `matches`.
+ */
+export const errorBoundaryId = (
+  router: Router,
+  matches: DataRouteMatch[] | null | undefined,
+  index: number
+) => {
+  const id = matches?.[index].route.id;
+  const current = router.state.matches;
+  const at = current.findIndex(m => m.route.id === id);
+  return current[boundaryIndex(current, Math.max(at, 0))].route.id;
+};
 
 const isTag = (el: unknown, tags: string[]): el is HTMLElement =>
   !!el &&
@@ -299,38 +315,34 @@ export const submit = async (
     false
   );
 
-  const errorBoundaryId = (
-    targetMatches: DataRouteMatch[],
-    targetIndex: number
-  ) => {
-    const targetId = targetMatches[targetIndex]?.route.id;
-    const current = router.state.matches;
-    const inCurrent = current.findIndex(m => m.route.id === targetId);
-    if (inCurrent !== -1) {
-      return current[boundaryIndex(current, inCurrent)].route.id;
+  const fail = (error: unknown, index = 0) => {
+    try {
+      if (process.env.NODE_ENV === 'development') {
+        if (matches) {
+          const request = `${formMethod} ${formAction}`;
+          reportFailure(
+            request,
+            `${request} failed in ${routeName(matches, index)}.`,
+            error
+          );
+        }
+      }
+    } catch {
+      // No build-time environment.
     }
-    return current.length
-      ? current[boundaryIndex(current, 0)].route.id
-      : targetMatches[boundaryIndex(targetMatches, targetIndex)].route.id;
-  };
-
-  const matches = match(targetLocation);
-  if (!matches) {
     clearController(own);
-    const current = router.state.matches;
-    const bId = current.length
-      ? current[boundaryIndex(current, 0)].route.id
-      : '__root__';
     emit(
       {
-        errors: { [bId]: notFound(targetLocation.pathname) },
+        errors: { [errorBoundaryId(router, matches, index)]: error },
         actionData: null,
         navigation: IDLE,
       },
       true
     );
-    return;
-  }
+  };
+
+  const matches = match(targetLocation);
+  if (!matches) return fail(notFound(targetLocation.pathname));
 
   if (matches.some(m => m.route.lazy)) {
     const lazyOutcomes = await Promise.all(
@@ -339,20 +351,7 @@ export const submit = async (
     if (own.signal.aborted) return;
     const errIdx = lazyOutcomes.findIndex(o => 'error' in o);
     if (errIdx !== -1) {
-      clearController(own);
-      emit(
-        {
-          errors: {
-            [errorBoundaryId(matches, errIdx)]: (
-              lazyOutcomes[errIdx] as { error: unknown }
-            ).error,
-          },
-          actionData: null,
-          navigation: IDLE,
-        },
-        true
-      );
-      return;
+      return fail((lazyOutcomes[errIdx] as { error: unknown }).error, errIdx);
     }
   }
 
@@ -362,21 +361,19 @@ export const submit = async (
     hasAnyAction
   );
   if (!targetMatch) {
-    clearController(own);
-    emit(
-      {
-        errors: {
-          [errorBoundaryId(matches, matches.length - 1)]: methodNotAllowed(
-            formMethod,
-            formAction
-          ),
-        },
-        actionData: null,
-        navigation: IDLE,
-      },
-      true
-    );
-    return;
+    try {
+      if (process.env.NODE_ENV === 'development') {
+        reportNoHandler(
+          'action',
+          `${formMethod} ${formAction}`,
+          targetLocation.search,
+          matches
+        );
+      }
+    } catch {
+      // No build-time environment.
+    }
+    return fail(methodNotAllowed(formMethod, formAction), matches.length - 1);
   }
 
   const targetUrl = history.origin + createPath(targetLocation);
@@ -454,39 +451,14 @@ export const submit = async (
 
   if (own.signal.aborted) return;
 
-  if ('error' in mwResult) {
-    clearController(own);
-    emit(
-      {
-        errors: {
-          [errorBoundaryId(matches, mwResult.index)]: mwResult.error,
-        },
-        actionData: null,
-        navigation: IDLE,
-      },
-      true
-    );
-    return;
-  }
+  if ('error' in mwResult) return fail(mwResult.error, mwResult.index);
 
   if ('redirect' in mwResult) {
     outcome = { redirect: mwResult.redirect };
   }
 
   if ('error' in outcome) {
-    clearController(own);
-    emit(
-      {
-        errors: {
-          [errorBoundaryId(matches, matches.indexOf(targetMatch))]:
-            outcome.error,
-        },
-        actionData: null,
-        navigation: IDLE,
-      },
-      true
-    );
-    return;
+    return fail(outcome.error, matches.indexOf(targetMatch));
   }
 
   // Mutation succeeded (value or redirect): clear cached loaders & abort preloads.

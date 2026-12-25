@@ -8,6 +8,7 @@ import {
 } from 'lithent';
 import type { CompKey, MiddleStateWDom } from 'lithent';
 import {
+  errorBoundaryId,
   extractSubmission,
   findActionMatch,
   hasAnyAction,
@@ -27,11 +28,16 @@ import { ErrorResponse, notFound } from './errors';
 import { createLocation } from './history';
 import type { Location } from './history';
 import { createPath, resolvePath } from './path';
+import {
+  reportFailure,
+  reportLateHook,
+  reportNoHandler,
+  routeName,
+} from './report';
 import { RouterContextProvider } from './route-context';
 import {
   DATA_PARAM,
   appPathname,
-  boundaryIndex,
   loadLazy,
   parseRawSearch,
   readDataPayload,
@@ -206,20 +212,38 @@ export const watchFetchers = (
 const hasAnyLoader = (r: DataRoute) =>
   !!(r.loader || r.clientLoader || r.hasServerLoader);
 
-const errorBoundaryIdFor = (
+/** Ends a load or a submission with an error, which the page shows. */
+const failFetcher = (
   router: Router,
-  targetMatches: DataRouteMatch[],
-  targetIndex: number
+  store: FetcherStore,
+  rec: FetcherRecord,
+  own: FetcherRun,
+  error: unknown,
+  matches?: DataRouteMatch[] | null,
+  index = 0
 ) => {
-  const targetId = targetMatches[targetIndex]?.route.id;
-  const current = router.state.matches;
-  const inCurrent = current.findIndex(m => m.route.id === targetId);
-  if (inCurrent !== -1) {
-    return current[boundaryIndex(current, inCurrent)].route.id;
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      if (matches) {
+        const { formMethod = 'GET' } = rec.snapshot;
+        const { pathname, search } = rec.target!;
+        const request = `A fetcher's ${formMethod} ${pathname}${search}`;
+        reportFailure(
+          request,
+          `${request} failed in ${routeName(matches, index)}.`,
+          error
+        );
+      }
+    }
+  } catch {
+    // No build-time environment.
   }
-  return current.length
-    ? current[boundaryIndex(current, 0)].route.id
-    : targetMatches[boundaryIndex(targetMatches, targetIndex)].route.id;
+  clearFetcherOp(rec, own);
+  own.outcome = 'error';
+  setRecordSnapshot(store, rec, idleSnapshot(rec.key, rec.snapshot.data));
+  routerInternals
+    .get(router)!
+    .e({ errors: { [errorBoundaryId(router, matches, index)]: error } }, true);
 };
 
 const beginFetcherOp = (rec: FetcherRecord): FetcherRun => {
@@ -319,13 +343,7 @@ const runFetcherLoad = async (
   }
   if (store.disposed) return;
 
-  const {
-    h: history,
-    f: fetchOption,
-    m: match,
-    r: resolveTarget,
-    e: emit,
-  } = internal;
+  const { h: history, f: fetchOption, m: match, r: resolveTarget } = internal;
   const rec = ensureRecord(store, key);
   const own = beginFetcherOp(rec);
 
@@ -341,22 +359,11 @@ const runFetcherLoad = async (
     ...(submission ? { ...submission, formAction } : null),
   });
 
-  const emitError = (error: unknown, bId: string) => {
-    clearFetcherOp(rec, own);
-    own.outcome = 'error';
-    setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
-    emit({ errors: { [bId]: error } }, true);
-  };
+  const fail = (error: unknown, index?: number) =>
+    failFetcher(router, store, rec, own, error, matches, index);
 
   const matches = match(targetLocation);
-  if (!matches) {
-    const current = router.state.matches;
-    const bId = current.length
-      ? current[boundaryIndex(current, 0)].route.id
-      : '__root__';
-    emitError(notFound(targetLocation.pathname), bId);
-    return;
-  }
+  if (!matches) return fail(notFound(targetLocation.pathname));
 
   if (matches.some(m => m.route.lazy)) {
     const lazyOutcomes = await Promise.all(
@@ -365,11 +372,7 @@ const runFetcherLoad = async (
     if (own.signal.aborted || store.disposed) return;
     const errIdx = lazyOutcomes.findIndex(o => 'error' in o);
     if (errIdx !== -1) {
-      emitError(
-        (lazyOutcomes[errIdx] as { error: unknown }).error,
-        errorBoundaryIdFor(router, matches, errIdx)
-      );
-      return;
+      return fail((lazyOutcomes[errIdx] as { error: unknown }).error, errIdx);
     }
   }
 
@@ -379,16 +382,27 @@ const runFetcherLoad = async (
     hasAnyLoader
   );
   if (!targetMatch) {
-    emitError(
+    try {
+      if (process.env.NODE_ENV === 'development') {
+        reportNoHandler(
+          'loader',
+          `GET ${formAction}`,
+          targetLocation.search,
+          matches
+        );
+      }
+    } catch {
+      // No build-time environment.
+    }
+    return fail(
       new ErrorResponse(
         400,
         'Bad Request',
         new Error(`No route loader handles GET "${formAction}"`),
         true
       ),
-      errorBoundaryIdFor(router, matches, matches.length - 1)
+      matches.length - 1
     );
-    return;
   }
 
   const targetIndex = matches.indexOf(targetMatch);
@@ -403,13 +417,7 @@ const runFetcherLoad = async (
       )
     );
     if (own.signal.aborted || store.disposed) return;
-    if ('error' in searchOutcome) {
-      emitError(
-        searchOutcome.error,
-        errorBoundaryIdFor(router, matches, targetIndex)
-      );
-      return;
-    }
+    if ('error' in searchOutcome) return fail(searchOutcome.error, targetIndex);
     if ('value' in searchOutcome) search = searchOutcome.value;
   }
 
@@ -477,22 +485,13 @@ const runFetcherLoad = async (
 
   if (own.signal.aborted || store.disposed) return;
 
-  if ('error' in mwResult) {
-    emitError(
-      mwResult.error,
-      errorBoundaryIdFor(router, matches, mwResult.index)
-    );
-    return;
-  }
+  if ('error' in mwResult) return fail(mwResult.error, mwResult.index);
 
   if ('redirect' in mwResult) {
     outcome = { redirect: mwResult.redirect };
   }
 
-  if ('error' in outcome) {
-    emitError(outcome.error, errorBoundaryIdFor(router, matches, targetIndex));
-    return;
-  }
+  if ('error' in outcome) return fail(outcome.error, targetIndex);
 
   if ('redirect' in outcome) {
     return handleFetcherRedirect(
@@ -528,7 +527,6 @@ const runFetcherSubmit = async (
     f: fetchOption,
     m: match,
     r: resolveTarget,
-    e: emit,
     s: startNavigation,
   } = internal;
   const { basename } = router;
@@ -592,22 +590,11 @@ const runFetcherSubmit = async (
     ...submission,
   });
 
-  const emitError = (error: unknown, bId: string) => {
-    clearFetcherOp(rec, own);
-    own.outcome = 'error';
-    setRecordSnapshot(store, rec, idleSnapshot(key, rec.snapshot.data));
-    emit({ errors: { [bId]: error } }, true);
-  };
+  const fail = (error: unknown, index?: number) =>
+    failFetcher(router, store, rec, own, error, matches, index);
 
   const matches = match(targetLocation);
-  if (!matches) {
-    const current = router.state.matches;
-    const bId = current.length
-      ? current[boundaryIndex(current, 0)].route.id
-      : '__root__';
-    emitError(notFound(targetLocation.pathname), bId);
-    return;
-  }
+  if (!matches) return fail(notFound(targetLocation.pathname));
 
   if (matches.some(m => m.route.lazy)) {
     const lazyOutcomes = await Promise.all(
@@ -616,11 +603,7 @@ const runFetcherSubmit = async (
     if (own.signal.aborted || store.disposed) return;
     const errIdx = lazyOutcomes.findIndex(o => 'error' in o);
     if (errIdx !== -1) {
-      emitError(
-        (lazyOutcomes[errIdx] as { error: unknown }).error,
-        errorBoundaryIdFor(router, matches, errIdx)
-      );
-      return;
+      return fail((lazyOutcomes[errIdx] as { error: unknown }).error, errIdx);
     }
   }
 
@@ -630,11 +613,19 @@ const runFetcherSubmit = async (
     hasAnyAction
   );
   if (!targetMatch) {
-    emitError(
-      methodNotAllowed(formMethod, formAction),
-      errorBoundaryIdFor(router, matches, matches.length - 1)
-    );
-    return;
+    try {
+      if (process.env.NODE_ENV === 'development') {
+        reportNoHandler(
+          'action',
+          `${formMethod} ${formAction}`,
+          targetLocation.search,
+          matches
+        );
+      }
+    } catch {
+      // No build-time environment.
+    }
+    return fail(methodNotAllowed(formMethod, formAction), matches.length - 1);
   }
 
   const targetUrl = history.origin + createPath(targetLocation);
@@ -712,24 +703,14 @@ const runFetcherSubmit = async (
 
   if (own.signal.aborted || store.disposed) return;
 
-  if ('error' in mwResult) {
-    emitError(
-      mwResult.error,
-      errorBoundaryIdFor(router, matches, mwResult.index)
-    );
-    return;
-  }
+  if ('error' in mwResult) return fail(mwResult.error, mwResult.index);
 
   if ('redirect' in mwResult) {
     outcome = { redirect: mwResult.redirect };
   }
 
   if ('error' in outcome) {
-    emitError(
-      outcome.error,
-      errorBoundaryIdFor(router, matches, matches.indexOf(targetMatch))
-    );
-    return;
+    return fail(outcome.error, matches.indexOf(targetMatch));
   }
 
   // Mutation succeeded (value or redirect): clear cached loaders & abort preloads.
@@ -887,6 +868,19 @@ export const fetcherFor = <T = unknown>(
   router: Router,
   options?: UseFetcherOptions
 ): Fetcher<T> => {
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      if (!options?.key) {
+        reportLateHook(
+          'useFetcher',
+          getComponentKey(),
+          'this one starts empty on every draw, and nothing draws what it gets'
+        );
+      }
+    }
+  } catch {
+    // No build-time environment.
+  }
   const renew = useRenew();
   const compKey = getComponentKey();
   const initialContext = currentContext();

@@ -111,17 +111,36 @@ Files:
 - `packages/router/src/tests/vite.test.ts` (modified)
 - `packages/router/src/vite.ts` (modified)
 
-## Phase 6 — 브라우저 콘솔의 라우트 오류와 실수
+## Phase 6 — 브라우저 콘솔의 라우트 오류와 실수: done
 
 Refs: RQ-2, RQ-6, RQ-7, RQ-8, DC-3, M-3
 
 - 시작 조건: Phase 5.
-- [ ] 이동, 제출, fetcher, 처음 열기, 화면 그리기에서 난 오류를 한 번씩 적는다. 405에는 고칠 방법을 적는다.
-- [ ] 다시 그릴 때 부른 `useFetcher()`와 `useBlocker()`, `RouterProvider` 두 개의 안내.
-- [ ] 라우트 파일이 Node 모듈을 직접 가져온 경고의 안내를 고친다.
-- [ ] 크기 측정이 `NODE_ENV`를 `production`으로 둔다. 지금은 개발용 코드까지 세고 있다(9,487B 중 43B).
+- [x] 이동, 제출, fetcher, 처음 열기, 화면 그리기에서 난 오류를 한 번씩 적는다. 405에는 고칠 방법을 적는다.
+- [x] 다시 그릴 때 부른 `useFetcher()`와 `useBlocker()`, `RouterProvider` 두 개의 안내.
+- [x] 라우트 파일이 Node 모듈을 직접 가져온 경고의 안내를 고친다.
+- [x] 크기 측정이 `NODE_ENV`를 `production`으로 둔다. 지금은 개발용 코드까지 세고 있다(9,487B 중 43B).
 - 기본 테스트: 두 코어의 단위 테스트. 정상인 앱의 테스트에서 콘솔이 비어 있다. 운영 빌드의 브라우저 파일에 새 글이 없다.
 - 끝나는 조건: 위의 테스트 통과, `pnpm size` 통과.
+
+실제로 한 일:
+
+- 개발용 블록이 문장 사이에 있으면, 블록이 지워져도 앞뒤 문장이 합쳐지지 않아 운영 파일이 20–60B 늘었다. 블록을 함수의 처음으로 옮기고, `submit()`과 fetcher에서 되풀이하던 오류 처리를 하나로 묶었다. 0.8.0과 비교해 기본 구성은 9,444B → 9,439B, 모두 내보낸 구성은 17,143B → 16,891B다.
+- 화면을 그리다 난 오류는 어느 라우트의 오류 화면이 받았는지 적지 않는다. 스택이 컴포넌트를 말한다.
+
+Files:
+
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/blocker.ts` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/report.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server-only.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/report.test.tsx` (added)
+- `packages/router/src/tests/server-only.test.ts` (modified)
+- `scripts/size-report.js` (modified)
 
 ## Phase 7 — 하이드레이션, 템플릿, 안내
 
@@ -148,7 +167,7 @@ Refs: RQ-2, RQ-6, RQ-8, DC-1, DC-3, DC-8, M-3
 ## Current Handoff
 
 - **완료**: Phase 1–4. 첫 PR [#217](https://github.com/superlucky84/lithent/pull/217)을 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2를 발행했다. 템플릿도 [#218](https://github.com/superlucky84/lithent/pull/218)로 올렸다.
-- **다음 순서**: 둘째 PR(원인을 말하는 오류), Phase 5부터. 조사는 [DESIGN 1.5](./DESIGN.md)에 있고, DC-3과 DC-8은 정했다.
+- **다음 순서**: 둘째 PR(원인을 말하는 오류), Phase 7부터. 조사는 [DESIGN 1.5](./DESIGN.md)에 있고, DC-3과 DC-8은 정했다.
 - **둘째 PR에서 고칠 것**: 라우트 파일이 `node:fs` 같은 Node 모듈을 직접 가져오면, 경고가 그 파일 이름에 `.server`를 붙이라고 한다. 라우트 파일에는 쓸 수 없는 이름이므로, 그 코드를 서버 파일로 옮기라고 해야 한다(M-2에서 찾음).
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

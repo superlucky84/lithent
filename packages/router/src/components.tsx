@@ -24,6 +24,7 @@ import {
 import type { RouteContext } from './context';
 import { uiMatches } from './hooks';
 import type { UIMatch } from './hooks';
+import { reportRenderErrors } from './report';
 import { hasAnyLoader, hydrates, serverRendered } from './router';
 import type {
   ActionData,
@@ -127,6 +128,13 @@ export const DefaultErrorView = /*#__PURE__*/ mount<{ error: unknown }>(
  * the root route, inside its `Layout` when it has one.
  */
 const drawMatch = (context: RouteContext): MiddleStateWDom => {
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      reportRenderErrors(context.router);
+    }
+  } catch {
+    // No build-time environment.
+  }
   const { router, index } = context;
   const { state } = router;
   const match = state.matches[index];
@@ -233,10 +241,20 @@ export type RouterProviderProps = {
 export const RouterProvider = /*#__PURE__*/ mount<RouterProviderProps>(
   (renew, props) => {
     const { router, isolated } = props;
-    const alreadyMounted = () =>
-      new Error(
+    const alreadyMounted = () => {
+      try {
+        if (process.env.NODE_ENV === 'development') {
+          return new Error(
+            'One RouterProvider per document: unmount the other one first. For a second router beside it, such as a preview, make it with createMemoryRouter(), pass `isolated` to its RouterProvider, and use the hooks of createRouterHooks(router) in it.'
+          );
+        }
+      } catch {
+        // No build-time environment.
+      }
+      return new Error(
         'One RouterProvider per document: unmount the other one first.'
       );
+    };
     if (!isolated && getMountedRouter()) throw alreadyMounted();
     let seen = router.state;
 

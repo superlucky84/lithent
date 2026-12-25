@@ -14,7 +14,7 @@ import { createLocation } from './history';
 import type { Location } from './history';
 import { matchRoutes } from './match';
 import { findActionMatch, methodNotAllowed } from './action';
-import { isAnswer, logFailure, reportNoAction, routeName } from './report';
+import { isAnswer, logFailure, reportNoHandler, routeName } from './report';
 import { discardBody } from './response';
 import { RouterContextProvider } from './route-context';
 import {
@@ -744,7 +744,8 @@ export const createStaticHandler = (
 
         if (!targetMatch) {
           if (nodeEnv() === 'development') {
-            reportNoAction(
+            reportNoHandler(
+              'action',
               `${method} ${effectiveUrl.pathname}${effectiveUrl.search}`,
               effectiveUrl.search,
               matches

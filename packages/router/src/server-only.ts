@@ -140,7 +140,9 @@ const externalizedMessage = (
     `It is empty in the browser, and using it there fails. ${
       /\/node_modules\//.test(normalizePath(importer))
         ? 'If only the server needs this package, import it from a file with ".server" before its extension'
-        : 'If this file is only for the server, put ".server" before its extension'
+        : app.routeOf(cleanId(importer))
+          ? `The browser gets this route file. Move the code that needs "${module}" to a file with ".server" before its extension, and call it from the loader, the action or the middleware`
+          : 'If this file is only for the server, put ".server" before its extension'
     }: the build then stops when browser code imports it.`,
   ].join('\n');
 
