@@ -6,8 +6,12 @@
 
 - **`@lithent/router` 0.7.2 → 0.8.0**: `.server` 이름의 파일을 브라우저 코드에서 쓰고 있던 앱과, 라우트 파일에 그 이름을 쓴 앱은 빌드가 멈추므로 minor를 올린다. 바뀐 것은 Vite 플러그인(`./vite`)뿐이라 브라우저로 가는 코드는 그대로다. `peerDependencies`도 그대로다.
 - **`@lithent/lithent-vite` 0.6.1 → 0.6.2**: 빌드 경고만 달라진다.
-- **템플릿**: `^0.7.0`은 0.8.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `basic`, `express`, `agent-app`의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다. `agent-app`의 데이터 파일 이름은 이미 `tasks.server.ts`로 바꿨고, 0.7.x에서도 그대로 동작한다.
+- **템플릿**: `^0.7.0`은 0.8.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `basic`, `express`, `agent-app`의 `@lithent/router`를 `^0.8.0`으로 올린다. `create-lithent`는 main의 템플릿을 내려받으므로 발행하지 않는다. `agent-app`의 데이터 파일 이름은 이미 `tasks.server.ts`로 바꿨고, 0.7.x에서도 그대로 동작한다.
 - **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에 더한 규칙은 다음 `lithent` 발행에 함께 나간다.
+
+**발행 기록 (2026-12-25)**: PR [#217](https://github.com/superlucky84/lithent/pull/217)을 merge commit `5613930`으로 병합하고 push Validate run [51728559436](https://github.com/superlucky84/lithent/actions/runs/51728559436)과 Deploy docs run [51728559356](https://github.com/superlucky84/lithent/actions/runs/51728559356) 통과 뒤, `main`에서 수동 실행한 Validate run [51733568764](https://github.com/superlucky84/lithent/actions/runs/51733568764)이 첫 시도에 두 패키지를 발행했다.
+
+- **발행 확인**: npm `latest`는 `@lithent/router` 0.8.0, `@lithent/lithent-vite` 0.6.2이고 둘 다 SLSA v1 provenance가 있다. 태그 둘은 `5613930`을 가리킨다. 저장소 밖에 만든 `agent-app`에 npm 패키지를 설치해, 서버 파일을 가져온 화면과 `.server` 이름의 라우트 파일에서 빌드가 멈추고 맞는 앱은 통과하는 것을 확인했다. 범위를 올린 템플릿 넷도 새로 설치해 빌드했다(`scripts/check-templates-fresh.mjs`).
 
 ## @lithent/router 0.7.2 릴리스
 

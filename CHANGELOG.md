@@ -30,6 +30,12 @@
   imports that are always undefined. The router and `lithent/helper` ask for
   them only in case the app uses `lithent-concurrent`.
 
+### create-lithent templates (no package release)
+
+- `basic`, `express` and `agent-app` now target `@lithent/router` `^0.8.0`.
+- `agent-app` keeps its data in `src/data/tasks.server.ts`, so the build stops
+  when a page imports it.
+
 ## 2026-12-24
 
 ### @lithent/router 0.7.2
