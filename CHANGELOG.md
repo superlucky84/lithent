@@ -29,6 +29,11 @@
 
 - The bundled skill explains `lithent-router routes`.
 
+### create-lithent templates (no package release)
+
+- `basic`, `express` and `agent-app` now target `@lithent/router` `^0.10.0`,
+  and all four templates `@lithent/lithent-vite` `^0.7.0`.
+
 ### @lithent/router 0.9.0
 
 - **Errors on the server are logged.** An error that the app did not throw on
