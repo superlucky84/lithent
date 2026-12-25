@@ -4,7 +4,7 @@
 
 - **문서 위치**: `docs/ax-dx/`. 설계는 [DESIGN.md](./DESIGN.md)에 있다. 단계와 진행은 [IMPLEMENT.md](./IMPLEMENT.md)에 있다. 직접 확인할 것은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)에 있다.
 - **코드 범위**: `packages/router/`(Vite 플러그인, `lithent-router` 명령, 오류 메시지)가 중심이다. 정해지는 것에 따라 `devHelper/`, `ssr/`, `packages/lithentVite/`가 더해진다.
-- **상태**(2026-12-25): 첫 PR(RQ-1), 둘째 PR(RQ-2), 셋째 PR(RQ-3, RQ-4)을 발행했다. RQ-5는 설계 전이다. `제안`이라고 적은 것은 아직 확정되지 않았다.
+- **상태**(2026-12-25): 첫 PR(RQ-1), 둘째 PR(RQ-2), 셋째 PR(RQ-3, RQ-4)을 발행했다. RQ-5는 설계 중이다(DC-6, DC-9, DC-10). `제안`이라고 적은 것은 아직 확정되지 않았다.
 
 ## 1. 목적
 
