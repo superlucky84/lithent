@@ -4,19 +4,24 @@
 // read for certain is an error with its place, not a part of the routes.
 
 import type { ResolvedConfig } from 'vite';
-import { childNodes } from './split-route';
+import { createChanges } from './changes';
+import {
+  FUNCTION,
+  NO_CODE,
+  bind,
+  createCodeReader,
+  keyOf,
+  memberOf,
+  nameOf,
+  rootOf,
+  scopeOf,
+  unwrap,
+  usedBy,
+} from './code';
+import type { Code, Scope } from './code';
 import type { AstNode } from './split-route';
-import { ROUTES_MODULE, lineAt } from './source';
+import { ROUTES_MODULE, hintFor, lineAt } from './source';
 import type { Imported, Link, Source, SourceFile } from './source';
-
-type Scope = {
-  /** The value of a `const`, the node of a function; nothing for the rest. */
-  names: Map<string, AstNode | null>;
-  up?: Scope;
-};
-
-/** A piece of code, with the names it can see. */
-export type Code = { file: SourceFile; node: AstNode; scope: Scope };
 
 /** What a route has, by the names of a route object. */
 export const ROUTE_PARTS = [
@@ -80,15 +85,13 @@ const CREATE =
 /** A file without one of these has no routes to read. */
 const MENTIONS =
   /\bcreate(?:Browser|Hash|Memory)?Router\b|\bcreateStaticHandler\b|\bRouteObject\b/;
-const MUTATE =
-  /^(?:push|unshift|splice|pop|shift|reverse|sort|fill|copyWithin)$/;
-const CHANGES =
-  /\.(?:push|unshift|splice|pop|shift|reverse|sort|fill|copyWithin|assign)\(|[.\]]\s*\w*\s*=[^=>]/;
-const FUNCTION =
-  /^(?:ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/;
 
-/** Imports and types, which name things without using them. */
-const NO_CODE = /^(?:ImportDecl|TS(?:Type(?!Assertion)|Interface))/;
+/** Without a name: `routes[i]`. */
+const isItem = (name: string | undefined) => !name || /^\d+$/.test(name);
+const ANSWER = new Set([
+  ...ROUTE_PARTS,
+  ...['path', 'index', 'caseSensitive', 'lazy', 'children', 'length'],
+]);
 
 /** The functions that register AI tools, and which argument describes them. */
 const TOOLS: Record<string, number> = {
@@ -97,274 +100,76 @@ const TOOLS: Record<string, number> = {
   '@lithent/router/agent defineRouteAgent': 0,
 };
 
-const nameOf = (node: AstNode | null | undefined) =>
-  node?.type === 'Identifier' ? (node.name as string) : undefined;
-
-/** The scope that has a name, from the inside out. */
-const scopeOf = (name: string, scope: Scope): Scope | undefined =>
-  scope.names.has(name) ? scope : scope.up && scopeOf(name, scope.up);
-
-/** The value without `as`, `satisfies` and `!`. */
-const unwrap = (node: AstNode): AstNode =>
-  /^(?:TS(?:As|Satisfies|NonNull|TypeAssertion)\w*|ParenthesizedExpression|ChainExpression)$/.test(
-    node.type
-  )
-    ? unwrap(node.expression as AstNode)
-    : node;
-
-/** The name of a property; nothing for `...a` and a computed name. */
-const keyOf = (property: AstNode) => {
-  if (property.type !== 'Property') return undefined;
-  const key = property.key as AstNode;
-  return !property.computed && key.type === 'Identifier'
-    ? (key.name as string)
-    : key.type === 'Literal'
-      ? String(key.value)
-      : undefined;
-};
-
-/**
- * The variable that a node uses, `<Page>` too. Not the `a` of `x.a`,
- * `{ a: 1 }`, `<b a>` and `<a>`, which are only names.
- */
-const usedBy = (node: AstNode, parent: AstNode | undefined) => {
-  const { type } = parent || {};
-  if (node.type === 'JSXIdentifier') {
-    const name = node.name as string;
-    return type === 'JSXMemberExpression'
-      ? parent!.object === node && name
-      : type !== 'JSXAttribute' && /^[^a-z]/.test(name) && name;
-  }
-  const isLabel =
-    !parent?.computed &&
-    ((type === 'MemberExpression' && parent!.property === node) ||
-      (type === 'Property' && parent!.key === node && !parent!.shorthand));
-  return !isLabel && nameOf(node);
-};
-
-/** `a.b` or `a['b']`: the name after the dot. */
-const memberOf = (node: AstNode) => {
-  if (node.type !== 'MemberExpression') return undefined;
-  const property = node.property as AstNode;
-  return node.computed
-    ? property.type === 'Literal'
-      ? String(property.value)
-      : undefined
-    : (property.name as string | undefined);
-};
-
-/** `a` in `a.b[0].c`. */
-const rootOf = (node: AstNode): string | undefined => {
-  const value = unwrap(node);
-  return value.type === 'MemberExpression'
-    ? rootOf(value.object as AstNode)
-    : nameOf(value);
-};
-
-const bind = (node: AstNode, names: Scope['names']) => {
-  const target = node.type.startsWith('Export')
-    ? (node.declaration as AstNode | null)
-    : node;
-  if (target?.type === 'VariableDeclaration') {
-    for (const { id, init } of target.declarations as {
-      id: AstNode;
-      init: AstNode | null;
-    }[]) {
-      const name = nameOf(id);
-      if (name) names.set(name, target.kind === 'const' ? init : null);
-      else bindPattern(id, names);
-    }
-  } else if (target && /^(?:Function|Class)Declaration$/.test(target.type)) {
-    const name = nameOf(target.id as AstNode | null);
-    if (name) names.set(name, target);
-  }
-};
-
-/** Every name of a parameter or of `{ a, b }`: its value is not known. */
-const bindPattern = (node: AstNode, names: Scope['names']) => {
-  const name = nameOf(node);
-  if (name) names.set(name, null);
-  else if (node.type === 'Property') bindPattern(node.value as AstNode, names);
-  else if (node.type === 'AssignmentPattern')
-    bindPattern(node.left as AstNode, names);
-  else childNodes(node).forEach(child => bindPattern(child, names));
-};
-
-export const routeObjects = (source: Source, config: ResolvedConfig) => {
-  const { show, load, resolve, declarationOf, gaps } = source;
-
-  const tops = new WeakMap<SourceFile, Scope>();
-  const topScope = (file: SourceFile) => {
-    let scope = tops.get(file);
-    if (!scope) {
-      scope = { names: new Map() };
-      for (const node of file.body()) bind(node, scope.names);
-      tops.set(file, scope);
-    }
-    return scope;
-  };
-
-  /** Every node with the names it can see; `visit` may stop the way down. */
-  const walk = (
-    { file, node, scope }: Code,
-    visit: (code: Code, parent?: AstNode) => boolean | void,
-    parent?: AstNode
-  ) => {
-    if (visit({ file, node, scope }, parent) === false) return;
-    let inner = scope;
-    if (FUNCTION.test(node.type)) {
-      inner = { names: new Map(), up: scope };
-      for (const param of node.params as AstNode[]) {
-        bindPattern(param, inner.names);
-      }
-    } else if (node.type === 'BlockStatement') {
-      inner = { names: new Map(), up: scope };
-      for (const statement of node.body as AstNode[]) {
-        bind(statement, inner.names);
-      }
-    }
-    for (const child of childNodes(node)) {
-      walk({ file, node: child, scope: inner }, visit, node);
-    }
-  };
-  const walkFile = (file: SourceFile, visit: Parameters<typeof walk>[1]) =>
-    file
-      .body()
-      .forEach(node => walk({ file, node, scope: topScope(file) }, visit));
-
-  /** Arrays and objects that code changes, and where: `routes.push()`. */
-  const changed = new Map<AstNode, string>();
-  const findChanges = async (file: SourceFile) => {
-    if (!CHANGES.test(file.text)) return;
-    const found: Code[] = [];
-    walkFile(file, code => {
-      const { node } = code;
-      const add = (target: unknown) =>
-        found.push({ ...code, node: target as AstNode });
-      if (node.type === 'AssignmentExpression') {
-        const left = unwrap(node.left as AstNode);
-        if (left.type === 'MemberExpression') add(left.object);
-      } else if (node.type === 'CallExpression') {
-        const callee = unwrap(node.callee as AstNode);
-        const name = memberOf(callee);
-        const [first] = node.arguments as AstNode[];
-        if (name && MUTATE.test(name)) add(callee.object);
-        else if (first && name === 'assign') add(first);
-      }
-    });
-    for (const code of found) {
-      // `routes[0].children.push()`: some object inside `routes`.
-      let target: Code | undefined = code;
-      while (target) {
-        const { node } = await valueOf(target);
-        if (/^(?:Array|Object)Expression$/.test(node.type)) {
-          if (!changed.has(node)) changed.set(node, at(code));
-          break;
-        }
-        const inner = unwrap(target.node);
-        const next = inner.object || inner.callee;
-        target = next ? { ...target, node: next as AstNode } : undefined;
-      }
-    }
-  };
-
-  const at = ({ file, node }: Code) =>
-    `${show(file.path)}:${lineAt(file.text, node.start)}`;
-
-  const quote = ({ file, node }: Code) => {
-    const line = file.text.slice(node.start, node.end).split('\n')[0];
-    return `\`${line.length > 60 ? `${line.slice(0, 60)}…` : line}\``;
-  };
-
-  const fail = (code: Code, why = 'is not written out in the code'): never => {
-    throw new Error(
-      `Cannot read the routes at ${at(code)}: ${quote(code)} ${why}.\n` +
+/** Routes that the code does not spell out. */
+class Unreadable extends Error {
+  /** `at` is the place, `why` what is wrong there. */
+  constructor(
+    readonly at: string,
+    readonly why: string
+  ) {
+    super(
+      `Cannot read the routes at ${at}: ${why}.\n` +
         'The routes are read from the code without running the app, so that the answer is never a part of them. ' +
         'Write them as an array of objects, or list them in routes.ts with lithentRouter() from @lithent/router/vite.'
     );
+  }
+}
+
+/** `scripts` are the files of the app that may use the routes. */
+export const routeObjects = (
+  source: Source,
+  config: ResolvedConfig,
+  scripts: string[]
+) => {
+  const { load, resolve, declarationOf, gaps } = source;
+  const reader = createCodeReader(source);
+  const { topScope, walk, walkFile, at, quote } = reader;
+  const { usesOf } = createChanges(source, reader, scripts);
+
+  /** The arrays and objects that the routes are made of. */
+  const parts = new Set<AstNode>();
+  /** What the app does with one of them. */
+  const usesOfPart = (code: Code) => {
+    parts.add(code.node);
+    return usesOf(code, {
+      mine: node => parts.has(node),
+      matters: name => isItem(name) || ANSWER.has(name!),
+      leadsOn: name => isItem(name) || name === 'children',
+      isSafe: call => !!routerCall(call),
+    });
   };
 
-  /** The code of a name that a file exports itself. */
-  const exported = (file: SourceFile, name: string): Code | undefined => {
-    const scope = topScope(file);
-    for (const node of file.body()) {
-      if (node.type === 'ExportDefaultDeclaration' && name === 'default') {
-        return { file, node: node.declaration as AstNode, scope };
-      }
-      if (node.type !== 'ExportNamedDeclaration' || node.source) continue;
-      for (const specifier of node.specifiers as AstNode[]) {
-        const as = specifier.exported as AstNode;
-        if ((as.name ?? as.value) === name) {
-          return { file, node: specifier.local as AstNode, scope };
-        }
-      }
+  const changes = new Map<AstNode, Promise<boolean>>();
+  /** Whether other code changes an object, such as `const paths = {}`. */
+  const isChanged = (code: Code) => {
+    let changed = changes.get(code.node);
+    if (!changed) {
+      changed = usesOf(code).then(uses => !!uses.changed);
+      changes.set(code.node, changed);
     }
-    const node = scope.names.get(name);
-    return node ? { file, node, scope } : undefined;
+    return changed;
   };
+  const valueOf = (code: Code) => reader.valueOf(code, isChanged);
+  const fieldOf = (code: Code, name: string) =>
+    reader.fieldOf(code, name, isChanged);
 
-  const importedCode = async (to: string | undefined, name: string) => {
-    if (!to) return undefined;
-    const declared = await declarationOf(to, name);
-    return declared?.name ? exported(declared.file, declared.name) : undefined;
-  };
-
-  /**
-   * Follows names to the code of their value: through `const`, imports and
-   * `a.b`. Where that ends, gives the code it could not get past.
-   */
-  const valueOf = async (code: Code, depth = 0): Promise<Code> => {
-    const node = unwrap(code.node);
-    const here = { ...code, node };
-    if (depth > 50) return here;
-    const name = nameOf(node);
-    if (name) {
-      const scope = scopeOf(name, code.scope);
-      if (scope) {
-        const value = scope.names.get(name);
-        return value
-          ? valueOf({ file: code.file, node: value, scope }, depth + 1)
-          : here;
-      }
-      const from = code.file.imported.get(name);
-      const next = from?.name && (await importedCode(from.to, from.name));
-      return next ? valueOf(next, depth + 1) : here;
-    }
-    if (node.type === 'MemberExpression') {
-      const member = memberOf(node);
-      if (!member) return here;
-      const object = unwrap(node.object as AstNode);
-      const from = code.file.imported.get(nameOf(object) || '');
-      if (from?.name === null) {
-        const next = await importedCode(from.to, member);
-        return next ? valueOf(next, depth + 1) : here;
-      }
-      const value = await valueOf({ ...code, node: object }, depth + 1);
-      const property =
-        value.node.type === 'ObjectExpression' &&
-        !changed.has(value.node) &&
-        fieldOf(value, member);
-      return property ? valueOf(property, depth + 1) : here;
-    }
-    return here;
+  const fail = (code: Code, why = 'is not written out in the code'): never => {
+    throw new Unreadable(at(code), `${quote(code)} ${why}`);
   };
 
   /** The array or object that code gives, whole; anything else is an error. */
   const literalOf = async (code: Code, type: string) => {
     const value = await valueOf(code);
     if (value.node.type !== type) return fail(code);
-    const where = changed.get(value.node);
-    return where ? fail(code, `is changed at ${where}`) : value;
-  };
-
-  /** One property of an object; nothing when a `...` after it may have it too. */
-  const fieldOf = (object: Code, name: string): Code | undefined => {
-    for (const node of (object.node.properties as AstNode[]).toReversed()) {
-      const key = keyOf(node);
-      if (key === undefined) return undefined;
-      if (key === name) return { ...object, node: node.value as AstNode };
+    const { changed, given } = await usesOfPart(value);
+    if (changed) return fail(code, `is changed at ${at(changed)}`);
+    for (const place of given) {
+      gaps.set(
+        `${at(place)} ${quote(place)} gets the routes, and may change them`,
+        null
+      );
     }
-    return undefined;
+    return value;
   };
 
   /** A string the code spells out, also in parts: `${base}/new`. */
@@ -447,7 +252,7 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
     });
     if (specifier === undefined) return fail(only);
     const file = await resolve(specifier, fn.file.path, () =>
-      fail(only, 'names a file that was not found')
+      fail(only, `names a file that was not found${hintFor(specifier)}`)
     );
     if (!file) return undefined;
 
@@ -672,7 +477,8 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
     if (!value || isUndefined(value)) return {};
     const unknown = { basenameAt: at(options) };
     if (value.node.type !== 'ObjectExpression') return unknown;
-    const field = fieldOf(value, 'basename');
+    if (await isChanged(value)) return unknown;
+    const field = await fieldOf(value, 'basename');
     if (!field) {
       const properties = value.node.properties as AstNode[];
       return properties.every(node => keyOf(node) !== undefined) ? {} : unknown;
@@ -691,15 +497,30 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
    * The routers of these files. `ownRoutes` is the router of `routes.ts`: it
    * gets the options the app gives with those routes.
    */
-  const readRouters = async (files: string[], ownRoutes?: RouterCode) => {
-    type Found = RouterCode & { array: Code; made?: true };
+  const readRouters = async (
+    files: string[],
+    /** Whether a page of the app loads a file. */
+    isLoaded: (file: string) => Promise<boolean>,
+    ownRoutes?: RouterCode
+  ) => {
+    /** `by` is the file that makes the router. */
+    type Found = RouterCode & { array: Code; by: string; made?: true };
     const found = new Map<AstNode, Found>();
+    const unread: { by: string; error: Unreadable }[] = [];
+    /** Goes on with the other routers when one cannot be read. */
+    const attempt = async (by: string, read: () => Promise<void>) => {
+      try {
+        await read();
+      } catch (error) {
+        if (!(error instanceof Unreadable)) throw error;
+        unread.push({ by, error });
+      }
+    };
     /** Routers whose routes are not where they are made, and why. */
     const given: [Code, string][] = [];
     const typed: Code[] = [];
     const BY_FUNCTION = 'gets its routes from another function';
 
-    for (const path of files) await findChanges(await load(path));
     for (const path of files) {
       const file = await load(path);
       if (!MENTIONS.test(file.text)) continue;
@@ -749,7 +570,7 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
           const value = await valueOf(first);
           routes =
             value.node.type === 'ObjectExpression'
-              ? fieldOf(value, 'routes')
+              ? await fieldOf(value, 'routes')
               : undefined;
           if (!routes) {
             given.push([first, BY_FUNCTION]);
@@ -777,10 +598,14 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
               ...basename,
               hash,
               array,
+              by: path,
               made: true,
             });
           }
-        } else if (!byFunction) fail(routes);
+        } else if (!byFunction) {
+          const unknown = routes;
+          await attempt(path, async () => fail(unknown));
+        }
       }
     }
 
@@ -788,24 +613,37 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
     if (given.length || (!found.size && !ownRoutes)) {
       for (const code of typed) {
         const array = await valueOf(code);
+        const by = code.file.path;
         if (array.node.type !== 'ArrayExpression') {
-          if (!isParameter(array)) fail(code);
+          if (!isParameter(array)) await attempt(by, async () => fail(code));
         } else if (!found.has(array.node)) {
           const source = at(array);
-          found.set(array.node, { source, routes: [], hash: false, array });
+          found.set(array.node, { source, routes: [], hash: false, array, by });
         }
       }
     }
 
     const inside = new Set<AstNode>();
     for (const router of found.values()) {
-      router.routes = await readRoutes(router.array, { inside, above: [] });
+      await attempt(router.by, async () => {
+        router.routes = await readRoutes(router.array, { inside, above: [] });
+      });
     }
     // An array inside another one is a part of it, unless a router is made of it.
     const routers = [...found.values()].filter(
       ({ array, made, routes }) =>
         routes.length && (made || !inside.has(array.node))
     );
+    // A router of a story or a test helper does not stop the answer about the
+    // app: the routes of the app are read as a whole.
+    let isAppRead = !!ownRoutes;
+    for (const { by } of isAppRead ? [] : routers) {
+      isAppRead ||= await isLoaded(by);
+    }
+    for (const { by, error } of unread) {
+      if (!ownRoutes && (!isAppRead || (await isLoaded(by)))) throw error;
+      gaps.set(`${error.at} ${error.why}`, null);
+    }
     if (!ownRoutes && !routers.some(({ made }) => !made)) {
       for (const [code, why] of given) {
         if (!routers.length) fail(code, why);
@@ -909,7 +747,7 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
     const addTool = async (code: Code) => {
       const tool = await valueOf(code);
       const field =
-        tool.node.type === 'ObjectExpression' && fieldOf(tool, 'name');
+        tool.node.type === 'ObjectExpression' && (await fieldOf(tool, 'name'));
       const name = field && (await stringOf(field));
       if (name) names.add(name);
       else unknown(code);
@@ -920,7 +758,7 @@ export const routeObjects = (source: Source, config: ResolvedConfig) => {
       const handle = await valueOf(code);
       if (handle.node.type !== 'ObjectExpression') return unknown(code);
       const properties = handle.node.properties as AstNode[];
-      const field = fieldOf(handle, 'actions');
+      const field = await fieldOf(handle, 'actions');
       if (!field) {
         return properties.every(node => keyOf(node)) || unknown(code);
       }

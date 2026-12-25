@@ -45,10 +45,13 @@ beforeAll(() => {
     'app/task.tsx': `
       import './data';
       import x from './gone';
+      import './list';
       import { defineRouteAgent } from '@lithent/router/agent';
       export const loader = 1;
       export const handle = defineRouteAgent({ actions: [{ name: 'done' }] });
       export default 1;`,
+    'app/list.tsx': `import { agentAction } from 'lithent/agent';
+      agentAction({ name: 'open' }); agentAction({ name: 'close' });`,
     'app/home.tsx': 'export default 1;',
     'app/data.ts': '',
     'app/data.test.ts': `import './data';`,
@@ -56,17 +59,20 @@ beforeAll(() => {
     'app/alone.ts': '',
     'node_modules/@lithent/router/package.json': '{}',
     'node_modules/@lithent/router/agent.js': '',
+    'node_modules/lithent/package.json': '{}',
+    'node_modules/lithent/agent.js': '',
   });
 });
 
-const run = (...args: string[]) => {
+const runIn = (cwd: string, ...args: string[]) => {
   const { stdout, stderr, status } = spawnSync(
     process.execPath,
     [BIN, 'routes', ...args],
-    { cwd: root, encoding: 'utf8', timeout: 30_000 }
+    { cwd, encoding: 'utf8', timeout: 30_000 }
   );
   return { stdout, stderr, status };
 };
+const run = (...args: string[]) => runIn(root, ...args);
 
 const GAPS = `
 Could not be read, so something may be missing above:
@@ -101,6 +107,7 @@ ${GAPS}`,
   app/task.tsx
     provides  Component, loader, handle
     tools     done
+    tools     open, close  (app/list.tsx)
     types     .lithent-router/types/app/+types/task.d.ts
     tests     app/task.test.ts
 ${GAPS}`);
@@ -116,7 +123,7 @@ Tests
 ${GAPS}`);
   expect(run('app/alone.ts').stdout).toBe(`app/alone.ts
 
-No route uses this file.
+No import of a route leads to this file.
 
 No test imports it.
 ${GAPS}`);
@@ -139,6 +146,22 @@ it('fails with the reason and no stack', () => {
     stdout: '',
     stderr: expect.stringMatching(
       /^from the config\nNo file "app\/nope\.ts" in .*\n$/
+    ),
+  });
+});
+
+it('finds the app from a folder in it', () => {
+  // Up to the Vite config, here without a package.json.
+  const inside = join(root, 'app');
+  expect(runIn(inside).stdout).toBe(run().stdout);
+  expect(runIn(inside, 'data.ts').stdout).toBe(run('app/data.ts').stdout);
+  // Up to a package.json, where a Vite config is not needed.
+  write(objects, { 'nested/package.json': '{}', 'nested/src/deep/a.ts': '' });
+  expect(runIn(join(objects, 'nested/src/deep'))).toEqual({
+    status: 1,
+    stdout: '',
+    stderr: expect.stringMatching(
+      /^No routes found in .*nested\. There is no Vite config .*name it with --root\.\n$/
     ),
   });
 });

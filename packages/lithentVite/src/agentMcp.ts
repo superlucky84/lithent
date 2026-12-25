@@ -326,7 +326,7 @@ const MCP_TOOLS = [
 const ROUTES_TOOL = {
   name: 'lithent_get_routes',
   description:
-    'Find the source files behind a screen, or the screens that use a source file, without searching the project. For an address (such as the url from lithent_list_clients) it gives the files from the layout to the page, with the loader, action and agent tools each one has, its +types file and its tests. For a file it gives every screen that uses it, to know what to check after a change. Without a target it gives every route of the app. Reads the files on disk: needs no browser tab.',
+    'Find the source files behind a screen, or the screens that use a source file, without searching the project. For an address (such as the url from lithent_list_clients) it gives the files from the layout to the page, with the loader, action and agent tools each one has, the agent tools of the components it uses, its +types file and its tests. For a file it gives every screen that uses it, to know what to check after a change. Without a target it gives every route of the app. Reads the files on disk: needs no browser tab.',
   inputSchema: {
     type: 'object',
     properties: {

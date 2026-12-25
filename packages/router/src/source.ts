@@ -86,8 +86,21 @@ const NEW_URL = new RegExp(
 const languageOf = (file: string) =>
   /\.[cm]?ts$/.test(file) ? 'ts' : file.endsWith('.tsx') ? 'tsx' : 'jsx';
 
+/** Why a name was not found, when it looks like one that a plugin finds. */
+export const hintFor = (specifier: string) =>
+  /^[./]/.test(specifier)
+    ? ''
+    : ' (a name that only a plugin knows is not followed: use resolve.alias or resolve.tsconfigPaths)';
+
 export const lineAt = (text: string, offset: number) =>
   text.slice(0, offset).split('\n').length;
+
+/**
+ * Says at each file whether the way goes on. A way has marks, one bit each, to
+ * tell where it came through: the gate gives them for what is behind the file,
+ * or nothing to stop there.
+ */
+export type Gate = (path: string, marks: bigint) => bigint | undefined;
 
 /**
  * The files of an app. Written out: the types of Vite would be in the
@@ -108,7 +121,7 @@ export type Source = {
     path: string,
     name: string
   ) => Promise<{ file: SourceFile; name: string | null } | null | undefined>;
-  follow: (links: Link[], stop?: Set<string>) => Promise<Set<string>>;
+  follow: (links: Link[], gate?: Gate, marks?: bigint) => Promise<Set<string>>;
   reach: (path: string) => Promise<Set<string>>;
   gaps: Map<string, string | null>;
 };
@@ -218,7 +231,10 @@ export const createSource = (
       result.module;
     const to = (specifier: string, offset: number) =>
       resolve(specifier, path, () =>
-        gap(offset, `imports "${specifier}", which was not found`)
+        gap(
+          offset,
+          `imports "${specifier}", which was not found${hintFor(specifier)}`
+        )
       );
 
     for (const { moduleRequest, entries, start } of staticImports) {
@@ -418,52 +434,100 @@ export const createSource = (
     return result;
   };
 
-  /** Follows links and collects every file they lead to, `stop` left out. */
-  const follow = async (links: Link[], stop: Set<string> = new Set()) => {
+  /** The links of a file whose code runs; `all`: everything it exports is used. */
+  const linksOf = async (path: string, all: boolean): Promise<Link[]> => {
+    const { imports, reexports, stars } = await load(path);
+    if (!all) return imports;
+    return [
+      ...imports,
+      ...[...reexports.values()].map(({ to, name }) => ({
+        to,
+        names: name === null ? null : [name],
+      })),
+      ...stars.map(to => ({ to, names: null })),
+    ];
+  };
+
+  type Taken = {
+    /** The files that only pass the name on, with what they run. */
+    passed: { path: string; links: Link[] }[];
+    /** The file that declares it; `all` for `export * as name`. */
+    declared?: { path: string; all: boolean };
+  };
+  /** What one name of a file leads to. */
+  const take = async (path: string, name: string): Promise<Taken> => {
+    const files: SourceFile[] = [];
+    const declared = await declarationOf(path, name, files);
+    // A type is not there when the app runs.
+    if (declared === null) return { passed: [] };
+    return {
+      passed: files
+        .filter(file => file !== declared?.file)
+        .map(({ path, imports }) => ({
+          path,
+          // Not what else it passes on.
+          links: imports.filter(({ names }) => names && !names.length),
+        })),
+      declared: declared && {
+        path: declared.file.path,
+        all: declared.name === null,
+      },
+    };
+  };
+
+  /**
+   * What a link leads to: files, each with the links to follow from there.
+   * Looked up once, however many ways go through it.
+   */
+  type Stop = { path: string; links: Link[] };
+  const steps = new Map<Link, Stop[]>();
+  const stops = new Map<string, Stop>();
+  const stepOf = async (to: string, names: Link['names']) => {
+    /** The same object for the same way into a file. */
+    const stop = (way: string, path: string, links: Link[]) => {
+      const key = `${way}\0${path}`;
+      const known = stops.get(key) || { path, links };
+      stops.set(key, known);
+      return known;
+    };
+    const enter = async (path: string, all: boolean) =>
+      stop(`${all}`, path, await linksOf(path, all));
+    if (!names?.length) return [await enter(to, !names)];
+    const step: Stop[] = [];
+    for (const name of names) {
+      const { passed, declared } = await take(to, name);
+      for (const { path, links } of passed) {
+        step.push(stop('passed', path, links));
+      }
+      if (declared) step.push(await enter(declared.path, declared.all));
+    }
+    return step;
+  };
+
+  /** Follows links and collects every file they lead to. */
+  const follow = async (links: Link[], gate?: Gate, marks = 0n) => {
     const found = new Set<string>();
-    const done = new Set<string>();
-
-    /** A file whose code runs; `all` when everything it exports is used. */
-    const enter = async (path: string, all: boolean): Promise<void> => {
-      const key = `${all}\0${path}`;
-      if (done.has(key) || stop.has(path)) return;
-      done.add(key);
-      found.add(path);
-      const file = await load(path);
-      for (const link of file.imports) await walk(link);
-      if (!all) return;
-      for (const { to, name } of file.reexports.values()) {
-        await walk({ to, names: name === null ? null : [name] });
+    /** The marks of the ways that came by. */
+    const done = new Map<Stop, bigint[]>();
+    const left = links.map(link => ({ link, marks }));
+    for (let next = left.pop(); next; next = left.pop()) {
+      const { link, marks } = next;
+      if (!link.to) continue;
+      let step = steps.get(link);
+      if (!step) steps.set(link, (step = await stepOf(link.to, link.names)));
+      for (const stop of step) {
+        const before = done.get(stop);
+        // A way with fewer marks went at least as far.
+        if (before?.some(known => (known & marks) === known)) continue;
+        const { path, links } = stop;
+        const after = gate ? gate(path, marks) : marks;
+        if (after === undefined) continue;
+        if (before) before.push(marks);
+        else done.set(stop, [marks]);
+        found.add(path);
+        for (const link of links) left.push({ link, marks: after });
       }
-      for (const to of file.stars) await walk({ to, names: null });
-    };
-
-    const walk = async ({ to, names }: Link): Promise<void> => {
-      if (!to) return;
-      if (!names) return enter(to, true);
-      if (!names.length) return enter(to, false);
-      for (const name of names) {
-        const key = `${name}\0${to}`;
-        if (done.has(key)) continue;
-        done.add(key);
-        // A file that only passes the name on: not what else it passes on.
-        const passed: SourceFile[] = [];
-        const declared = await declarationOf(to, name, passed);
-        if (declared === null) continue;
-        for (const file of passed) {
-          if (file === declared?.file || stop.has(file.path)) continue;
-          found.add(file.path);
-          for (const link of file.imports) {
-            if (link.names && !link.names.length) await walk(link);
-          }
-        }
-        if (declared) {
-          await enter(declared.file.path, declared.name === null);
-        }
-      }
-    };
-
-    for (const link of links) await walk(link);
+    }
     return found;
   };
 

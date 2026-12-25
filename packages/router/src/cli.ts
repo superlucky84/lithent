@@ -1,6 +1,7 @@
 // The `lithent-router` command: `routes` (docs/ax-dx DC-4) and `typegen`.
 
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { resolveConfig } from 'vite';
 import { describeRoutes } from './describe-routes';
 import type {
@@ -27,7 +28,8 @@ that open an address in a browser are not among them.
 
 Options:
   --json           Print JSON
-  --root <dir>     Project root directory (default: current working directory)
+  --root <dir>     Project root directory (default: the nearest directory with a
+                   Vite config or a package.json, from the current one up)
   --config <file>  Vite config file (default: the one in the project root)
   --app-dir <dir>  Directory of root.tsx & routes.ts (default: from the Vite config)
   -h, --help       Show this help message
@@ -55,6 +57,10 @@ const fileLines = (file: RouteFileReport) => [
     [
       ['provides', file.provides],
       ['tools', file.tools],
+      ...(file.toolFiles || []).map(({ file, tools }): [string, string[]] => [
+        'tools',
+        [`${list(tools)}  (${file})`],
+      ]),
       ['types', file.types ? [file.types] : undefined],
       ['tests', file.tests],
     ],
@@ -100,7 +106,7 @@ export const formatRoutes = (report: RoutesReport): string => {
 
   if (file !== undefined) {
     out.push(file);
-    if (!routers.length) block('No route uses this file.');
+    if (!routers.length) block('No import of a route leads to this file.');
     for (const { source, uses } of routers) {
       block(`Screens that use it, from ${source}`);
       for (const { through, paths } of uses!) {
@@ -138,6 +144,18 @@ export const formatRoutes = (report: RoutesReport): string => {
   return out.join('\n');
 };
 
+const ROOT_FILES = [
+  'package.json',
+  ...['js', 'mjs', 'ts', 'cjs', 'mts', 'cts'].map(ext => `vite.config.${ext}`),
+];
+/** The app around a folder: npx finds the command from its `src` too. */
+const findRoot = (start: string) => {
+  for (let dir = start; ; dir = dirname(dir)) {
+    if (ROOT_FILES.some(name => existsSync(join(dir, name)))) return dir;
+    if (dir === dirname(dir)) return start;
+  }
+};
+
 export const runRoutesCli = async (
   argv: string[],
   { log = console.log }: { log?: (message: string) => void } = {}
@@ -151,7 +169,7 @@ export const runRoutesCli = async (
     log(ROUTES_HELP);
     return null;
   }
-  const root = resolve(args.values['--root'] || '.');
+  const root = resolve(args.values['--root'] || findRoot(process.cwd()));
   const configFile = args.values['--config'];
 
   // The app's config may print: only the answer goes to stdout.

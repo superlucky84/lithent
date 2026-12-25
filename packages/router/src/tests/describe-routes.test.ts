@@ -1,70 +1,18 @@
 // The structure of an app (docs/ax-dx DC-4, #188): real files, a resolved Vite
 // config, and nothing of the app runs.
-import { afterAll, describe, expect, it } from 'vitest';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { resolveConfig } from 'vite';
 import type { InlineConfig } from 'vite';
 import lithentRouter, { describeRoutes } from '../vite';
 import type { LithentRouterOptions, RoutesReport } from '../vite';
+import { PAGE, app, framework, made } from './routes-app';
+import type { Files } from './routes-app';
 
-const made: string[] = [];
-afterAll(() => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true });
-});
-
-const PACKAGES = ['@lithent/router', 'lithent'];
-
-type Files = Record<string, string>;
-
-/** Writes an app and gives the function that asks about it. */
-const app = (files: Files, config: InlineConfig = {}) => {
-  const root = mkdtempSync(join(tmpdir(), 'lithent-routes-'));
-  made.push(root);
-  const write = (name: string, text: string) => {
-    const path = join(root, name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  };
-  for (const name of PACKAGES) {
-    const dir = `node_modules/${name}`;
-    write(`${dir}/package.json`, JSON.stringify({ name, main: './index.js' }));
-    write(`${dir}/index.js`, 'export {};');
-    write(`${dir}/agent.js`, 'export {};');
-    write(`${dir}/server.js`, 'export {};');
-  }
-  for (const [name, text] of Object.entries(files)) write(name, text);
-  const ask = async (target?: string, cwd?: string): Promise<RoutesReport> =>
-    describeRoutes({
-      config: await resolveConfig(
-        { root, configFile: false, logLevel: 'silent', ...config },
-        'serve'
-      ),
-      target,
-      cwd: cwd && join(root, cwd),
-    });
-  return Object.assign(ask, { root });
-};
-
-const PAGE = 'export default () => null;';
-
-/** An app with `routes.ts`. */
-const framework = (
-  files: Files,
-  options?: LithentRouterOptions,
-  config: InlineConfig = {}
-) =>
-  app(
-    { 'src/root.tsx': PAGE, ...files },
-    { ...config, plugins: [lithentRouter(options)] }
-  );
+/** After a name that a plugin of the app may know. */
+const HINT =
+  ' (a name that only a plugin knows is not followed: use resolve.alias or resolve.tsconfigPaths)';
 
 const route = (path: string, file: string, children?: string) =>
   `{ path: ${JSON.stringify(path)}, file: ${JSON.stringify(file)}${children ? `, children: ${children}` : ''} }`;
@@ -562,11 +510,205 @@ describe('describeRoutes, routes.ts', () => {
       ],
       tests: ['src/app.test.ts', 'src/shared.spec.jsx'],
       gaps: [
-        'tests/none.test.ts:1 imports "vitest-is-not-here", which was not found',
+        `tests/none.test.ts:1 imports "vitest-is-not-here", which was not found${HINT}`,
       ],
     });
     // A test is not a test of itself.
     expect((await ask('src/shared.spec.jsx')).tests).toEqual([]);
+  });
+
+  it('does not go from a page back through the router', async () => {
+    const pages = {
+      'index.html': '<script type="module" src="/src/main.ts"></script>',
+      'src/a.tsx': `import { router } from './router'; ${PAGE}`,
+      'src/b.tsx': `import './theme'; ${PAGE}`,
+      'src/theme.ts': `import { registerAgentTool } from 'lithent/agent';
+        registerAgentTool(host, { name: 'set_theme' });`,
+      'src/logo.ts': '',
+      'src/a.test.ts': `import './a';`,
+      'src/app.test.ts': `import './router';`,
+      'src/main.test.ts': `import './main';`,
+    };
+    const list = framework({
+      ...pages,
+      'src/routes.ts': `export default [${route('a', 'a.tsx')}, ${route('b', 'b.tsx')}];`,
+      'src/main.ts': `import './router'; import './logo';`,
+      'src/router.ts': `import routes from 'virtual:lithent-router/routes';
+        import { createBrowserRouter } from '@lithent/router';
+        export const router = createBrowserRouter(routes);`,
+    });
+    const objects = app({
+      ...pages,
+      'src/main.ts': `import './router'; import './logo';`,
+      'src/router.ts': `import { createBrowserRouter } from '@lithent/router';
+        export const router = createBrowserRouter([
+          { path: '/a', lazy: () => import('./a') },
+          { path: '/b', lazy: () => import('./b') },
+        ]);`,
+    });
+    for (const ask of [list, objects]) {
+      const report = await ask('src/theme.ts');
+      expect(uses(report)).toEqual({ 'src/b.tsx': ['/b'] });
+      // A test that has the router itself has every page.
+      expect(report.tests).toEqual(['src/app.test.ts', 'src/main.test.ts']);
+      const [a] = (await ask('/a')).routers[0].routes!.slice(-1);
+      expect(a.files[0].toolFiles).toBeUndefined();
+      expect(uses(await ask('src/logo.ts'))).toMatchObject({
+        'src/main.ts': expect.arrayContaining(['/a', '/b']),
+      });
+    }
+
+    // The router in the script of the page, which its pages import.
+    const main = app({
+      ...pages,
+      'src/a.tsx': `import { router } from './main'; import './logo'; ${PAGE}`,
+      'src/main.ts': `import { createBrowserRouter } from '@lithent/router';
+        export const router = createBrowserRouter([
+          { path: '/a', lazy: () => import('./a') },
+          { path: '/b', lazy: () => import('./b') },
+        ]);`,
+    });
+    expect(uses(await main('src/logo.ts'))).toEqual({ 'src/a.tsx': ['/a'] });
+
+    // A page that takes something from the script that starts the app.
+    const start = app({
+      ...pages,
+      'src/a.tsx': `import { store } from './main'; ${PAGE}`,
+      'src/main.ts': `import './router'; import './logo'; export const store = 1;`,
+      'src/router.ts': `import { createBrowserRouter } from '@lithent/router';
+        export const router = createBrowserRouter([
+          { path: '/a', lazy: () => import('./a') },
+          { path: '/b', lazy: () => import('./b') },
+        ]);`,
+    });
+    expect(uses(await start('src/logo.ts'))).toEqual({
+      'src/a.tsx': ['/a'],
+      'src/main.ts': ['/a', '/b'],
+    });
+  });
+
+  it('keeps the routers of an app apart', async () => {
+    const router = (name: string) =>
+      `import { createBrowserRouter, createMemoryRouter } from '@lithent/router';
+      import './${name}-setup';
+      export const ${name} = createMemoryRouter([
+        { path: '/${name}', lazy: () => import('./${name}-page') },
+      ]);`;
+    const ask = app({
+      'index.html': '<script type="module" src="/src/main.ts"></script>',
+      'src/main.ts': `import './one'; import './two'; import './three';`,
+      'src/one.ts': router('one'),
+      'src/one-setup.ts': '',
+      'src/one-page.tsx': PAGE,
+      'src/two.ts': router('two'),
+      'src/two-setup.ts': '',
+      // A page with a router in it, which the page of that router imports.
+      'src/two-page.tsx': `import { inner } from './inner'; ${PAGE}`,
+      'src/inner.ts': router('inner'),
+      'src/inner-setup.ts': '',
+      'src/inner-page.tsx': `import { inner } from './inner'; import './deep'; ${PAGE}`,
+      'src/deep.ts': '',
+      'src/three.ts': '',
+    });
+    const all = async (file: string) =>
+      Object.fromEntries(
+        (await ask(file)).routers.map(({ source, uses }) => [
+          source.replace(/^src\/|:.*/g, ''),
+          Object.fromEntries(
+            uses!.map(({ through, paths }) => [
+              through.replace(/^src\/|:.*/g, ''),
+              paths,
+            ])
+          ),
+        ])
+      );
+    expect(await all('src/one-page.tsx')).toEqual({
+      'one.ts': { 'one-page.tsx': ['/one'] },
+    });
+    // It runs with the app, whichever router it stands beside.
+    expect(await all('src/one-setup.ts')).toEqual({
+      'one.ts': { 'one.ts': ['/one'] },
+      'two.ts': { 'main.ts': ['/two'] },
+      'inner.ts': { 'main.ts': ['/inner'] },
+    });
+    expect(await all('src/deep.ts')).toEqual({
+      'inner.ts': { 'inner-page.tsx': ['/inner'] },
+      'two.ts': { 'two-page.tsx': ['/two'] },
+    });
+    expect(await all('src/three.ts')).toEqual({
+      'one.ts': { 'main.ts': ['/one'] },
+      'two.ts': { 'main.ts': ['/two'] },
+      'inner.ts': { 'main.ts': ['/inner'] },
+    });
+  });
+
+  it('names the files behind a screen that register tools', async () => {
+    const tool = (name: string) =>
+      `import { agentAction } from 'lithent/agent';
+      export const use = () => agentAction({ name: '${name}' });`;
+    const ask = framework({
+      'src/routes.ts': `export default [${route('a', 'a.tsx')}];`,
+      'src/a.tsx': `import { use } from './list'; import './style.css';
+        import { agentAction } from 'lithent/agent';
+        agentAction({ name: 'own' }); ${PAGE}`,
+      'src/list.tsx': `${tool('add_task')} import './row';`,
+      'src/row.tsx': tool('open_task'),
+      'src/other.tsx': tool('other'),
+      'src/style.css': '',
+    });
+    expect((await ask('/a')).routers[0].routes![1].files).toEqual([
+      {
+        file: 'src/a.tsx',
+        provides: ['Component'],
+        tools: ['own'],
+        toolFiles: [
+          { file: 'src/list.tsx', tools: ['add_task'] },
+          { file: 'src/row.tsx', tools: ['open_task'] },
+        ],
+        types: '.lithent-router/types/src/+types/a.d.ts',
+      },
+    ]);
+    // Not once for every screen, in the answer for the app.
+    const [root] = (await ask()).routers[0].routes!;
+    expect(root.children![0].files[0]).toEqual({
+      file: 'src/a.tsx',
+      provides: ['Component'],
+      tools: ['own'],
+    });
+  });
+
+  it('says that a public file is not looked for', async () => {
+    const files = {
+      'src/routes.ts': `export default [${route('a', 'a.tsx')}];`,
+      'src/a.tsx': `export default () => <img src="/logo.svg" />;`,
+      'public/logo.svg': '',
+      'public-key.txt': '',
+    };
+    const gap =
+      'public/logo.svg is in the public folder: code names it by its address, which is not looked for';
+    const report = await framework(files)('public/logo.svg');
+    expect(report.routers).toEqual([]);
+    expect(report.gaps).toEqual([gap]);
+    expect((await framework(files)('public-key.txt')).gaps).toBeUndefined();
+    const none = framework(files, undefined, { publicDir: false });
+    expect((await none('public/logo.svg')).gaps).toBeUndefined();
+  });
+
+  it('goes on when a router besides routes.ts cannot be read', async () => {
+    const ask = framework({
+      'src/routes.ts': `export default [${route('a', 'a.tsx')}];`,
+      'src/a.tsx': PAGE,
+      'test/render.ts': `import { createMemoryRouter } from '@lithent/router';
+        createMemoryRouter(all());
+        createMemoryRouter([{ path: '/b' }, one()]);`,
+    });
+    const report = await ask('/a');
+    expect(report.routers).toHaveLength(1);
+    expect(report.gaps).toEqual([
+      'test/render.ts:2 `all()` is not written out in the code',
+      'test/render.ts:3 `one()` is not written out in the code',
+    ]);
+    expect((await ask('/b')).routers).toEqual([]);
   });
 
   it('says what it could not follow, with the line', async () => {
@@ -588,7 +730,7 @@ describe('describeRoutes, routes.ts', () => {
     });
     const report = await ask();
     expect(report.gaps).toEqual([
-      'src/a.tsx:3 imports "~/x", which was not found',
+      `src/a.tsx:3 imports "~/x", which was not found${HINT}`,
       'src/a.tsx:6 has an import.meta.glob()',
       'src/a.tsx:7 has an import() of a computed name',
       'src/a.tsx:9 imports "./gone", which was not found',
@@ -622,9 +764,10 @@ describe('describeRoutes, routes.ts', () => {
     const deep = 'src/deep.ts:1 imports "./gone", which was not found';
     expect((await ask()).gaps).toEqual([broken]);
     expect((await ask('src/data.ts')).gaps).toEqual([broken, deep]);
-    // The basename is only about an address.
+    // The basename is only about an address, as are the tools of `deep.ts`.
     expect((await ask('/a')).gaps).toEqual([
       broken,
+      deep,
       'src/entry.ts:3 may have a basename that is not written out in the code: give the address without it',
     ]);
   });
@@ -1590,7 +1733,11 @@ export default 1;`,
     );
     await stops(
       `createBrowserRouter([{ lazy: () => import('./gone') }]);`,
-      "`import('./gone')` names a file that was not found"
+      "`import('./gone')` names a file that was not found."
+    );
+    await stops(
+      `createBrowserRouter([{ lazy: () => import('~/a') }]);`,
+      `\`import('~/a')\` names a file that was not found${HINT}.`
     );
     const long = `make(${'a'.repeat(80)})`;
     await stops(
@@ -1599,10 +1746,96 @@ export default 1;`,
     );
   });
 
+  it('stops at a router of the app, not at one beside it', async () => {
+    const page = '<script type="module" src="/src/main.ts"></script>';
+    const good = `${ROUTER}createBrowserRouter([{ path: '/' }]);`;
+    const bad = `${ROUTER}createBrowserRouter(pages.map(toRoute));`;
+    const beside = await app({
+      'index.html': page,
+      'src/main.ts': good,
+      'play/render.ts': bad,
+    })();
+    expect(beside.routers.map(({ source }) => source)).toEqual([
+      'src/main.ts:1',
+    ]);
+    expect(beside.gaps).toEqual([
+      'play/render.ts:1 `pages.map(toRoute)` is not written out in the code',
+    ]);
+    const stops = async (files: Files, message: string) =>
+      expect(app(files)()).rejects.toThrow(
+        `Cannot read the routes at ${message}: \`pages.map(toRoute)\` is not`
+      );
+    await stops(
+      { 'index.html': page, 'src/main.ts': bad, 'play/render.ts': good },
+      'src/main.ts:1'
+    );
+    // Two routers of the app, and an app without a page: it may be either.
+    await stops(
+      {
+        'index.html': page,
+        'src/main.ts': `import './admin'; ${good}`,
+        'src/admin.ts': bad,
+      },
+      'src/admin.ts:1'
+    );
+    await stops({ 'src/main.ts': good, 'src/admin.ts': bad }, 'src/admin.ts:1');
+
+    // A story is told by its name, like a test, also without a page.
+    const story = app({
+      'src/main.ts': `import './link'; ${good}`,
+      'src/link.ts': '',
+      'src/a.stories.ts': `import './link'; ${bad}`,
+      'src/b.stories.tsx': `import './link'; import './main'; ${good}`,
+    });
+    expect((await story()).routers.map(({ source }) => source)).toEqual([
+      'src/main.ts:1',
+    ]);
+    expect((await story()).gaps).toBeUndefined();
+    expect(uses(await story('src/link.ts'))).toEqual({ 'src/main.ts': ['/'] });
+  });
+
+  it('knows the names of loops, catch and switch', async () => {
+    const ask = app({
+      'src/router.tsx': `${ROUTER}import { one, two, three, four, five } from './names';
+        const A = () => {
+          for (const one of rows) use(one);
+          for (let two = 0; two < 1; two++) use(two);
+          try { go(); } catch (three) { use(three); }
+          switch (a) { case 1: const four = 1; use(four); }
+          return function five() { return five; };
+        };
+        createBrowserRouter([{ path: '/a', Component: A }, { path: '/b', Component: one }]);`,
+      'src/names.ts': `export { one } from './one'; export { two } from './two';
+        export { three } from './three'; export { four } from './four'; export { five } from './five';`,
+      ...Object.fromEntries(
+        ['one', 'two', 'three', 'four', 'five'].map(name => [
+          `src/${name}.ts`,
+          `export const ${name} = 1;`,
+        ])
+      ),
+    });
+    expect(uses(await ask('src/one.ts'))).toEqual({ 'src/one.ts': ['/b'] });
+    for (const name of ['two', 'three', 'four', 'five']) {
+      expect(uses(await ask(`src/${name}.ts`))).toEqual({});
+    }
+  });
+
   it('stops when no routes are found', async () => {
     await expect(app({ 'src/a.ts': '' })()).rejects.toThrow(
-      /No routes found in .*has no lithentRouter\(\)/
+      /No routes found in .*There is no Vite config with lithentRouter\(\).*name it with --root/
     );
+    const configured = app({
+      'src/a.ts': '',
+      'vite.config.mjs': 'export default {};',
+    });
+    await expect(
+      describeRoutes({
+        config: await resolveConfig(
+          { root: configured.root, logLevel: 'silent' },
+          'serve'
+        ),
+      })
+    ).rejects.toThrow('The Vite config has no lithentRouter()');
     await expect(
       app({
         'src/a.ts': `${ROUTER} export const make = routes => createBrowserRouter(routes);`,

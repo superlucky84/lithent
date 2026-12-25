@@ -15,6 +15,7 @@ import type { RouteConfigEntry } from './routes';
 import { PLUGIN } from './server-only';
 import type { AstNode } from './split-route';
 import { ROUTES_MODULE, createSource } from './source';
+import type { Gate, Link } from './source';
 import { DEFAULT_TYPEGEN_DIR, typesFileOf } from './typegen';
 
 /** One file of a route. Paths are relative to the project root. */
@@ -26,6 +27,8 @@ export type RouteFileReport = {
   tools?: string[];
   /** Its `+types` file, in the answer for an address. */
   types?: string;
+  /** The files it uses that register AI tools, in the answer for an address. */
+  toolFiles?: { file: string; tools: string[] }[];
   /** The tests that import it, also through other files. */
   tests?: string[];
 };
@@ -83,6 +86,8 @@ type Router = Omit<RouterCode, 'routes'> & Listed & { routes: Route[] };
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
 const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+/** Not a part of the app: a type file, or a story with a router of its own. */
+const ASIDE = /\.(?:d\.[cm]?ts|stories\.[cm]?[jt]sx?)$/;
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
@@ -112,7 +117,7 @@ const scan = (root: string, config: ResolvedConfig) => {
         if (!skip.has(path)) visit(path);
       } else if (entry.name.endsWith('.html')) pages.push(path);
       else if (TEST.test(entry.name)) tests.push(path);
-      else if (SCRIPT.test(entry.name) && !/\.d\.[cm]?ts$/.test(entry.name)) {
+      else if (SCRIPT.test(entry.name) && !ASIDE.test(entry.name)) {
         sources.push(path);
       }
     }
@@ -164,8 +169,8 @@ export const describeRoutes = async ({
   const routeFiles: string[] = [];
   const source = createSource(config, () => routeFiles);
   const { root, real, show, load, reach, follow, gaps } = source;
-  const objects = routeObjects(source, config);
   const { sources, pages, tests } = scan(root, config);
+  const objects = routeObjects(source, config, sources);
 
   // --- the routes --------------------------------------------------------------
 
@@ -215,7 +220,11 @@ export const describeRoutes = async ({
       listedIn: loaded.dependencies.map(real),
     };
   }
-  const written = await objects.readRouters(sources, own);
+  const isLoaded = async (file: string) => {
+    for (const page of pages) if ((await reach(page)).has(file)) return true;
+    return false;
+  };
+  const written = await objects.readRouters(sources, isLoaded, own);
   const routers = [...(own ? [own] : []), ...written].map(
     (router): Router => ({
       listedIn: [],
@@ -226,27 +235,146 @@ export const describeRoutes = async ({
   if (!routers.length) {
     throw new Error(
       `No routes found in ${config.root}. ` +
-        'The Vite config has no lithentRouter(), and no file gives route objects to createBrowserRouter() or another function of @lithent/router that makes a router.'
+        `${config.configFile ? 'The Vite config has no lithentRouter()' : 'There is no Vite config with lithentRouter()'}, and no file gives route objects to createBrowserRouter() or another function of @lithent/router that makes a router. ` +
+        'If the app is in another folder, name it with --root.'
     );
   }
 
   // --- files and tests ---------------------------------------------------------
 
-  /** The files this answer comes from. */
-  const seen = new Set<string>();
-  const reachOf = async (file: string) => {
-    const files = await reach(file);
-    files.forEach(file => seen.add(file));
-    return files;
+  const everythingIn = (path: string): Link => ({ to: path, names: null });
+
+  // Where each router lists its routes. A page that imports the router, to call
+  // `router.navigate()`, leads back to the list and from there to every other
+  // page. It does not use them: no way goes on that came through such a file. A
+  // test that imports the router itself does use them. For this each router has
+  // a bit that marks the ways through its routes.
+  type Way = {
+    bit: bigint;
+    parts: RoutePart[];
+    /** The files that list the routes. */
+    lists: Set<string>;
+    /** The route objects. */
+    nodes: Set<AstNode>;
+    /** What the routes use. */
+    used: Set<string>;
+    /** What the app uses besides what is in the lists of the routers. */
+    front: Set<string>;
+  };
+  /** Every route object, by its file. */
+  const objectsIn = new Map<string, Set<AstNode>>();
+  /** The routers that list routes in a file, and that use it. */
+  const listedBy = new Map<string, bigint>();
+  const usedBy = new Map<string, bigint>();
+  const mark = (marks: Map<string, bigint>, file: string, bit: bigint) =>
+    marks.set(file, (marks.get(file) || 0n) | bit);
+
+  const ways = routers.map(({ routes, listedIn }, i): Way => {
+    const bit = 1n << BigInt(i);
+    const lists = new Set(listedIn);
+    if (listedIn.length) lists.add(ROUTES_MODULE);
+    const nodes = new Set<AstNode>();
+    const parts: RoutePart[] = [];
+    const visit = (list: Route[]) => {
+      for (const { place, parts: given, children = [] } of list) {
+        if (place) {
+          lists.add(place.file);
+          nodes.add(place.node);
+          const written = objectsIn.get(place.file) || new Set();
+          objectsIn.set(place.file, written.add(place.node));
+        }
+        parts.push(...given);
+        visit(children);
+      }
+    };
+    visit(routes);
+    for (const file of lists) mark(listedBy, file, bit);
+    return { bit, parts, lists, nodes, used: new Set(), front: new Set() };
+  });
+
+  const gate: Gate = (path, marks) =>
+    (listedBy.get(path) || 0n) & marks
+      ? undefined
+      : marks | (usedBy.get(path) || 0n);
+
+  /** Where parts lead: from their files, or from their code in the route objects. */
+  const followParts = async (parts: RoutePart[], { bit, nodes }: Way) => {
+    const files: Link[] = [];
+    const code: Link[] = [];
+    for (const part of parts) {
+      if (!part.code) files.push(everythingIn(part.file));
+      else code.push(...(await objects.linksOf(part.code, nodes)).links);
+    }
+    // The file of a part may list routes too: marked from there on.
+    const found = await follow(files, (path, marks) => {
+      const after = gate(path, marks);
+      return after === undefined ? undefined : after | bit;
+    });
+    for (const file of await follow(code, gate, bit)) found.add(file);
+    return found;
   };
 
-  const testsOf = async (file: string) => {
-    const found: string[] = [];
-    for (const test of tests) {
-      const files = await reachOf(test);
-      if (test !== file && files.has(file)) found.push(show(test));
+  /** Where files lead besides the routes that are listed on the way. */
+  const followBesides = async (links: Link[], stops: Iterable<string> = []) => {
+    const found = new Set<string>();
+    const opened = new Set(stops);
+    while (links.length) {
+      const lists = new Set<string>();
+      const files = await follow(links, path => {
+        if (!opened.has(path) && listedBy.has(path)) lists.add(path);
+        return opened.has(path) || listedBy.has(path) ? undefined : 0n;
+      });
+      files.forEach(file => found.add(file));
+      links = [];
+      for (const list of lists) {
+        opened.add(list);
+        found.add(list);
+        links.push(...(await linksBesides(list)));
+      }
     }
     return found;
+  };
+  /** Nothing for the list of an app with `routes.ts`: it holds only routes. */
+  const linksBesides = async (list: string) => {
+    const nodes = objectsIn.get(list);
+    return nodes ? objects.linksBesides(await load(list), nodes) : [];
+  };
+
+  for (const way of ways) {
+    const { parts, lists, used } = way;
+    for (const file of await followParts(parts, way)) used.add(file);
+    // From the pages of the app. Without one, from what no route uses.
+    let starts = [];
+    for (const page of pages) {
+      const files = await reach(page);
+      if ([...lists].some(list => files.has(list))) starts.push(page);
+    }
+    if (!starts.length) starts = sources.filter(file => !used.has(file));
+    way.front = await followBesides(starts.map(everythingIn));
+  }
+  for (const { bit, used, front } of ways) {
+    for (const file of used) if (!front.has(file)) mark(usedBy, file, bit);
+  }
+
+  /** The files this answer comes from. */
+  const seen = new Set<string>();
+  const see = (files: Iterable<string>) => {
+    for (const file of files) seen.add(file);
+  };
+
+  let usedByTests: { test: string; files: Set<string> }[] | undefined;
+  const testsOf = async (file: string) => {
+    if (!usedByTests) {
+      usedByTests = [];
+      for (const test of tests) {
+        const files = await follow([everythingIn(test)], gate);
+        usedByTests.push({ test, files });
+        see(files);
+      }
+    }
+    return usedByTests
+      .filter(({ test, files }) => test !== file && files.has(file))
+      .map(({ test }) => show(test));
   };
 
   const typesDir = app
@@ -255,16 +383,32 @@ export const describeRoutes = async ({
       ? resolve(config.root, DEFAULT_TYPEGEN_DIR)
       : null;
 
+  /** The AI tools of the components and other files that a part uses. */
+  const toolFilesOf = async (part: RoutePart, way: Way) => {
+    const found: { file: string; tools: string[] }[] = [];
+    const files = await followParts([part], way);
+    see(files);
+    for (const path of [...files].sort()) {
+      if (path === part.file || !SCRIPT.test(path)) continue;
+      const tools = await objects.toolsOfFile(path);
+      if (tools.length) found.push({ file: show(path), tools });
+    }
+    return found;
+  };
+
   const reportPart = async (
-    { file, provides, code }: RoutePart,
-    withTypes: boolean
+    part: RoutePart,
+    way: Way,
+    isAddress: boolean
   ): Promise<RouteFileReport> => {
+    const { file, provides, code } = part;
     seen.add(file);
     const tools = code
-      ? await objects.toolsIn((await objects.linksOf(code)).nodes)
+      ? await objects.toolsIn((await objects.linksOf(code, way.nodes)).nodes)
       : await objects.toolsOfFile(file);
+    const toolFiles = isAddress ? await toolFilesOf(part, way) : [];
     const types =
-      withTypes &&
+      isAddress &&
       typesDir &&
       routeFiles.includes(file) &&
       typesFileOf(root, real(typesDir), file);
@@ -273,6 +417,7 @@ export const describeRoutes = async ({
       file: show(file),
       ...(provides && { provides }),
       ...(tools.length && { tools }),
+      ...(toolFiles.length && { toolFiles }),
       ...(types && { types: show(types) }),
       ...(importedBy.length && { tests: importedBy }),
     } as RouteFileReport;
@@ -283,11 +428,12 @@ export const describeRoutes = async ({
 
   const reportRoute = async (
     route: Route,
-    withTypes: boolean
+    way: Way,
+    isAddress: boolean
   ): Promise<RouteReport> => {
     const files: RouteFileReport[] = [];
     for (const part of route.parts) {
-      files.push(await reportPart(part, withTypes));
+      files.push(await reportPart(part, way, isAddress));
     }
     const at = placeOf(route);
     return {
@@ -298,12 +444,15 @@ export const describeRoutes = async ({
     };
   };
 
-  const reportTree = async (routes: Route[]): Promise<RouteReport[]> => {
+  const reportTree = async (
+    routes: Route[],
+    way: Way
+  ): Promise<RouteReport[]> => {
     const reports: RouteReport[] = [];
     for (const route of routes) {
-      const report = await reportRoute(route, false);
+      const report = await reportRoute(route, way, false);
       if (route.children?.length) {
-        report.children = await reportTree(route.children);
+        report.children = await reportTree(route.children, way);
       }
       reports.push(report);
     }
@@ -323,8 +472,8 @@ export const describeRoutes = async ({
 
   if (target === undefined) {
     const reports: RoutesReport['routers'] = [];
-    for (const { source, routes } of routers) {
-      reports.push({ source, routes: await reportTree(routes) });
+    for (const [i, { source, routes }] of routers.entries()) {
+      reports.push({ source, routes: await reportTree(routes, ways[i]) });
     }
     return finish({ routers: reports });
   }
@@ -337,27 +486,17 @@ export const describeRoutes = async ({
   );
   if (file) {
     const path = real(file);
-    /** Whether a part of a route is the file or leads to it. */
-    const uses = async ({ file, code }: RoutePart) =>
-      code
-        ? (await follow((await objects.linksOf(code)).links)).has(path)
-        : (await reach(file)).has(path);
-
-    // Every route object by its file: what a router leads to besides them must
-    // not have those of another router in the same file.
-    const written = new Map<string, Set<AstNode>>();
-    const placesOf = (list: Route[]): string[] =>
-      list.flatMap(({ place, children = [] }) => {
-        const below = placesOf(children);
-        if (!place) return below;
-        const nodes = written.get(place.file) || new Set();
-        written.set(place.file, nodes.add(place.node));
-        return [place.file, ...below];
-      });
-    const places = routers.map(({ routes }) => new Set(placesOf(routes)));
-
+    const { publicDir } = config;
+    if (publicDir && path.startsWith(`${real(publicDir)}/`)) {
+      gaps.set(
+        `${show(path)} is in the public folder: code names it by its address, which is not looked for`,
+        null
+      );
+    }
     const reports: RoutesReport['routers'] = [];
-    for (const [i, { source, routes, listedIn }] of routers.entries()) {
+    for (const [i, { source, routes }] of routers.entries()) {
+      const way = ways[i];
+      const { lists, used, front } = way;
       const through = new Map<string, Set<string>>();
       const add = (name: string, screens: string[]) => {
         const paths = through.get(name) || new Set();
@@ -366,28 +505,26 @@ export const describeRoutes = async ({
       };
 
       // The files that load the routes, and what they use besides them.
-      const lists = new Set([
-        ...listedIn,
-        ...(listedIn.length ? [ROUTES_MODULE] : []),
-        ...places[i],
-      ]);
       if (lists.has(path)) add(show(path), allScreens(routes));
-      for (const list of places[i]) {
-        const links = await objects.linksBesides(
-          await load(list),
-          written.get(list)!
-        );
-        if ((await follow(links, lists)).has(path)) {
-          add(show(list), allScreens(routes));
-        }
+      see(lists);
+      see(used);
+      for (const list of lists) {
+        const links = await linksBesides(list);
+        const files = await followBesides(links, lists);
+        see(files);
+        if (files.has(path)) add(show(list), allScreens(routes));
       }
       const loaders: string[] = [];
       for (const other of sources) {
-        if (lists.has(other)) continue;
+        // Not a page that imports the router.
+        if (lists.has(other) || (used.has(other) && !front.has(other))) {
+          continue;
+        }
         const files = await reach(other);
-        if ([...lists].some(list => files.has(list))) loaders.push(other);
+        if (![...lists].some(list => files.has(list))) continue;
+        see(files);
+        loaders.push(other);
       }
-      for (const start of [...lists, ...loaders]) await reachOf(start);
       const entries: string[] = [];
       for (const loader of loaders) {
         const above = await Promise.all(
@@ -401,16 +538,16 @@ export const describeRoutes = async ({
         if (!above.includes(true)) entries.push(loader);
       }
       for (const entry of entries) {
-        const files = await follow([{ to: entry, names: null }], lists);
+        const files = await followBesides([everythingIn(entry)], lists);
         if (files.has(path)) add(show(entry), allScreens(routes));
       }
       // What a page names itself, besides the scripts that load the routes.
       for (const page of pages) {
         const files = await reach(page);
         if (![...lists].some(list => files.has(list))) continue;
-        await reachOf(page);
-        const own = await follow(
-          [{ to: page, names: null }],
+        see(files);
+        const own = await followBesides(
+          [everythingIn(page)],
           new Set([...lists, ...entries])
         );
         if (own.has(path)) add(show(page), allScreens(routes));
@@ -418,7 +555,7 @@ export const describeRoutes = async ({
 
       const visit = async (route: Route): Promise<void> => {
         for (const part of route.parts) {
-          if (await uses(part)) {
+          if ((await followParts([part], way)).has(path)) {
             add(
               part.code ? placeOf(route)! : show(part.file),
               allScreens([route])
@@ -455,7 +592,8 @@ export const describeRoutes = async ({
     );
   }
   const reports: RoutesReport['routers'] = [];
-  for (const { source, routes, basename, basenameAt, hash } of routers) {
+  for (const [i, router] of routers.entries()) {
+    const { source, routes, basename, basenameAt, hash } = router;
     if (basenameAt) {
       gaps.set(
         `${basenameAt} may have a basename that is not written out in the code: give the address without it`,
@@ -474,7 +612,7 @@ export const describeRoutes = async ({
     if (!matches) continue;
     const chain: RouteReport[] = [];
     for (const { route } of matches) {
-      chain.push(await reportRoute(route, true));
+      chain.push(await reportRoute(route, ways[i], true));
     }
     const { route, params } = matches[matches.length - 1];
     reports.push({
