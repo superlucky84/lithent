@@ -8,6 +8,10 @@ AI에게 넘기는 테이프에서 다시 그리기의 시각이 다른 사건�
 - **`@axtape/core`**: 시작 시각은 지금까지 발행된 모든 버전(0.1.0–0.5.0)의 `__AXTAPE__.observer.startTime`에 있어, axtape를 함께 올리지 않아도 된다.
 - **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에서 고친 내용은 다음 `lithent` 발행에 함께 나간다.
 
+**발행 기록 (2026-12-25)**: PR [#214](https://github.com/superlucky84/lithent/pull/214)을 merge commit `ae3c9c2`로 병합하고 push Validate run [51694273474](https://github.com/superlucky84/lithent/actions/runs/51694273474)과 Deploy docs run [51694273422](https://github.com/superlucky84/lithent/actions/runs/51694273422) 통과 뒤, `main`에서 수동 실행한 Validate run [51696580539](https://github.com/superlucky84/lithent/actions/runs/51696580539)이 첫 시도에 `@lithent/router@0.7.2`를 발행했다.
+
+- **발행 확인**: npm `latest`는 0.7.2이고 SLSA v1 provenance가 있다. 태그는 `ae3c9c2`를 가리킨다. 저장소 밖에 복사한 데모 앱에 npm 패키지를 설치해 `scroll` 버그를 버전마다 세 번 기록했다. 0.7.2는 매번 응답 다음에 다시 그리기가 오고, 0.7.1은 매번 앞섰다. `window`가 없는 Node에서도 ESM·CJS 모두 동작한다.
+
 ## lithent 1.30.1 / lithent-concurrent 0.3.3 / @lithent/hmr-parser 0.3.1 / @lithent/lithent-vite 0.6.1 / @lithent/router 0.7.1 릴리스
 
 데모 쇼핑몰(#184)을 만들며 찾은 버그를 고쳐 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24), 설계는 [ax-demo DC-6](./docs/ax-demo/DESIGN.md)에 있다.
