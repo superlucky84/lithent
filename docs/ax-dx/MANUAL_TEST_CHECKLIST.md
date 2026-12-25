@@ -10,3 +10,8 @@
   1. 발행 뒤 `agent-app`을 저장소 밖에 만들고 `@lithent/router` 0.8.0, `@lithent/lithent-vite` 0.6.2를 설치한다.
   2. 빌드에 lithent의 경고가 없어야 하고, 위의 실수를 넣으면 빌드가 실패해야 한다.
   - 2026-12-25: 확인했다(Vite 8.4.6). 화면이 서버 파일을 가져온 앱과 `src/routes/notes.server.ts`를 넣은 앱은 빌드가 실패했다. 맞는 앱의 브라우저 파일에는 서버 데이터가 없다. 0.7.2로 내려도 템플릿은 그대로 빌드된다.
+- [ ] **M-3 오류가 콘솔에 보이는지** (DC-3, DC-8)
+  1. `agent-app`의 `src/routes/tasks.$id.tsx`에서 `loader`, `action`, 화면 컴포넌트에 `TypeError`를 하나씩 넣고 개발 서버로 연다.
+  2. 오류 페이지로 가고, 콘솔에 `[lithent/router]`로 시작하는 글이 한 번씩 나와야 한다. 서버에서 난 오류는 터미널에 스택이 있고, 줄 번호가 실제 파일과 맞아야 한다.
+  3. 같은 앱을 운영 빌드로 연다. 오류 페이지의 HTML에는 "Unexpected Server Error"만 있고, 서버 로그에 원래 오류가 있어야 한다.
+  4. `loader`에서 `throw data('This task is archived.', { status: 410 })`를 던진다. 운영에서도 그 글이 오류 페이지에 보이고, 서버 로그는 비어 있어야 한다.

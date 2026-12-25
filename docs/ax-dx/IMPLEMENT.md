@@ -1,6 +1,6 @@
 # 실수를 바로 알려 주는 개발 도구 (#188) — 구현
 
-요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나눈다(DC-1). 아래는 첫 PR이고, 나머지는 시작할 때 적는다.
+요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나눈다(DC-1). Phase 1–4가 첫 PR, Phase 5–8이 둘째 PR이다. 셋째는 시작할 때 적는다.
 
 ## Phase 1 — 빌드 경고 정리: done
 
@@ -91,10 +91,55 @@ Files:
 - `packages/router/src/vite.ts` (modified)
 - `skills/lithent/reference/router.md` (modified)
 
+## Phase 5 — 서버의 오류 기록과 메시지 가리기
+
+Refs: RQ-2, RQ-7, RQ-8, DC-3, DC-8, M-3
+
+- 시작 조건: DC-3, DC-8 확정.
+- [ ] `createStaticHandler(routes, { onError })`와 기본 `console.error` 기록.
+- [ ] 운영에서 서버가 그리는 오류 화면의 메시지를 가린다. 일부러 던진 메시지는 그대로 보인다.
+- [ ] 개발 서버의 스택이 원래 파일의 줄을 가리킨다.
+- 기본 테스트: 라우터 단위 테스트를 두 코어에서 돌린다. 실패한 곳(`loader`, `action`, 미들웨어, `validateSearch`, 모듈, 그리기)마다 기록이 한 번이고, 취소된 요청·`redirect()`·404·405·`data()`는 기록이 없다.
+- 끝나는 조건: 위의 테스트 통과, 라우터의 브라우저 파일 크기가 늘지 않음.
+
+## Phase 6 — 브라우저 콘솔의 라우트 오류와 실수
+
+Refs: RQ-2, RQ-6, RQ-7, RQ-8, DC-3, M-3
+
+- 시작 조건: Phase 5.
+- [ ] 이동, 제출, fetcher, 처음 열기, 화면 그리기에서 난 오류를 한 번씩 적는다. 405에는 고칠 방법을 적는다.
+- [ ] 다시 그릴 때 부른 `useFetcher()`와 `useBlocker()`, `RouterProvider` 두 개의 안내.
+- [ ] 라우트 파일이 Node 모듈을 직접 가져온 경고의 안내를 고친다.
+- [ ] 크기 측정이 `NODE_ENV`를 `production`으로 둔다. 지금은 개발용 코드까지 세고 있다(9,487B 중 43B).
+- 기본 테스트: 두 코어의 단위 테스트. 정상인 앱의 테스트에서 콘솔이 비어 있다. 운영 빌드의 브라우저 파일에 새 글이 없다.
+- 끝나는 조건: 위의 테스트 통과, `pnpm size` 통과.
+
+## Phase 7 — 하이드레이션, 템플릿, 안내
+
+Refs: RQ-2, RQ-6, RQ-8, DC-3, DC-8
+
+- 시작 조건: Phase 6.
+- [ ] `lithent/ssr`이 글자, 속성, 남은 요소를 개발 중에 알린다.
+- [ ] 템플릿의 오류 페이지가 `error.data`의 메시지를 보여 준다.
+- [ ] README, 문서 사이트(영어·한국어), `skills/lithent/`.
+- 기본 테스트: `ssr` 단위 테스트를 두 코어에서. 템플릿의 타입 검사와 빌드.
+- 끝나는 조건: 위의 테스트 통과.
+
+## Phase 8 — 테스트 보강과 통합 테스트
+
+Refs: RQ-2, RQ-6, RQ-8, DC-1, DC-3, DC-8, M-3
+
+- 시작 조건: Phase 7.
+- [ ] 규칙을 하나씩 지우면 그 규칙의 테스트가 실패하는지 본다.
+- [ ] 전체 빌드, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`, `pnpm size`.
+- [ ] 저장소 밖의 `agent-app`에서 1.5의 실수를 다시 넣어 본다(M-3).
+- [ ] CHANGELOG와 버전.
+- 끝나는 조건: 위가 모두 끝나고, 리뷰와 PR은 사용자가 정한다.
+
 ## Current Handoff
 
 - **완료**: Phase 1–4. 첫 PR [#217](https://github.com/superlucky84/lithent/pull/217)을 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2를 발행했다. 템플릿도 [#218](https://github.com/superlucky84/lithent/pull/218)로 올렸다.
-- **다음 순서**: 둘째 PR(원인을 말하는 오류)의 설계. 조사는 [DESIGN 1.5](./DESIGN.md)에 있다. DC-3은 정했고, DC-8을 정할 차례다.
+- **다음 순서**: 둘째 PR(원인을 말하는 오류), Phase 5부터. 조사는 [DESIGN 1.5](./DESIGN.md)에 있고, DC-3과 DC-8은 정했다.
 - **둘째 PR에서 고칠 것**: 라우트 파일이 `node:fs` 같은 Node 모듈을 직접 가져오면, 경고가 그 파일 이름에 `.server`를 붙이라고 한다. 라우트 파일에는 쓸 수 없는 이름이므로, 그 코드를 서버 파일로 옮기라고 해야 한다(M-2에서 찾음).
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
