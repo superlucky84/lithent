@@ -77,9 +77,6 @@ const withPatterns = (routes: RouteCode[], parent = '/'): Route[] =>
     };
   });
 
-/** A route draws a screen of its own: it has a path or is an index route. */
-export const isScreen = (route: Route) => route.index || route.path != null;
-
 /** The routes of an app, and what else is in it. Throws when it has none. */
 export const readApp = async (
   config: ResolvedConfig,

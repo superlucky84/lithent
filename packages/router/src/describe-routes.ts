@@ -7,7 +7,7 @@ import { searchForWorkspaceRoot } from 'vite';
 import type { ResolvedConfig } from 'vite';
 import { matchRoutes } from './match';
 import { parsePath, stripBasename } from './path';
-import { SCRIPT, isFile, isScreen, readApp } from './read-app';
+import { SCRIPT, isFile, readApp } from './read-app';
 import type { Route } from './read-app';
 import type { RoutePart } from './route-objects';
 import type { AstNode } from './split-route';
@@ -73,6 +73,9 @@ export type DescribeRoutesOptions = {
   /** Overrides the `appDirectory` of the plugin. */
   appDirectory?: string;
 };
+
+/** A route draws a screen of its own: it has a path or is an index route. */
+const isScreen = (route: Route) => route.index || route.path != null;
 
 const screensOf = (route: Route): string[] => [
   ...(isScreen(route) ? [route.pattern] : []),

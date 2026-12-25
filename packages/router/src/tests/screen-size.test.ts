@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
 import { build, createBuilder, createLogger } from 'vite';
@@ -86,6 +86,9 @@ const APPS: Record<string, { files: Files; plugins: () => Plugin[] }> = {
   },
 };
 const objects = APPS['route objects'];
+/** The entry of an app with one screen. */
+const ONE = `import { createBrowserRouter } from '@lithent/router';
+  createBrowserRouter([{ path: '/', lazy: () => import('./pages/task') }]);`;
 
 /** Builds an app: what it prints, its files, or why it fails. */
 const buildApp = async (
@@ -129,8 +132,8 @@ const buildApp = async (
     )
   );
 
-  /** The size of a screen, by the files that Vite's manifest names. */
-  const sizeOf = (...modules: string[]) => {
+  /** The bytes of a screen, by the files that Vite's manifest names. */
+  const bytesOf = (...modules: string[]) => {
     const manifest: Manifest = JSON.parse(`${read('.vite/manifest.json')}`);
     const found = new Set<string>();
     const add = (key: string) => {
@@ -141,9 +144,32 @@ const buildApp = async (
     };
     ['src/main.ts', ...modules].forEach(add);
     const bytes = [...found].map(name => brotliCompressSync(read(name)).length);
-    return Math.ceil(bytes.reduce((a, b) => a + b, 0) / 10) / 100;
+    return bytes.reduce((a, b) => a + b, 0);
   };
-  return { root, dist, error, report, sizes, sizeOf, warnings, inline };
+  const sizeOf = (...modules: string[]) =>
+    Math.ceil(bytesOf(...modules) / 10) / 100;
+  return {
+    root,
+    dist,
+    error,
+    report,
+    sizes,
+    bytesOf,
+    sizeOf,
+    warnings,
+    inline,
+  };
+};
+
+/** What the error lists for a screen: name and way of its largest parts. */
+const partsIn = (error: string | null, address: string) => {
+  const [, list] = messageOf(error).split(
+    `parts of ${address}, each compressed alone:\n`
+  );
+  return list
+    .split('\n\n')[0]
+    .split('\n')
+    .map(line => line.trim().split(/ {2,}/).slice(1));
 };
 
 /** The error as the plugin wrote it, without what the bundler puts around. */
@@ -235,6 +261,26 @@ describe.each(Object.keys(APPS))('screenSize() in an app with %s', name => {
     );
   });
 
+  it('finds a page whose code is in a chunk of another name', async () => {
+    const groups = [{ name: 'p', test: /src.pages/ }];
+    const result = await buildApp(
+      { files, plugins },
+      {},
+      {
+        build: {
+          rolldownOptions: {
+            input: 'src/main.ts',
+            output: { codeSplitting: { groups } },
+          },
+        },
+      }
+    );
+    const all = readdirSync(join(result.dist, 'assets'))
+      .map(file => readFileSync(join(result.dist, 'assets', file)))
+      .reduce((sum, code) => sum + brotliCompressSync(code).length, 0);
+    expect(result.sizes['/']).toBe(Math.ceil(all / 10) / 100);
+  });
+
   it('counts the one stylesheet of an app for every screen', async () => {
     const result = await buildApp(
       { files, plugins },
@@ -257,6 +303,13 @@ describe.each(Object.keys(APPS))('screenSize() in an app with %s', name => {
       result.sizeOf(...start, 'src/pages/home.ts') + bytes / 1000,
       1
     );
+    const { error } = await buildApp(
+      { files, plugins },
+      { max: 1 },
+      { build: { cssCodeSplit: false } }
+    );
+    // Vite does not say which files it is made of.
+    expect(partsIn(error, '/')).toContainEqual([`assets/${css[0]}`]);
   });
 
   it('stops the build over the limit and says why', async () => {
@@ -318,6 +371,13 @@ describe('what screenSize() measures', () => {
           { path: 'files/*', ${lazy('home')} },
           { path: 'files/:a/:b/:c', ${lazy('task')} },
           { path: 'group', ${lazy('tasks')}, children: [{ path: 'x', ${lazy('home')} }] },
+          { path: 'en?/about', ${lazy('home')} },
+          { path: 'empty' },
+          { path: 'data', loader: () => 1, ${lazy('home')} },
+          { path: 'page', loader: () => 1, Component: Root },
+          { path: 'part', loader: () => 1,
+            lazy: () => import('./pages/home').then(page => ({ ...page })) },
+          { path: 'logout', action: () => 1 },
           { path: ':never', ${lazy('home')} },
           { path: ':again', ${lazy('home')} },
           { path: '*', ${lazy('task')} },
@@ -334,6 +394,11 @@ describe('what screenSize() measures', () => {
       '/한글/:lang?': sizeOf(task, home),
       '/files/*': sizeOf(home),
       '/files/:a/:b/:c': sizeOf(task),
+      '/en?/about': sizeOf(home),
+      '/empty': sizeOf(),
+      '/data': sizeOf(home),
+      '/page': sizeOf(),
+      '/part': sizeOf(home),
       '/group': sizeOf(tasks),
       '/group/x': sizeOf(tasks, home),
       '/:never': sizeOf(home),
@@ -357,6 +422,13 @@ describe('what screenSize() measures', () => {
     );
     expect(error).toBe(null);
     expect(sizes['/about'] - sizes['/']).toBeGreaterThan(13);
+    const withData = await buildApp(
+      withRoutes(
+        `[{ path: '/about', loader: () => 1, lazy: () => import('@acme/pages/about') }]`,
+        packages
+      )
+    );
+    expect(withData.sizes['/about']).toBeGreaterThan(13);
     const over = await buildApp(
       withRoutes(
         `[{ path: '/about', lazy: () => import('@acme/pages/about') }]`,
@@ -371,20 +443,26 @@ describe('what screenSize() measures', () => {
 
   it('starts from every page that shows the router, also behind import()', async () => {
     const { files } = withRoutes(`[{ path: '/', ${lazy('home')} }]`);
+    const start = (seed: number) =>
+      `globalThis.start = '${noise(500, seed)}'; import('./more'); import('./main');`;
     const { sizes, sizeOf, error } = await buildApp(
       {
         files: {
           ...files,
-          'src/start.ts': `globalThis.start = '${noise(500, 11)}'; import('./main');`,
-          'src/heavy.ts': `${useChart} import('./main');`,
-          'src/other.ts': `globalThis.other = '${noise(9000, 12)}';`,
+          'src/a.ts': start(11),
+          'src/heavy.ts': `${useChart} ${start(12)}`,
+          'src/z.ts': start(13),
+          'src/more.ts': `globalThis.more = '${noise(4000, 14)}';`,
+          // Never shows the router, however long one looks for it.
+          'src/other.ts': `globalThis.other = '${noise(9000, 15)}'; import('./loop');`,
+          'src/loop.ts': "import('./other'); globalThis.loop = 1;",
         },
       },
       {},
       {
         build: {
           rolldownOptions: {
-            input: ['src/start.ts', 'src/heavy.ts', 'src/other.ts'],
+            input: ['a', 'heavy', 'z', 'other'].map(name => `src/${name}.ts`),
           },
         },
       }
@@ -392,6 +470,73 @@ describe('what screenSize() measures', () => {
     expect(error).toBe(null);
     // `sizeOf()` adds main.ts: here it is the chunk behind `import()`.
     expect(sizes).toEqual({ '/': sizeOf('src/heavy.ts', 'src/pages/home.ts') });
+  });
+
+  it('is not misled by the text of a page', async () => {
+    const { sizes, sizeOf, error } = await buildApp({
+      files: {
+        ...objects.files,
+        'src/main.ts': `import text from './pages/home.ts?raw';
+          globalThis.text = text; ${objects.files['src/main.ts']}`,
+        // The bundler comes to this text after the page, to the other before.
+        'src/shared.ts': "import './shared/1';",
+        'src/shared/1.ts': "import './2';",
+        'src/shared/2.ts': "import './3';",
+        'src/shared/3.ts': `import text from '../pages/task.ts?raw';
+          globalThis.text = text;`,
+      },
+    });
+    expect(error).toBe(null);
+    expect(sizes['/']).toBe(sizeOf('src/pages/home.ts'));
+    expect(sizes['/tasks/:id']).toBe(sizeOf('src/pages/task.ts'));
+  });
+
+  it('counts a stylesheet where another plugin put it', async () => {
+    const inline: Plugin = {
+      name: 'css-in-js',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        for (const [name, output] of Object.entries(bundle)) {
+          if (name.endsWith('.css')) delete bundle[name];
+          else if (output.type === 'chunk') output.code += ';globalThis.css=1;';
+        }
+      },
+    };
+    const { sizes, dist, error } = await buildApp({
+      files: objects.files,
+      plugins: () => [inline],
+    });
+    expect(error).toBe(null);
+    const files = readdirSync(join(dist, 'assets'));
+    const written = files
+      .filter(name => /^(main|home)-/.test(name))
+      .map(name => readFileSync(join(dist, 'assets', name)))
+      .map(code => brotliCompressSync(code).length);
+    expect(written).toHaveLength(2);
+    expect(sizes['/']).toBe(Math.ceil((written[0] + written[1]) / 10) / 100);
+  });
+
+  it('warns when it may not know every route', async () => {
+    const measure = (code: string) => {
+      const { files } = withRoutes('routes');
+      return buildApp({
+        files: {
+          ...files,
+          'src/main.ts': files['src/main.ts'].replace(
+            'createBrowserRouter(',
+            `const routes = [{ path: '/', ${lazy('home')} }]; ${code} createBrowserRouter(`
+          ),
+        },
+      });
+    };
+    const unsure = await measure('globalThis.change(routes);');
+    expect(unsure.error).toBe(null);
+    expect(unsure.warnings.join()).toContain(
+      'Not every route may be measured:\n  src/main.ts:3 `globalThis.change(routes)` gets the routes, and may change them'
+    );
+    // Not about the routes.
+    const sure = await measure('import(globalThis.name);');
+    expect(sure.warnings.join()).not.toContain('Not every route');
   });
 
   it('measures the files for browsers of today, not their old copies', async () => {
@@ -420,6 +565,12 @@ describe('what screenSize() measures', () => {
     const [both, only] = await Promise.all(apps);
     expect(both.sizes['/']).toBe(both.sizeOf('src/pages/home.ts'));
     expect(only.sizes['/']).toBeGreaterThan(both.sizes['/'] + 5);
+    const { error } = await buildApp(
+      { files: objects.files, plugins: () => [legacy] },
+      { max: '4 kB' },
+      { build: { rolldownOptions: { input, output } } }
+    );
+    expect(error).toBe(null);
   });
 
   it('names the router of a screen when the app has two', async () => {
@@ -512,7 +663,7 @@ describe('the limits of screenSize()', () => {
   });
 
   it('prints the size of every screen without a limit', async () => {
-    const { report, warnings } = await buildApp(objects);
+    const { report, warnings, sizeOf } = await buildApp(objects);
     const lines = report!.split('\n');
     expect(lines[1]).toBe(
       '[lithent-screen-size] To open a screen the browser loads this much JavaScript and CSS (Brotli):'
@@ -522,13 +673,60 @@ describe('the limits of screenSize()', () => {
       '/tasks',
       '/',
     ]);
-    expect(lines[5]).toMatch(
-      /^\d\.\d\d kB of it is the same for every screen\.$/
+    expect(lines[5]).toBe(
+      `${sizeOf().toFixed(2)} kB of it is the same for every screen.`
     );
     expect(lines.slice(6)).toEqual([
       'Give screenSize() a `max` to stop a build that goes over it.',
     ]);
     expect(warnings).toEqual([]);
+    const one = await buildApp({
+      files: { ...objects.files, 'src/main.ts': ONE },
+    });
+    expect(one.report!.split('\n').slice(2)).toEqual([
+      `  ${one.sizeOf('src/pages/task.ts').toFixed(2)} kB  /`,
+      'Give screenSize() a `max` to stop a build that goes over it.',
+    ]);
+  });
+
+  it('takes a screen at its limit, and the limit that it proposes', async () => {
+    const files = { ...objects.files, 'src/main.ts': ONE };
+    const { bytesOf } = await buildApp({ files });
+    const bytes = bytesOf('src/pages/task.ts');
+    expect((await buildApp({ files }, { max: bytes })).error).toBe(null);
+    const { error } = await buildApp({ files }, { max: bytes - 1 });
+    expect(messageOf(error)).toMatch(/^1 of 1 screen over the limit\./);
+    const [, address, size] = /screens: \{ '(.+)': '(.+)' \}/.exec(error!)!;
+    expect(
+      (await buildApp({ files }, { max: 1, screens: { [address]: size } }))
+        .error
+    ).toBe(null);
+  });
+
+  it('forgets the build before', async () => {
+    const plugin = screenSize({ max: '4 kB' });
+    const first = await buildApp({
+      files: objects.files,
+      plugins: () => [plugin],
+    });
+    const again = async (code: string) => {
+      const logs: string[] = [];
+      writeFileSync(join(first.root, 'src/shared.ts'), code);
+      const failed = await build({
+        ...first.inline,
+        customLogger: {
+          ...createLogger('silent'),
+          info: text => void logs.push(text),
+        },
+        plugins: [plugin],
+      }).then(
+        () => false,
+        () => true
+      );
+      return [failed, logs.filter(text => text.includes('screen-size')).length];
+    };
+    expect(await again(useChart)).toEqual([true, 0]);
+    expect(await again('')).toEqual([false, 1]);
   });
 
   it('gives a screen a limit of its own', async () => {
@@ -568,6 +766,185 @@ describe('the limits of screenSize()', () => {
       'The largest parts of /,',
       'The largest parts of /tasks,',
     ]);
+  });
+
+  it('lists the largest parts, whatever the number of files', async () => {
+    const parts = (count: number, last = '') =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `src/parts/${i}.ts`,
+          i === count - 1 && last
+            ? last
+            : `globalThis.part${i} = '${noise(500, i + 20)}';`,
+        ])
+      );
+    const over = async (count: number, last?: string) => {
+      const imports = Array.from(
+        { length: count },
+        (_, i) => `import '../parts/${i}';`
+      );
+      const { error } = await buildApp(
+        {
+          files: {
+            ...objects.files,
+            'src/main.ts': ONE,
+            'src/pages/task.ts': page('task', imports.join(' ')),
+            ...parts(count, last),
+          },
+        },
+        { max: 1000 }
+      );
+      return partsIn(error, '/');
+    };
+    // No part is a tenth of the screen.
+    expect(await over(30)).toHaveLength(5);
+    const [first, ...others] = await over(
+      30,
+      `globalThis.last = '${noise(2000, 9)}';`
+    );
+    expect(first).toEqual([
+      'src/parts/29.ts',
+      'src/pages/task.ts → src/parts/29.ts',
+    ]);
+    expect(others).toHaveLength(4);
+  });
+
+  it('tells at most three causes', async () => {
+    const names = ['a', 'b', 'c', 'd', 'e'];
+    const { error } = await buildApp(
+      {
+        files: {
+          ...PAGES,
+          ...Object.fromEntries(
+            names.map((name, i) => [
+              `src/pages/${name}.ts`,
+              page(name, `globalThis.${name} = '${noise(9000, i + 40)}';`),
+            ])
+          ),
+          'src/main.ts': `import { createBrowserRouter } from '@lithent/router';
+            createBrowserRouter([${names
+              .map(
+                name =>
+                  `{ path: '${name}', lazy: () => import('./pages/${name}') }`
+              )
+              .join()}]);`,
+        },
+      },
+      { max: 1000 }
+    );
+    expect(messageOf(error)).toMatch(/^5 of 5 screens over the limit/);
+    expect(error!.match(/The largest parts of/g)).toHaveLength(3);
+    // A page is its own cause: there is no way to tell.
+    const [, first] = /parts of (\S+),/.exec(error!)!;
+    expect(partsIn(error, first)[0]).toEqual([`src/pages${first}.ts`]);
+  });
+
+  it('names a part by its package and the shortest way to it', async () => {
+    const kit = (name: string, dir = `node_modules/${name}`): Files => ({
+      [`${dir}/package.json`]: `{"name":"${name}","type":"module","main":"a.js"}`,
+      [`${dir}/a.js`]: `globalThis.a = '${noise(4000, name.length)}';`,
+      [`${dir}/b.js`]: `globalThis.b = '${noise(4000, name.length + 50)}';`,
+    });
+    const virtual: Plugin = {
+      name: 'virtual',
+      resolveId: id => (id === 'virtual:big' ? '\0virtual:big' : null),
+      load: id =>
+        id === '\0virtual:big'
+          ? `globalThis.big = '${noise(4000, 33)}';`
+          : null,
+    };
+    const { error } = await buildApp(
+      {
+        plugins: () => [virtual],
+        files: {
+          ...objects.files,
+          ...kit('kit-one'),
+          ...kit('@acme/two'),
+          ...kit('deep-kit', 'node_modules/kit-one/node_modules/deep-kit'),
+          'node_modules/kit-one/a.js': `import 'deep-kit'; globalThis.a = '${noise(4000, 3)}';`,
+          'src/main.ts': ONE,
+          'src/pages/task.ts': page(
+            'task',
+            `import 'kit-one'; import '../far'; import '@acme/two/b.js'; import 'virtual:big';`
+          ),
+          'src/far.ts': "import '@acme/two'; import './further';",
+          'src/further.ts': "import 'kit-one/b.js';",
+        },
+      },
+      { max: 1000 }
+    );
+    expect(Object.fromEntries(partsIn(error, '/').slice(0, 4))).toEqual({
+      'kit-one': 'src/pages/task.ts → kit-one',
+      '@acme/two': 'src/pages/task.ts → @acme/two',
+      'deep-kit': 'src/pages/task.ts → kit-one → deep-kit',
+      'virtual:big': 'src/pages/task.ts → virtual:big',
+    });
+  });
+
+  it('tells the way from the page, else from the layout or the entry', async () => {
+    const wayWith = async (files: Files) => {
+      const { error } = await buildApp(
+        { files: { ...objects.files, ...files } },
+        { max: 5000 }
+      );
+      return partsIn(error, '/tasks/:id')[0];
+    };
+    const inEntry = `${useChart} ${objects.files['src/main.ts']}`;
+    const inRoot = page('root', useChart);
+    expect(
+      await wayWith({
+        'src/main.ts': inEntry,
+        'src/root.ts': inRoot,
+        'src/pages/task.ts': `${page('task', useChart)}
+          globalThis.task = '${noise(900, 60)}';`,
+      })
+    ).toEqual(['chart-kit', 'src/pages/task.ts → chart-kit']);
+    expect(
+      await wayWith({
+        'src/main.ts': inEntry,
+        'src/pages/home.ts': 'export default () => 1;',
+        'src/pages/tasks.ts': 'export default () => 1;',
+      })
+    ).toEqual(['chart-kit', 'src/main.ts → chart-kit']);
+    expect(await wayWith({ 'src/root.ts': inRoot })).toEqual([
+      'chart-kit',
+      'src/root.ts → chart-kit',
+    ]);
+  });
+
+  it('gives a part the size it has alone, minified as the build', async () => {
+    const words = Array.from({ length: 60 }, (_, i) => i + 70);
+    const nameOf = (word: number) => `draw_${noise(9, word * 31)}`;
+    // Names that only minifying shortens, in code that only others use.
+    const kit = words.map(
+      word => `const ${nameOf(word)} = first_argument => {
+        // ${noise(40, word)}
+        return first_argument + '${noise(9, word)}';
+      };`
+    );
+    const files = {
+      ...objects.files,
+      'src/main.ts': ONE,
+      'node_modules/chart-kit/index.js': `${kit.join('\n')}
+        export default [...[${words.map(nameOf)}], ${words.map(nameOf)}];`,
+      'src/pages/task.ts': page(
+        'task',
+        "import kit from 'chart-kit'; globalThis.kit = kit;"
+      ),
+    };
+    const sizeWith = async (minify: boolean) => {
+      const { error } = await buildApp(
+        { files },
+        { max: 1 },
+        { build: { minify, rolldownOptions: { input: 'src/main.ts' } } }
+      );
+      return Number(/([\d.]+) kB {2}chart-kit/.exec(error!)![1]);
+    };
+    const small = await sizeWith(true);
+    // The text alone takes 0.35 kB: nothing is left out.
+    expect(small).toBeGreaterThan(0.35);
+    expect(small).toBeLessThan(0.6);
+    expect(await sizeWith(false)).toBeGreaterThan(0.7);
   });
 
   it('names a stylesheet, a package of the workspace and a shared file', async () => {
@@ -660,6 +1037,35 @@ describe('the limits of screenSize()', () => {
       },
       "Cannot measure the screens. Cannot read the routes at src/main.ts:2: `[ { path: '/', lazy: () => import('./pages/home') }, ]` is changed at src/main.ts:5."
     );
+    const external = {
+      rolldownOptions: { external: [/pages.home|^chart-kit/] },
+    };
+    for (const [from, name] of [
+      ['./pages/home', 'src/pages/home.ts'],
+      ['chart-kit', 'chart-kit'],
+    ]) {
+      const { error } = await buildApp(
+        {
+          files: {
+            ...PAGES,
+            'src/main.ts': `${start}
+              createBrowserRouter([{ path: '/', lazy: () => import('${from}') }]);`,
+          },
+        },
+        {},
+        {
+          build: {
+            rolldownOptions: {
+              ...external.rolldownOptions,
+              input: 'src/main.ts',
+            },
+          },
+        }
+      );
+      expect(messageOf(error)).toBe(
+        `Cannot measure /: ${name} is not in this build.`
+      );
+    }
     await stops(
       { 'src/main.ts': 'console.log(1);' },
       'Cannot measure the screens. No routes found'

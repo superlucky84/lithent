@@ -9,7 +9,7 @@ import { brotliCompress } from 'node:zlib';
 import { isCSSRequest, minify, normalizePath } from 'vite';
 import type { Plugin, ResolvedConfig, Rolldown } from 'vite';
 import { explodeOptionalSegments, matchRoutes } from './match';
-import { isScreen, readApp } from './read-app';
+import { readApp } from './read-app';
 import type { Route } from './read-app';
 import { patternOf } from './route-config';
 import { ROUTES_MODULE } from './source';
@@ -111,7 +111,7 @@ const isResource = ({ parts, fromPackage }: Route) => {
 const screensOf = (routes: Route[]) => {
   const patterns = new Set<string>();
   const visit = (route: Route) => {
-    if (isScreen(route)) patterns.add(route.pattern);
+    patterns.add(route.pattern);
     route.children?.forEach(visit);
   };
   routes.forEach(visit);
@@ -158,7 +158,10 @@ const filesOf = (bundle: Bundle, cssCodeSplit: boolean) => {
     const chunk = bundle[fileName] as Chunk | undefined;
     if (!chunk || files.has(fileName)) return files;
     files.add(fileName);
-    chunk.viteMetadata?.importedCss.forEach(css => files.add(css));
+    // Another plugin may have put a stylesheet into the JavaScript.
+    chunk.viteMetadata?.importedCss.forEach(
+      css => bundle[css] && files.add(css)
+    );
     chunk.imports.forEach(name => collect(name, files));
     return files;
   };
@@ -365,7 +368,7 @@ export const screenSize = ({
       stop(context, `Cannot measure the screens. ${error.message}`)
     );
     const { real, gaps } = source;
-    const key = (id: string) => (/^\0/.test(id) ? id : real(cleanId(id)));
+    const key = (id: string) => real(cleanId(id));
 
     /** The modules of the build, and the chunk of each one. */
     const ids = new Map<string, string>();
@@ -376,16 +379,13 @@ export const screenSize = ({
     for (const { fileName, moduleIds } of files.chunks) {
       for (const id of moduleIds) chunkOf.set(id, fileName);
     }
-    // The chunk that `import()` loads, wherever the code itself went.
-    for (const { fileName, facadeModuleId } of files.chunks) {
-      if (facadeModuleId) chunkOf.set(facadeModuleId, fileName);
-    }
 
     const pageIds = async (route: Route) => {
       const found = route.parts.map(({ file }) => ids.get(file));
       if (route.fromPackage) {
         const { specifier, importer } = route.fromPackage;
-        found.push((await context.resolve(specifier, importer))?.id);
+        const page = await context.resolve(specifier, importer);
+        found.push(page && !page.external ? page.id : undefined);
       }
       if (found.includes(undefined)) {
         const lost = [
