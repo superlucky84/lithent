@@ -1,5 +1,14 @@
 # 릴리스 절차
 
+## @lithent/router 0.8.0 / @lithent/lithent-vite 0.6.2 릴리스
+
+서버 전용 파일이 브라우저로 가는 것을 막고(#188), 앱이 설정한 `onwarn`을 되살려 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)에 있다.
+
+- **`@lithent/router` 0.7.2 → 0.8.0**: `.server` 이름의 파일을 브라우저 코드에서 쓰고 있던 앱은 빌드가 멈추므로 minor를 올린다. 바뀐 것은 Vite 플러그인(`./vite`)뿐이라 브라우저로 가는 코드는 그대로다. `peerDependencies`도 그대로다.
+- **`@lithent/lithent-vite` 0.6.1 → 0.6.2**: 빌드 경고만 달라진다.
+- **템플릿**: `^0.7.0`은 0.8.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `basic`, `express`, `agent-app`의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다. `agent-app`의 데이터 파일 이름은 이미 `tasks.server.ts`로 바꿨고, 0.7.x에서도 그대로 동작한다.
+- **`lithent` 무변경**: 코어는 바뀌지 않았다. 번들 스킬에 더한 규칙은 다음 `lithent` 발행에 함께 나간다.
+
 ## @lithent/router 0.7.2 릴리스
 
 AI에게 넘기는 테이프에서 다시 그리기의 시각이 다른 사건과 어긋나던 것(#184)을 고쳐 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-24)에 있다.

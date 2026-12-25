@@ -560,8 +560,6 @@ const lithentRouter = ({
       return false;
     },
     buildEnd() {
-      if (config.command !== 'build') return;
-      if (this.environment.config.consumer === 'server') return;
       const importersOf = (id: string) => {
         const info = this.getModuleInfo(id);
         return info ? [...info.importers, ...info.dynamicImporters] : [];
@@ -570,6 +568,8 @@ const lithentRouter = ({
         this.warn(externalizedMessage(found, importersOf, app()));
       }
       externalized = [];
+      if (config.command !== 'build') return;
+      if (this.environment.config.consumer === 'server') return;
       const messages = [...this.getModuleIds()].flatMap(id => {
         const importers = browserImporters(id, importersOf(id));
         return importers.length

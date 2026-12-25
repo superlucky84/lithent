@@ -18,37 +18,52 @@ Files:
 - `packages/lithentVite/src/plugin.ts` (modified)
 - `packages/lithentVite/src/tests/build-warnings.test.ts` (added)
 
-## Phase 2 — 서버 코드 막기
+## Phase 2 — 서버 코드 막기: done
 
-Refs: RQ-1, RQ-6, RQ-8, DC-2
+Refs: RQ-1, RQ-6, RQ-8, DC-2, M-1
 
-- 시작 조건: DC-2 확정.
-- [ ] 브라우저 코드가 서버 전용 파일을 가져오면 개발 서버와 빌드가 멈추고, 라우트에서 그 파일까지의 길과 고칠 방법을 보여 준다.
-- [ ] Node 내장 모듈 경고에 라우트에서 온 길을 더한다.
-- [ ] 정상인 앱은 걸리지 않는다: `loader`만 쓴 경우, 타입만 가져온 경우, 라우트 파일 이름, `node_modules`, Vitest.
-- 끝나는 조건: 실제 Vite 빌드와 개발 서버로 위의 경우를 모두 시험한다.
+- [x] 브라우저 코드가 서버 전용 파일을 가져오면 개발 서버와 빌드가 멈추고, 라우트에서 그 파일까지의 길과 고칠 방법을 보여 준다.
+- [x] Node 내장 모듈 경고에 라우트에서 온 길을 더한다. Vite는 이 경고를 `NODE_ENV`가 production인 빌드에서만 낸다.
+- [x] 정상인 앱은 걸리지 않는다(DC-2의 목록).
+- [x] 기본 테스트: `server-only.test.ts` 18개. 규칙을 하나씩 지우면 그 규칙의 테스트가 실패한다. 라우터 테스트는 두 코어에서 428개씩 통과. npm으로 설치한 `agent-app`과 Vite 8.4.6에서도 같다.
 
-## Phase 3 — 템플릿과 안내
+Files:
+
+- `packages/router/src/server-only.ts` (added)
+- `packages/router/src/tests/server-only.test.ts` (added)
+- `packages/router/src/vite.ts` (modified)
+
+## Phase 3 — 템플릿과 안내: done
 
 Refs: RQ-1, DC-2
 
-- 시작 조건: Phase 2.
-- [ ] `agent-app`의 서버 데이터 모듈에 서버 전용 표시를 한다.
-- [ ] README, 문서 사이트, `skills/lithent/`에 규칙과 고치는 법을 적는다.
-- 끝나는 조건: 템플릿의 빌드와 타입 검사가 통과한다.
+- [x] `agent-app`의 데이터 모듈을 `tasks.server.ts`로 바꿨다. 타입 검사와 두 빌드가 통과하고, 브라우저 파일에 서버 메모가 없다.
+- [x] README, 문서 사이트(영어·한국어), `skills/lithent/`에 규칙과 고치는 법을 적었다.
+
+Files:
+
+- `createLithent/agent-app/README.md` (modified)
+- `createLithent/agent-app/src/data/tasks.ts` -> `createLithent/agent-app/src/data/tasks.server.ts` (renamed)
+- `createLithent/agent-app/src/routes/_index.tsx` (modified)
+- `createLithent/agent-app/src/routes/tasks.$id.tsx` (modified)
+- `lithentDocs/src/pages/RouterFiles.tsx` (modified)
+- `packages/router/README.md` (modified)
+- `skills/lithent/reference/router.md` (modified)
 
 ## Phase 4 — 테스트 보강과 통합 테스트
 
-Refs: RQ-1, RQ-6, RQ-8, DC-1, DC-2, DC-7
+Refs: RQ-1, RQ-6, RQ-8, DC-1, DC-2, DC-7, M-1, M-2
 
 - 시작 조건: Phase 3.
-- [ ] 두 코어와 세 브라우저의 E2E, `pnpm size`, `verify:release`.
-- [ ] 수동 확인 목록과 CHANGELOG, 버전.
-- 끝나는 조건: 전체 테스트가 통과하고 리뷰의 지적을 고쳤다.
+- [x] 수동 확인 목록, CHANGELOG, 버전(`@lithent/router` 0.8.0, `@lithent/lithent-vite` 0.6.2).
+- [ ] 전체 빌드, `pnpm size`, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`.
+- [ ] 리뷰와 지적 수정(할지는 사용자가 정한다).
+- [ ] PR과 세 브라우저의 CI.
+- 끝나는 조건: 위가 모두 끝났다.
 
 ## Current Handoff
 
-- **완료**: Phase 1.
-- **다음 순서**: DC-2를 사용자와 정하고 Phase 2를 구현한다. 시제품에서 확인한 방법은 다음과 같다. 개발 서버는 `transform`에서 멈추고 클라이언트 모듈 그래프의 `importers`를 거슬러 올라간다. 빌드는 `transform`에서 모아 두고 `buildEnd`에서 `getModuleInfo`로 길을 찾아 실패시킨다(`transform` 때는 아직 길을 모른다).
-- **막힌 것**: DC-2.
+- **완료**: Phase 1–3.
+- **다음 순서**: Phase 4. 발행한 뒤에는 후속 PR에서 템플릿의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다(`RELEASING.md`). 그다음이 DC-3과 둘째 PR(원인을 말하는 오류)이다.
+- **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`. #184를 마무리한 문서 커밋 두 개도 이 PR에 함께 들어간다.

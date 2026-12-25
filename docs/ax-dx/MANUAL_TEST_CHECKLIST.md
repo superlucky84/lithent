@@ -1,0 +1,10 @@
+# 실수를 바로 알려 주는 개발 도구 (#188) — 직접 확인할 것
+
+- [x] **M-1 서버 전용 파일의 오류 화면** (DC-2)
+  1. `agent-app`의 `src/routes/tasks.$id.tsx`에서 화면 코드가 `getTask`를 부르게 하고 개발 서버로 연다.
+  2. 오류 화면과 터미널에 `src/routes/tasks.$id.tsx  (/tasks/:id)`에서 `src/data/tasks.server.ts`까지의 길이 보이고, 고칠 파일이 `tasks.$id.tsx`로 나와야 한다.
+  3. 화면 코드를 `loaderData`로 고쳐 저장한다. 오류 화면이 사라지고 "Mark as done"이 동작해야 한다.
+  - 2026-12-25: Chromium을 스크립트로 움직여 확인했다. 다른 파일을 거친 경우도 같다.
+- [ ] **M-2 발행한 버전으로 새 앱** (DC-2, DC-7)
+  1. 발행 뒤 `agent-app`을 저장소 밖에 만들고 `@lithent/router` 0.8.0, `@lithent/lithent-vite` 0.6.2를 설치한다.
+  2. 빌드에 경고가 없어야 하고, 위의 실수를 넣으면 빌드가 실패해야 한다.
