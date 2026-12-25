@@ -1,6 +1,6 @@
 # 실수를 바로 알려 주는 개발 도구 (#188) — 구현
 
-요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나눈다(DC-1). 아래는 첫 PR이고, 나머지는 시작할 때 적는다.
+요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나눈다(DC-1). Phase 1–4가 첫 PR, Phase 5–9가 둘째 PR이다. 셋째는 시작할 때 적는다.
 
 ## Phase 1 — 빌드 경고 정리: done
 
@@ -91,10 +91,155 @@ Files:
 - `packages/router/src/vite.ts` (modified)
 - `skills/lithent/reference/router.md` (modified)
 
+## Phase 5 — 서버의 오류 기록과 메시지 가리기: done
+
+Refs: RQ-2, RQ-7, RQ-8, DC-3, DC-8, M-3
+
+- 시작 조건: DC-3, DC-8 확정.
+- [x] `createStaticHandler(routes, { onError })`와 기본 `console.error` 기록.
+- [x] 운영에서 서버가 그리는 오류 화면의 메시지를 가린다. 일부러 던진 메시지는 그대로 보인다.
+- [x] 개발 서버의 스택이 원래 파일의 줄을 가리킨다.
+- 기본 테스트: 라우터 단위 테스트를 두 코어에서 돌린다. 실패한 곳(`loader`, `action`, 미들웨어, `validateSearch`, 모듈, 그리기)마다 기록이 한 번이고, 취소된 요청·`redirect()`·404·405·`data()`는 기록이 없다.
+- 끝나는 조건: 위의 테스트 통과, 라우터의 브라우저 파일 크기가 늘지 않음.
+
+Files:
+
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/report.ts` (added)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/server-errors.test.tsx` (added)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+
+## Phase 6 — 브라우저 콘솔의 라우트 오류와 실수: done
+
+Refs: RQ-2, RQ-6, RQ-7, RQ-8, DC-3, M-3
+
+- 시작 조건: Phase 5.
+- [x] 이동, 제출, fetcher, 처음 열기, 화면 그리기에서 난 오류를 한 번씩 적는다. 405에는 고칠 방법을 적는다.
+- [x] 다시 그릴 때 부른 `useFetcher()`와 `useBlocker()`, `RouterProvider` 두 개의 안내.
+- [x] 라우트 파일이 Node 모듈을 직접 가져온 경고의 안내를 고친다.
+- [x] 크기 측정이 `NODE_ENV`를 `production`으로 둔다. 지금은 개발용 코드까지 세고 있다(9,487B 중 43B).
+- 기본 테스트: 두 코어의 단위 테스트. 정상인 앱의 테스트에서 콘솔이 비어 있다. 운영 빌드의 브라우저 파일에 새 글이 없다.
+- 끝나는 조건: 위의 테스트 통과, `pnpm size` 통과.
+
+실제로 한 일:
+
+- 개발용 블록이 문장 사이에 있으면, 블록이 지워져도 앞뒤 문장이 합쳐지지 않아 운영 파일이 20–60B 늘었다. 블록을 함수의 처음으로 옮기고, `submit()`과 fetcher에서 되풀이하던 오류 처리를 하나로 묶었다. 0.8.0과 비교해 기본 구성은 9,444B → 9,439B, 모두 내보낸 구성은 17,143B → 16,891B다.
+- 화면을 그리다 난 오류는 어느 라우트의 오류 화면이 받았는지 적지 않는다. 스택이 컴포넌트를 말한다.
+
+Files:
+
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/blocker.ts` (modified)
+- `packages/router/src/components.tsx` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/report.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server-only.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/report.test.tsx` (added)
+- `packages/router/src/tests/server-only.test.ts` (modified)
+- `scripts/size-report.js` (modified)
+
+## Phase 7 — 하이드레이션, 템플릿, 안내: 완료
+
+Refs: RQ-2, RQ-6, RQ-8, DC-3, DC-8
+
+- 시작 조건: Phase 6.
+- [x] `lithent/ssr`이 글자, 속성, 남은 요소를 개발 중에 알린다.
+- [x] 데이터 요청에 라우터가 아닌 곳이 답하면 콘솔에 적고, 그 글을 `error.data`에 넣지 않는다.
+- [x] 템플릿의 오류 페이지가 `error.data`의 메시지를 보여 준다.
+- [x] README, 문서 사이트(영어·한국어), `skills/lithent/`.
+- 기본 테스트: `ssr` 단위 테스트를 두 코어에서. 템플릿의 타입 검사와 빌드.
+- 끝나는 조건: 위의 테스트 통과.
+
+Files:
+
+- `createLithent/agent-app/src/root.tsx` (modified)
+- `createLithent/basic/src/components/NotFound.tsx` (modified)
+- `createLithent/basic/src/root.tsx` (modified)
+- `createLithent/express/README.md` (modified)
+- `createLithent/express/src/components/NotFound.tsx` (modified)
+- `createLithent/express/src/components/Oops.tsx` (modified)
+- `createLithent/express/src/root.tsx` (modified)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `lithentDocs/src/pages/Router.tsx` (modified)
+- `lithentDocs/src/pages/RouterSsr.tsx` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/report.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/tests/report.test.tsx` (modified)
+- `skills/lithent/reference/router.md` (modified)
+- `ssr/README.md` (modified)
+- `ssr/src/helper/index.ts` (modified)
+- `ssr/src/hydration.ts` (modified)
+- `ssr/src/mismatch.ts` (added)
+- `ssr/src/renderToString.ts` (modified)
+- `ssr/src/tests/hydrationReport.test.tsx` (added)
+
+## Phase 8 — 테스트 보강과 통합 테스트: 완료
+
+Refs: RQ-2, RQ-6, RQ-8, DC-1, DC-3, DC-8, M-3
+
+- 시작 조건: Phase 7.
+- [x] 규칙을 하나씩 지우면 그 규칙의 테스트가 실패하는지 본다. 84개 모두 실패한다. 처음에는 18개가 지나갔다. 셋은 필요 없는 코드라 지웠고, 하나는 지워도 결과가 같은 검사였고, 열넷은 테스트를 더했다. `onError`와 리다이렉트를 보던 테스트는 라우트에 화면이 없어 그 코드를 거치지 않았다.
+- [x] 전체 빌드, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`, `pnpm size`. E2E에서 `ax-recorder.spec.ts`가 앞선 테스트의 개발 서버가 남긴 `NODE_ENV`로 개발용 앱을 만들고 있어, 빌드 전에 지우게 했다.
+- [x] 저장소 밖의 `agent-app`에서 1.5의 실수를 다시 넣어 본다(M-3).
+- [x] CHANGELOG와 버전.
+- 끝나는 조건: 위가 모두 끝나고, 리뷰와 PR은 사용자가 정한다.
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/MANUAL_TEST_CHECKLIST.md` (modified)
+- `e2e/ax-recorder.spec.ts` (modified)
+- `package.json` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/src/tests/report.test.tsx` (modified)
+- `packages/router/src/tests/server-errors.test.tsx` (modified)
+- `packages/router/src/tests/vite.test.ts` (modified)
+- `ssr/src/mismatch.ts` (modified)
+- `ssr/src/tests/hydrationReport.test.tsx` (modified)
+
+## Phase 9 — 둘째 PR의 리뷰 지적 수정: done
+
+Refs: RQ-2, RQ-6, RQ-8, DC-3, DC-8, M-3
+
+- [x] 서버 `middleware`가 돌려준 `Response`의 글이 링크 이동, 제출, fetcher에서도 `error.data`로 온다. 0.8.0에서 되던 것이 Phase 6 뒤로 사라졌고, 콘솔은 프록시가 답했다고 틀리게 말했다. 서버가 헤더로 표시하고 브라우저가 구분한다.
+- [x] `NODE_ENV`가 `development`나 `test`가 아니면 모두 운영으로 보고 메시지를 가린다. 값이나 `process`가 없는 서버도 같다.
+- [x] 서버가 그린 405를 브라우저가 이어받은 뒤에도 `error.data`가 `Error`다.
+- [x] `docs/router/DESIGN.md`가 HTML에서도 가리는 것과 `onError`를 말한다.
+- [x] 더한 규칙 14개를 하나씩 지우면 테스트가 실패한다. 저장소 밖의 `agent-app`을 개발 서버와 운영 빌드로 열어 `middleware`의 글과 405를 확인했다.
+
+실제로 한 일:
+
+- 서버만 바꿔 `middleware`의 답을 데이터 형식으로 감싸는 방법은 브라우저가 0B 늘지만 버렸다. `middleware`가 압축하거나 304로 답한 것을 잘못 감싸게 된다. 헤더로 구분하면 답을 건드리지 않는다. 운영 크기는 기본 구성이 9,443B → 9,451B다(0.8.0은 9,444B, 한도 9,500B). 개발용 검사는 여전히 0B다(RQ-6).
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `lithentDocs/src/pages/RouterSsr.tsx` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/errors.ts` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/server-errors.test.tsx` (modified)
+- `skills/lithent/reference/router.md` (modified)
+
 ## Current Handoff
 
-- **완료**: Phase 1–4. 첫 PR [#217](https://github.com/superlucky84/lithent/pull/217)을 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2를 발행했다.
-- **다음 순서**: 템플릿의 `@lithent/router`를 `^0.8.0`으로 올리는 PR을 병합한다. `create-lithent`는 main의 템플릿을 내려받으므로 발행하지 않는다. 그다음이 DC-3과 둘째 PR(원인을 말하는 오류)이다.
-- **둘째 PR에서 고칠 것**: 라우트 파일이 `node:fs` 같은 Node 모듈을 직접 가져오면, 경고가 그 파일 이름에 `.server`를 붙이라고 한다. 라우트 파일에는 쓸 수 없는 이름이므로, 그 코드를 서버 파일로 옮기라고 해야 한다(M-2에서 찾음).
+- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)의 구현, 리뷰, 지적 수정이 끝났다. 버전은 `@lithent/router` 0.9.0, `lithent` 1.31.0이다.
+- **다음 순서**: 사용자가 정하면 둘째 PR을 만든다. 병합하면 두 패키지를 발행하고([RELEASING](../../RELEASING.md)), 템플릿의 `@lithent/router`를 `^0.9.0`으로 올린다. 그다음은 셋째 PR(앱 구조 명령)의 DC-4와 DC-5다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

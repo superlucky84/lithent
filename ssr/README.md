@@ -66,6 +66,11 @@ Hydrate with the same component and props the server used, so the DOM
 a `console.warn` for each one. Server nodes the component does not render, such
 as a loader script, are left in place.
 
+In development one more warning lists what else differs: texts, attributes the
+component draws, and elements that are left over. The browser's texts and
+attributes win; an attribute it does not draw stays. A production build has no
+such check.
+
 ## API
 
 | API                                | Contract                                                                                                         |

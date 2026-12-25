@@ -68,18 +68,21 @@ export const isRouteErrorResponse = (error: unknown): error is ErrorResponse =>
   typeof (error as ErrorResponse).internal === 'boolean' &&
   'data' in (error as object);
 
+/**
+ * An error the router makes itself. Its `data` is an `Error`, so that text in
+ * `error.data` always comes from the app (docs/ax-dx DC-3).
+ */
+export const routerError = (
+  status: number,
+  statusText: string,
+  message: string
+) => new ErrorResponse(status, statusText, new Error(message), true);
+
 export const notFound = (pathname: string) =>
-  new ErrorResponse(
-    404,
-    'Not Found',
-    new Error(`No route matches URL "${pathname}"`),
-    true
-  );
+  routerError(404, 'Not Found', `No route matches URL "${pathname}"`);
 
 /** A response body as data: JSON when it says so, text otherwise. */
 export const readBody = async (response: Response) => {
-  const type = response.headers.get('Content-Type') || '';
-  if (/\bapplication\/json\b/.test(type)) return response.json();
-  const text = await response.text();
-  return text;
+  const type = response.headers.get('Content-Type') as string;
+  return /\bapplication\/json\b/.test(type) ? response.json() : response.text();
 };

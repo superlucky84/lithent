@@ -28,6 +28,8 @@ const copy = {
       'A route module exports a default component and, when needed, loader, action, clientLoader, clientAction, validateSearch, shouldRevalidate, middleware, clientMiddleware, meta, links, headers, handle, ErrorBoundary, HydrateFallback and Layout. The loader runs before the page is drawn, with params, validated search, context and a Request whose signal aborts when the navigation is replaced. The component gets loaderData, actionData, params, matches and search as props. RouteProps<typeof loader, typeof validateSearch, typeof action> types them from the exports.',
     moduleNotes: [
       'Throw data(null, { status: 404 }) to show the nearest ErrorBoundary as a 404; return or throw redirect("/path") to move elsewhere.',
+      'A message for the visitor goes into data: throw data("This task is archived.", { status: 410 }). The ErrorBoundary gets it as error.data, in production too. The message of any other error on the server is replaced by "Unexpected Server Error" in production, and the server logs the error itself.',
+      'In development the console names the loader, action, middleware or component that failed, its route file and the URL, and explains a form whose route has no action.',
       'The page instance stays when only its params change (React Router keeps it too). State that belongs to one address lives in a child keyed by it, as RecipeList below.',
       'A loader that failed leaves its route without data; the next navigation under that route runs it again. ErrorBoundary clears automatically on navigation.',
     ],
@@ -145,6 +147,8 @@ const copy = {
       '라우트 모듈은 기본 export로 컴포넌트를, 필요에 따라 loader, action, clientLoader, clientAction, validateSearch, shouldRevalidate, middleware, clientMiddleware, meta, links, headers, handle, ErrorBoundary, HydrateFallback, Layout을 export합니다. loader는 페이지를 그리기 전에 params, 검증된 search, context, Request(다른 이동이 대신하면 signal 중단)를 받아 실행됩니다. 컴포넌트는 props로 loaderData, actionData, params, matches, search를 받으며, RouteProps<typeof loader, typeof validateSearch, typeof action>으로 타입을 추론할 수 있습니다.',
     moduleNotes: [
       'throw data(null, { status: 404 })이면 가장 가까운 ErrorBoundary가 404로 그려지고, redirect("/path")를 반환하거나 던지면 다른 주소로 갑니다.',
+      '방문자에게 보일 글은 data에 넣습니다: throw data("보관된 작업입니다.", { status: 410 }). ErrorBoundary가 error.data로 받으며, 운영에서도 그대로 옵니다. 서버에서 난 그 밖의 오류는 운영에서 메시지가 "Unexpected Server Error"로 바뀌고, 원래 오류는 서버 로그에 남습니다.',
+      '개발 중에는 실패한 loader·action·middleware·컴포넌트와 라우트 파일, 주소를 콘솔에 적습니다. action이 없는 라우트로 보낸 폼은 고치는 방법도 알려 줍니다.',
       'params만 바뀌면 페이지 인스턴스는 유지됩니다(React Router도 같습니다). 주소마다 처음부터 시작할 상태는 아래 RecipeList처럼 주소로 key를 단 자식에 둡니다.',
       'loader가 실패한 라우트는 데이터가 없고, 그 라우트 아래로 다시 이동하면 loader를 다시 실행합니다. ErrorBoundary는 다른 주소로 이동하면 자동으로 초기화됩니다.',
     ],

@@ -1,5 +1,7 @@
-import { mount } from 'lithent';
-import { drawRoute } from './components';
+import { h, mount } from 'lithent';
+import type { TagFunction } from 'lithent';
+import { DefaultErrorView, drawRoute } from './components';
+import type { RouteErrorBoundaryProps } from './components';
 import { renderErrorHandlers, scriptPayloads, scrollScripts } from './context';
 import {
   DataWithResponseInit,
@@ -12,9 +14,11 @@ import { createLocation } from './history';
 import type { Location } from './history';
 import { matchRoutes } from './match';
 import { findActionMatch, methodNotAllowed } from './action';
+import { isAnswer, logFailure, reportNoHandler, routeName } from './report';
 import { discardBody } from './response';
 import { RouterContextProvider } from './route-context';
 import {
+  DATA_HEADER,
   DATA_PARAM,
   IDLE,
   KEEP,
@@ -36,9 +40,11 @@ import type {
   DataRouteMatch,
   MiddlewareFunction,
   Outcome,
+  RouteComponent,
   RouteObject,
   Router,
 } from './router';
+import type { Params } from './types';
 import type { RouteManifest } from './vite';
 
 export { createCookie } from './cookie';
@@ -58,10 +64,38 @@ export type { Cookie, CookieOptions, CookieSerializeOptions } from './cookie';
 // browser (docs/router DESIGN §9.1). Nothing here is global: every request
 // gets its own context, passed down through props (DC-10).
 
-const production = () =>
-  typeof process !== 'undefined' &&
-  !!process.env &&
-  process.env.NODE_ENV === 'production';
+/** Written out, so that a bundler for a host without `process` can set it. */
+const nodeEnv = () => {
+  try {
+    return process.env.NODE_ENV;
+  } catch {
+    return undefined;
+  }
+};
+
+/** A host that does not say what it runs is a production server. */
+const production = () => {
+  const env = nodeEnv();
+  return env !== 'development' && env !== 'test';
+};
+
+/**
+ * What a page may show of an error. In production the message of an `Error`
+ * stays on the server; what the app threw on purpose (`data()`, a `Response`)
+ * is an error response and goes through (docs/ax-dx DC-8).
+ */
+const shown = (error: unknown) => {
+  if (!production() || !(error instanceof Error)) return error;
+  const hidden = new Error('Unexpected Server Error');
+  hidden.stack = undefined;
+  return hidden;
+};
+
+const shownErrors = (errors: Record<string, unknown>) => {
+  const out: Record<string, unknown> = {};
+  for (const id in errors) out[id] = shown(errors[id]);
+  return out;
+};
 
 const serializeErrors = (
   errors: Record<string, unknown> | null
@@ -81,7 +115,7 @@ const serializeErrors = (
       : error instanceof Error
         ? {
             __type: 'Error',
-            message: production() ? 'Unexpected Server Error' : error.message,
+            message: (shown(error) as Error).message,
           }
         : error;
   }
@@ -102,6 +136,33 @@ export type StaticHandlerContext = {
   headers: Headers;
   /** 200, the status of the error drawn, or 500; a render error drawn sets 500. */
   statusCode: number;
+};
+
+/** Where an error came from that the app did not throw on purpose. */
+export type ServerErrorInfo = {
+  request: Request;
+  params: Params;
+  context: RouterContextProvider;
+  /** What failed. `module`: a route module that could not be loaded. */
+  source:
+    | 'loader'
+    | 'action'
+    | 'middleware'
+    | 'validateSearch'
+    | 'module'
+    | 'render';
+  /** Its route. A render error has none: the stack names the component. */
+  routeId?: string;
+};
+
+export type StaticHandlerOptions = {
+  basename?: string;
+  /**
+   * Called with every error that the app did not throw on purpose, before the
+   * response goes out. It takes the place of the default, which writes the
+   * error to the console. Thrown `data()` and responses are not errors here.
+   */
+  onError?: (error: unknown, info: ServerErrorInfo) => void | Promise<void>;
 };
 
 export type StaticHandler = {
@@ -144,7 +205,7 @@ const jsonDataResponse = (
   const headers = new Headers();
   if (extraHeaders) mergeHeaders(extraHeaders, headers, DATA_SKIP_HEADERS);
   headers.set('Content-Type', 'application/json; charset=utf-8');
-  headers.set('X-Lithent-Router-Data', '1');
+  headers.set(DATA_HEADER, '1');
   return new Response(JSON.stringify(body), { status, headers });
 };
 
@@ -233,6 +294,71 @@ const overlay = (parent: Headers, child: Headers) => {
   appendCookies(child, parent);
 };
 
+type Failure = {
+  error: unknown;
+  source: ServerErrorInfo['source'];
+  matches: DataRouteMatch[];
+  /** The match that failed; none for a render error. */
+  index?: number;
+};
+
+/** The default `onError`; quiet in tests, as React Router's. */
+const logServerError = (
+  error: unknown,
+  { source, matches, index }: Failure,
+  { method, url }: Request
+) => {
+  if (nodeEnv() === 'test') return;
+  const request = `${method} ${new URL(url).pathname}`;
+  const route = index == null ? '' : routeName(matches, index);
+  // The dev server of the Vite plugin: the lines of the files, not of what
+  // Vite made of them.
+  const { __lithentRouterFixStack: fixStack } = globalThis as {
+    __lithentRouterFixStack?: (error: unknown) => void;
+  };
+  if (fixStack) fixStack(error);
+  logFailure(
+    source === 'render'
+      ? `A component failed while ${request} was drawn.`
+      : source === 'module'
+        ? `${route} could not be loaded on ${request}.`
+        : `The ${source} of ${route} failed on ${request}.`,
+    error
+  );
+};
+
+const createReporter =
+  (
+    request: Request,
+    context: RouterContextProvider,
+    onError: StaticHandlerOptions['onError']
+  ) =>
+  (failure: Failure) => {
+    const { error, source, matches, index } = failure;
+    if (request.signal.aborted || isAnswer(error)) return;
+    const report = async () =>
+      onError
+        ? onError(error, {
+            request,
+            params: matches[matches.length - 1].params,
+            context,
+            source,
+            routeId: index == null ? undefined : matches[index].route.id,
+          })
+        : logServerError(error, failure, request);
+    // The response goes out even when the report fails.
+    report().catch(reason => logFailure('onError failed.', reason));
+  };
+
+/**
+ * Where a context keeps the reporter of its request, for an error while it is
+ * drawn. A symbol, so that a copy (`{ ...context }`) keeps it and JSON does not.
+ */
+const REPORT = /*#__PURE__*/ Symbol('lithent-router.report');
+type ReportingContext = StaticHandlerContext & {
+  [REPORT]?: (error: unknown) => void;
+};
+
 type RouteHeaders = {
   loaderHeaders?: Headers;
   actionHeaders?: Headers;
@@ -294,7 +420,8 @@ type ServerOutcome = Outcome & { resource?: Response };
 const createRequestHandlers = (
   matches: DataRouteMatch[],
   requestContext: RouterContextProvider,
-  requestedIds: Set<string> | null
+  requestedIds: Set<string> | null,
+  failures: Failure[]
 ) => {
   const fields: RouteHeaders[] = matches.map(() => ({}));
   // A middleware exception after next() replaces the previous result.
@@ -322,7 +449,8 @@ const createRequestHandlers = (
     index: number,
     kind: 'loaderHeaders' | 'actionHeaders',
     run: () => unknown,
-    resource: boolean
+    resource: boolean,
+    sourceOf: () => Failure['source']
   ): Promise<ServerOutcome> => {
     try {
       const value = await run();
@@ -333,6 +461,7 @@ const createRequestHandlers = (
       if (headers) fields[index][kind] = headers;
       return settle(() => value);
     } catch (error) {
+      failures.push({ error, source: sourceOf(), matches, index });
       captureError(index, error);
       return settle(() => {
         throw error;
@@ -348,8 +477,9 @@ const createRequestHandlers = (
   ) => {
     const raw = parseRawSearch(new URL(req.url).search);
     const last = active.length - 1;
-    const load = (m: DataRouteMatch, i: number) =>
-      runHandler(
+    const load = (m: DataRouteMatch, i: number) => {
+      let source: Failure['source'] = 'validateSearch';
+      return runHandler(
         i,
         'loaderHeaders',
         async () => {
@@ -359,6 +489,7 @@ const createRequestHandlers = (
             search = await runSearchValidator(validateSearch, raw);
             searchData[id] = search;
           }
+          source = 'loader';
           if (!loader || (requestedIds?.size && !requestedIds.has(id)))
             return KEEP;
           return loader({
@@ -368,8 +499,10 @@ const createRequestHandlers = (
             context: requestContext,
           });
         },
-        allowResource && i === last
+        allowResource && i === last,
+        () => source
       );
+    };
 
     // Resource modules need no parent page data. A component-less leaf
     // returning ordinary data still participates in normal SSR.
@@ -399,433 +532,492 @@ const forMiddleware = (response: Response) =>
 
 export const createStaticHandler = (
   routes: RouteObject[],
-  { basename: givenBasename }: { basename?: string } = {}
+  { basename: givenBasename, onError }: StaticHandlerOptions = {}
 ): StaticHandler => {
   const basename = normalizeBasename(givenBasename);
   const dataRoutes = toDataRoutes(routes);
 
-  return {
-    async query(request) {
-      const url = new URL(request.url);
-      const dataParam = url.searchParams.get(DATA_PARAM);
-      const isDataRequest = dataParam !== null;
-      const method = request.method.toUpperCase();
-      const isMutation = method !== 'GET' && method !== 'HEAD';
+  /** Fills `failures` with every error on the way to the result. */
+  const answer = async (
+    request: Request,
+    requestContext: RouterContextProvider,
+    failures: Failure[]
+  ): Promise<StaticHandlerContext | Response> => {
+    const url = new URL(request.url);
+    const dataParam = url.searchParams.get(DATA_PARAM);
+    const isDataRequest = dataParam !== null;
+    const method = request.method.toUpperCase();
+    const isMutation = method !== 'GET' && method !== 'HEAD';
 
-      let effectiveUrl = url;
-      let effectiveRequest = request;
+    let effectiveUrl = url;
+    let effectiveRequest = request;
+    if (isDataRequest) {
+      effectiveUrl = new URL(url.href);
+      effectiveUrl.searchParams.delete(DATA_PARAM);
+      const init: RequestInit & { duplex?: 'half' } = {
+        method: request.method,
+        headers: request.headers,
+        signal: request.signal,
+      };
+      if (isMutation && request.body) {
+        init.body = request.body;
+        init.duplex = 'half';
+      }
+      effectiveRequest = new Request(effectiveUrl.href, init);
+    }
+
+    const location = createLocation(
+      effectiveUrl.pathname + effectiveUrl.search + effectiveUrl.hash,
+      null,
+      'default'
+    );
+    const matches = matchRoutes(dataRoutes, location, basename);
+    if (!matches) {
+      const nf = notFoundState(dataRoutes, location);
       if (isDataRequest) {
-        effectiveUrl = new URL(url.href);
-        effectiveUrl.searchParams.delete(DATA_PARAM);
-        const init: RequestInit & { duplex?: 'half' } = {
-          method: request.method,
-          headers: request.headers,
-          signal: request.signal,
-        };
-        if (isMutation && request.body) {
-          init.body = request.body;
-          init.duplex = 'half';
-        }
-        effectiveRequest = new Request(effectiveUrl.href, init);
-      }
-
-      const location = createLocation(
-        effectiveUrl.pathname + effectiveUrl.search + effectiveUrl.hash,
-        null,
-        'default'
-      );
-      const matches = matchRoutes(dataRoutes, location, basename);
-      if (!matches) {
-        const nf = notFoundState(dataRoutes, location);
-        if (isDataRequest) {
-          return jsonDataResponse(
-            {
-              __lithentData: true,
-              loaderData: {},
-              actionData: null,
-              errors: serializeErrors(nf.errors),
-            },
-            404
-          );
-        }
-        // A cold framework request may not have imported the root module yet.
-        const root = nf.matches[0].route;
-        const loaded = await settle(() => loadLazy(root));
-        const failed = 'error' in loaded;
-        const errors = failed ? { [root.id]: loaded.error } : nf.errors;
-        return {
-          basename,
-          location,
-          ...nf,
-          errors,
-          headers: documentHeaders(nf.matches, [{}], errors),
-          statusCode: failed ? 500 : 404,
-        };
-      }
-
-      const requestedIds = isDataRequest
-        ? new Set(dataParam.split(',').filter(Boolean))
-        : null;
-
-      // Load lazy route modules upfront so `middleware`, `action`, `loader`,
-      // and `validateSearch` are visible before running the middleware chain.
-      if (matches.some(m => m.route.lazy)) {
-        const lazyOutcomes = await Promise.all(
-          matches.map(m => settle(() => loadLazy(m.route)))
-        );
-        const errIdx = lazyOutcomes.findIndex(o => 'error' in o);
-        if (errIdx !== -1) {
-          const err = (lazyOutcomes[errIdx] as { error: unknown }).error;
-          const errId = matches[errIdx].route.id;
-          if (isDataRequest) {
-            return jsonDataResponse(
-              {
-                __lithentData: true,
-                ...(isMutation ? { actionData: null } : { loaderData: {} }),
-                errors: serializeErrors({ [errId]: err }),
-              },
-              500
-            );
-          }
-          const bId = matches[boundaryIndex(matches, errIdx)].route.id;
-          const errors = { [bId]: err };
-          return {
-            basename,
-            location,
-            matches,
+        return jsonDataResponse(
+          {
+            __lithentData: true,
             loaderData: {},
             actionData: null,
-            searchData: {},
-            errors,
-            headers: documentHeaders(
-              matches,
-              matches.map(() => ({})),
-              errors
-            ),
-            statusCode: 500,
-          };
-        }
-      }
-
-      const requestContext = new RouterContextProvider();
-
-      const { fields, captureError, resetForError, runHandler, runLoaders } =
-        createRequestHandlers(matches, requestContext, requestedIds);
-
-      // Both revalidation and error recovery can redirect after an action commits.
-      const loaderRedirect = (redirect: Response) => {
-        const response = toRedirectResponse(
-          redirect,
-          basename,
-          effectiveUrl,
-          location,
-          isDataRequest
+            errors: serializeErrors(nf.errors),
+          },
+          404
         );
-        for (const { actionHeaders } of fields) {
-          if (actionHeaders) appendCookies(actionHeaders, response.headers);
-        }
-        return response;
+      }
+      // A cold framework request may not have imported the root module yet.
+      const root = nf.matches[0].route;
+      const loaded = await settle(() => loadLazy(root));
+      const failed = 'error' in loaded;
+      const errors = failed ? { [root.id]: loaded.error } : nf.errors;
+      if (failed) {
+        failures.push({
+          error: loaded.error,
+          source: 'module',
+          matches: nf.matches,
+          index: 0,
+        });
+      }
+      return {
+        basename,
+        location,
+        ...nf,
+        errors,
+        headers: documentHeaders(nf.matches, [{}], errors),
+        statusCode: failed ? 500 : 404,
       };
+    }
 
-      const renderBoundaryError = async (
-        error: unknown,
-        matchIndex: number
-      ): Promise<StaticHandlerContext | Response> => {
-        const status = isRouteErrorResponse(error) ? error.status : 500;
+    const requestedIds = isDataRequest
+      ? new Set(dataParam.split(',').filter(Boolean))
+      : null;
+
+    // Load lazy route modules upfront so `middleware`, `action`, `loader`,
+    // and `validateSearch` are visible before running the middleware chain.
+    if (matches.some(m => m.route.lazy)) {
+      const lazyOutcomes = await Promise.all(
+        matches.map(m => settle(() => loadLazy(m.route)))
+      );
+      lazyOutcomes.forEach((outcome, index) => {
+        if ('error' in outcome) {
+          failures.push({
+            error: outcome.error,
+            source: 'module',
+            matches,
+            index,
+          });
+        }
+      });
+      const errIdx = lazyOutcomes.findIndex(o => 'error' in o);
+      if (errIdx !== -1) {
+        const err = (lazyOutcomes[errIdx] as { error: unknown }).error;
+        const errId = matches[errIdx].route.id;
         if (isDataRequest) {
           return jsonDataResponse(
             {
               __lithentData: true,
               ...(isMutation ? { actionData: null } : { loaderData: {} }),
-              errors: serializeErrors({
-                [matches[matchIndex].route.id]: error,
-              }),
+              errors: serializeErrors({ [errId]: err }),
             },
-            status
+            500
           );
         }
-        const bIdx = boundaryIndex(matches, matchIndex);
-        const boundaryId = matches[bIdx].route.id;
-        const searchData: Record<string, unknown> = {};
-        const getReq = isMutation
-          ? makeGetRequest(effectiveUrl, request)
-          : effectiveRequest;
-        const parentMatches = matches.slice(0, bIdx);
-        const outcomes = parentMatches.length
-          ? await runLoaders(parentMatches, getReq, searchData)
-          : [];
-        const redirect = redirectOf(outcomes);
-        if (redirect) {
-          return loaderRedirect(redirect);
-        }
-        const {
-          loaderData,
-          errorSources,
-          errors: loaderErrors,
-        } = collect(parentMatches, outcomes, {});
-        const merged: Record<string, unknown> = loaderErrors || {};
-        if (!(boundaryId in merged)) merged[boundaryId] = error;
-        const first = merged[Object.keys(merged)[0]];
+        const bId = matches[boundaryIndex(matches, errIdx)].route.id;
+        const errors = { [bId]: err };
         return {
           basename,
           location,
           matches,
-          loaderData,
+          loaderData: {},
           actionData: null,
-          searchData,
-          errors: merged,
-          errorSources,
-          headers: documentHeaders(matches, fields, merged),
-          statusCode: isRouteErrorResponse(first) ? first.status : 500,
+          searchData: {},
+          errors,
+          headers: documentHeaders(
+            matches,
+            matches.map(() => ({})),
+            errors
+          ),
+          statusCode: 500,
         };
-      };
+      }
+    }
 
-      const executeRoute = async (): Promise<
-        StaticHandlerContext | Response
-      > => {
-        let actionData: Record<string, unknown> | null = null;
-        let actionStatus: number | undefined;
-        let loaderRequest = effectiveRequest;
+    const { fields, captureError, resetForError, runHandler, runLoaders } =
+      createRequestHandlers(matches, requestContext, requestedIds, failures);
 
-        if (isMutation) {
-          const targetMatch =
-            isDataRequest && requestedIds && requestedIds.size > 0
-              ? matches.find(
-                  m => requestedIds.has(m.route.id) && !!m.route.action
-                )
-              : findActionMatch(matches, effectiveUrl.search, r => !!r.action);
+    // Both revalidation and error recovery can redirect after an action commits.
+    const loaderRedirect = (redirect: Response) => {
+      // A loader that failed beside the one that redirected drew nothing.
+      const kept = failures.filter(
+        ({ source }) => source !== 'loader' && source !== 'validateSearch'
+      );
+      failures.splice(0, failures.length, ...kept);
+      const response = toRedirectResponse(
+        redirect,
+        basename,
+        effectiveUrl,
+        location,
+        isDataRequest
+      );
+      for (const { actionHeaders } of fields) {
+        if (actionHeaders) appendCookies(actionHeaders, response.headers);
+      }
+      return response;
+    };
 
-          if (!targetMatch) {
-            return renderBoundaryError(
-              methodNotAllowed(
-                method,
-                effectiveUrl.pathname + effectiveUrl.search
-              ),
-              matches.length - 1
-            );
-          }
-
-          const actionIndex = matches.indexOf(targetMatch);
-          const actionOutcome = await runHandler(
-            actionIndex,
-            'actionHeaders',
-            () =>
-              targetMatch.route.action!({
-                params: targetMatch.params,
-                request: effectiveRequest,
-                context: requestContext,
-              }),
-            !isDataRequest
-          );
-
-          if ('redirect' in actionOutcome) {
-            return toRedirectResponse(
-              actionOutcome.redirect,
-              basename,
-              effectiveUrl,
-              location,
-              isDataRequest
-            );
-          }
-          if ('error' in actionOutcome) {
-            return renderBoundaryError(actionOutcome.error, actionIndex);
-          }
-
-          if (actionOutcome.resource) return actionOutcome.resource;
-          actionData = { [targetMatch.route.id]: actionOutcome.value };
-          actionStatus = actionOutcome.status;
-
-          if (isDataRequest) {
-            return jsonDataResponse(
-              {
-                __lithentData: true,
-                actionData,
-                errors: null,
-              },
-              actionStatus || 200,
-              fields[actionIndex].actionHeaders
-            );
-          }
-
-          loaderRequest = makeGetRequest(effectiveUrl, request);
-        }
-
-        const searchData: Record<string, unknown> = {};
-        const outcomes = await runLoaders(
-          matches,
-          loaderRequest,
-          searchData,
-          !isDataRequest && !isMutation
+    const renderBoundaryError = async (
+      error: unknown,
+      matchIndex: number
+    ): Promise<StaticHandlerContext | Response> => {
+      const status = isRouteErrorResponse(error) ? error.status : 500;
+      if (isDataRequest) {
+        return jsonDataResponse(
+          {
+            __lithentData: true,
+            ...(isMutation ? { actionData: null } : { loaderData: {} }),
+            errors: serializeErrors({
+              [matches[matchIndex].route.id]: error,
+            }),
+          },
+          status
         );
-        const resource = outcomes[outcomes.length - 1].resource;
-        const redirect = redirectOf(outcomes);
-        if (redirect) {
-          discardBody(resource);
-          return loaderRedirect(redirect);
+      }
+      const bIdx = boundaryIndex(matches, matchIndex);
+      const boundaryId = matches[bIdx].route.id;
+      const searchData: Record<string, unknown> = {};
+      const getReq = isMutation
+        ? makeGetRequest(effectiveUrl, request)
+        : effectiveRequest;
+      const parentMatches = matches.slice(0, bIdx);
+      const outcomes = parentMatches.length
+        ? await runLoaders(parentMatches, getReq, searchData)
+        : [];
+      const redirect = redirectOf(outcomes);
+      if (redirect) {
+        return loaderRedirect(redirect);
+      }
+      const {
+        loaderData,
+        errorSources,
+        errors: loaderErrors,
+      } = collect(parentMatches, outcomes, {});
+      const merged: Record<string, unknown> = loaderErrors || {};
+      if (!(boundaryId in merged)) merged[boundaryId] = error;
+      const first = merged[Object.keys(merged)[0]];
+      return {
+        basename,
+        location,
+        matches,
+        loaderData,
+        actionData: null,
+        searchData,
+        errors: merged,
+        errorSources,
+        headers: documentHeaders(matches, fields, merged),
+        statusCode: isRouteErrorResponse(first) ? first.status : 500,
+      };
+    };
+
+    const executeRoute = async (): Promise<StaticHandlerContext | Response> => {
+      let actionData: Record<string, unknown> | null = null;
+      let actionStatus: number | undefined;
+      let loaderRequest = effectiveRequest;
+
+      if (isMutation) {
+        const targetMatch =
+          isDataRequest && requestedIds && requestedIds.size > 0
+            ? matches.find(
+                m => requestedIds.has(m.route.id) && !!m.route.action
+              )
+            : findActionMatch(matches, effectiveUrl.search, r => !!r.action);
+
+        if (!targetMatch) {
+          if (nodeEnv() === 'development') {
+            reportNoHandler(
+              'action',
+              `${method} ${effectiveUrl.pathname}${effectiveUrl.search}`,
+              effectiveUrl.search,
+              matches
+            );
+          }
+          return renderBoundaryError(
+            methodNotAllowed(
+              method,
+              effectiveUrl.pathname + effectiveUrl.search
+            ),
+            matches.length - 1
+          );
         }
+
+        const actionIndex = matches.indexOf(targetMatch);
+        const actionOutcome = await runHandler(
+          actionIndex,
+          'actionHeaders',
+          () =>
+            targetMatch.route.action!({
+              params: targetMatch.params,
+              request: effectiveRequest,
+              context: requestContext,
+            }),
+          !isDataRequest,
+          () => 'action'
+        );
+
+        if ('redirect' in actionOutcome) {
+          return toRedirectResponse(
+            actionOutcome.redirect,
+            basename,
+            effectiveUrl,
+            location,
+            isDataRequest
+          );
+        }
+        if ('error' in actionOutcome) {
+          return renderBoundaryError(actionOutcome.error, actionIndex);
+        }
+
+        if (actionOutcome.resource) return actionOutcome.resource;
+        actionData = { [targetMatch.route.id]: actionOutcome.value };
+        actionStatus = actionOutcome.status;
 
         if (isDataRequest) {
-          const loaderData: Record<string, unknown> = {};
-          let routeErrors: Record<string, unknown> | null = null;
-          let firstError: unknown;
-          outcomes.forEach((outcome, i) => {
-            const { id } = matches[i].route;
-            if ('error' in outcome) {
-              routeErrors = routeErrors || {};
-              routeErrors[id] = outcome.error;
-              if (firstError === undefined) firstError = outcome.error;
-            } else if ('value' in outcome && outcome.value !== KEEP) {
-              loaderData[id] = outcome.value;
-            }
-          });
-          const statusCode = routeErrors
-            ? isRouteErrorResponse(firstError)
-              ? firstError.status
-              : 500
-            : 200;
           return jsonDataResponse(
             {
               __lithentData: true,
-              loaderData,
-              errors: serializeErrors(routeErrors),
+              actionData,
+              errors: null,
             },
-            statusCode
+            actionStatus || 200,
+            fields[actionIndex].actionHeaders
           );
         }
 
-        if (resource) {
-          if (!outcomes.some(outcome => 'error' in outcome)) return resource;
-          discardBody(resource);
-        }
-        const { loaderData, errors, errorSources } = collect(
-          matches,
-          outcomes,
-          {}
-        );
-        const first = errors && errors[Object.keys(errors)[0]];
-        return {
-          basename,
-          location,
-          matches,
-          loaderData,
-          actionData,
-          searchData,
-          errors,
-          errorSources,
-          headers: documentHeaders(matches, fields, errors),
-          statusCode: errors
-            ? isRouteErrorResponse(first)
-              ? first.status
-              : 500
-            : actionStatus || 200,
-        };
-      };
+        loaderRequest = makeGetRequest(effectiveUrl, request);
+      }
 
-      const queue: {
-        fn: MiddlewareFunction;
-        match: DataRouteMatch;
-        index: number;
-      }[] = [];
-      matches.forEach((m, index) => {
-        if (m.route.middleware) {
-          for (const fn of m.route.middleware) {
-            queue.push({ fn, match: m, index });
+      const searchData: Record<string, unknown> = {};
+      const outcomes = await runLoaders(
+        matches,
+        loaderRequest,
+        searchData,
+        !isDataRequest && !isMutation
+      );
+      const resource = outcomes[outcomes.length - 1].resource;
+      const redirect = redirectOf(outcomes);
+      if (redirect) {
+        discardBody(resource);
+        return loaderRedirect(redirect);
+      }
+
+      if (isDataRequest) {
+        const loaderData: Record<string, unknown> = {};
+        let routeErrors: Record<string, unknown> | null = null;
+        let firstError: unknown;
+        outcomes.forEach((outcome, i) => {
+          const { id } = matches[i].route;
+          if ('error' in outcome) {
+            routeErrors = routeErrors || {};
+            routeErrors[id] = outcome.error;
+            if (firstError === undefined) firstError = outcome.error;
+          } else if ('value' in outcome && outcome.value !== KEEP) {
+            loaderData[id] = outcome.value;
           }
-        }
-      });
-
-      if (!queue.length) return executeRoute();
-
-      let innerContext: StaticHandlerContext | undefined;
-      let carrier: Response | undefined;
-
-      const wrapInner = (result: StaticHandlerContext | Response): Response => {
-        if (result instanceof Response) {
-          innerContext = undefined;
-          carrier = undefined;
-          return forMiddleware(result);
-        }
-        innerContext = result;
-        carrier = new Response(null, {
-          status: result.statusCode,
-          headers: result.headers,
         });
-        return carrier;
-      };
+        const statusCode = routeErrors
+          ? isRouteErrorResponse(firstError)
+            ? firstError.status
+            : 500
+          : 200;
+        return jsonDataResponse(
+          {
+            __lithentData: true,
+            loaderData,
+            errors: serializeErrors(routeErrors),
+          },
+          statusCode
+        );
+      }
 
-      const dispatch = async (pos: number): Promise<Response> => {
-        if (pos === queue.length) {
-          return wrapInner(await executeRoute());
+      if (resource) {
+        if (!outcomes.some(outcome => 'error' in outcome)) return resource;
+        discardBody(resource);
+      }
+      const { loaderData, errors, errorSources } = collect(
+        matches,
+        outcomes,
+        {}
+      );
+      const first = errors && errors[Object.keys(errors)[0]];
+      return {
+        basename,
+        location,
+        matches,
+        loaderData,
+        actionData,
+        searchData,
+        errors,
+        errorSources,
+        headers: documentHeaders(matches, fields, errors),
+        statusCode: errors
+          ? isRouteErrorResponse(first)
+            ? first.status
+            : 500
+          : actionStatus || 200,
+      };
+    };
+
+    const queue: {
+      fn: MiddlewareFunction;
+      match: DataRouteMatch;
+      index: number;
+    }[] = [];
+    matches.forEach((m, index) => {
+      if (m.route.middleware) {
+        for (const fn of m.route.middleware) {
+          queue.push({ fn, match: m, index });
         }
-        const item = queue[pos];
-        let calledNext = false;
-        let nextRes: Response | undefined;
-        const next = async (): Promise<Response> => {
-          if (!calledNext) {
-            calledNext = true;
-            nextRes = await dispatch(pos + 1);
+      }
+    });
+
+    if (!queue.length) return executeRoute();
+
+    let innerContext: StaticHandlerContext | undefined;
+    let carrier: Response | undefined;
+
+    const wrapInner = (result: StaticHandlerContext | Response): Response => {
+      if (result instanceof Response) {
+        innerContext = undefined;
+        carrier = undefined;
+        return forMiddleware(result);
+      }
+      innerContext = result;
+      carrier = new Response(null, {
+        status: result.statusCode,
+        headers: result.headers,
+      });
+      return carrier;
+    };
+
+    const dispatch = async (pos: number): Promise<Response> => {
+      if (pos === queue.length) {
+        return wrapInner(await executeRoute());
+      }
+      const item = queue[pos];
+      let calledNext = false;
+      let nextRes: Response | undefined;
+      const next = async (): Promise<Response> => {
+        if (!calledNext) {
+          calledNext = true;
+          nextRes = await dispatch(pos + 1);
+        }
+        return nextRes!;
+      };
+      try {
+        const returned = await item.fn(
+          {
+            request: effectiveRequest,
+            params: item.match.params,
+            context: requestContext,
+          },
+          next
+        );
+        if (returned instanceof Response) {
+          if (returned === carrier || returned === nextRes) {
+            return returned;
           }
-          return nextRes!;
-        };
-        try {
-          const returned = await item.fn(
-            {
-              request: effectiveRequest,
-              params: item.match.params,
-              context: requestContext,
-            },
-            next
-          );
-          if (returned instanceof Response) {
-            if (returned === carrier || returned === nextRes) {
-              return returned;
-            }
-            if (isRedirectResponse(returned)) {
-              discardBody(nextRes);
-              innerContext = undefined;
-              carrier = undefined;
-              return toRedirectResponse(
-                returned,
-                basename,
-                effectiveUrl,
-                location,
-                isDataRequest
-              );
-            }
-            innerContext = undefined;
-            carrier = undefined;
-            return forMiddleware(returned);
-          }
-          if (!calledNext) return await next();
-          return nextRes!;
-        } catch (error) {
-          discardBody(nextRes);
-          if (isRedirectResponse(error)) {
+          if (isRedirectResponse(returned)) {
+            discardBody(nextRes);
             innerContext = undefined;
             carrier = undefined;
             return toRedirectResponse(
-              error,
+              returned,
               basename,
               effectiveUrl,
               location,
               isDataRequest
             );
           }
-          resetForError();
-          captureError(item.index, error);
-          const normalized = await normalizeThrownError(error);
-          return wrapInner(await renderBoundaryError(normalized, item.index));
+          innerContext = undefined;
+          carrier = undefined;
+          const own = forMiddleware(returned);
+          // The browser's router reads it as if the middleware had thrown it.
+          if (isDataRequest) own.headers.set(DATA_HEADER, '1');
+          return own;
         }
-      };
-
-      const finalRes = await dispatch(0);
-      if (innerContext && finalRes === carrier) {
-        const synced = new Headers();
-        mergeHeaders(finalRes.headers, synced);
-        innerContext.headers = synced;
-        return innerContext;
+        if (!calledNext) return await next();
+        return nextRes!;
+      } catch (error) {
+        discardBody(nextRes);
+        if (isRedirectResponse(error)) {
+          innerContext = undefined;
+          carrier = undefined;
+          return toRedirectResponse(
+            error,
+            basename,
+            effectiveUrl,
+            location,
+            isDataRequest
+          );
+        }
+        failures.push({
+          error,
+          source: 'middleware',
+          matches,
+          index: item.index,
+        });
+        resetForError();
+        captureError(item.index, error);
+        const normalized = await normalizeThrownError(error);
+        return wrapInner(await renderBoundaryError(normalized, item.index));
       }
-      return finalRes;
+    };
+
+    const finalRes = await dispatch(0);
+    if (innerContext && finalRes === carrier) {
+      const synced = new Headers();
+      mergeHeaders(finalRes.headers, synced);
+      innerContext.headers = synced;
+      return innerContext;
+    }
+    return finalRes;
+  };
+
+  return {
+    async query(request) {
+      const requestContext = new RouterContextProvider();
+      const failures: Failure[] = [];
+      const report = createReporter(request, requestContext, onError);
+      try {
+        const result = await answer(request, requestContext, failures);
+        if (!(result instanceof Response)) {
+          const { matches } = result;
+          (result as ReportingContext)[REPORT] = error =>
+            report({ error, source: 'render', matches });
+        }
+        return result;
+      } finally {
+        failures.forEach(report);
+      }
     },
   };
 };
@@ -853,6 +1045,24 @@ export type StaticRouterProviderProps = {
   nonce?: string;
 };
 
+/** The same error view, given what a page may show of the error. */
+const hiding = (View: RouteComponent) =>
+  mount<RouteErrorBoundaryProps>(
+    (_renew, props) => () =>
+      h(View as unknown as TagFunction, { ...props, error: shown(props.error) })
+  ) as unknown as RouteComponent;
+
+/** An error while the page is drawn reaches only the views, so they hide it. */
+const hidingMatches = (matches: DataRouteMatch[]) =>
+  matches.map((match, index) => {
+    const View =
+      match.route.ErrorBoundary ||
+      (index ? undefined : (DefaultErrorView as unknown as RouteComponent));
+    return View
+      ? { ...match, route: { ...match.route, ErrorBoundary: hiding(View) } }
+      : match;
+  });
+
 const staticRouter = (
   context: StaticHandlerContext,
   options?: Omit<StaticRouterProviderProps, 'context'>
@@ -860,11 +1070,11 @@ const staticRouter = (
   const router: Router = {
     state: {
       location: context.location,
-      matches: context.matches,
+      matches: production() ? hidingMatches(context.matches) : context.matches,
       loaderData: context.loaderData,
       actionData: context.actionData,
       searchData: context.searchData,
-      errors: context.errors,
+      errors: context.errors && shownErrors(context.errors),
       navigation: IDLE,
       historyAction: 'POP',
       initialized: true,
@@ -895,8 +1105,13 @@ const staticRouter = (
   });
   // A route component that throws while the page is drawn: its error view is
   // drawn in place, and the response is a server error.
-  renderErrorHandlers.set(router, () => {
+  const report =
+    (context as ReportingContext)[REPORT] ||
+    // A context that no `query()` made.
+    (error => logFailure('A component failed while a page was drawn.', error));
+  renderErrorHandlers.set(router, error => {
     if (context.statusCode < 500) context.statusCode = 500;
+    report(error);
   });
   return router;
 };

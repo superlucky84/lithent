@@ -7,12 +7,10 @@ import {
 import { onRenderError } from 'lithent';
 import type { WDom, Props } from 'lithent';
 import {
+  attributesOf,
   isAllowSelfClose,
   checkExisty,
   checkVirtualType,
-  checkStyleData,
-  checkRefData,
-  styleObjectToString,
 } from './helper';
 
 /**
@@ -31,12 +29,6 @@ function escapeHtml(str: string): string {
 function escapeAttr(str: string): string {
   return escapeHtml(str).replace(/"/g, '&quot;');
 }
-
-/**
- * Characters that cannot be part of an attribute name. A prop with such a name
- * (possible when props are spread from data) is not written at all.
- */
-const invalidAttrName = /[\s"'<>/=]/;
 
 /**
  * Main function of renderToString"
@@ -154,41 +146,8 @@ function wDomToString(
  * Creates and attaches a prop string to the tag.
  */
 function makeProp(props?: Props) {
-  // By name: of `class` and `className` the last one counts, as in the client.
-  const attrs = new Map<string, string>();
-
-  Object.entries(props || {}).forEach(
-    ([dataKey, dataValue]: [string, unknown]) => {
-      const isKey = dataKey === 'key';
-      const isPortal = dataKey === 'portal' && typeof dataValue === 'object';
-      const isHtml = dataKey === 'innerHTML' && typeof dataValue === 'string';
-      const isRef = checkRefData(dataKey, dataValue);
-      const isEvent = dataKey.match(/^on/);
-
-      const isInvalid = invalidAttrName.test(dataKey);
-      const name =
-        dataKey === 'className'
-          ? 'class'
-          : dataKey === 'htmlFor'
-            ? 'for'
-            : dataKey;
-
-      if (!(isKey || isPortal || isHtml || isRef || isEvent || isInvalid)) {
-        if (checkStyleData(dataKey, dataValue)) {
-          const cssString = styleObjectToString(dataValue);
-          attrs.set('style', escapeAttr(cssString));
-        } else if (dataKey && dataValue === true) {
-          attrs.set(name, dataKey);
-        } else if (
-          dataKey &&
-          dataValue !== undefined &&
-          typeof dataValue !== 'boolean'
-        ) {
-          attrs.set(name, escapeAttr(String(dataValue)));
-        }
-      }
-    }
-  );
-
-  return Array.from(attrs, ([name, value]) => ` ${name}="${value}"`).join('');
+  return Array.from(
+    attributesOf(props),
+    ([name, value]) => ` ${name}="${escapeAttr(value)}"`
+  ).join('');
 }

@@ -1,13 +1,13 @@
 import { mount } from 'lithent';
 import { Link } from '@lithent/router';
 
-export const NotFound = mount(() => {
+export const NotFound = mount<{ message?: string }>((_renew, props) => {
   return () => (
     <section class="py-16 text-center">
       <p class="text-5xl">🥄</p>
       <h1 class="mt-4 text-2xl font-bold">Page not found</h1>
       <p class="mt-2 text-stone-600">
-        There is no recipe or category at this address.
+        {props.message || 'There is no recipe or category at this address.'}
       </p>
       <Link
         to="/"

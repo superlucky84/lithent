@@ -1,8 +1,9 @@
 import { createPath } from './path';
-import { mountCallback, useRenew } from 'lithent';
+import { getComponentKey, mountCallback, useRenew } from 'lithent';
 import { appLocation, routerOf } from './context';
 import { memoryHistoryIndex } from './history';
 import type { Action, Location } from './history';
+import { reportLateHook } from './report';
 import { routerInternals } from './router';
 import type { Router, RouterInternals } from './router';
 
@@ -216,6 +217,13 @@ export const blockerFor = (
   router: Router,
   shouldBlock: boolean | BlockerFunction
 ): Blocker => {
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      reportLateHook('useBlocker', getComponentKey(), 'it blocks nothing');
+    }
+  } catch {
+    // No build-time environment.
+  }
   const renew = useRenew();
   const entry: BlockerEntry = {
     predicate: shouldBlock,

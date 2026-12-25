@@ -1,5 +1,49 @@
 # Release notes
 
+## Unreleased
+
+### @lithent/router 0.9.0
+
+- **Errors on the server are logged.** An error that the app did not throw on
+  purpose is written to the server console once, with the route and the request.
+  Until now a failed loader left no trace there. Pass `onError` to
+  `createStaticHandler` to send it elsewhere instead, for example to an error
+  tracker (#188).
+- **In production the page no longer shows their messages.** The data for the
+  browser had "Unexpected Server Error" before; the HTML had the message of the
+  error itself, and now has the same text. `throw data('…', { status })` and a
+  thrown `Response` are answers: their text still reaches the `ErrorBoundary`.
+  - **Upgrading:** an error page that showed `error.message` of a thrown `Error`
+    in production shows "Unexpected Server Error". Throw `data()` for what the
+    visitor should read, and draw `error.data`.
+  - Production is every server whose `NODE_ENV` is not `development` or `test`,
+    also one that does not set it. The dev server of Vite sets it.
+- **In development the console says what failed.** For navigations, submissions,
+  fetchers and components: the loader, action, middleware, module or
+  `validateSearch`, its route file and the URL. A 405 names the routes that
+  matched and what to do.
+- `useFetcher()` without a key and `useBlocker()` warn in development when they
+  are called in the function that draws. Their result never reached the page.
+- When something else than the router answers a data request, such as a proxy
+  with a 502 page, the console shows the answer in development, and `error.data`
+  is an `Error` like in a 404. It was the text of that page, which an error view
+  could show as if the app had sent it.
+- `error.data` of a 405 that the server drew is an `Error` after hydration too.
+  It turned into text there.
+- The warning about a Node module in browser code gives advice that fits a route
+  file.
+
+### lithent 1.31.0
+
+- **`lithent/ssr` reports what differs.** In development `hydration` lists the
+  texts and attributes that differ from the page and the elements that are left
+  over. It only reported elements that were missing (#188).
+
+### create-lithent templates (no package release)
+
+- The error pages of `basic`, `express` and `agent-app` show the text of
+  `throw data('…', { status })`.
+
 ## 2026-12-25
 
 ### @lithent/router 0.8.0

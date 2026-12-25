@@ -69,6 +69,17 @@ export const Layout = mount((_renew, _props, children) => {
 
 export default mount(() => () => <Outlet />);
 
+/**
+ * What the visitor reads. The text of `throw data('…', { status })` is for them
+ * and arrives in production too.
+ */
+const messageOf = (error: unknown) =>
+  isRouteErrorResponse(error) && typeof error.data === 'string' && error.data
+    ? error.data
+    : error instanceof Error
+      ? error.message
+      : 'Something went wrong while loading this route.';
+
 export const ErrorBoundary = mount<RouteErrorBoundaryProps>(
   (_renew, props) => () => (
     <section class="rounded-2xl border border-stone-200 bg-white p-8 text-center">
@@ -77,11 +88,7 @@ export const ErrorBoundary = mount<RouteErrorBoundaryProps>(
           ? `${props.error.status} ${props.error.statusText}`
           : 'Unexpected Application Error'}
       </h1>
-      <p class="mt-2 text-sm text-stone-600">
-        {props.error instanceof Error
-          ? props.error.message
-          : 'Something went wrong while loading this route.'}
-      </p>
+      <p class="mt-2 text-sm text-stone-600">{messageOf(props.error)}</p>
       <Link
         to="/"
         class="mt-5 inline-block rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700"

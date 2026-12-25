@@ -98,7 +98,10 @@ The two can be mixed: `[...(await flatRoutes()), route('about', 'pages/about.tsx
   real `<a href>` and navigates without a full page load.
 - A loader that throws `data(null, { status: 404 })` answers with HTTP 404; the
   `ErrorBoundary` in `src/root.tsx` draws the Not Found page. Addresses that match
-  no route get it too, and a render error gets the Oops page with HTTP 500.
+  no route get it too, and any other error gets the Oops page.
+- A message for the visitor goes into `data`:
+  `throw data('This recipe is private.', { status: 403 })`. Both pages show it, in
+  production too.
 - While the next page's loader runs, the current page stays and a bar shows at
   the top (`useNavigation()` in `src/root.tsx`).
 

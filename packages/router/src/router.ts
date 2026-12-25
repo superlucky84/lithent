@@ -15,6 +15,13 @@ import {
 } from './history';
 import type { Action, History, Location } from './history';
 import type { LinksFunction, MetaFunction } from './head';
+import {
+  markServerErrors,
+  reportFailure,
+  reportForeign,
+  reportNavigation,
+  routeName,
+} from './report';
 import { RouterContextProvider } from './route-context';
 import type { Params, Path, RouteMatch, To } from './types';
 
@@ -454,7 +461,7 @@ export const settle = async (run: () => unknown): Promise<Outcome> => {
       return {
         error: new ErrorResponse(
           init.status || 500,
-          init.statusText || '',
+          init.statusText,
           await unwrapValue(error)
         ),
       };
@@ -481,7 +488,7 @@ export const hydrates = ({ clientLoader }: DataRoute) =>
 const boundaryId = (matches: DataRouteMatch[], i: number) =>
   matches[boundaryIndex(matches, i)].route.id;
 
-const pathOf = ({ pathname, search }: Location) => pathname + search;
+export const pathOf = ({ pathname, search }: Location) => pathname + search;
 
 /** Routers that started from server data: they draw what the server drew. */
 export const serverRendered = new WeakSet<Router>();
@@ -692,18 +699,32 @@ export const revive = (errors: Record<string, unknown>) => {
   const revived: Record<string, unknown> = {};
   for (const id in errors) {
     const e = errors[id] as Record<string, never>;
-    revived[id] = !e
-      ? e
-      : e.__type === 'Error'
+    const type = e?.__type as string;
+    revived[id] =
+      type === 'Error'
         ? new Error(e.message)
-        : e.__type === 'RouteErrorResponse'
-          ? new ErrorResponse(e.status, e.statusText, e.data, e.internal)
+        : type === 'RouteErrorResponse'
+          ? new ErrorResponse(
+              e.status,
+              e.statusText,
+              e.internal ? new Error(e.data) : e.data,
+              e.internal
+            )
           : e;
+  }
+  try {
+    if (process.env.NODE_ENV === 'development') {
+      markServerErrors(revived);
+    }
+  } catch {
+    // No build-time environment.
   }
   return revived;
 };
 
 export const DATA_PARAM = '_data';
+/** On every answer of the router's server to a data request. */
+export const DATA_HEADER = 'X-Lithent-Router-Data';
 const CACHE_MAX = 100;
 
 export type ServerDataPayload = {
@@ -731,8 +752,21 @@ export const readDataPayload = async (
   } catch {
     // non-JSON response
   }
-  if (!payload || !payload.__lithentData) {
-    throw new ErrorResponse(res.status || 500, res.statusText || '', text);
+  if (!payload?.__lithentData) {
+    try {
+      if (process.env.NODE_ENV === 'development') {
+        if (!res.headers.has(DATA_HEADER)) reportForeign(res, text);
+      }
+    } catch {
+      // No build-time environment.
+    }
+    // Text is the answer of a middleware of the app. What something else sent
+    // is an `Error`, as in a 404 (docs/ax-dx DC-3).
+    throw new ErrorResponse(
+      res.status || 500,
+      res.statusText,
+      res.headers.has(DATA_HEADER) ? text : new Error(text)
+    );
   }
   if (payload.redirect) {
     throw new Response(null, {
@@ -1308,6 +1342,26 @@ export const createRouter = ({
 
     if (own.signal.aborted) return;
 
+    // The NODE_ENV checks stay inline here and below: a production build
+    // drops them and what they import. Native ESM has no process global.
+    try {
+      if (process.env.NODE_ENV === 'development') {
+        reportNavigation({
+          path: pathOf(location),
+          matches,
+          middleware: mwResult,
+          outcomes,
+          lazyOutcomes,
+          searchErrors,
+          ran: ranFresh,
+          shown: previous.errors,
+          stopped: (options.redirects || 0) >= MAX_REDIRECTS,
+        });
+      }
+    } catch {
+      // No build-time environment.
+    }
+
     const redirect =
       'redirect' in mwResult ? mwResult.redirect : redirectOf(outcomes);
     if (redirect) {
@@ -1435,6 +1489,23 @@ export const createRouter = ({
           if (post.done) await post.done;
           if (disposed || navSeq > 0 || state.location !== initialLocation)
             return;
+          try {
+            if (process.env.NODE_ENV === 'development') {
+              // Hydration that runs loaders checks the search again, and reports.
+              if (!hydrationData?.errors && !shouldHydrate()) {
+                new Map([...initialValidated.errors, ...post.errors]).forEach(
+                  (error, i) =>
+                    reportFailure(
+                      '',
+                      `The validateSearch of ${routeName(initialMatches, i)} failed on ${pathOf(initialLocation)}.`,
+                      error
+                    )
+                );
+              }
+            }
+          } catch {
+            // No build-time environment.
+          }
           if (
             initialValidated.done ||
             Object.keys(post.searchData).length ||
@@ -1603,6 +1674,11 @@ export const createRouter = ({
       process.env.NODE_ENV === 'test'
     ) {
       internals.inspect = { cache, ttlOf, disposed: () => disposed };
+    }
+    if (process.env.NODE_ENV === 'development') {
+      for (const id in hydrationData?.errors) {
+        reportFailure(`GET ${pathOf(initialLocation)}`, '', initialErrors![id]);
+      }
     }
   } catch {
     // No build-time environment. Leave inspection disabled.

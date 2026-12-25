@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { createServer, normalizePath, runnerImport } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite';
 import type { RouteObject } from './router';
@@ -370,7 +370,11 @@ const lithentRouter = ({
       routeFiles.set(file, [...(routeFiles.get(file) || []), id]);
       const urls = routeUrls.get(file) || [];
       routeUrls.set(file, url ? [...urls, url] : urls);
-      return `lazy: () => import(${JSON.stringify(normalizePath(absolute))})`;
+      // The console names the file of a route that failed (src/report.ts).
+      const named = dev
+        ? `file: ${JSON.stringify(normalizePath(relative(config.root, absolute)))}, `
+        : '';
+      return `${named}lazy: () => import(${JSON.stringify(file)})`;
     };
     const write = (list: RouteConfigEntry[], parent = '/'): string =>
       `[${list
@@ -578,6 +582,15 @@ const lithentRouter = ({
       }
     },
     configureServer(server) {
+      // For the errors that the server handler logs (src/server.tsx).
+      (globalThis as Record<string, unknown>).__lithentRouterFixStack = (
+        error: unknown
+      ) => {
+        // With `--enable-source-maps` Node has done it already.
+        if (error instanceof Error && !process.sourceMapsEnabled) {
+          server.ssrFixStacktrace(error);
+        }
+      };
       const inTypegenDir = (file: string) => {
         if (!typegenOutDir) return false;
         const norm = normalizePath(file);

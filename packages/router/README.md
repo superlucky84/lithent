@@ -64,6 +64,42 @@ thrown while the route renders (clearing automatically on navigation via `lithen
 `<html>` in a `Layout` export, as in React Router: its component, error view and
 fallback are drawn inside it, so the document stays when one replaces another.
 
+### Errors and messages for the visitor
+
+What a loader, an action or a middleware throws on purpose is an answer: the
+nearest `ErrorBoundary` gets its status and its text, in production too.
+
+```tsx
+export const loader = async ({ params }: LoaderFunctionArgs) => {
+  const task = await getTask(params.id!);
+  if (task.archived) throw data('This task is archived.', { status: 410 });
+  return task;
+};
+
+export const ErrorBoundary = mount<RouteErrorBoundaryProps>(
+  (_renew, { error }) =>
+    () => (
+      <p>
+        {isRouteErrorResponse(error) && typeof error.data === 'string'
+          ? error.data // from throw data('…') or throw new Response('…')
+          : 'Something went wrong.'}
+      </p>
+    )
+);
+```
+
+Any other error is unexpected. The visitor also gets the error view, but its
+message may hold what is not for them, so what the server sends in production
+says "Unexpected Server Error" instead. A server is in production unless its
+`NODE_ENV` is `development` or `test`. The error itself is in the server's log
+(see [Server rendering](#server-rendering)). `error.data` is text only when the
+app put it there: for an address without a route it is an `Error`.
+
+In development the console names what failed, its route file and the URL, for
+navigations, submissions, fetchers and components. It also explains a form whose
+route has no `action`, and `useFetcher()` or `useBlocker()` called in the
+function that draws. None of this is in a production build.
+
 ## Actions and forms
 
 Route objects and route modules can export `action({ params, request })` (and
@@ -628,6 +664,10 @@ export const loader = ({ context }) => ({ user: context.get(userContext) });
   (note: on client navigations, server `middleware` runs when a `?_data=`
   request is made for a matched server `loader`/`action`; use
   `clientMiddleware` for purely client-side guards).
+- A `Response` that a server `middleware` returns in place of the page goes to
+  the visitor as it is when they open the address. After a link, a form or a
+  fetcher, its status and text reach the `ErrorBoundary`. To draw the
+  `ErrorBoundary` in both cases, throw the `Response` or `data()`.
 - Browser `clientMiddleware` runs parent → child on client navigations, `<Form>`
   submissions, and `useFetcher` calls.
 
@@ -697,6 +737,24 @@ app.use(async (req, res) => {
 
 Servers built on `Request` and `Response` (Hono, Bun, Deno, Workers) pass
 their request straight to `query`.
+
+An error that the app did not throw on purpose is written to the console of the
+server, once, with the route and the request. Pass `onError` to send it
+elsewhere instead:
+
+```ts
+const handler = createStaticHandler(routes, {
+  onError(error, { request, params, context, source, routeId }) {
+    // source: 'loader' | 'action' | 'middleware' | 'validateSearch' | 'module' | 'render'
+    Sentry.captureException(error, { tags: { source, routeId } });
+  },
+});
+```
+
+It is not called for `data()`, a `Response`, a redirect, a 404 or a 405, nor for
+a request that the visitor left. `context.errors` holds the errors as they were
+thrown; what `StaticRouterProvider` draws and `serializeHydrationData` sends has
+their messages only outside production.
 
 To emit hydration data, matched route `<link rel="modulepreload">` tags, and
 the client entry `<script type="module">` declaratively from your root
