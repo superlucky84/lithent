@@ -18,6 +18,7 @@ import { isAnswer, logFailure, reportNoHandler, routeName } from './report';
 import { discardBody } from './response';
 import { RouterContextProvider } from './route-context';
 import {
+  DATA_HEADER,
   DATA_PARAM,
   IDLE,
   KEEP,
@@ -63,12 +64,20 @@ export type { Cookie, CookieOptions, CookieSerializeOptions } from './cookie';
 // browser (docs/router DESIGN §9.1). Nothing here is global: every request
 // gets its own context, passed down through props (DC-10).
 
-const nodeEnv = () =>
-  typeof process !== 'undefined' && process.env
-    ? process.env.NODE_ENV
-    : undefined;
+/** Written out, so that a bundler for a host without `process` can set it. */
+const nodeEnv = () => {
+  try {
+    return process.env.NODE_ENV;
+  } catch {
+    return undefined;
+  }
+};
 
-const production = () => nodeEnv() === 'production';
+/** A host that does not say what it runs is a production server. */
+const production = () => {
+  const env = nodeEnv();
+  return env !== 'development' && env !== 'test';
+};
 
 /**
  * What a page may show of an error. In production the message of an `Error`
@@ -196,7 +205,7 @@ const jsonDataResponse = (
   const headers = new Headers();
   if (extraHeaders) mergeHeaders(extraHeaders, headers, DATA_SKIP_HEADERS);
   headers.set('Content-Type', 'application/json; charset=utf-8');
-  headers.set('X-Lithent-Router-Data', '1');
+  headers.set(DATA_HEADER, '1');
   return new Response(JSON.stringify(body), { status, headers });
 };
 
@@ -950,7 +959,10 @@ export const createStaticHandler = (
           }
           innerContext = undefined;
           carrier = undefined;
-          return forMiddleware(returned);
+          const own = forMiddleware(returned);
+          // The browser's router reads it as if the middleware had thrown it.
+          if (isDataRequest) own.headers.set(DATA_HEADER, '1');
+          return own;
         }
         if (!calledNext) return await next();
         return nextRes!;

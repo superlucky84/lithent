@@ -16,6 +16,8 @@
   - **Upgrading:** an error page that showed `error.message` of a thrown `Error`
     in production shows "Unexpected Server Error". Throw `data()` for what the
     visitor should read, and draw `error.data`.
+  - Production is every server whose `NODE_ENV` is not `development` or `test`,
+    also one that does not set it. The dev server of Vite sets it.
 - **In development the console says what failed.** For navigations, submissions,
   fetchers and components: the loader, action, middleware, module or
   `validateSearch`, its route file and the URL. A 405 names the routes that
@@ -26,6 +28,8 @@
   with a 502 page, the console shows the answer in development, and `error.data`
   is an `Error` like in a 404. It was the text of that page, which an error view
   could show as if the app had sent it.
+- `error.data` of a 405 that the server drew is an `Error` after hydration too.
+  It turned into text there.
 - The warning about a Node module in browser code gives advice that fits a route
   file.
 

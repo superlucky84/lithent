@@ -88,7 +88,7 @@ React Router는 이름이 `.server`로 끝나는 파일이나 `.server/` 폴더�
   - _서버에서 난 오류_: 스택은 서버의 콘솔에 있으므로, 브라우저에는 `GET /tasks/2 failed on the server: …` 한 줄만 적는다. 브라우저는 서버의 어느 라우트가 실패했는지 정확히 알 수 없어(미들웨어일 수 있다) 라우트 이름을 적지 않는다.
   - _훅_: 화면을 한 번 그린 컴포넌트가 `useFetcher()`(키 없이)나 `useBlocker()`를 다시 부르면 경고한다. 그 결과는 화면에 닿지 않기 때문이다. `useParams` 같은 나머지 훅은 `render` 안에서도 값이 맞으므로 경고하지 않는다(RQ-8).
   - _하이드레이션_: `lithent/ssr`이 글자와 속성이 다른 곳, 컴포넌트가 그리지 않은 채 남은 요소를 묶어 `console.warn` 한 번으로 적는다. 브라우저 확장이 넣었을 수도 있으므로 "서버가 그렸다"고 하지 않고 "페이지에 있었다"고 적는다. `<html>`, `<head>`, `<body>`의 속성과 그 바로 아래에 남은 요소, `<script>`, `<style>`, `<link>`, 사용자 정의 요소의 속성, `nonce`, `open`은 앱의 실수가 아니어도 달라지므로 보지 않는다. `innerHTML`로 넣은 내용, `textarea`, `iframe`, `template`, `noscript`의 안쪽도 보지 않는다. 전부터 있던 "없는 요소" 경고는 그대로 둔다.
-  - _라우터가 아닌 곳의 응답_: 데이터 요청에 프록시의 502 페이지 같은 응답이 오면 콘솔에 상태와 내용의 앞부분을 적는다. `error.data`에는 그 글 대신 404처럼 `Error`를 넣는다. 그래야 `error.data`가 글이면 앱이 보낸 메시지라는 규칙이 항상 맞고, 템플릿의 오류 페이지에 프록시의 HTML이 나오지 않는다.
+  - _라우터가 아닌 곳의 응답_: 데이터 요청에 프록시의 502 페이지 같은 응답이 오면 콘솔에 상태와 내용의 앞부분을 적는다. `error.data`에는 그 글 대신 404처럼 `Error`를 넣는다. 그래야 `error.data`가 글이면 앱이 보낸 메시지라는 규칙이 항상 맞고, 템플릿의 오류 페이지에 프록시의 HTML이 나오지 않는다. 앱의 `middleware`가 돌려준 `Response`는 앱의 메시지이므로 글로 준다. 서버가 `X-Lithent-Router-Data` 헤더를 붙이고 브라우저가 그것으로 구분한다. 라우터가 만든 405는 서버가 그린 페이지를 이어받은 뒤에도 `Error`다.
   - _하지 않는 것_: 두 코어를 섞은 앱의 경고. 화면은 맞게 동작하고, `deferRender`만 쓴 것이 실수인지 도구가 알 수 없다(RQ-8).
   - _버린 대안_: Vite 오류 화면은 앱이 만든 오류 화면을 가린다. JSON과 MCP 도구는 AI가 따로 물어봐야 알 수 있고 만들 것이 많다.
 - [ ] **DC-4: 앱 구조 명령의 이름, 내용, `routes.ts`가 없는 앱** (RQ-3, RQ-4). `TBD`
@@ -96,7 +96,7 @@ React Router는 이름이 `.server`로 끝나는 파일이나 `.server/` 폴더�
 - [ ] **DC-6: 크기 한도를 만들지** (RQ-5). `TBD`
 - [x] **DC-8 (확정 2026-12-25): 운영에서 오류를 React Router 7처럼 다룬다** (1.5). 어느 경우든 지금처럼 오류 페이지로 간다.
   - _일부러 던진 것_(`throw data('메시지', { status })`, `throw new Response(...)`): 운영에서도 메시지가 화면에 그대로 간다. 0.8.0에서도 이미 그렇다(주소로 열기, 링크로 이동, `action` 모두 확인). 로그에는 적지 않는다.
-  - _예상하지 못한 `Error`_: 서버가 그린 HTML에서도 "Unexpected Server Error"로 가린다. `loader`와 `action`뿐 아니라 화면을 그리다 난 오류도 같다. `query()`가 돌려주는 `context.errors`는 원래 오류 그대로다.
+  - _예상하지 못한 `Error`_: 서버가 그린 HTML에서도 "Unexpected Server Error"로 가린다. `loader`와 `action`뿐 아니라 화면을 그리다 난 오류도 같다. `query()`가 돌려주는 `context.errors`는 원래 오류 그대로다. `NODE_ENV`가 `development`나 `test`가 아니면 모두 운영으로 본다. 값이 없는 서버에서 메시지가 새지 않게 하려는 것이고, React Router도 값이 없으면 운영으로 본다. Vite 개발 서버는 값이 없으면 `development`를 넣는다.
   - _기록_: 서버는 원래 오류를 `console.error`에 남긴다. 앱이 `createStaticHandler(routes, { onError })`를 주면 그것이 대신한다. `onError(error, { request, params, context, source, routeId })`를 응답을 돌려주기 전에 부르고, `onError`가 실패해도 응답은 그대로 나간다.
   - _기록하지 않는 것_: 요청이 이미 취소된 경우, 다른 `loader`가 `redirect()`해서 쓰이지 않은 `loader` 오류(React Router도 같다), 405와 404. 주소만 알면 누구나 만들 수 있어 운영 로그를 채운다. `NODE_ENV`가 `test`이면 기본 기록은 쉬고 `onError`는 부른다.
   - _템플릿과 문서_: 템플릿의 오류 페이지는 일부러 던진 메시지도 "Something went wrong while loading this route."로 덮는다. `error.data`가 글이면 보여 주게 고치고, README와 문서 사이트에 화면에 메시지를 보내는 방법을 적는다.

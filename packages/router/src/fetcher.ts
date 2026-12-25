@@ -24,7 +24,7 @@ import {
   stripActionBasename,
 } from './context';
 import type { RouteContext } from './context';
-import { ErrorResponse, notFound } from './errors';
+import { notFound, routerError } from './errors';
 import { createLocation } from './history';
 import type { Location } from './history';
 import { createPath, resolvePath } from './path';
@@ -395,11 +395,10 @@ const runFetcherLoad = async (
       // No build-time environment.
     }
     return fail(
-      new ErrorResponse(
+      routerError(
         400,
         'Bad Request',
-        new Error(`No route loader handles GET "${formAction}"`),
-        true
+        `No route loader handles GET "${formAction}"`
       ),
       matches.length - 1
     );

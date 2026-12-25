@@ -1,4 +1,4 @@
-import { ErrorResponse, notFound } from './errors';
+import { notFound, routerError } from './errors';
 import { createLocation } from './history';
 import { createPath, resolvePath } from './path';
 import { stripActionBasename } from './context';
@@ -59,11 +59,10 @@ export const findActionMatch = (
 };
 
 export const methodNotAllowed = (method: string, target: string) =>
-  new ErrorResponse(
+  routerError(
     405,
     'Method Not Allowed',
-    new Error(`No route action handles ${method} "${target}"`),
-    true
+    `No route action handles ${method} "${target}"`
   );
 
 /**

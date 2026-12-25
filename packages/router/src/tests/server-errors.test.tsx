@@ -1,8 +1,31 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, mount } from 'lithent';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
+import { h, mount, render } from 'lithent';
 import { renderToString } from 'lithent/ssr';
-import { Meta, Outlet, data, isRouteErrorResponse, redirect } from '../index';
-import type { RouteErrorBoundaryProps, RouteObject } from '../index';
+import {
+  Meta,
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  data,
+  isRouteErrorResponse,
+  redirect,
+  submit,
+  useFetcher,
+} from '../index';
+import type {
+  Fetcher,
+  MiddlewareFunction,
+  RouteErrorBoundaryProps,
+  RouteObject,
+} from '../index';
 import {
   StaticRouterProvider,
   createStaticHandler,
@@ -409,6 +432,185 @@ describe('what the page shows in production', () => {
     expect(draw(await run('/answer', post))).toContain(
       '<em>409 Locked by Kim.</em>'
     );
+  });
+});
+
+describe('on a host without NODE_ENV', () => {
+  it.each([
+    ['is not set', () => vi.stubEnv('NODE_ENV', undefined)],
+    ['has no process to be in', () => vi.stubGlobal('process', undefined)],
+  ])('hides the message when it %s', async (_name, prepare) => {
+    prepare();
+    let out = '';
+    try {
+      for (const path of ['/items/1', '/draw']) {
+        const context = (await run(path)) as StaticHandlerContext;
+        out += draw(context) + serializeHydrationData(context);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(out).toContain('<em>Unexpected Server Error|undefined</em>');
+    expect(out).not.toContain('secret');
+    expect(seen()).toHaveLength(2);
+  });
+});
+
+describe('error.data in the browser', () => {
+  const DATA_HEADER = 'X-Lithent-Router-Data';
+  let fetcher: Fetcher;
+  const Start = mount(() => {
+    fetcher = useFetcher();
+    return () => <p>{fetcher.state}</p>;
+  });
+  /** The server, and a browser whose router asks it. */
+  const site = (middleware: MiddlewareFunction) => {
+    const route = { id: 'members', path: 'members', Component: Page };
+    const tree = (members: object) =>
+      [
+        {
+          id: 'root',
+          path: '/',
+          Component: Layout,
+          children: [{ id: 'ok', path: 'ok', Component: Start }, members],
+        },
+      ] as RouteObject[];
+    const handler = createStaticHandler(
+      tree({
+        ...route,
+        middleware: [middleware],
+        loader: () => 'loaded',
+        action: () => 'done',
+      })
+    );
+    const ask = async (path: string, init?: RequestInit) =>
+      (await handler.query(
+        new Request(new URL(path, 'http://localhost'), init)
+      )) as Response;
+    const browser = async (options: object = {}) => {
+      const router = createMemoryRouter(
+        tree({ ...route, hasServerLoader: true, hasServerAction: true }),
+        {
+          initialEntries: ['/ok'],
+          fetch: ((url: string, init?: RequestInit) =>
+            ask(url, init)) as typeof fetch,
+          ...options,
+        }
+      );
+      await router.ready();
+      return router;
+    };
+    return { handler, ask, browser };
+  };
+  const members = () =>
+    new Response('Members only.', { status: 403, statusText: 'Forbidden' });
+
+  it.each<[string, MiddlewareFunction]>([
+    ['returned', async () => members()],
+    [
+      'returned with the headers of the page',
+      async (_args, next) => {
+        const { headers } = await next();
+        return new Response('Members only.', { status: 403, headers });
+      },
+    ],
+    [
+      'thrown',
+      async () => {
+        throw members();
+      },
+    ],
+  ])(
+    'is the text of a Response that a middleware has %s',
+    async (_name, middleware) => {
+      vi.stubEnv('NODE_ENV', 'development');
+      const { browser } = site(middleware);
+      const router = await browser();
+      onTestFinished(
+        render(h(RouterProvider, { router }), document.createElement('div'))
+      );
+      const to = { method: 'post', action: '/members' } as const;
+      for (const ask of [
+        () => router.navigate('/members'),
+        () => submit(router, { a: '1' }, to),
+        () => fetcher.load('/members'),
+        () => fetcher.submit({ a: '1' }, to),
+      ]) {
+        await ask();
+        expect(Object.values(router.state.errors ?? {})).toEqual([
+          expect.objectContaining({ status: 403, data: 'Members only.' }),
+        ]);
+        await router.navigate('/ok');
+        expect(router.state.errors).toBeNull();
+        // The concurrent core draws the fetcher's component a task later.
+        await new Promise(resolve => setTimeout(resolve));
+      }
+      // It is the app's answer: nothing went wrong.
+      expect(logged).toEqual([]);
+    }
+  );
+
+  it('marks the answer for the browser only', async () => {
+    const { ask } = site(async () => members());
+    const page = await ask('/members');
+    expect(await page.text()).toBe('Members only.');
+    expect(page.headers.has(DATA_HEADER)).toBe(false);
+    const answer = await ask('/members?_data=members');
+    expect(await answer.text()).toBe('Members only.');
+    expect(answer.headers.has(DATA_HEADER)).toBe(true);
+  });
+
+  it('leaves what a middleware makes of the data as it is', async () => {
+    const { browser } = site(async (_args, next) => {
+      const { body, status } = await next();
+      return new Response(body, { status });
+    });
+    const router = await browser();
+    await router.navigate('/members');
+    expect(router.state.errors).toBeNull();
+    expect(router.state.loaderData.members).toBe('loaded');
+    const same = await site(
+      async () => new Response(null, { status: 304 })
+    ).ask('/members?_data=members');
+    expect(same.status).toBe(304);
+  });
+
+  it.each([[null], ['text'], [{ code: 7 }]])(
+    'comes back as it was thrown when it is no error: %j',
+    async thrown => {
+      const context = (await createStaticHandler([
+        {
+          id: 'root',
+          path: '/',
+          loader: () => {
+            throw thrown;
+          },
+        },
+      ]).query(new Request('http://localhost/'))) as StaticHandlerContext;
+      const { browser } = site((_args, next) => next());
+      const router = await browser({
+        hydrationData: JSON.parse(serializeHydrationData(context)),
+      });
+      expect(router.state.errors).toEqual({ root: thrown });
+    }
+  );
+
+  it('is an Error for a 405, on the page of the server and after it', async () => {
+    const { handler, browser } = site((_args, next) => next());
+    const context = (await handler.query(
+      new Request('http://localhost/ok', post)
+    )) as StaticHandlerContext;
+    const router = await browser({
+      hydrationData: JSON.parse(serializeHydrationData(context)),
+    });
+    for (const { errors } of [context, router.state]) {
+      expect(Object.values(errors!)).toEqual([
+        expect.objectContaining({
+          status: 405,
+          data: new Error('No route action handles POST "/ok"'),
+        }),
+      ]);
+    }
   });
 });
 

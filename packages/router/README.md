@@ -90,7 +90,8 @@ export const ErrorBoundary = mount<RouteErrorBoundaryProps>(
 
 Any other error is unexpected. The visitor also gets the error view, but its
 message may hold what is not for them, so what the server sends in production
-says "Unexpected Server Error" instead. The error itself is in the server's log
+says "Unexpected Server Error" instead. A server is in production unless its
+`NODE_ENV` is `development` or `test`. The error itself is in the server's log
 (see [Server rendering](#server-rendering)). `error.data` is text only when the
 app put it there: for an address without a route it is an `Error`.
 
@@ -663,6 +664,10 @@ export const loader = ({ context }) => ({ user: context.get(userContext) });
   (note: on client navigations, server `middleware` runs when a `?_data=`
   request is made for a matched server `loader`/`action`; use
   `clientMiddleware` for purely client-side guards).
+- A `Response` that a server `middleware` returns in place of the page goes to
+  the visitor as it is when they open the address. After a link, a form or a
+  fetcher, its status and text reach the `ErrorBoundary`. To draw the
+  `ErrorBoundary` in both cases, throw the `Response` or `data()`.
 - Browser `clientMiddleware` runs parent → child on client navigations, `<Form>`
   submissions, and `useFetcher` calls.
 

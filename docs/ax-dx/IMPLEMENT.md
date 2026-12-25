@@ -1,6 +1,6 @@
 # 실수를 바로 알려 주는 개발 도구 (#188) — 구현
 
-요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나눈다(DC-1). Phase 1–4가 첫 PR, Phase 5–8이 둘째 PR이다. 셋째는 시작할 때 적는다.
+요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나눈다(DC-1). Phase 1–4가 첫 PR, Phase 5–9가 둘째 PR이다. 셋째는 시작할 때 적는다.
 
 ## Phase 1 — 빌드 경고 정리: done
 
@@ -205,9 +205,41 @@ Files:
 - `ssr/src/mismatch.ts` (modified)
 - `ssr/src/tests/hydrationReport.test.tsx` (modified)
 
+## Phase 9 — 둘째 PR의 리뷰 지적 수정: done
+
+Refs: RQ-2, RQ-6, RQ-8, DC-3, DC-8, M-3
+
+- [x] 서버 `middleware`가 돌려준 `Response`의 글이 링크 이동, 제출, fetcher에서도 `error.data`로 온다. 0.8.0에서 되던 것이 Phase 6 뒤로 사라졌고, 콘솔은 프록시가 답했다고 틀리게 말했다. 서버가 헤더로 표시하고 브라우저가 구분한다.
+- [x] `NODE_ENV`가 `development`나 `test`가 아니면 모두 운영으로 보고 메시지를 가린다. 값이나 `process`가 없는 서버도 같다.
+- [x] 서버가 그린 405를 브라우저가 이어받은 뒤에도 `error.data`가 `Error`다.
+- [x] `docs/router/DESIGN.md`가 HTML에서도 가리는 것과 `onError`를 말한다.
+- [x] 더한 규칙 14개를 하나씩 지우면 테스트가 실패한다. 저장소 밖의 `agent-app`을 개발 서버와 운영 빌드로 열어 `middleware`의 글과 405를 확인했다.
+
+실제로 한 일:
+
+- 서버만 바꿔 `middleware`의 답을 데이터 형식으로 감싸는 방법은 브라우저가 0B 늘지만 버렸다. `middleware`가 압축하거나 304로 답한 것을 잘못 감싸게 된다. 헤더로 구분하면 답을 건드리지 않는다. 운영 크기는 기본 구성이 9,443B → 9,451B다(0.8.0은 9,444B, 한도 9,500B). 개발용 검사는 여전히 0B다(RQ-6).
+
+Files:
+
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/REQUIREMENTS.md` (modified)
+- `docs/router/DESIGN.md` (modified)
+- `lithentDocs/src/pages/RouterSsr.tsx` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/action.ts` (modified)
+- `packages/router/src/errors.ts` (modified)
+- `packages/router/src/fetcher.ts` (modified)
+- `packages/router/src/router.ts` (modified)
+- `packages/router/src/server.tsx` (modified)
+- `packages/router/src/tests/server-errors.test.tsx` (modified)
+- `skills/lithent/reference/router.md` (modified)
+
 ## Current Handoff
 
-- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–8)의 구현과 확인이 끝났다. 버전은 `@lithent/router` 0.9.0, `lithent` 1.31.0이다.
-- **다음 순서**: 둘째 PR의 리뷰 여부를 사용자가 정한 뒤 PR을 만든다. 병합하면 두 패키지를 발행하고([RELEASING](../../RELEASING.md)), 템플릿의 `@lithent/router`를 `^0.9.0`으로 올린다. 그다음은 셋째 PR(앱 구조 명령)의 DC-4와 DC-5다.
+- **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)의 구현, 리뷰, 지적 수정이 끝났다. 버전은 `@lithent/router` 0.9.0, `lithent` 1.31.0이다.
+- **다음 순서**: 사용자가 정하면 둘째 PR을 만든다. 병합하면 두 패키지를 발행하고([RELEASING](../../RELEASING.md)), 템플릿의 `@lithent/router`를 `^0.9.0`으로 올린다. 그다음은 셋째 PR(앱 구조 명령)의 DC-4와 DC-5다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

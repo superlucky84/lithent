@@ -230,7 +230,8 @@ const Status = mount(() => {
   module script are emitted declaratively with CSP `nonce` propagation (0B when
   unused). Errors that are not thrown `data()`/`Response` go to the server's
   console, or to `createStaticHandler(routes, { onError(error, { request, params, context, source, routeId }) {} })`;
-  in production the page shows "Unexpected Server Error" for them.
+  in production the page shows "Unexpected Server Error" for them. Production is
+  every `NODE_ENV` other than `development` and `test`, and an unset one.
 - **Errors in development**: read the browser and server consoles.
   `[lithent/router]` lines name the failed loader, action, middleware, module or
   render, its route file and the URL, and say how to fix a 405.

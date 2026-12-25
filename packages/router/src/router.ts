@@ -461,7 +461,7 @@ export const settle = async (run: () => unknown): Promise<Outcome> => {
       return {
         error: new ErrorResponse(
           init.status || 500,
-          init.statusText || '',
+          init.statusText,
           await unwrapValue(error)
         ),
       };
@@ -699,12 +699,17 @@ export const revive = (errors: Record<string, unknown>) => {
   const revived: Record<string, unknown> = {};
   for (const id in errors) {
     const e = errors[id] as Record<string, never>;
-    revived[id] = !e
-      ? e
-      : e.__type === 'Error'
+    const type = e?.__type as string;
+    revived[id] =
+      type === 'Error'
         ? new Error(e.message)
-        : e.__type === 'RouteErrorResponse'
-          ? new ErrorResponse(e.status, e.statusText, e.data, e.internal)
+        : type === 'RouteErrorResponse'
+          ? new ErrorResponse(
+              e.status,
+              e.statusText,
+              e.internal ? new Error(e.data) : e.data,
+              e.internal
+            )
           : e;
   }
   try {
@@ -718,6 +723,8 @@ export const revive = (errors: Record<string, unknown>) => {
 };
 
 export const DATA_PARAM = '_data';
+/** On every answer of the router's server to a data request. */
+export const DATA_HEADER = 'X-Lithent-Router-Data';
 const CACHE_MAX = 100;
 
 export type ServerDataPayload = {
@@ -747,16 +754,18 @@ export const readDataPayload = async (
   }
   if (!payload?.__lithentData) {
     try {
-      if (process.env.NODE_ENV === 'development') reportForeign(res, text);
+      if (process.env.NODE_ENV === 'development') {
+        if (!res.headers.has(DATA_HEADER)) reportForeign(res, text);
+      }
     } catch {
       // No build-time environment.
     }
-    // An `Error`, as in a 404: only the app's own answers have text as `data`.
+    // Text is the answer of a middleware of the app. What something else sent
+    // is an `Error`, as in a 404 (docs/ax-dx DC-3).
     throw new ErrorResponse(
       res.status || 500,
       res.statusText,
-      new Error(text),
-      true
+      res.headers.has(DATA_HEADER) ? text : new Error(text)
     );
   }
   if (payload.redirect) {

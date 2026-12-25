@@ -487,7 +487,8 @@ const { modules, styles } = routeAssets(manifest, context);   // 운영: 플러�
   `Location`, RR과 같음 — 브라우저 라우터도 같다), 그 밖에는 context(`statusCode`: 200 / 배정된 오류의 status / 500, 매치 없음 404).
   서버 렌더 중 라우트의 render 오류는 오류 화면을 그리고 `context.statusCode`를 500으로 올리므로, 응답 status는 렌더한 **뒤에** 읽는다.
 - `serializeHydrationData`는 템플릿 `serializeForScript`와 같은 이스케이프(`<` `>` `&` U+2028 U+2029)를 쓴다.
-  `Error`는 운영 빌드에서 메시지를 숨기고, `data()` 오류는 `{ status, statusText, data }`를 보낸다.
+  `data()` 오류는 `{ status, statusText, data }`를 보낸다. `Error`의 메시지는 운영에서 숨긴다. 0.9.0부터는 서버가 그린 HTML에서도 숨기고, 원래 오류는
+  서버 콘솔이나 `createStaticHandler(routes, { onError })`로 간다([ax-dx DC-8](../ax-dx/DESIGN.md)).
 - loader 실행 위치(DC-4 확정): 1차는 **같은 loader가 SSR에서는 서버, 클라이언트 이동에서는 브라우저**에서 돈다.
   RR data mode + `createStaticHandler` 구성과 같고, 지금 템플릿 `preload`와도 같다. RR framework mode식 서버 전용
   `loader` + `clientLoader` + 데이터 요청은 후속이며, 그때 라우트 모듈 계약이 넓어질 뿐 1차 계약은 바뀌지 않는다.
@@ -501,7 +502,8 @@ hydration(<RouterProvider router={router} />, document.documentElement);
 ```
 
 - `hydrationData`에 있는 라우트의 loader는 실행하지 않는다(RQ-9). 없는 라우트(데이터가 없는 라우트)는 그대로 둔다.
-- 오류는 `serializeHydrationData`가 남긴 종류대로 `ErrorResponse`·`Error`로 되살린다(`isRouteErrorResponse`가 그대로 맞는다).
+- 오류는 `serializeHydrationData`가 남긴 종류대로 `ErrorResponse`·`Error`로 되살린다(`isRouteErrorResponse`가 그대로 맞는다). 라우터가 만든 404·405의
+  `error.data`는 서버에서처럼 `Error`다([ax-dx DC-3](../ax-dx/DESIGN.md)).
 
 ### 9.3 서버 연결 (DC-16 확정: `@lithent/router/node`)
 
