@@ -403,6 +403,7 @@ Files:
 ## Current Handoff
 
 - **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
-- **다음 순서**: 셋째 PR(Phase 10–15)의 구현, 테스트, 리뷰, 지적 수정이 끝났다. PR은 사용자의 결정을 기다린다. 병합한 뒤 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0을 발행하고, 템플릿의 `@lithent/router`를 `^0.10.0`으로, `@lithent/lithent-vite`를 `^0.7.0`으로 올린다. 그다음은 DC-6(라우트 크기 한도, RQ-5)이다.
+- **셋째 PR**(Phase 10–15)은 [#222](https://github.com/superlucky84/lithent/pull/222)로 병합하고 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0으로 발행했다. 발행한 패키지는 M-6으로 확인했다.
+- **다음 순서**: 템플릿의 `@lithent/router`를 `^0.10.0`으로, `@lithent/lithent-vite`를 `^0.7.0`으로 올린다. 그다음은 DC-6(라우트 크기 한도, RQ-5)이다. 작은 것 하나: 여러 줄로 쓴 배열을 멈추는 오류가 배열을 `[`로만 인용한다. 줄 번호는 맞다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.
