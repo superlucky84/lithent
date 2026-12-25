@@ -5,6 +5,7 @@ import { createServer, normalizePath, runnerImport } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig, ViteDevServer } from 'vite';
 import type { RouteObject } from './router';
 import type { RouteConfig, RouteConfigEntry } from './routes';
+import { joinPaths, normalizePathname } from './path';
 import { collectStaticPaths, prerenderRoutes } from './prerender';
 import type {
   PrerenderConfig,
@@ -13,6 +14,13 @@ import type {
   PrerenderResult,
   PrerenderRoutesOptions,
 } from './prerender';
+import {
+  externalizedMessage,
+  isServerOnly,
+  parseExternalized,
+  serverOnlyMessage,
+} from './server-only';
+import type { AppInfo } from './server-only';
 import { stripServerLoader } from './split-route';
 import {
   DEFAULT_TYPEGEN_DIR,
@@ -299,6 +307,9 @@ const lithentRouter = ({
   let code = '';
   let dependencies: string[] = []; // routes.ts and what it imports
   let routeFiles = new Map<string, string[]>(); // absolute file → route ids
+  let routeUrls = new Map<string, string[]>(); // absolute file → URL patterns
+  /** Vite's reports about Node modules, until the build knows every import. */
+  let externalized: { module: string; importer: string }[] = [];
   /** The dev server in the browser: where route module updates apply. */
   let dev = false;
 
@@ -323,6 +334,7 @@ const lithentRouter = ({
       normalizePath(resolve(config.root, dependency))
     );
     routeFiles = new Map();
+    routeUrls = new Map();
     code = toCode();
     if (typegenOutDir) {
       generateRouteTypes({
@@ -339,22 +351,29 @@ const lithentRouter = ({
   const toCode = () => {
     const root = rootFile();
     if (!root) throw new Error(`@lithent/router: no root file in ${appDir}.`);
-    const lazyOf = (absolute: string, id: string) => {
+    const lazyOf = (absolute: string, id: string, url?: string) => {
       const file = normalizePath(absolute);
       routeFiles.set(file, [...(routeFiles.get(file) || []), id]);
+      const urls = routeUrls.get(file) || [];
+      routeUrls.set(file, url ? [...urls, url] : urls);
       return `lazy: () => import(${JSON.stringify(normalizePath(absolute))})`;
     };
-    const write = (list: RouteConfigEntry[]): string =>
+    const write = (list: RouteConfigEntry[], parent = '/'): string =>
       `[${list
         .map(entry => {
+          const url = normalizePathname(joinPaths([parent, entry.path || '']));
           const id = entry.id || routeId(normalizePath(entry.file));
           const fields = [
             `id: ${JSON.stringify(id)}`,
             entry.path != null && `path: ${JSON.stringify(entry.path)}`,
             entry.index && 'index: true',
             entry.caseSensitive && 'caseSensitive: true',
-            lazyOf(resolve(appDir, entry.file), id),
-            entry.children && `children: ${write(entry.children)}`,
+            lazyOf(
+              resolve(appDir, entry.file),
+              id,
+              entry.index || entry.path ? url : undefined
+            ),
+            entry.children && `children: ${write(entry.children, url)}`,
           ].filter(Boolean);
           return `{ ${fields.join(', ')} }`;
         })
@@ -403,6 +422,22 @@ const lithentRouter = ({
       if (module) server.moduleGraph.invalidateModule(module);
       server.ws.send({ type: 'full-reload' });
     }));
+
+  const app = (): AppInfo => ({
+    root: config.root,
+    serverLoaders,
+    routeOf: file => routeUrls.get(file),
+  });
+
+  /**
+   * The browser modules that import a server-only one. The routes module
+   * imports every route file, whatever its name: `reports.server.tsx` is the
+   * page `/reports/server`.
+   */
+  const browserImporters = (id: string, importers: Iterable<string>) =>
+    isServerOnly(id, config.root)
+      ? [...importers].filter(importer => importer !== RESOLVED)
+      : [];
 
   return {
     name: 'lithent-router',
@@ -468,7 +503,33 @@ const lithentRouter = ({
       return undefined;
     },
     transform(source, id, options) {
-      if (!serverLoaders || options?.ssr) return null;
+      if (options?.ssr) return null;
+      if (isServerOnly(id, config.root)) {
+        if (dev && this.environment.mode === 'dev') {
+          const { moduleGraph } = this.environment;
+          const importersOf = (of: string) =>
+            [...(moduleGraph.getModuleById(of)?.importers || [])].flatMap(
+              ({ id }) => id || []
+            );
+          const importers = browserImporters(id, importersOf(id));
+          if (importers.length) {
+            this.error({
+              message: serverOnlyMessage(id, importers, importersOf, app()),
+              id: importers[0],
+            });
+          }
+        }
+        // A build stops in `buildEnd`, when it knows the way to the module.
+        // Until then the module is empty, so what it imports cannot fail first.
+        if (
+          config.command === 'build' &&
+          !routeFiles.has(normalizePath(id.split('?')[0])) &&
+          !this.getModuleInfo(id)?.isEntry
+        ) {
+          return { code: 'export {};', map: null };
+        }
+      }
+      if (!serverLoaders) return null;
       const cleanId = normalizePath(id.split('?')[0]);
       if (!routeFiles.has(cleanId)) return null;
       const result = stripServerLoader(
@@ -490,6 +551,32 @@ const lithentRouter = ({
         return null;
       }
       return { code: result.code, map: null };
+    },
+    onLog(_level, log) {
+      const found =
+        log.plugin !== 'lithent-router' && parseExternalized(log.message);
+      if (!found) return undefined;
+      externalized.push(found); // reported in `buildEnd`, with the way to it
+      return false;
+    },
+    buildEnd() {
+      if (config.command !== 'build') return;
+      if (this.environment.config.consumer === 'server') return;
+      const importersOf = (id: string) => {
+        const info = this.getModuleInfo(id);
+        return info ? [...info.importers, ...info.dynamicImporters] : [];
+      };
+      for (const found of externalized) {
+        this.warn(externalizedMessage(found, importersOf, app()));
+      }
+      externalized = [];
+      const messages = [...this.getModuleIds()].flatMap(id => {
+        const importers = browserImporters(id, importersOf(id));
+        return importers.length
+          ? serverOnlyMessage(id, importers, importersOf, app())
+          : [];
+      });
+      if (messages.length) this.error(messages.join('\n\n'));
     },
     handleHotUpdate({ file, server }) {
       if (!serverLoaders || !dev) return;
