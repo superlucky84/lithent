@@ -25,7 +25,7 @@ Refs: RQ-1, RQ-6, RQ-8, DC-2, M-1
 - [x] 브라우저 코드가 서버 전용 파일을 가져오면 개발 서버와 빌드가 멈추고, 라우트에서 그 파일까지의 길과 고칠 방법을 보여 준다.
 - [x] Node 내장 모듈 경고에 라우트에서 온 길을 더한다. Vite는 이 경고를 `NODE_ENV`가 production인 빌드에서만 낸다.
 - [x] 정상인 앱은 걸리지 않는다(DC-2의 목록).
-- [x] 기본 테스트: `server-only.test.ts` 18개. 규칙을 하나씩 지우면 그 규칙의 테스트가 실패한다. 라우터 테스트는 두 코어에서 428개씩 통과. npm으로 설치한 `agent-app`과 Vite 8.4.6에서도 같다.
+- [x] 기본 테스트: `server-only.test.ts`. 규칙을 하나씩 지우면 그 규칙의 테스트가 실패한다. 라우터 테스트는 두 코어에서 428개씩 통과. npm으로 설치한 `agent-app`과 Vite 8.4.6에서도 같다.
 
 Files:
 
@@ -58,13 +58,40 @@ Refs: RQ-1, RQ-6, RQ-8, DC-1, DC-2, DC-7, M-1, M-2
 - [x] 수동 확인 목록, CHANGELOG, 버전(`@lithent/router` 0.8.0, `@lithent/lithent-vite` 0.6.2).
 - [x] 전체 빌드, `pnpm size`(라우터 9,487B로 그대로), 두 코어의 라우터 단위 테스트, `verify:release`, `release:plan`.
 - [x] Chromium E2E 224개 통과. 도중에 테스트끼리 부딪히는 것을 찾아 고쳤다. 데모 앱을 `.e2e-work/`에 복사하는 테스트가 `tsconfig.json`도 만들어서, Vite가 열려 있던 다른 테스트의 페이지까지 새로고침했다. E2E 서버가 그 폴더를 보지 않게 했다. CI는 하나씩 돌려 드러나지 않았다.
-- [ ] 리뷰와 지적 수정(할지는 사용자가 정한다).
+- [x] 리뷰(2026-12-25)와 지적 수정. 지적마다 테스트가 있고, 고친 규칙을 지우면 그 테스트가 실패한다.
+  - 라우트 파일에는 `.server` 이름을 쓸 수 없다(사용자 결정). 전에는 `src/routes/tasks.server.ts`가 오류 없이 브라우저로 나갔다.
+  - Worker가 가져온 서버 파일도 막고, `server.warmup`으로 먼저 변환한 파일도 나중에 다시 검사한다.
+  - 오류가 `import type`과 파일 나누기를 알려 준다. 패키지가 Node 모듈을 가져온 경고에는 앱이 할 수 있는 일을 적는다.
+  - 오류 화면은 페이지가 지금 쓰는 파일을 가리킨다. 스타일시트와 `?raw` 파일은 막지 않는다. 경고는 그 환경의 `onwarn`으로 간다.
+  - 실패한 빌드 뒤에 `prerender`가 페이지를 쓰지 않는다(0.7.2에도 있던 문제).
 - [ ] PR과 세 브라우저의 CI.
 - 끝나는 조건: 위가 모두 끝났다.
 
+Files:
+
+- `CHANGELOG.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/MANUAL_TEST_CHECKLIST.md` (added)
+- `docs/ax-dx/REQUIREMENTS.md` (modified)
+- `e2e/server.mjs` (modified)
+- `lithentDocs/src/pages/RouterFiles.tsx` (modified)
+- `packages/lithentVite/package.json` (modified)
+- `packages/lithentVite/src/agentMcp.ts` (modified)
+- `packages/lithentVite/src/plugin.ts` (modified)
+- `packages/lithentVite/src/tests/build-warnings.test.ts` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/package.json` (modified)
+- `packages/router/src/server-only.ts` (modified)
+- `packages/router/src/tests/prerender.test.ts` (modified)
+- `packages/router/src/tests/server-only.test.ts` (modified)
+- `packages/router/src/vite.ts` (modified)
+- `skills/lithent/reference/router.md` (modified)
+
 ## Current Handoff
 
-- **완료**: Phase 1–3, Phase 4의 검사.
-- **다음 순서**: 리뷰를 할지 정하고 PR을 만든다. 발행한 뒤에는 후속 PR에서 템플릿의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다(`RELEASING.md`). 그다음이 DC-3과 둘째 PR(원인을 말하는 오류)이다.
+- **완료**: Phase 1–3, Phase 4의 검사와 리뷰 지적 수정.
+- **다음 순서**: PR을 만든다. 발행한 뒤에는 후속 PR에서 템플릿의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다(`RELEASING.md`). 그다음이 DC-3과 둘째 PR(원인을 말하는 오류)이다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`. #184를 마무리한 문서 커밋 두 개도 이 PR에 함께 들어간다.
