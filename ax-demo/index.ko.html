@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>버그를 설명하지 말고 그대로 넘기세요 · lithent</title>
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<main>
+  <header><h1>버그를 설명하지 말고 그대로 넘기세요</h1><a href="./index.html" hreflang="en">English</a></header>
+  <p class="lede">버그를 만났을 때 AI에게 맡기려면 먼저 누군가 설명해야 합니다. 무엇을 어떤 순서로 눌렀고, 그때 앱이 무엇을 하고 있었는지요. <a href="https://www.npmjs.com/package/@axtape/core">axtape</a>와 Lithent 어댑터를 붙이면 앱이 그 일을 대신합니다. 버그가 보일 때 <strong>Send to Agent</strong>만 누르면 AI에게 그대로 전달됩니다.</p>
+  <img class="send" src="./send.png" alt="axtape의 버튼: Pick, 메모, Send to Agent" width="356" height="36" />
+  <p>작은 찻집 앱에 버그가 네 개 있습니다. 아래는 버그마다 실제로 넘어간 내용이고, 색칠한 줄이 원인을 가리킵니다.</p>
+
+  <section class="bug" id="blocker">
+    <h2>눌러도 아무 일이 없는 링크</h2>
+    <figure>
+      <img src="./blocker.png" alt="이름을 바꾼 계정 화면" width="480" height="844" loading="lazy" />
+      <figcaption>화면에는 이상한 점이 없습니다.</figcaption>
+    </figure>
+    <div>
+      <h3>고객이 하는 말</h3>
+      <blockquote>계정 화면에서 이름을 바꾸고 아래의 “Shop”을 눌렀어요. 아무 일도 일어나지 않고 화면에 갇혔어요.</blockquote>
+      <h3>한 번 눌러 AI가 받는 것</h3>
+      <ol class="tape"><li><span class="at">0.14초</span><span><code>/api/profile</code> 응답 200 <small>0.08초에 보낸 요청</small></span></li><li><span class="at">0.22초</span><span>“name”에 8글자 입력 <small>쓴 글은 담지 않음</small></span></li><li><span class="at">0.27초</span><span>“Shop” 누름</span></li><li class="cause"><span class="at">Lithent</span><span><span class="hidden">원인: </span>블로커가 주소 <code>/</code>로 가는 이동을 붙잡고 있음</span></li></ol>
+      <p>링크는 멀쩡합니다. 저장하지 않은 이름을 지키려고 <code>useBlocker</code>가 이동을 막았는데, 떠나도 되는지 묻는 창이 뜨지 않았습니다.</p>
+      <details><summary>테이프 전체</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27p8yg_ymqnet",
+  "createdAt": "2026-12-24T23:47:57.208Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T23:47:56.400Z",
+  "startUrl": "http://127.0.0.1:5173/account",
+  "env": {
+    "url": "http://127.0.0.1:5173/account",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 141,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/profile",
+      "status": 200,
+      "durationMs": 65,
+      "ok": true
+    },
+    {
+      "t": 208,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 218,
+      "kind": "input",
+      "target": {
+        "selector": "main &#62; form.account &#62; label:nth-of-type(1) &#62; input",
+        "tag": "input",
+        "label": "name",
+        "rect": [416, 147, 448, 48]
+      },
+      "length": 8,
+      "redacted": true
+    },
+    {
+      "t": 265,
+      "kind": "click",
+      "target": {
+        "selector": "#app &#62; div.shell &#62; nav.tabs &#62; a:nth-of-type(1)",
+        "tag": "a",
+        "label": "Shop",
+        "rect": [400, 785, 160, 59]
+      },
+      "point": { "x": 480, "y": 814 }
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 148,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 148, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 209,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "/src/routes/account.tsx"
+        },
+        {
+          "t": 220,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "HTMLInputElement.onInput (/src/routes/account.tsx)"
+        },
+        {
+          "t": 262,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "/src/routes/account.tsx"
+        },
+        {
+          "t": 267,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "renew()"
+        }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/account",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [{ "state": "blocked", "destination": "/" }],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}
+</code></pre></details>
+      
+    </div>
+  </section>
+
+  <section class="bug" id="overlay">
+    <h2>눌리지 않는 버튼</h2>
+    <figure>
+      <img src="./overlay.png" alt="아래에 “Place order” 버튼이 있는 장바구니" width="480" height="844" loading="lazy" />
+      <figcaption>버튼은 잘 보이고, 가린 것도 없어 보입니다.</figcaption>
+    </figure>
+    <div>
+      <h3>고객이 하는 말</h3>
+      <blockquote>결제를 할 수 없어요. 장바구니에 차를 담고 “Place order”를 누르는데, 몇 번을 눌러도 아무 일도 일어나지 않아요.</blockquote>
+      <h3>한 번 눌러 AI가 받는 것</h3>
+      <ol class="tape"><li><span class="at">0.11초</span><span><code>/api/products/silver-needle</code> 응답 200 <small>0.04초에 보낸 요청</small></span></li><li><span class="at">0.20초</span><span>“Add to cart” 누름</span></li><li><span class="at">0.26초</span><span>“Cart (1)” 누름</span></li><li class="cause"><span class="at">3.13초</span><span><span class="hidden">원인: </span>눌렀는데 <code>div.toasts</code>에 떨어짐</span></li><li class="cause"><span class="at">axtape</span><span><span class="hidden">원인: </span>“Place order” 위를 <code>div.toasts</code>가 덮고 있음</span></li></ol>
+      <p>클릭이 버튼에 닿지 않았습니다. 알림이 사라진 뒤에도 남아 있는 투명한 알림 영역에 떨어졌습니다.</p>
+      <details><summary>테이프 전체</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27pd22_wqdebr",
+  "createdAt": "2026-12-24T23:48:02.522Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T23:47:58.857Z",
+  "startUrl": "http://127.0.0.1:5173/products/silver-needle",
+  "env": {
+    "url": "http://127.0.0.1:5173/cart",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 106,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products/silver-needle",
+      "status": 200,
+      "durationMs": 63,
+      "ok": true
+    },
+    {
+      "t": 198,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 200,
+      "kind": "click",
+      "target": {
+        "selector": "div.shell &#62; main &#62; article.product &#62; button.primary",
+        "tag": "button",
+        "label": "Add to cart",
+        "rect": [416, 535, 448, 44]
+      },
+      "point": { "x": 640, "y": 557 }
+    },
+    {
+      "t": 264,
+      "kind": "click",
+      "target": {
+        "selector": "#app &#62; div.shell &#62; nav.tabs &#62; a:nth-of-type(2)",
+        "tag": "a",
+        "label": "Cart (1)",
+        "rect": [560, 785, 160, 59]
+      },
+      "point": { "x": 640, "y": 814 }
+    },
+    {
+      "t": 3133,
+      "kind": "click",
+      "target": {
+        "selector": "#app &#62; div.shell &#62; div.toasts",
+        "role": "status",
+        "tag": "div",
+        "rect": [400, 696, 480, 88]
+      },
+      "point": { "x": 802, "y": 748 }
+    }
+  ],
+  "anomalies": [
+    {
+      "code": "CLICK_OCCLUDED",
+      "severity": "error",
+      "target": {
+        "selector": "main &#62; div &#62; div.checkout &#62; button.primary",
+        "tag": "button",
+        "label": "Place order",
+        "rect": [742, 726, 122, 44]
+      },
+      "blocker": {
+        "selector": "#app &#62; div.shell &#62; div.toasts",
+        "role": "status",
+        "tag": "div",
+        "rect": [400, 696, 480, 88]
+      },
+      "detail": "main &#62; div &#62; div.checkout &#62; button.primary is occluded (100%) by #app &#62; div.shell &#62; div.toasts."
+    }
+  ],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 111,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 112, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 201,
+          "component": "TabBar",
+          "reason": "update (/src/data/cart.ts)"
+        },
+        {
+          "t": 201,
+          "component": "Toasts",
+          "reason": "showToast (/src/data/toasts.ts)"
+        },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        {
+          "t": 265,
+          "component": "RouterProvider",
+          "reason": "router:loading:/cart"
+        },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "RouterProvider", "reason": "renew()" },
+        {
+          "t": 268,
+          "component": "default (/src/routes/cart.tsx)",
+          "reason": "/src/routes/cart.tsx"
+        },
+        { "t": 2702, "component": "Toasts", "reason": "/src/data/toasts.ts" }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/cart",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}
+</code></pre></details>
+      
+    </div>
+  </section>
+
+  <section class="bug" id="scroll">
+    <h2>보던 자리를 잃는 목록</h2>
+    <figure>
+      <img src="./scroll.png" alt="아래로 내려간 차 목록" width="480" height="844" loading="lazy" />
+      <figcaption>사진으로는 이 자리가 틀렸다는 것을 알 수 없습니다.</figcaption>
+    </figure>
+    <div>
+      <h3>고객이 하는 말</h3>
+      <blockquote>상품 목록을 내려가다 하나를 열고, 브라우저의 뒤로 가기로 돌아와요. 목록이 아까 그 자리가 아니에요. 전부 밀려 있어서 보던 곳을 다시 찾아야 해요.</blockquote>
+      <h3>한 번 눌러 AI가 받는 것</h3>
+      <ol class="tape"><li><span class="at">0.24초</span><span><code>/api/products</code> 응답 200 <small>0.03초에 보낸 요청</small></span></li><li><span class="at">0.50초</span><span><code>/api/promo</code> 응답 200 <small>0.25초에 보낸 요청</small></span></li><li><span class="at">1.08초</span><span>페이지 위치 1,200px <small>전체 5,057px</small></span></li><li><span class="at">1.41초</span><span>“Jasmine Pearls” 누름</span></li><li><span class="at">1.48초</span><span><code>/api/products/jasmine-pearls</code> 응답 200 <small>1.42초에 보낸 요청</small></span></li><li><span class="at">1.69초</span><span>페이지 위치 0px <small>전체 844px</small></span></li><li><span class="at">2.01초</span><span>주소 <code>/</code>로 이동</span></li><li><span class="at">2.22초</span><span><code>/api/products</code> 응답 200 <small>2.01초에 보낸 요청</small></span></li><li><span class="at">2.43초</span><span>페이지 위치 1,200px <small>전체 4,932px</small></span></li><li><span class="at">2.48초</span><span><code>/api/promo</code> 응답 200 <small>2.23초에 보낸 요청</small></span></li><li class="cause"><span class="at">2.48초</span><span><span class="hidden">원인: </span>Lithent가 <code>Promo</code>를 그림 <small>/src/components/Promo.tsx</small></span></li><li class="cause"><span class="at">2.69초</span><span><span class="hidden">원인: </span>페이지 위치 1,324px <small>전체 5,057px</small></span></li></ol>
+      <p>돌아올 때 위치는 1,200px로 돌아왔지만, 목록 위의 이번 주 행사 배너가 아직 없어 목록이 그만큼 올라가 있었습니다. 뒤늦게 배너가 그려져도 브라우저는 그 자리를 지켜서, 보던 곳과 124px 어긋난 채로 남습니다.</p>
+      <details><summary>테이프 전체</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27pfso_8kws7d",
+  "createdAt": "2026-12-24T23:48:06.072Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T23:48:02.740Z",
+  "startUrl": "http://127.0.0.1:5173/",
+  "env": {
+    "url": "http://127.0.0.1:5173/",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 238,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 204,
+      "ok": true
+    },
+    {
+      "t": 504,
+      "kind": "network",
+      "seq": 1,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 1083,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1200, 1280, 5057]
+      },
+      "scrollTop": 1200,
+      "scrollHeight": 5057
+    },
+    {
+      "t": 1413,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 1414,
+      "kind": "click",
+      "target": {
+        "selector": "ul.products &#62; li:nth-of-type(10) &#62; a.card &#62; h2",
+        "tag": "h2",
+        "label": "Jasmine Pearls",
+        "rect": [646, 317, 218, 24]
+      },
+      "point": { "x": 755, "y": 329 }
+    },
+    {
+      "t": 1479,
+      "kind": "network",
+      "seq": 2,
+      "method": "GET",
+      "path": "/api/products/jasmine-pearls",
+      "status": 200,
+      "durationMs": 64,
+      "ok": true
+    },
+    {
+      "t": 1689,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, 0, 1280, 844]
+      },
+      "scrollTop": 0,
+      "scrollHeight": 844
+    },
+    { "t": 2013, "kind": "nav", "to": "http://127.0.0.1:5173/" },
+    {
+      "t": 2218,
+      "kind": "network",
+      "seq": 3,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 205,
+      "ok": true
+    },
+    {
+      "t": 2430,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1200, 1280, 4932]
+      },
+      "scrollTop": 1200,
+      "scrollHeight": 4932
+    },
+    {
+      "t": 2480,
+      "kind": "network",
+      "seq": 4,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 2692,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1324, 1280, 5057]
+      },
+      "scrollTop": 1324,
+      "scrollHeight": 5057
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 242,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "/src/routes/home.tsx"
+        },
+        {
+          "t": 244,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 244, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 505,
+          "component": "Promo",
+          "reason": "/src/components/Promo.tsx"
+        },
+        {
+          "t": 1415,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1415,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1415,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1415,
+          "component": "RouterProvider",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "RouterProvider", "reason": "renew()" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        {
+          "t": 2013,
+          "component": "RouterProvider",
+          "reason": "router:loading:/"
+        },
+        {
+          "t": 2219,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "router:loading:/"
+        },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2221, "component": "RouterProvider", "reason": "renew()" },
+        {
+          "t": 2221,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "/src/routes/home.tsx"
+        },
+        {
+          "t": 2481,
+          "component": "Promo",
+          "reason": "/src/components/Promo.tsx"
+        }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}
+</code></pre></details>
+      
+    </div>
+  </section>
+
+  <section class="bug" id="race">
+    <h2>운영에서 가끔 나오는 엉뚱한 상품</h2>
+    <figure>
+      <img src="./race.png" alt="차가 나온 “Cups &#38; pots” 화면" width="480" height="844" loading="lazy" />
+      <figcaption>“Cups &#38; pots”인데 차 24개가 나옵니다.</figcaption>
+    </figure>
+    <div>
+      <h3>고객이 하는 말</h3>
+      <blockquote>가끔 엉뚱한 상품이 나와요. “Tea”를 누르고 바로 “Cups &#38; pots”를 눌렀는데, “Cups &#38; pots” 아래에 차 목록이 나왔어요. 그 직후에 “Report a problem”을 눌렀어요.</blockquote>
+      <h3>고객이 “Report a problem”을 눌러 AI가 받는 것</h3>
+      <ol class="tape"><li><span class="at">0.21초</span><span><code>/api/products</code> 응답 200 <small>0.01초에 보낸 요청</small></span></li><li><span class="at">0.48초</span><span><code>/api/promo</code> 응답 200 <small>0.22초에 보낸 요청</small></span></li><li><span class="at">0.55초</span><span>“Tea” 누름</span></li><li><span class="at">0.75초</span><span>“Cups &#38; pots” 누름</span></li><li class="cause"><span class="at">0.75초</span><span><span class="hidden">원인: </span>0.55초에 보낸 요청을 라우터가 취소함</span></li><li><span class="at">0.87초</span><span><code>/api/products</code> 응답 200 <small>0.75초에 보낸 요청</small></span></li><li class="cause"><span class="at">1.46초</span><span><span class="hidden">원인: </span><code>/api/products</code> 응답 200 <small>0.55초에 보낸 요청</small></span></li><li><span class="at">1.76초</span><span>“Report a problem” 누름</span></li></ol>
+      <p>먼저 부른 차 목록이 찻잔 목록보다 0.58초 늦게, 마지막에 도착했습니다. 라우터가 이미 취소한 요청인데 앱이 그 응답을 그대로 썼습니다.</p>
+      <details><summary>테이프 전체</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27phff_lv3dz",
+  "createdAt": "2026-12-24T23:48:08.187Z",
+  "source": "prod-recorder",
+  "startedAt": "2026-12-24T23:48:06.422Z",
+  "startUrl": "http://127.0.0.1:4173/",
+  "note": "Report a problem",
+  "env": {
+    "url": "http://127.0.0.1:4173/?category=[REDACTED]",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 210,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 205,
+      "ok": true
+    },
+    {
+      "t": 476,
+      "kind": "network",
+      "seq": 1,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 551,
+      "kind": "click",
+      "target": {
+        "selector": "a.chip",
+        "tag": "a",
+        "label": "Tea",
+        "rect": [539, 197, 62, 44]
+      },
+      "point": { "x": 569, "y": 218 }
+    },
+    {
+      "t": 748,
+      "kind": "click",
+      "target": {
+        "selector": "a.chip",
+        "tag": "a",
+        "label": "Cups &#38; pots",
+        "rect": [609, 197, 126, 44]
+      },
+      "point": { "x": 671, "y": 218 }
+    },
+    {
+      "t": 874,
+      "kind": "network",
+      "seq": 3,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 125,
+      "ok": true
+    },
+    {
+      "t": 1455,
+      "kind": "network",
+      "seq": 2,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 904,
+      "ok": true
+    },
+    {
+      "t": 1765,
+      "kind": "click",
+      "target": {
+        "selector": "button.report",
+        "tag": "button",
+        "label": "Report a problem",
+        "rect": [718, 6, 146, 44]
+      },
+      "point": { "x": 790, "y": 28 }
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "events": [
+        {
+          "at": 1798156086424,
+          "kind": "navigation",
+          "path": "/",
+          "routes": ["root", "home"],
+          "result": "ok",
+          "ms": 210,
+          "done": 2
+        },
+        {
+          "at": 1798156086427,
+          "kind": "loader",
+          "route": "home",
+          "result": "ok",
+          "ms": 206,
+          "done": 1
+        },
+        {
+          "at": 1798156086973,
+          "kind": "navigation",
+          "path": "/",
+          "query": ["category"],
+          "result": "replaced",
+          "ms": 198,
+          "done": 3
+        },
+        {
+          "at": 1798156086973,
+          "kind": "loader",
+          "route": "home",
+          "result": "aborted",
+          "ms": 909,
+          "done": 6
+        },
+        {
+          "at": 1798156087171,
+          "kind": "navigation",
+          "path": "/",
+          "query": ["category"],
+          "action": "PUSH",
+          "routes": ["root", "home"],
+          "result": "ok",
+          "ms": 129,
+          "done": 5
+        },
+        {
+          "at": 1798156087171,
+          "kind": "loader",
+          "route": "home",
+          "result": "ok",
+          "ms": 128,
+          "done": 4
+        }
+      ]
+    }
+  }
+}
+</code></pre></details>
+      
+      <h3>그대로 다시 일으킬 수도 있습니다</h3>
+      <p>이런 경쟁 상태는 일부러 일으키기 어렵습니다. 테이프에는 응답이 온 순서가 있어서, 명령 하나로 매번 똑같이 일어나고 고쳐졌는지도 알려 줍니다.</p>
+      <pre><code>npx @axtape/core repro reports/report-1.json \
+  --url http://127.0.0.1:4173 --expect '#count=4 products'</code></pre>
+      <div class="replays"><p><small>고치기 전</small><strong>REPRODUCED</strong><code>#count</code>: 24 products</p><p><small>고친 뒤</small><strong>FIXED</strong><code>#count</code>: 4 products</p></div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>필요 없는 경우</h2>
+    <p>같은 버그 네 개를 Claude 모델 두 가지에 도구 구성 세 가지로 5번씩 맡겨 보았습니다. <strong>axtape가 있든 없든 120번 중 120번 고쳤습니다.</strong> 앱은 소스를 처음부터 끝까지 읽을 수 있을 만큼 작고, 신고에는 재현 방법이 이미 적혀 있었습니다. 테이프가 대신해 주는 일이 바로 그 설명이라, 이 비교로는 사람이 얼마나 덜 애쓰는지 알 수 없습니다.</p>
+    <p>고객의 테이프를 함께 준 것은 경쟁 상태뿐입니다. 여기서는 어렵게 일으키는 대신 재생하면 되어 AI의 일이 줄었습니다. 나머지 셋에는 테이프 없이 axtape의 도구만 주어, AI가 버그를 직접 만나야 했습니다. 거기서는 뚜렷한 이득이 없었고, 자리를 잃는 목록에서는 오히려 손해일 수도 있습니다.</p>
+    <p>그러니 한 문장으로 설명할 수 있는 작은 버그라면 그냥 설명하세요. <a href="https://github.com/superlucky84/lithent/tree/main/showcase/ax-demo/results">모든 실행의 기록</a>과 <a href="https://github.com/superlucky84/lithent/blob/main/docs/ax-demo/DESIGN.md">잰 방법</a>은 저장소에 있습니다.</p>
+    
+    <div class="scroll"><table>
+      <caption>AI가 끝낼 때까지 도구를 부른 횟수(5번의 중앙값)</caption>
+      <thead>
+        <tr><th rowspan="2" class="bugs">버그</th><th scope="colgroup" colspan="3">Claude Sonnet 5.6</th><th scope="colgroup" colspan="3">Claude Haiku 5.5</th></tr>
+        <tr><th scope="col">스크린샷만</th><th scope="col">axtape</th><th scope="col">axtape + Lithent</th><th scope="col">스크린샷만</th><th scope="col">axtape</th><th scope="col">axtape + Lithent</th></tr>
+      </thead>
+      <tbody><tr data-bug="blocker"><th scope="row">눌러도 아무 일이 없는 링크</th><td>33</td><td>41</td><td>28</td><td>44</td><td>33</td><td>36</td></tr><tr data-bug="overlay"><th scope="row">눌리지 않는 버튼</th><td>25</td><td>27</td><td>25</td><td>45</td><td>34</td><td>37</td></tr><tr data-bug="scroll"><th scope="row">보던 자리를 잃는 목록</th><td>32</td><td>40</td><td>47</td><td>52</td><td>58</td><td>61</td></tr><tr data-bug="race"><th scope="row">운영에서 가끔 나오는 엉뚱한 상품</th><td>35</td><td>29</td><td>19</td><td>34</td><td>24</td><td>31</td></tr></tbody>
+    </table></div>
+    <p>세 구성 모두 소스를 읽고 고칠 수 있었고, 브라우저에서는 화면을 보며 누르고 스크롤하고 입력했습니다. 페이지를 글로 읽거나, 페이지에서 코드를 돌리거나, 콘솔과 요청을 보여 주는 브라우저 도구는 모두 뺐습니다.</p>
+  </section>
+
+  <section id="try">
+    <h2>직접 해 보기</h2>
+    <p>저장소에서 앱만 복사해 에이전트를 연결하고 앱을 켭니다. Claude Code를 쓰는 예이고, <code>connect</code>에는 <code>cursor</code>와 <code>codex --project</code>도 쓸 수 있습니다.</p>
+    <pre><code>git clone --depth 1 https://github.com/superlucky84/lithent.git
+cp -r lithent/showcase/ax-demo/app leaf-and-cup
+cd leaf-and-cup
+npm install
+npx axtape connect claude --bridge-url http://127.0.0.1:5173
+npm run dev -- --host 127.0.0.1</code></pre>
+    <ol><li>폭이 1,280px 이상인 창에서 <code>http://127.0.0.1:5173</code>을 엽니다. 더 좁으면 axtape의 버튼이 앱의 아래쪽 메뉴를 가립니다.</li><li>에이전트에게 “axtape로 내 테이프를 기다렸다가, 내가 보내는 버그를 찾아 고쳐 줘”라고 말합니다.</li><li>계정 화면에서 이름을 바꾸고 “Shop”을 누릅니다. 아무 일도 일어나지 않으면 <strong>Send to Agent</strong>를 누릅니다.</li></ol>
+    <p><strong>Send to Agent</strong>는 내 앱에 <a href="https://github.com/superlucky84/lithent/tree/main/packages/router#handing-a-bug-to-an-ai-agent-lithentrouteraxtape">명령 세 개와 컴포넌트 하나</a>로 붙입니다. 이 페이지의 마지막 버그처럼 운영에서 나는 버그에는 <a href="https://github.com/superlucky84/lithent/tree/main/packages/router#recording-production-bugs-lithentrouterrecorder">녹화기</a>도 붙여야 합니다.</p>
+  </section>
+
+  <footer><a href="https://github.com/superlucky84/lithent">lithent</a>의 일부입니다. 이 페이지의 화면과 테이프는 고객처럼 앱을 쓰는 <a href="https://github.com/superlucky84/lithent/blob/main/showcase/ax-demo/handoff/record.ts">스크립트</a>가 남긴 것입니다.</footer>
+</main>
+</body>
+</html>

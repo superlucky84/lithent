@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hand over the bug, not a description of it · lithent</title>
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<main>
+  <header><h1>Hand over the bug, not a description of it</h1><a href="./index.ko.html" hreflang="ko">한국어</a></header>
+  <p class="lede">You found a bug. Before an AI can fix it, somebody has to explain it: what was pressed, in which order, and what the app was doing. With <a href="https://www.npmjs.com/package/@axtape/core">axtape</a> and the Lithent adapter, the app does that. Press <strong>Send to Agent</strong> when you see the bug, and your AI has it.</p>
+  <img class="send" src="./send.png" alt="The buttons of axtape: Pick, a note, Send to Agent" width="356" height="36" />
+  <p>A small tea shop has four bugs. This is what really arrived for each of them. The marked lines point at the cause.</p>
+
+  <section class="bug" id="blocker">
+    <h2>A link that does nothing</h2>
+    <figure>
+      <img src="./blocker.png" alt="The account page with a changed name" width="480" height="844" loading="lazy" />
+      <figcaption>Nothing on the screen looks wrong.</figcaption>
+    </figure>
+    <div>
+      <h3>What a customer says</h3>
+      <blockquote>On the account page I change my name and then press “Shop” at the bottom. Nothing happens and I am stuck on the page.</blockquote>
+      <h3>What the AI gets from one press</h3>
+      <ol class="tape"><li><span class="at">0.14 s</span><span><code>/api/profile</code> answered 200 <small>sent at 0.08 s</small></span></li><li><span class="at">0.22 s</span><span>typed 8 characters into “name” <small>the text itself stays out</small></span></li><li><span class="at">0.27 s</span><span>pressed “Shop”</span></li><li class="cause"><span class="at">Lithent</span><span><span class="hidden">Cause: </span>a blocker is holding the navigation to <code>/</code></span></li></ol>
+      <p>The link works. A <code>useBlocker</code> stopped it to protect the unsaved name, and the question it should ask never showed up.</p>
+      <details><summary>The whole tape</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27p8yg_ymqnet",
+  "createdAt": "2026-12-24T23:47:57.208Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T23:47:56.400Z",
+  "startUrl": "http://127.0.0.1:5173/account",
+  "env": {
+    "url": "http://127.0.0.1:5173/account",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 141,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/profile",
+      "status": 200,
+      "durationMs": 65,
+      "ok": true
+    },
+    {
+      "t": 208,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 218,
+      "kind": "input",
+      "target": {
+        "selector": "main &#62; form.account &#62; label:nth-of-type(1) &#62; input",
+        "tag": "input",
+        "label": "name",
+        "rect": [416, 147, 448, 48]
+      },
+      "length": 8,
+      "redacted": true
+    },
+    {
+      "t": 265,
+      "kind": "click",
+      "target": {
+        "selector": "#app &#62; div.shell &#62; nav.tabs &#62; a:nth-of-type(1)",
+        "tag": "a",
+        "label": "Shop",
+        "rect": [400, 785, 160, 59]
+      },
+      "point": { "x": 480, "y": 814 }
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 148,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 148, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 209,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "/src/routes/account.tsx"
+        },
+        {
+          "t": 220,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "HTMLInputElement.onInput (/src/routes/account.tsx)"
+        },
+        {
+          "t": 262,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "/src/routes/account.tsx"
+        },
+        {
+          "t": 267,
+          "component": "default (/src/routes/account.tsx)",
+          "reason": "renew()"
+        }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/account",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [{ "state": "blocked", "destination": "/" }],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}
+</code></pre></details>
+      
+    </div>
+  </section>
+
+  <section class="bug" id="overlay">
+    <h2>A button that cannot be pressed</h2>
+    <figure>
+      <img src="./overlay.png" alt="The cart, with the button “Place order” at the bottom" width="480" height="844" loading="lazy" />
+      <figcaption>The button is there, and nothing seems to cover it.</figcaption>
+    </figure>
+    <div>
+      <h3>What a customer says</h3>
+      <blockquote>I cannot pay. I have tea in my cart and I press “Place order”, but nothing happens, no matter how often I press it.</blockquote>
+      <h3>What the AI gets from one press</h3>
+      <ol class="tape"><li><span class="at">0.11 s</span><span><code>/api/products/silver-needle</code> answered 200 <small>sent at 0.04 s</small></span></li><li><span class="at">0.20 s</span><span>pressed “Add to cart”</span></li><li><span class="at">0.26 s</span><span>pressed “Cart (1)”</span></li><li class="cause"><span class="at">3.13 s</span><span><span class="hidden">Cause: </span>pressed, and it landed on <code>div.toasts</code></span></li><li class="cause"><span class="at">axtape</span><span><span class="hidden">Cause: </span>“Place order” lies under <code>div.toasts</code></span></li></ol>
+      <p>The press never reached the button. It landed on the area for messages, which is transparent and stays there when the message has gone.</p>
+      <details><summary>The whole tape</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27pd22_wqdebr",
+  "createdAt": "2026-12-24T23:48:02.522Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T23:47:58.857Z",
+  "startUrl": "http://127.0.0.1:5173/products/silver-needle",
+  "env": {
+    "url": "http://127.0.0.1:5173/cart",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 106,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products/silver-needle",
+      "status": 200,
+      "durationMs": 63,
+      "ok": true
+    },
+    {
+      "t": 198,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 200,
+      "kind": "click",
+      "target": {
+        "selector": "div.shell &#62; main &#62; article.product &#62; button.primary",
+        "tag": "button",
+        "label": "Add to cart",
+        "rect": [416, 535, 448, 44]
+      },
+      "point": { "x": 640, "y": 557 }
+    },
+    {
+      "t": 264,
+      "kind": "click",
+      "target": {
+        "selector": "#app &#62; div.shell &#62; nav.tabs &#62; a:nth-of-type(2)",
+        "tag": "a",
+        "label": "Cart (1)",
+        "rect": [560, 785, 160, 59]
+      },
+      "point": { "x": 640, "y": 814 }
+    },
+    {
+      "t": 3133,
+      "kind": "click",
+      "target": {
+        "selector": "#app &#62; div.shell &#62; div.toasts",
+        "role": "status",
+        "tag": "div",
+        "rect": [400, 696, 480, 88]
+      },
+      "point": { "x": 802, "y": 748 }
+    }
+  ],
+  "anomalies": [
+    {
+      "code": "CLICK_OCCLUDED",
+      "severity": "error",
+      "target": {
+        "selector": "main &#62; div &#62; div.checkout &#62; button.primary",
+        "tag": "button",
+        "label": "Place order",
+        "rect": [742, 726, 122, 44]
+      },
+      "blocker": {
+        "selector": "#app &#62; div.shell &#62; div.toasts",
+        "role": "status",
+        "tag": "div",
+        "rect": [400, 696, 480, 88]
+      },
+      "detail": "main &#62; div &#62; div.checkout &#62; button.primary is occluded (100%) by #app &#62; div.shell &#62; div.toasts."
+    }
+  ],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 111,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 112, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 201,
+          "component": "TabBar",
+          "reason": "update (/src/data/cart.ts)"
+        },
+        {
+          "t": 201,
+          "component": "Toasts",
+          "reason": "showToast (/src/data/toasts.ts)"
+        },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        { "t": 265, "component": "NavLink", "reason": "router:loading:/cart" },
+        {
+          "t": 265,
+          "component": "RouterProvider",
+          "reason": "router:loading:/cart"
+        },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "NavLink", "reason": "renew()" },
+        { "t": 267, "component": "RouterProvider", "reason": "renew()" },
+        {
+          "t": 268,
+          "component": "default (/src/routes/cart.tsx)",
+          "reason": "/src/routes/cart.tsx"
+        },
+        { "t": 2702, "component": "Toasts", "reason": "/src/data/toasts.ts" }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/cart",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}
+</code></pre></details>
+      
+    </div>
+  </section>
+
+  <section class="bug" id="scroll">
+    <h2>A list that loses your place</h2>
+    <figure>
+      <img src="./scroll.png" alt="The list of teas, scrolled down" width="480" height="844" loading="lazy" />
+      <figcaption>A picture cannot say that this is the wrong place.</figcaption>
+    </figure>
+    <div>
+      <h3>What a customer says</h3>
+      <blockquote>I scroll down the list of products, open one, and go back with the back button of the browser. The list is not where I left it: everything has moved, and I have to look for my place again.</blockquote>
+      <h3>What the AI gets from one press</h3>
+      <ol class="tape"><li><span class="at">0.24 s</span><span><code>/api/products</code> answered 200 <small>sent at 0.03 s</small></span></li><li><span class="at">0.50 s</span><span><code>/api/promo</code> answered 200 <small>sent at 0.25 s</small></span></li><li><span class="at">1.08 s</span><span>the page is at 1,200 px <small>of 5,057 px</small></span></li><li><span class="at">1.41 s</span><span>pressed “Jasmine Pearls”</span></li><li><span class="at">1.48 s</span><span><code>/api/products/jasmine-pearls</code> answered 200 <small>sent at 1.42 s</small></span></li><li><span class="at">1.69 s</span><span>the page is at 0 px <small>of 844 px</small></span></li><li><span class="at">2.01 s</span><span>went to <code>/</code></span></li><li><span class="at">2.22 s</span><span><code>/api/products</code> answered 200 <small>sent at 2.01 s</small></span></li><li><span class="at">2.43 s</span><span>the page is at 1,200 px <small>of 4,932 px</small></span></li><li><span class="at">2.48 s</span><span><code>/api/promo</code> answered 200 <small>sent at 2.23 s</small></span></li><li class="cause"><span class="at">2.48 s</span><span><span class="hidden">Cause: </span>Lithent drew <code>Promo</code> <small>/src/components/Promo.tsx</small></span></li><li class="cause"><span class="at">2.69 s</span><span><span class="hidden">Cause: </span>the page is at 1,324 px <small>of 5,057 px</small></span></li></ol>
+      <p>Going back returned the page to 1,200 px, but the offer of the week was not above the list yet, so the list stood too high. When the offer came in, the browser kept it there: 124 px away from where the customer was.</p>
+      <details><summary>The whole tape</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27pfso_8kws7d",
+  "createdAt": "2026-12-24T23:48:06.072Z",
+  "source": "dev-live",
+  "startedAt": "2026-12-24T23:48:02.740Z",
+  "startUrl": "http://127.0.0.1:5173/",
+  "env": {
+    "url": "http://127.0.0.1:5173/",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 238,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 204,
+      "ok": true
+    },
+    {
+      "t": 504,
+      "kind": "network",
+      "seq": 1,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 1083,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1200, 1280, 5057]
+      },
+      "scrollTop": 1200,
+      "scrollHeight": 5057
+    },
+    {
+      "t": 1413,
+      "kind": "viewport",
+      "visualHeight": 844,
+      "keyboardInsetPx": 0,
+      "focusedOccluded": false
+    },
+    {
+      "t": 1414,
+      "kind": "click",
+      "target": {
+        "selector": "ul.products &#62; li:nth-of-type(10) &#62; a.card &#62; h2",
+        "tag": "h2",
+        "label": "Jasmine Pearls",
+        "rect": [646, 317, 218, 24]
+      },
+      "point": { "x": 755, "y": 329 }
+    },
+    {
+      "t": 1479,
+      "kind": "network",
+      "seq": 2,
+      "method": "GET",
+      "path": "/api/products/jasmine-pearls",
+      "status": 200,
+      "durationMs": 64,
+      "ok": true
+    },
+    {
+      "t": 1689,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, 0, 1280, 844]
+      },
+      "scrollTop": 0,
+      "scrollHeight": 844
+    },
+    { "t": 2013, "kind": "nav", "to": "http://127.0.0.1:5173/" },
+    {
+      "t": 2218,
+      "kind": "network",
+      "seq": 3,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 205,
+      "ok": true
+    },
+    {
+      "t": 2430,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1200, 1280, 4932]
+      },
+      "scrollTop": 1200,
+      "scrollHeight": 4932
+    },
+    {
+      "t": 2480,
+      "kind": "network",
+      "seq": 4,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 2692,
+      "kind": "scroll",
+      "container": {
+        "selector": "html",
+        "tag": "html",
+        "rect": [0, -1324, 1280, 5057]
+      },
+      "scrollTop": 1324,
+      "scrollHeight": 5057
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "recentRenews": [
+        {
+          "t": 242,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "/src/routes/home.tsx"
+        },
+        {
+          "t": 244,
+          "component": "Toasts",
+          "reason": "/src/components/Toasts.tsx"
+        },
+        { "t": 244, "component": "TabBar", "reason": "/src/root.tsx" },
+        {
+          "t": 505,
+          "component": "Promo",
+          "reason": "/src/components/Promo.tsx"
+        },
+        {
+          "t": 1415,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1415,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1415,
+          "component": "NavLink",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        {
+          "t": 1415,
+          "component": "RouterProvider",
+          "reason": "router:loading:/products/jasmine-pearls"
+        },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "NavLink", "reason": "renew()" },
+        { "t": 1481, "component": "RouterProvider", "reason": "renew()" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        { "t": 2013, "component": "NavLink", "reason": "router:loading:/" },
+        {
+          "t": 2013,
+          "component": "RouterProvider",
+          "reason": "router:loading:/"
+        },
+        {
+          "t": 2219,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "router:loading:/"
+        },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2220, "component": "NavLink", "reason": "renew()" },
+        { "t": 2221, "component": "RouterProvider", "reason": "renew()" },
+        {
+          "t": 2221,
+          "component": "default (/src/routes/home.tsx)",
+          "reason": "/src/routes/home.tsx"
+        },
+        {
+          "t": 2481,
+          "component": "Promo",
+          "reason": "/src/components/Promo.tsx"
+        }
+      ],
+      "pendingConcurrent": false,
+      "router": {
+        "location": "/",
+        "navigationState": "idle",
+        "inFlightFetchers": [],
+        "blockers": [],
+        "viewTransitionActive": false
+      }
+    }
+  }
+}
+</code></pre></details>
+      
+    </div>
+  </section>
+
+  <section class="bug" id="race">
+    <h2>The wrong products, sometimes, in production</h2>
+    <figure>
+      <img src="./race.png" alt="The shelf “Cups &#38; pots”, with teas in it" width="480" height="844" loading="lazy" />
+      <figcaption>“Cups &#38; pots”, with 24 teas.</figcaption>
+    </figure>
+    <div>
+      <h3>What a customer says</h3>
+      <blockquote>Sometimes the shop shows the wrong products. I pressed “Tea” and right after it “Cups &#38; pots”, and under “Cups &#38; pots” I got a list of teas. I pressed “Report a problem” right after that.</blockquote>
+      <h3>What the AI gets from the customer’s “Report a problem”</h3>
+      <ol class="tape"><li><span class="at">0.21 s</span><span><code>/api/products</code> answered 200 <small>sent at 0.01 s</small></span></li><li><span class="at">0.48 s</span><span><code>/api/promo</code> answered 200 <small>sent at 0.22 s</small></span></li><li><span class="at">0.55 s</span><span>pressed “Tea”</span></li><li><span class="at">0.75 s</span><span>pressed “Cups &#38; pots”</span></li><li class="cause"><span class="at">0.75 s</span><span><span class="hidden">Cause: </span>the router called off the request sent at 0.55 s</span></li><li><span class="at">0.87 s</span><span><code>/api/products</code> answered 200 <small>sent at 0.75 s</small></span></li><li class="cause"><span class="at">1.46 s</span><span><span class="hidden">Cause: </span><code>/api/products</code> answered 200 <small>sent at 0.55 s</small></span></li><li><span class="at">1.76 s</span><span>pressed “Report a problem”</span></li></ol>
+      <p>The teas were asked for first and came last, 0.58 s after the cups. The router had called that request off, and the shop used the answer all the same.</p>
+      <details><summary>The whole tape</summary><pre><code>{
+  "schema": "axtape@1",
+  "id": "bt_my27phff_lv3dz",
+  "createdAt": "2026-12-24T23:48:08.187Z",
+  "source": "prod-recorder",
+  "startedAt": "2026-12-24T23:48:06.422Z",
+  "startUrl": "http://127.0.0.1:4173/",
+  "note": "Report a problem",
+  "env": {
+    "url": "http://127.0.0.1:4173/?category=[REDACTED]",
+    "userAgentFamily": "Chrome 159",
+    "viewport": { "width": 1280, "height": 844, "dpr": 2 },
+    "visualViewport": {
+      "width": 1280,
+      "height": 844,
+      "offsetTop": 0,
+      "scale": 1,
+      "keyboardInsetPx": 0
+    }
+  },
+  "events": [
+    {
+      "t": 210,
+      "kind": "network",
+      "seq": 0,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 205,
+      "ok": true
+    },
+    {
+      "t": 476,
+      "kind": "network",
+      "seq": 1,
+      "method": "GET",
+      "path": "/api/promo",
+      "status": 200,
+      "durationMs": 254,
+      "ok": true
+    },
+    {
+      "t": 551,
+      "kind": "click",
+      "target": {
+        "selector": "a.chip",
+        "tag": "a",
+        "label": "Tea",
+        "rect": [539, 197, 62, 44]
+      },
+      "point": { "x": 569, "y": 218 }
+    },
+    {
+      "t": 748,
+      "kind": "click",
+      "target": {
+        "selector": "a.chip",
+        "tag": "a",
+        "label": "Cups &#38; pots",
+        "rect": [609, 197, 126, 44]
+      },
+      "point": { "x": 671, "y": 218 }
+    },
+    {
+      "t": 874,
+      "kind": "network",
+      "seq": 3,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 125,
+      "ok": true
+    },
+    {
+      "t": 1455,
+      "kind": "network",
+      "seq": 2,
+      "method": "GET",
+      "path": "/api/products",
+      "status": 200,
+      "durationMs": 904,
+      "ok": true
+    },
+    {
+      "t": 1765,
+      "kind": "click",
+      "target": {
+        "selector": "button.report",
+        "tag": "button",
+        "label": "Report a problem",
+        "rect": [718, 6, 146, 44]
+      },
+      "point": { "x": 790, "y": 28 }
+    }
+  ],
+  "anomalies": [],
+  "adapterTraces": {
+    "lithent": {
+      "events": [
+        {
+          "at": 1798156086424,
+          "kind": "navigation",
+          "path": "/",
+          "routes": ["root", "home"],
+          "result": "ok",
+          "ms": 210,
+          "done": 2
+        },
+        {
+          "at": 1798156086427,
+          "kind": "loader",
+          "route": "home",
+          "result": "ok",
+          "ms": 206,
+          "done": 1
+        },
+        {
+          "at": 1798156086973,
+          "kind": "navigation",
+          "path": "/",
+          "query": ["category"],
+          "result": "replaced",
+          "ms": 198,
+          "done": 3
+        },
+        {
+          "at": 1798156086973,
+          "kind": "loader",
+          "route": "home",
+          "result": "aborted",
+          "ms": 909,
+          "done": 6
+        },
+        {
+          "at": 1798156087171,
+          "kind": "navigation",
+          "path": "/",
+          "query": ["category"],
+          "action": "PUSH",
+          "routes": ["root", "home"],
+          "result": "ok",
+          "ms": 129,
+          "done": 5
+        },
+        {
+          "at": 1798156087171,
+          "kind": "loader",
+          "route": "home",
+          "result": "ok",
+          "ms": 128,
+          "done": 4
+        }
+      ]
+    }
+  }
+}
+</code></pre></details>
+      
+      <h3>And it can be played again</h3>
+      <p>A race like this is hard to make happen on purpose. The tape holds the order of the answers, so one command makes it happen every time, and says when it is gone.</p>
+      <pre><code>npx @axtape/core repro reports/report-1.json \
+  --url http://127.0.0.1:4173 --expect '#count=4 products'</code></pre>
+      <div class="replays"><p><small>Before the fix</small><strong>REPRODUCED</strong><code>#count</code>: 24 products</p><p><small>After the fix</small><strong>FIXED</strong><code>#count</code>: 4 products</p></div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>When you do not need it</h2>
+    <p>We also gave the four bugs to two Claude models, 5 times each, with three sets of tools. <strong>120 of 120 runs fixed the bug, with or without axtape.</strong> The shop is small enough to read from end to end, and each report already said how to make the bug happen. Writing that report is what a tape does for you, so this comparison does not show what it saves you.</p>
+    <p>Only the race came with a tape, from the customer. The AI had less work there, because it could play the race again instead of having to provoke it. For the other three it had the tools of axtape, but no tape: it had to meet the bug itself. We saw no clear gain there, and for the list that loses your place perhaps a loss.</p>
+    <p>So if you can describe a small bug in one sentence, describe it. The repository has <a href="https://github.com/superlucky84/lithent/tree/main/showcase/ax-demo/results">all runs</a> and <a href="https://github.com/superlucky84/lithent/blob/main/docs/ax-demo/DESIGN.md">how they were made</a> (in Korean).</p>
+    
+    <div class="scroll"><table>
+      <caption>Tool calls until the AI was done, median of 5 runs</caption>
+      <thead>
+        <tr><th rowspan="2" class="bugs">Bug</th><th scope="colgroup" colspan="3">Claude Sonnet 5.6</th><th scope="colgroup" colspan="3">Claude Haiku 5.5</th></tr>
+        <tr><th scope="col">Screenshots only</th><th scope="col">axtape</th><th scope="col">axtape + Lithent</th><th scope="col">Screenshots only</th><th scope="col">axtape</th><th scope="col">axtape + Lithent</th></tr>
+      </thead>
+      <tbody><tr data-bug="blocker"><th scope="row">A link that does nothing</th><td>33</td><td>41</td><td>28</td><td>44</td><td>33</td><td>36</td></tr><tr data-bug="overlay"><th scope="row">A button that cannot be pressed</th><td>25</td><td>27</td><td>25</td><td>45</td><td>34</td><td>37</td></tr><tr data-bug="scroll"><th scope="row">A list that loses your place</th><td>32</td><td>40</td><td>47</td><td>52</td><td>58</td><td>61</td></tr><tr data-bug="race"><th scope="row">The wrong products, sometimes, in production</th><td>35</td><td>29</td><td>19</td><td>34</td><td>24</td><td>31</td></tr></tbody>
+    </table></div>
+    <p>In all three, the AI could read and change the source, and use the shop in a browser by looking at it, pressing, scrolling and typing. We left out the browser tools that read the page as text, run code in it, or show its console and requests.</p>
+  </section>
+
+  <section id="try">
+    <h2>Try it</h2>
+    <p>Copy the shop out of the repository, connect your agent, and start the shop. This is for Claude Code; <code>connect</code> also takes <code>cursor</code> and <code>codex --project</code>.</p>
+    <pre><code>git clone --depth 1 https://github.com/superlucky84/lithent.git
+cp -r lithent/showcase/ax-demo/app leaf-and-cup
+cd leaf-and-cup
+npm install
+npx axtape connect claude --bridge-url http://127.0.0.1:5173
+npm run dev -- --host 127.0.0.1</code></pre>
+    <ol><li>Open <code>http://127.0.0.1:5173</code> in a window at least 1,280 px wide. On a narrower one, the buttons of axtape cover the tabs of the shop.</li><li>Tell your agent: “Wait for my tape with axtape, then find and fix the bug I send you.”</li><li>On the account page, change the name and press “Shop”. Nothing happens. Press <strong>Send to Agent</strong>.</li></ol>
+    <p>For <strong>Send to Agent</strong>, your own app needs <a href="https://github.com/superlucky84/lithent/tree/main/packages/router#handing-a-bug-to-an-ai-agent-lithentrouteraxtape">three commands and one component</a>. For bugs in production, like the last one here, it needs <a href="https://github.com/superlucky84/lithent/tree/main/packages/router#recording-production-bugs-lithentrouterrecorder">a recorder</a> as well.</p>
+  </section>
+
+  <footer>Part of <a href="https://github.com/superlucky84/lithent">lithent</a>. The pictures and tapes on this page come from <a href="https://github.com/superlucky84/lithent/blob/main/showcase/ax-demo/handoff/record.ts">a script</a> that uses the shop as a customer does.</footer>
+</main>
+</body>
+</html>
