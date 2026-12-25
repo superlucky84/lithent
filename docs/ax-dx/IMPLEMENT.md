@@ -56,14 +56,15 @@ Refs: RQ-1, RQ-6, RQ-8, DC-1, DC-2, DC-7, M-1, M-2
 
 - 시작 조건: Phase 3.
 - [x] 수동 확인 목록, CHANGELOG, 버전(`@lithent/router` 0.8.0, `@lithent/lithent-vite` 0.6.2).
-- [ ] 전체 빌드, `pnpm size`, 두 코어의 단위 테스트, Chromium E2E, `verify:release`, `release:plan`.
+- [x] 전체 빌드, `pnpm size`(라우터 9,487B로 그대로), 두 코어의 라우터 단위 테스트, `verify:release`, `release:plan`.
+- [x] Chromium E2E 224개 통과. 도중에 테스트끼리 부딪히는 것을 찾아 고쳤다. 데모 앱을 `.e2e-work/`에 복사하는 테스트가 `tsconfig.json`도 만들어서, Vite가 열려 있던 다른 테스트의 페이지까지 새로고침했다. E2E 서버가 그 폴더를 보지 않게 했다. CI는 하나씩 돌려 드러나지 않았다.
 - [ ] 리뷰와 지적 수정(할지는 사용자가 정한다).
 - [ ] PR과 세 브라우저의 CI.
 - 끝나는 조건: 위가 모두 끝났다.
 
 ## Current Handoff
 
-- **완료**: Phase 1–3.
-- **다음 순서**: Phase 4. 발행한 뒤에는 후속 PR에서 템플릿의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다(`RELEASING.md`). 그다음이 DC-3과 둘째 PR(원인을 말하는 오류)이다.
+- **완료**: Phase 1–3, Phase 4의 검사.
+- **다음 순서**: 리뷰를 할지 정하고 PR을 만든다. 발행한 뒤에는 후속 PR에서 템플릿의 `@lithent/router`를 `^0.8.0`으로 올리고 `create-lithent`를 발행한다(`RELEASING.md`). 그다음이 DC-3과 둘째 PR(원인을 말하는 오류)이다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`. #184를 마무리한 문서 커밋 두 개도 이 PR에 함께 들어간다.
