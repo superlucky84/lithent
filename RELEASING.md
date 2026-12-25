@@ -1,5 +1,14 @@
 # 릴리스 절차
 
+## @lithent/router 0.9.0 / lithent 1.31.0 릴리스
+
+라우트에서 난 오류의 원인을 콘솔과 서버 로그에 적고(#188), 운영에서 예상하지 못한 오류의 메시지를 가려 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#unreleased), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-3과 DC-8에 있다.
+
+- **`@lithent/router` 0.8.0 → 0.9.0**: `createStaticHandler`에 `onError`가 생겼다. 운영 서버의 HTML에 나오던 오류 메시지가 "Unexpected Server Error"로 바뀌므로 minor를 올린다. 브라우저로 가는 운영 파일은 0.8.0보다 늘지 않았다. `peerDependencies`는 그대로다.
+- **`lithent` 1.30.1 → 1.31.0**: `lithent/ssr`이 개발 중에 다르게 그린 글자, 속성, 남은 요소를 알린다. 코어의 코드는 그대로이고, `hydration`의 운영 크기도 같다. 번들 스킬의 새 내용이 함께 나간다.
+- **순서**: 두 패키지는 서로의 새 버전이 필요 없다. 어느 것이 먼저 나가도 된다.
+- **템플릿**: 오류 페이지가 `throw data('…')`의 글을 보여 주도록 이 PR에서 함께 고쳤다. 0.8.0에서도 그대로 동작한다. `^0.8.0`은 0.9.0을 받지 않으므로, 발행을 확인한 뒤 후속 PR에서 `@lithent/router`를 `^0.9.0`으로 올린다.
+
 ## @lithent/router 0.8.0 / @lithent/lithent-vite 0.6.2 릴리스
 
 서버 전용 파일이 브라우저로 가는 것을 막고(#188), 앱이 설정한 `onwarn`을 되살려 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)에 있다.
