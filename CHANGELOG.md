@@ -21,6 +21,10 @@
 
 - The bundled skill explains `screenSize()`.
 
+### create-lithent templates (no package release)
+
+- `basic`, `express` and `agent-app` now target `@lithent/router` `^0.11.0`.
+
 ### @lithent/router 0.10.0
 
 - **`lithent-router routes` finds the files of a screen.** Give it an address

@@ -601,7 +601,7 @@ Files:
 ## 현재 인계
 
 - done: Phase 0~9 완료. 발행은 main 수동 실행으로 하고, 이미 검사한 파일의 브라우저 테스트는 main에서 생략한다.
-- next: Phase 9를 병합한 뒤 main push와 다음 발행에서 M-15를 확인한다.
+- next: Phase 9는 [PR #225](https://github.com/superlucky84/lithent/pull/225)로 병합했고 main push에서 확인했다. 다음 발행에서 M-15의 남은 것을 확인한다.
 - blockers: 없음.
-- latest commit: 기준 main은 `f298e5fd`다. Phase 9 커밋은 `git log -- scripts/ci-browser-proof.mjs`로 확인한다.
+- latest commit: Phase 9의 merge commit은 `e5d8f805`다. Phase 9 커밋은 `git log -- scripts/ci-browser-proof.mjs`로 확인한다.
 - source of truth: 발행 조건은 `.github/workflows/ci.yml`과 `scripts/release-context.mjs`, 운영 절차는 [RELEASING](../../RELEASING.md)이다.
