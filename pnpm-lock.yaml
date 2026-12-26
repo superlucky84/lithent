@@ -707,6 +707,9 @@ importers:
 
   packages/router:
     devDependencies:
+      fp-pack:
+        specifier: ^0.25.0
+        version: 0.25.0
       lithent:
         specifier: workspace:*
         version: link:../..

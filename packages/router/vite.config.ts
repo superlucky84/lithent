@@ -54,6 +54,7 @@ export default defineConfig({
       formats: ['es', 'cjs'],
       entry: {
         lithentRouter: resolve(import.meta.dirname, 'src/index.ts'),
+        fp: resolve(import.meta.dirname, 'src/fp.ts'),
         // `@lithent/router/server`: createStaticHandler, StaticRouterProvider,
         // serializeHydrationData (docs/router DESIGN §9.1).
         server: resolve(import.meta.dirname, 'src/server.tsx'),
@@ -77,7 +78,7 @@ export default defineConfig({
         `${entryName}.${format === 'cjs' ? 'cjs' : 'mjs'}`,
     },
     rolldownOptions: {
-      external: [/^lithent(\/.*)?$/, /^vite$/, /^node:/],
+      external: ['fp-pack', /^lithent(\/.*)?$/, /^vite$/, /^node:/],
       // `@lithent/router/vite` has a default export (the plugin) and named
       // constants; CommonJS callers read `.default`.
       output: {
