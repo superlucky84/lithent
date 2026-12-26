@@ -53,6 +53,9 @@ jobs:
         run: pnpm build 2>&1 | tee artifacts/logs/build.log
       - name: Both cores and satellites
         run: pnpm test:dual 2>&1 | tee artifacts/logs/unit.log
+      - name: Live view storage and route promotion
+        working-directory: packages/router/examples/live-views
+        run: node views.test.mjs
       - name: All five toolchain suites
         run: pnpm test:toolchain 2>&1 | tee artifacts/logs/toolchain.log
       - name: CI and artifact failure fixtures
@@ -214,6 +217,9 @@ jobs:
         with:
           path: ${{ steps.browser-deps.outputs.dir }}
           key: ${{ steps.browser-deps.outputs.key }}
+      - name: Saved and promoted Live views
+        if: needs.quality.outputs.browsers_passed_in == ''
+        run: pnpm exec playwright test --config packages/router/examples/live-views/playwright.config.mjs
       - run: pnpm test:e2e
         if: needs.quality.outputs.browsers_passed_in == ''
       - uses: actions/upload-artifact@v4

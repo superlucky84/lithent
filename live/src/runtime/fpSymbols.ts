@@ -1,4 +1,4 @@
-import { pipe } from 'fp-pack';
+import { pipe, pipeWithDeps } from 'fp-pack';
 import {
   component,
   withState,
@@ -13,6 +13,7 @@ import { symbolNames as names, symbolValues as values } from './symbols';
 
 const pipeline = {
   pipe,
+  pipeWithDeps,
   component,
   withState,
   withDerived,

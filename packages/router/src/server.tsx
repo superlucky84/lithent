@@ -155,7 +155,19 @@ export type ServerErrorInfo = {
   routeId?: string;
 };
 
+type RequestResult = StaticHandlerContext | Response;
+
+/** Request-local stages. The default handler has no runtime dependency on fp-pack. */
+export interface RequestStages {
+  match: () => DataRouteMatch[] | null;
+  missing: () => Promise<RequestResult>;
+  prepare: (matches: DataRouteMatch[]) => Promise<RequestResult | undefined>;
+  dispatch: (matches: DataRouteMatch[]) => Promise<RequestResult>;
+}
+
 export type StaticHandlerOptions = {
+  /** Optional request runner, e.g. requestPipeline from @lithent/router/fp. */
+  pipeline?: (stages: RequestStages) => Promise<RequestResult>;
   basename?: string;
   /**
    * Called with every error that the app did not throw on purpose, before the
@@ -532,7 +544,7 @@ const forMiddleware = (response: Response) =>
 
 export const createStaticHandler = (
   routes: RouteObject[],
-  { basename: givenBasename, onError }: StaticHandlerOptions = {}
+  { basename: givenBasename, onError, pipeline }: StaticHandlerOptions = {}
 ): StaticHandler => {
   const basename = normalizeBasename(givenBasename);
   const dataRoutes = toDataRoutes(routes);
@@ -571,8 +583,8 @@ export const createStaticHandler = (
       null,
       'default'
     );
-    const matches = matchRoutes(dataRoutes, location, basename);
-    if (!matches) {
+    const match = () => matchRoutes(dataRoutes, location, basename);
+    const missing: RequestStages['missing'] = async () => {
       const nf = notFoundState(dataRoutes, location);
       if (isDataRequest) {
         return jsonDataResponse(
@@ -606,7 +618,7 @@ export const createStaticHandler = (
         headers: documentHeaders(nf.matches, [{}], errors),
         statusCode: failed ? 500 : 404,
       };
-    }
+    };
 
     const requestedIds = isDataRequest
       ? new Set(dataParam.split(',').filter(Boolean))
@@ -614,7 +626,8 @@ export const createStaticHandler = (
 
     // Load lazy route modules upfront so `middleware`, `action`, `loader`,
     // and `validateSearch` are visible before running the middleware chain.
-    if (matches.some(m => m.route.lazy)) {
+    const prepare: RequestStages['prepare'] = async matches => {
+      if (!matches.some(m => m.route.lazy)) return undefined;
       const lazyOutcomes = await Promise.all(
         matches.map(m => settle(() => loadLazy(m.route)))
       );
@@ -660,8 +673,58 @@ export const createStaticHandler = (
           statusCode: 500,
         };
       }
-    }
+      return undefined;
+    };
 
+    const dispatch = (matches: DataRouteMatch[]) =>
+      dispatchMatched(matches, {
+        request,
+        requestContext,
+        failures,
+        requestedIds,
+        effectiveUrl,
+        effectiveRequest,
+        location,
+        isDataRequest,
+        isMutation,
+        method,
+      });
+    if (pipeline) return pipeline({ match, missing, prepare, dispatch });
+    const matches = match();
+    if (!matches) return missing();
+    if (matches.some(m => m.route.lazy)) {
+      const early = await prepare(matches);
+      if (early) return early;
+    }
+    return dispatch(matches);
+  };
+
+  async function dispatchMatched(
+    matches: DataRouteMatch[],
+    {
+      request,
+      requestContext,
+      failures,
+      requestedIds,
+      effectiveUrl,
+      effectiveRequest,
+      location,
+      isDataRequest,
+      isMutation,
+      method,
+    }: {
+      request: Request;
+      requestContext: RouterContextProvider;
+      failures: Failure[];
+      requestedIds: Set<string> | null;
+      effectiveUrl: URL;
+      effectiveRequest: Request;
+      location: Location;
+      isDataRequest: boolean;
+      isMutation: boolean;
+      method: string;
+    }
+  ): Promise<RequestResult> {
     const { fields, captureError, resetForError, runHandler, runLoaders } =
       createRequestHandlers(matches, requestContext, requestedIds, failures);
 
@@ -1000,7 +1063,7 @@ export const createStaticHandler = (
       return innerContext;
     }
     return finalRes;
-  };
+  }
 
   return {
     async query(request) {

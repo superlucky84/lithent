@@ -585,6 +585,65 @@ If it needs it all, raise `max`, or give one screen a limit of its own: screens:
   `defaultPreload` / `preloadDelay` on router options) to preload lazy route
   chunks and warm cached loaders on hover/focus.
 
+## Optional route pipelines
+
+Install `fp-pack@^0.25.0` to use `@lithent/router/fp`. Keep the usual named
+route exports so route splitting and generated types continue to work.
+
+```ts
+import type { LoaderFunctionArgs } from '@lithent/router';
+import { guardStatus, parseSearchStep } from '@lithent/router/fp';
+import { pipeAsyncSideEffect, runPipeResult } from 'fp-pack';
+
+export async function loader(args: LoaderFunctionArgs) {
+  const result = await pipeAsyncSideEffect(
+    args,
+    guardStatus(c => c.request.method !== 'GET', 405),
+    parseSearchStep(raw => ({
+      query: typeof raw.q === 'string' ? raw.q : '',
+    })),
+    c => c.search.query
+  );
+  return runPipeResult(result);
+}
+```
+
+Use `pipeWithDeps(pipeAsyncSideEffect)` when steps need injected services.
+A true guard skips the remaining steps. At the route boundary,
+`runPipeResult` returns the response from `guardRedirect(predicate, '/login')`
+or throws the 4xx/5xx response from `guardStatus` for the error boundary.
+
+`parseSearchStep` accepts a function or Standard Schema and replaces
+`search` on a copy of the input. Repeated keys become arrays. Validation
+errors produce a 400 without exposing their messages. Explicitly thrown
+responses and errors on aborted requests propagate. If the route already
+uses `validateSearch`, read the validated `args.search` directly.
+
+### Optional SSR request pipeline
+
+In the server entry you can opt into the experimental request runner.
+
+```ts
+import { createStaticHandler } from '@lithent/router/server';
+import { requestPipeline } from '@lithent/router/fp';
+
+const handler = createStaticHandler(routes, { pipeline: requestPipeline });
+```
+
+An unmatched URL or a failed lazy module ends the pipeline early. The normal
+dispatcher still runs middleware, actions and parallel loaders. The default
+handler works without installing fp-pack.
+
+**Phase 3 decision D4** — Keep Stage A. Use top-level `loader`, `action`,
+`middleware` and a default component. The client splitter removes server
+exports and their exclusive imports, and type generation reads the named
+exports. A single `definePage(pipe(...))` expression could capture server
+dependencies inside the client component. Revisit Stage B once a constrained
+syntax can identify and remove those steps and preserve inferred route types.
+
+The [Live views example](examples/live-views/README.md) shows both a saved
+sandboxed pipeline and its promotion to a reviewed SSR route.
+
 ## Router devtools
 
 In a Vite client entry, load the inspector only in development. Here

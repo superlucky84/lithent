@@ -110,6 +110,16 @@
         "default": "./dist/node.cjs"
       }
     },
+    "./fp": {
+      "import": {
+        "types": "./dist/fp.d.ts",
+        "default": "./dist/fp.mjs"
+      },
+      "require": {
+        "types": "./dist/fp.d.cts",
+        "default": "./dist/fp.cjs"
+      }
+    },
     "./virtual": {
       "types": "./virtual.d.ts"
     }
@@ -123,15 +133,21 @@
     "check:mutations": "node scripts/check-mutations.mjs"
   },
   "peerDependencies": {
+    "fp-pack": "^0.25.0",
     "lithent": "^1.30.0",
     "vite": "^8.0.0"
   },
   "peerDependenciesMeta": {
+    "fp-pack": {
+      "optional": true
+    },
     "vite": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@lithent/fp": "workspace:*",
+    "fp-pack": "^0.25.0",
     "lithent": "workspace:*",
     "vite": "^8.3.6"
   },
