@@ -26,6 +26,14 @@ test('UI and tools share committed state across draft approval and Live', async 
   await page.getByText('Apply', { exact: true }).click();
   await expect(page.locator('output')).toHaveText('3');
   expect(await cart()).toEqual({ cart: { quantity: 3 } });
+  // A person can independently make the exact edit the agent proposed.
+  await add();
+  await expect(page.getByText('Apply', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Apply', { exact: true })).toHaveCount(0);
+  expect(await add()).toMatchObject({ ok: true, value: { pending: true } });
+  await page.getByText('Discard', { exact: true }).click();
+  expect(await cart()).toEqual({ cart: { quantity: 4 } });
   const button = page.frameLocator('iframe').locator('button');
   await button.click();
   await expect

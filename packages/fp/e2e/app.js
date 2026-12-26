@@ -1,12 +1,13 @@
 import { h, render as mountDom } from 'lithent';
 import { AgentScope, createAgentBridge } from 'lithent/agent';
 import { mountLive } from 'lithent/live';
-import { sandboxFpRuntimeCode } from 'lithent/live/runtime';
+import { sandboxFpRuntimeCode } from 'lithent/live/runtime/fp';
 import { createStore } from 'state-ref';
 import { pipe } from 'fp-pack';
 import {
   component,
   withStore,
+  withCache,
   withActions,
   defineAction,
   draftReview,
@@ -26,6 +27,7 @@ const Cart = component(init =>
         run: () => ++c.store.quantity.value,
       }),
     })),
+    withCache(c => [c.store.quantity.value]),
     render(c =>
       h(
         'div',

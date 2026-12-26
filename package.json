@@ -217,6 +217,16 @@
         "types": "./live/dist/runtime.d.cts",
         "default": "./live/dist/runtime.cjs"
       }
+    },
+    "./live/runtime/fp": {
+      "import": {
+        "types": "./live/dist/fpRuntime.d.ts",
+        "default": "./live/dist/fpRuntime.mjs"
+      },
+      "require": {
+        "types": "./live/dist/fpRuntime.d.cts",
+        "default": "./live/dist/fpRuntime.cjs"
+      }
     }
   },
   "types": "./dist/index.d.ts",

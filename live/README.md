@@ -115,7 +115,7 @@ and only updates a widget that has already set up its state.
 
 ### Pipeline widgets
 
-Import `sandboxFpRuntimeCode` from `lithent/live/runtime` and pass it as
+Import `sandboxFpRuntimeCode` from `lithent/live/runtime/fp` and pass it as
 `runtimeCode` to opt into pipeline widgets. The sandbox provides `pipe`,
 `component`, `withState`, `withDerived`, `withActions`, `withEffect`,
 `withGuard`, `defineAction` and `render` alongside the existing symbols.

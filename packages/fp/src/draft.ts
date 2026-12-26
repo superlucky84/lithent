@@ -51,23 +51,39 @@ export function bindDraft<T>(
     return undefined;
   });
   const create = () => createDraft<T>(source);
-  let pending: ReturnType<typeof create> | undefined;
-  let running = false;
-  let active: ReturnType<typeof create> | undefined;
-  let scope: readonly string[] = [];
+  type Transaction = ReturnType<typeof create>;
+  type Proposal = {
+    phase: 'review';
+    draft: Transaction;
+    writes: readonly string[];
+  };
+  let current: { phase: 'running'; draft: Transaction } | Proposal | undefined;
+  function clear() {
+    const previous = current;
+    current = undefined;
+    previous?.draft.discard();
+  }
+  // A source update can satisfy every edit without a click. Reconcile before
+  // both reading and starting, even if no review UI is currently mounted.
+  function proposal(): Proposal | undefined {
+    if (current?.phase !== 'review') return;
+    if (current.draft.changes().length) return current;
+    clear();
+    return undefined;
+  }
   const discard = () => {
-    pending?.discard();
-    pending = undefined;
+    if (current?.phase !== 'review') return;
+    clear();
     if (!ctx.scope.disposed) ctx.renew();
   };
   const session: DraftSession = {
     key,
     async execute(writes, run) {
-      if (running || pending) throw new Error('Review the current draft first');
       if (ctx.scope.disposed) throw new Error('Component disposed');
+      if (current?.phase === 'running' || proposal())
+        throw new Error('Review the current draft first');
       const draft = create();
-      running = true;
-      active = draft;
+      current = { phase: 'running', draft };
       try {
         const value = await run(draft.ref);
         if (ctx.scope.disposed || isSideEffect(value))
@@ -76,25 +92,24 @@ export function bindDraft<T>(
         if (changes.some(change => !allowed(key, change, writes)))
           throw new Error('Draft exceeds declared writes');
         if (!changes.length) return value;
-        scope = writes;
-        pending = draft;
+        current = { phase: 'review', draft, writes };
         ctx.renew();
         return {
           pending: true,
           paths: changes.map(change => [key, ...change.path]),
         };
       } finally {
-        running = false;
-        if (active && pending !== draft) draft.discard();
-        active = undefined;
+        if (current?.phase === 'running' && current.draft === draft) clear();
       }
     },
-    changes: () => pending?.changes() ?? [],
+    changes: () => proposal()?.draft.changes() ?? [],
     discard,
     apply(selected) {
-      if (!pending) return false;
+      const review = proposal();
+      if (!review) return false;
+      const pending = review.draft;
       const changes = pending.changes();
-      if (changes.some(c => !allowed(key, c, scope))) {
+      if (changes.some(c => !allowed(key, c, review.writes))) {
         discard();
         return false;
       }
@@ -124,10 +139,7 @@ export function bindDraft<T>(
   info.draft = session;
   ctx.scope.own(() => {
     lifetime.abort();
-    active?.discard();
-    active = undefined;
-    pending?.discard();
-    pending = undefined;
+    clear();
   });
   if (options.agent) agentState(options.agent, () => source.value);
   return source;
@@ -135,12 +147,16 @@ export function bindDraft<T>(
 
 export const draftSession = (ctx: PipelineContextBase) => metadata(ctx).draft;
 
+const selections = new WeakMap<object, Set<number>>();
+
 /** Render review controls in the trusted UI. No approval tool is exposed. */
 export function draftReview(ctx: PipelineContextBase) {
   const session = draftSession(ctx);
   const changes = session?.changes();
   if (!session || !changes?.length) return null;
-  const selected = new Set(changes.map(c => c.id));
+  const owner = changes[0].owner;
+  const selected = selections.get(owner) ?? new Set(changes.map(c => c.id));
+  selections.set(owner, selected);
   const approve = (ids?: ReadonlySet<number>) => {
     const latest = session.changes();
     if (
@@ -161,7 +177,7 @@ export function draftReview(ctx: PipelineContextBase) {
         { key: String(c.id) },
         h('input', {
           type: 'checkbox',
-          checked: true,
+          checked: selected.has(c.id),
           onClick: (event: Event) => {
             if ((event.target as HTMLInputElement).checked) selected.add(c.id);
             else selected.delete(c.id);

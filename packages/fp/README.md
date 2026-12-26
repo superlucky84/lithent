@@ -172,9 +172,13 @@ const Cart = component(init =>
 `bridge.callTool('add', { amount: 2 })` returns a pending result with paths.
 Apply commits the proposal, Partial Apply commits checked fields and discards
 the rest, and Discard drops it. A conflict blocks approval of that field.
+Selections survive redraws. When the live store matches every proposed edit,
+the review closes automatically. Cached views track the proposal and conflicts
+even when the committed values in the cache key stay unchanged.
 Only one proposal can be running or awaiting review per component.
 
-Action factories run again with an isolated ref for each tool invocation.
+Action factories and derived fields declared after the draft store are bound
+to the same isolated ref for each tool invocation.
 Keep factories pure and access the draft through the supplied context.
 Write paths match whole segments and descendants. An undeclared change,
 thrown error or returned `SideEffect` discards the draft. Only the bound

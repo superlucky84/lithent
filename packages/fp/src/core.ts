@@ -193,10 +193,30 @@ export function withDerived<K extends string, C extends PipelineContextBase, V>(
   key: ContextKey<K>,
   compute: (ctx: C) => V
 ): (ctx: C & NoDuplicateKey<K>) => C & { readonly [P in K]: Computed<V> } {
-  return ctx =>
-    assignContext(ctx, {
+  return ctx => {
+    // Replay derived steps and action factories in setup order for each draft.
+    const info = metadata(ctx);
+    const previous = info.bind;
+    if (info.draft) {
+      const storeKey = info.draft.key;
+      info.bind = ref => {
+        const prior = previous?.(ref);
+        const fields = prior?.fields ?? { [storeKey]: ref };
+        const local = {
+          ...ctx,
+          ...fields,
+          ...(prior?.actions ? { actions: prior.actions } : {}),
+        };
+        return {
+          actions: prior?.actions,
+          fields: { ...fields, [key]: computed(() => compute(local)) },
+        };
+      };
+    }
+    return assignContext(ctx, {
       [key]: computed(() => compute(ctx)),
     } as { readonly [P in K]: Computed<V> });
+  };
 }
 
 /**
@@ -348,8 +368,14 @@ export function render<C extends PipelineContextBase>(
   return ctx => {
     const cacheCheck = (ctx as InternalCacheCarrier)[CACHE_DEPS_SYMBOL];
     const updater: PipelineUpdater<ExtractProps<C>> = props => view(ctx, props);
+    const draft = metadata(ctx).draft;
     const draw = cacheCheck
-      ? memoizeUpdater(props => cacheCheck(ctx, props), updater)
+      ? memoizeUpdater(props => {
+          const deps = cacheCheck(ctx, props);
+          if (!draft) return deps;
+          const change = draft.changes()[0];
+          return [...deps, change?.owner, change?.version];
+        }, updater)
       : updater;
     const guards = checks.get(ctx.scope);
     if (!guards) return draw;

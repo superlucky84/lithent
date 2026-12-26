@@ -32,7 +32,10 @@ interface Metadata {
   stores: string[];
   actions: { name: string; writes: readonly string[]; agent: boolean }[];
   draft?: DraftSession;
-  bind?: (ref: unknown) => ActionRecord;
+  bind?: (ref: unknown) => {
+    fields: Record<string, unknown>;
+    actions?: ActionRecord;
+  };
 }
 const registry = new WeakMap<PipelineContextBase['scope'], Metadata>();
 export function metadata(ctx: PipelineContextBase): Metadata {
@@ -65,14 +68,15 @@ export function registerActions<
   // Rebind earlier action factories too. A delegated action must not retain
   // a closure over the committed store while another action is under review.
   const previous = info.bind;
-  const bind = (ref: unknown): ActionRecord => {
+  const bind = (ref: unknown) => {
     const prior = previous?.(ref);
+    const fields = prior?.fields ?? { [info.draft!.key]: ref };
     const bound = factory({
       ...ctx,
-      ...(prior ? { actions: prior } : {}),
-      [info.draft!.key]: ref,
+      ...fields,
+      ...(prior?.actions ? { actions: prior.actions } : {}),
     });
-    return { ...prior, ...bound };
+    return { fields, actions: { ...prior?.actions, ...bound } };
   };
   if (info.draft) info.bind = bind;
   for (const [name, handler] of Object.entries(actions)) {
@@ -89,7 +93,7 @@ export function registerActions<
         throw new Error('Declare the draft store before withActions');
       return draft.execute(writes, ref => {
         const bound = bind(ref);
-        const action = definitions.get(bound[name]);
+        const action = definitions.get(bound.actions[name]);
         if (!action) throw new Error('Draft action unavailable');
         return action.run(args);
       });
