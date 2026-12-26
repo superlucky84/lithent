@@ -619,6 +619,31 @@ errors produce a 400 without exposing their messages. Explicitly thrown
 responses and errors on aborted requests propagate. If the route already
 uses `validateSearch`, read the validated `args.search` directly.
 
+### Optional SSR request pipeline
+
+In the server entry you can opt into the experimental request runner.
+
+```ts
+import { createStaticHandler } from '@lithent/router/server';
+import { requestPipeline } from '@lithent/router/fp';
+
+const handler = createStaticHandler(routes, { pipeline: requestPipeline });
+```
+
+An unmatched URL or a failed lazy module ends the pipeline early. The normal
+dispatcher still runs middleware, actions and parallel loaders. The default
+handler works without installing fp-pack.
+
+**Phase 3 decision D4** — Keep Stage A. Use top-level `loader`, `action`,
+`middleware` and a default component. The client splitter removes server
+exports and their exclusive imports, and type generation reads the named
+exports. A single `definePage(pipe(...))` expression could capture server
+dependencies inside the client component. Revisit Stage B once a constrained
+syntax can identify and remove those steps and preserve inferred route types.
+
+The [Live views example](examples/live-views/README.md) shows both a saved
+sandboxed pipeline and its promotion to a reviewed SSR route.
+
 ## Router devtools
 
 In a Vite client entry, load the inspector only in development. Here

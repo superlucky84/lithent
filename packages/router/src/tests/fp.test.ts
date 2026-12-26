@@ -5,7 +5,12 @@ import {
   runPipeResult,
   isSideEffect,
 } from 'fp-pack';
-import { guardRedirect, guardStatus, parseSearchStep } from '../fp';
+import {
+  guardRedirect,
+  guardStatus,
+  parseSearchStep,
+  requestPipeline,
+} from '../fp';
 import { createStaticHandler } from '../server';
 
 const request = new Request('https://app.test/?tag=a&tag=b');
@@ -57,34 +62,37 @@ it('routes status failures to the SSR error boundary and runs sibling loader wor
   const waiting = new Promise<void>(resolve => {
     unblock = resolve;
   });
-  const handler = createStaticHandler([
-    {
-      id: 'parent',
-      path: '/',
-      loader: async () => {
-        started.push('parent');
-        await waiting;
-        return 'done';
-      },
-      children: [
-        {
-          id: 'child',
-          index: true,
-          Component: () => null,
-          loader: async args => {
-            started.push('child');
-            unblock();
-            return runPipeResult(
-              await pipeAsyncSideEffect(
-                args,
-                guardStatus(c => c.request.method === 'GET', 403)
-              )
-            );
-          },
+  const handler = createStaticHandler(
+    [
+      {
+        id: 'parent',
+        path: '/',
+        loader: async () => {
+          started.push('parent');
+          await waiting;
+          return 'done';
         },
-      ],
-    },
-  ]);
+        children: [
+          {
+            id: 'child',
+            index: true,
+            Component: () => null,
+            loader: async args => {
+              started.push('child');
+              unblock();
+              return runPipeResult(
+                await pipeAsyncSideEffect(
+                  args,
+                  guardStatus(c => c.request.method === 'GET', 403)
+                )
+              );
+            },
+          },
+        ],
+      },
+    ],
+    { pipeline: requestPipeline }
+  );
   const result = await handler.query(request);
   expect(started).toEqual(['parent', 'child']);
   expect(result).toMatchObject({
@@ -107,4 +115,66 @@ it('continues through false guards and respects a thrown route response', async 
     throw response;
   });
   await expect(parse({ request })).rejects.toBe(response);
+});
+
+it('short-circuits unmatched and failed lazy routes before middleware', async () => {
+  const middleware = vi.fn();
+  const onError = vi.fn();
+  const handler = createStaticHandler(
+    [
+      {
+        path: '/broken',
+        middleware: [middleware],
+        lazy: async () => {
+          throw new Error('offline');
+        },
+      },
+    ],
+    { pipeline: requestPipeline, onError }
+  );
+  expect(await handler.query(request)).toMatchObject({ statusCode: 404 });
+  expect(
+    await handler.query(new Request('https://app.test/broken'))
+  ).toMatchObject({ statusCode: 500 });
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(middleware).not.toHaveBeenCalled();
+});
+
+it('preserves middleware, mutation and parallel revalidation order', async () => {
+  const log: string[] = [];
+  const handler = createStaticHandler(
+    [
+      {
+        id: 'home',
+        path: '/',
+        Component: () => null,
+        middleware: [
+          async (_args, next) => {
+            log.push('before');
+            const res = await next();
+            log.push('after');
+            return res;
+          },
+        ],
+        action: async ({ request }) => {
+          log.push(await request.text());
+          return 'saved';
+        },
+        loader: () => {
+          log.push('load');
+          return 'fresh';
+        },
+      },
+    ],
+    { pipeline: requestPipeline }
+  );
+  const result = await handler.query(
+    new Request(request.url, { method: 'POST', body: 'save' })
+  );
+  expect(result).toMatchObject({
+    statusCode: 200,
+    loaderData: { home: 'fresh' },
+    actionData: { home: 'saved' },
+  });
+  expect(log).toEqual(['before', 'save', 'load', 'after']);
 });

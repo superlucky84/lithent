@@ -1,4 +1,5 @@
-import { SideEffect } from 'fp-pack';
+import type { RequestStages } from './server';
+import { pipeAsyncSideEffect, runPipeResult, SideEffect } from 'fp-pack';
 import { redirect } from './errors';
 import { parseRawSearch, runSearchValidator } from './router';
 import type { SearchData, SearchValidator } from './router';
@@ -49,4 +50,18 @@ export function parseSearchStep<V extends SearchValidator>(validator: V) {
       return failure(400);
     }
   };
+}
+
+/** Keep the router's middleware, error reporting and parallel loaders intact. */
+export async function requestPipeline(stages: RequestStages) {
+  const result = await pipeAsyncSideEffect(
+    stages,
+    s => s.match() ?? SideEffect.of(s.missing, 'not-found'),
+    async matches => {
+      const early = await stages.prepare(matches);
+      return early ? SideEffect.of(() => early, 'module-error') : matches;
+    },
+    matches => stages.dispatch(matches)
+  );
+  return runPipeResult(result);
 }
