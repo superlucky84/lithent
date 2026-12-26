@@ -22,8 +22,14 @@ jobs:
     name: Quality
     outputs:
       build_artifact: ${{ steps.bundle.outputs.artifact }}
+      content: ${{ steps.content.outputs.content }}
+      browsers_passed_in: ${{ steps.content.outputs.browsers_passed_in }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # To find an earlier browser run of the same files.
+      actions: read
     env:
       VITEST_MAX_FORKS: '2'
       VITEST_MIN_FORKS: '1'
@@ -76,6 +82,13 @@ jobs:
             artifacts/build-manifest.json
           if-no-files-found: error
           retention-days: 30
+      # On main the pull request has often tested the very same files in every
+      # browser. When nothing is found, or the search fails, the tests run.
+      - name: Find an earlier browser run of the same files
+        id: content
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-browser-proof.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -125,21 +138,32 @@ jobs:
     env:
       LITHENT_E2E_BROWSER: ${{ matrix.browser }}
     steps:
+      - name: Name the browser run of the same files
+        if: needs.quality.outputs.browsers_passed_in != ''
+        env:
+          PASSED_IN: ${{ needs.quality.outputs.browsers_passed_in }}
+        run: echo "These files passed in every browser in $PASSED_IN" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
+        if: needs.quality.outputs.browsers_passed_in == ''
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v6.1.0
+        if: needs.quality.outputs.browsers_passed_in == ''
       - uses: actions/setup-node@v4
+        if: needs.quality.outputs.browsers_passed_in == ''
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: needs.quality.outputs.browsers_passed_in == ''
       - uses: actions/download-artifact@v4
+        if: needs.quality.outputs.browsers_passed_in == ''
         with:
           name: ${{ needs.quality.outputs.build_artifact }}
           path: artifacts
       - name: Restore and verify the same validated build
+        if: needs.quality.outputs.browsers_passed_in == ''
         run: |
           tar -xzf artifacts/ci-build.tgz
           node scripts/ci-build-artifacts.mjs verify --require-clean
@@ -150,6 +174,7 @@ jobs:
       # into and installs from the cached directory, so a run only fetches
       # what earlier runs did not have.
       - name: Name the browser system-package cache
+        if: needs.quality.outputs.browsers_passed_in == ''
         id: browser-deps
         run: |
           version=$(pnpm exec playwright --version | awk '{print $2}')
@@ -158,6 +183,7 @@ jobs:
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "key=$prefix$ImageVersion-$version" >> "$GITHUB_OUTPUT"
       - name: Restore the browser system packages
+        if: needs.quality.outputs.browsers_passed_in == ''
         id: browser-deps-cache
         uses: actions/cache/restore@v4
         with:
@@ -165,6 +191,7 @@ jobs:
           key: ${{ steps.browser-deps.outputs.key }}
           restore-keys: ${{ steps.browser-deps.outputs.prefix }}
       - name: Install the browser and its system packages
+        if: needs.quality.outputs.browsers_passed_in == ''
         timeout-minutes: 25
         env:
           APT_ARCHIVES: ${{ steps.browser-deps.outputs.dir }}
@@ -180,14 +207,17 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$APT_ARCHIVES"
           echo "Cached system packages: $(ls "$APT_ARCHIVES"/*.deb 2>/dev/null | wc -l)"
       - name: Save the browser system packages
-        if: steps.browser-deps-cache.outputs.cache-hit != 'true'
+        if: >-
+          needs.quality.outputs.browsers_passed_in == '' &&
+          steps.browser-deps-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ steps.browser-deps.outputs.dir }}
           key: ${{ steps.browser-deps.outputs.key }}
       - run: pnpm test:e2e
+        if: needs.quality.outputs.browsers_passed_in == ''
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && needs.quality.outputs.browsers_passed_in == ''
         with:
           name: browser-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -215,6 +245,23 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: node scripts/ci-gate.mjs "$NEEDS_JSON"
+      # A later run finds this name (scripts/ci-browser-proof.mjs). Without it
+      # that run tests again, so a failure here is no reason to stop.
+      - name: Note the files that passed in every browser
+        if: needs.quality.outputs.browsers_passed_in == ''
+        continue-on-error: true
+        env:
+          CONTENT: ${{ needs.quality.outputs.content }}
+        run: echo "$CONTENT" > browsers-passed.txt
+      - uses: actions/upload-artifact@v4
+        if: needs.quality.outputs.browsers_passed_in == ''
+        continue-on-error: true
+        with:
+          name: browsers-passed-${{ needs.quality.outputs.content }}
+          path: browsers-passed.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   publish:
     name: Publish versioned packages
