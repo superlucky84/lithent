@@ -5,7 +5,7 @@
     "brotli": 6323,
     "sha256": "45a128c81d7682e623fa98ac903c04e99d1b60afb1358aa10bb44a81cd445510",
     "packages": {
-      "lithent": "1.31.1"
+      "lithent": "1.31.2"
     }
   },
   "react": {
