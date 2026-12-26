@@ -11,3 +11,4 @@ const router = createBrowserRouter(routes, {
 });
 await router.ready();
 hydration(<RouterProvider router={router} />, document.documentElement);
+document.documentElement.dataset.hydrated = 'true';
