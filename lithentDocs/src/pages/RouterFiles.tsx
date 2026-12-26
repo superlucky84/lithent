@@ -115,6 +115,19 @@ const copy = {
       'It works with routes.ts and with route objects that the app gives to createBrowserRouter() itself. Those must be written out in the code: an array that a function call makes, or that your code changes anywhere, stops the command with its file and line.',
       'Your code does not run, only the Vite config and routes.ts. Imports are found with resolve.alias and resolve.tsconfigPaths of the Vite config, not with names that only a plugin knows. When an import could not be followed, the answer says so with the line.',
     ],
+    size: 'A size limit for every screen',
+    sizeText:
+      'One heavy import can double what the browser loads for a page. screenSize() adds up the JavaScript and CSS of every screen in each vite build: the start of the app, the layouts, the page and what they import, compressed with Brotli. It works with routes.ts and with route objects.',
+    sizeOver:
+      'When a screen is over the limit, the build stops before it writes a file. It says what is heavy and which import brings it in.',
+    sizeNotes: [
+      'To choose a limit, start with screenSize(): without max the build prints the size of every screen and does not stop.',
+      "screens gives one screen its own limit: screens: { '/editor/:id': '120 kB' }. Write the address as lithent-router routes shows it. An address that is no screen is an error, so a limit does not stay behind when a route is renamed.",
+      '1 kB is 1,000 bytes, as in the output of Vite. A number is taken as bytes.',
+      'Not counted: code that an open screen loads with import(), web workers, a stylesheet that links loads by its URL, images, fonts, files in public, and what @vitejs/plugin-legacy adds for old browsers.',
+      'An import that the build leaves out (external, or a URL of another site) has no size here. The build names it under the sizes.',
+      'Give it only to the build of the app. A build that shares the config but starts no router, such as one of Storybook, stops, as it has no screen to measure.',
+    ],
     prerender: 'Static prerendering (SSG)',
     prerenderText:
       'Pass prerender to lithentRouter() to emit static <path>/index.html (with serialized window.__lithentRouterState hydration data) and <path>/index.data.json files during production builds. Use prerender: true for every static route, an explicit path array, an async function returning paths, or a PrerenderOptions object. You can also call prerenderRoutes() and collectStaticPaths() programmatically from @lithent/router/vite.',
@@ -164,6 +177,19 @@ const copy = {
       '--json은 같은 답을 JSON으로 출력합니다. agentMcp를 켜면 @lithent/lithent-vite가 AI 에이전트에게 lithent_get_routes 도구로 줍니다.',
       'routes.ts를 쓰는 앱과, 라우트 객체를 createBrowserRouter()에 직접 넘기는 앱에서 모두 동작합니다. 라우트 객체는 코드에 그대로 적혀 있어야 합니다. 함수 호출로 만드는 배열이나 코드 어디에서든 바꾸는 배열이 있으면 그 파일과 줄을 말하고 멈춥니다.',
       '앱의 코드는 실행하지 않고, Vite 설정과 routes.ts만 실행합니다. import는 Vite 설정의 resolve.alias와 resolve.tsconfigPaths로 찾고, 플러그인만 아는 이름은 따라가지 않습니다. 따라갈 수 없는 import가 있으면 그 줄을 함께 알려 줍니다.',
+    ],
+    size: '화면마다 크기 한도',
+    sizeText:
+      '무거운 import 하나로 브라우저가 화면을 여는 데 받는 양이 두 배가 될 수 있습니다. screenSize()는 vite build를 할 때마다 화면별로 JavaScript와 CSS를 더합니다. 앱의 시작 파일, 레이아웃, 화면, 그리고 이들이 가져오는 코드를 Brotli로 압축한 크기입니다. routes.ts를 쓰는 앱과 라우트 객체를 쓰는 앱에서 모두 동작합니다.',
+    sizeOver:
+      '한도를 넘는 화면이 있으면 파일을 쓰기 전에 빌드가 멈춥니다. 무엇이 크고 어느 import로 들어왔는지 말해 줍니다.',
+    sizeNotes: [
+      '한도를 정할 때는 screenSize()로 시작하세요. max가 없으면 빌드를 멈추지 않고 모든 화면의 크기를 보여 줍니다.',
+      "한 화면만 한도를 다르게 하려면 screens: { '/editor/:id': '120 kB' }처럼 적습니다. 주소는 lithent-router routes가 보여 주는 그대로 적습니다. 없는 주소를 적으면 오류이므로, 라우트 이름을 바꿨을 때 예전 한도가 남지 않습니다.",
+      '1 kB는 Vite의 출력과 같은 1,000바이트입니다. 숫자만 적으면 바이트입니다.',
+      '화면이 열린 뒤 import()로 받는 코드, 웹 워커, links가 주소로 불러오는 스타일, 이미지, 글꼴, public 폴더의 파일, @vitejs/plugin-legacy가 옛 브라우저용으로 더하는 파일은 세지 않습니다.',
+      '빌드에서 뺀 import(external이나 다른 사이트의 주소)는 크기를 알 수 없습니다. 빌드가 크기 아래에 그 이름을 적습니다.',
+      '앱을 만드는 빌드에만 넣으세요. Storybook처럼 설정은 함께 쓰지만 라우터를 시작하지 않는 빌드는 잴 화면이 없어서 멈춥니다.',
     ],
     prerender: '정적 프리렌더링 (SSG)',
     prerenderText:
@@ -349,6 +375,38 @@ npx lithent-router routes                    # every route`}
       />
       <ul>
         {t.structureNotes.map(note => (
+          <li>{note}</li>
+        ))}
+      </ul>
+      <h2>{t.size}</h2>
+      <p>{t.sizeText}</p>
+      <CodeBlock
+        language="typescript"
+        code={`// vite.config.ts
+import lithentRouter, { screenSize } from '@lithent/router/vite';
+
+export default defineConfig({
+  plugins: [lithentRouter(), screenSize({ max: '45 kB' })],
+});`}
+      />
+      <p>{t.sizeOver}</p>
+      <CodeBlock
+        language="bash"
+        code={`1 of 2 screens over the limit. To open a screen the browser loads this much JavaScript and CSS (Brotli):
+  55.25 kB  limit 45.00 kB  /tasks/:id
+
+The largest parts of /tasks/:id, each compressed alone:
+  21.78 kB  lodash                    src/routes/tasks.$id.tsx → src/lib/label.ts → lodash
+  14.33 kB  @lithent/router           src/routes/tasks.$id.tsx → @lithent/router
+   8.17 kB  lithent                   src/routes/tasks.$id.tsx → lithent
+   4.63 kB  assets/root-CzUIG3NV.css  from src/main.css
+   2.01 kB  src/agent/copilot.ts      src/root.tsx → src/components/CopilotPanel.tsx → src/agent/copilot.ts
+
+Fix: load what a screen does not need at once with import(), or use a smaller package.
+If it needs it all, raise \`max\`, or give one screen a limit of its own: screens: { '/tasks/:id': '56 kB' }.`}
+      />
+      <ul>
+        {t.sizeNotes.map(note => (
           <li>{note}</li>
         ))}
       </ul>

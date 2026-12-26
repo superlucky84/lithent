@@ -65,12 +65,16 @@ export type RouteCode = {
   /** Where the route object is. */
   place?: { file: string; line: number; node: AstNode };
   parts: RoutePart[];
+  /** `lazy: () => import('a-package')`: a page that is no file of the app. */
+  fromPackage?: { specifier: string; importer: string };
   children?: RouteCode[];
 };
 
 export type RouterCode = {
   /** The file of the routes, with the line in an app of route objects. */
   source: string;
+  /** The module that has them: `ROUTES_MODULE` for `routes.ts`. */
+  file: string;
   routes: RouteCode[];
   basename?: string;
   /** Where a `basename` may be given that the code does not write out. */
@@ -237,7 +241,9 @@ export const routeObjects = (
   };
 
   /** `lazy: () => import('./page')`: the file, and what the route takes from it. */
-  const lazyPart = async (code: Code): Promise<RoutePart | undefined> => {
+  const lazyPart = async (
+    code: Code
+  ): Promise<RoutePart | Pick<Required<RouteCode>, 'fromPackage'>> => {
     const fn = await valueOf(code);
     if (!FUNCTION.test(fn.node.type)) return fail(code);
     const imports: Code[] = [];
@@ -254,7 +260,7 @@ export const routeObjects = (
     const file = await resolve(specifier, fn.file.path, () =>
       fail(only, `names a file that was not found${hintFor(specifier)}`)
     );
-    if (!file) return undefined;
+    if (!file) return { fromPackage: { specifier, importer: fn.file.path } };
 
     let result = returned(fn.node);
     if (result?.type === 'AwaitExpression') {
@@ -359,7 +365,8 @@ export const routeObjects = (
     }
     const lazy = fields.get('lazy');
     const page = lazy && (await lazyPart(lazy));
-    if (page) {
+    if (page && 'fromPackage' in page) route.fromPackage = page.fromPackage;
+    else if (page) {
       const { provides = [] } = files.get(page.file) || {};
       files.set(page.file, {
         ...page,
@@ -594,6 +601,7 @@ export const routeObjects = (
           } else {
             found.set(array.node, {
               source: at(array),
+              file: array.file.path,
               routes: [],
               ...basename,
               hash,
@@ -617,8 +625,14 @@ export const routeObjects = (
         if (array.node.type !== 'ArrayExpression') {
           if (!isParameter(array)) await attempt(by, async () => fail(code));
         } else if (!found.has(array.node)) {
-          const source = at(array);
-          found.set(array.node, { source, routes: [], hash: false, array, by });
+          found.set(array.node, {
+            source: at(array),
+            file: array.file.path,
+            routes: [],
+            hash: false,
+            array,
+            by,
+          });
         }
       }
     }

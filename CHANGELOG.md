@@ -2,6 +2,25 @@
 
 ## 2026-12-25
 
+### @lithent/router 0.11.0
+
+- **`screenSize()` stops a build when a screen is too large.** Add
+  `screenSize({ max: '45 kB' })` from `@lithent/router/vite` to `plugins`. Every
+  `vite build` adds up the JavaScript and CSS that the browser loads to open
+  each screen, compressed with Brotli. Over the limit no file is written, and
+  the build lists the largest parts with the imports that bring them in (#188).
+  - It works with `routes.ts` and with route objects that the app gives to
+    `createBrowserRouter()` itself.
+  - `screens: { '/editor/:id': '120 kB' }` gives one screen its own limit.
+    Without `max` the build prints the size of every screen.
+- `lithent-router routes` shows the start of a routes array that it cannot read.
+  Of an array on several lines it showed only `[`.
+- Files that reach the browser are the same as in 0.10.0.
+
+### lithent 1.31.2
+
+- The bundled skill explains `screenSize()`.
+
 ### @lithent/router 0.10.0
 
 - **`lithent-router routes` finds the files of a screen.** Give it an address

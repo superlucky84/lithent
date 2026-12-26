@@ -7,6 +7,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import {
   BuildEnvironment,
   createIdResolver,
+  createLogger,
   normalizePath,
   parseSync,
 } from 'vite';
@@ -145,7 +146,12 @@ export const createSource = (
   /** A file as the answers name it. */
   const show = (file: string) => normalizePath(relative(root, file));
 
-  const environment = new BuildEnvironment('client', config);
+  // Quiet: in a build Vite warns about every Node module that is imported, also
+  // by the files of the server, which are read here too.
+  const environment = new BuildEnvironment('client', {
+    ...config,
+    logger: createLogger('silent'),
+  });
   const resolveId = createIdResolver(config);
   const empty = (path: string, text = ''): SourceFile => ({
     path,

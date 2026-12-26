@@ -46,6 +46,8 @@ export {
 };
 export { ROUTES_MODULE };
 export { describeRoutes } from './describe-routes';
+export { screenSize } from './screen-size';
+export type { ScreenSizeOptions } from './screen-size';
 export { runCli } from './cli';
 export type {
   DescribeRoutesOptions,

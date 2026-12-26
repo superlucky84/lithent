@@ -491,7 +491,9 @@ render(<RouterProvider router={router} />, root);
 
 `npx lithent-router routes /items/1` prints the files behind a screen, and
 `npx lithent-router routes <file>` the screens that use a file (0.10). Run it
-before searching the project.
+before searching the project. `screenSize({ max: '45 kB' })` from
+`@lithent/router/vite` stops a build in which a screen loads more than that, and
+names the import behind it (0.11).
 
 See `reference/router.md` for data mode, framework mode, SSR and the rules
 that differ from React Router.
