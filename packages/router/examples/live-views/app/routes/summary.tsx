@@ -4,8 +4,8 @@ import type { WDom } from 'lithent';
 import type { Route } from './+types/summary';
 import { load, act } from '../storage.server.mjs';
 
-export function loader() {
-  const { deps, canIncrement } = load('orders');
+export function loader({ request }: Route.LoaderArgs) {
+  const { deps, canIncrement } = load('orders', request);
   return { deps, canIncrement };
 }
 

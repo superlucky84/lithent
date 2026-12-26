@@ -4,7 +4,8 @@ import { sandboxFpRuntimeCode } from 'lithent/live/runtime/fp';
 import { load, act } from '../storage.server.mjs';
 import type { Route } from './+types/views.$id';
 
-export const loader = ({ params }: Route.LoaderArgs) => load(params.id);
+export const loader = ({ params, request }: Route.LoaderArgs) =>
+  load(params.id, request);
 export const action = ({ params, request }: Route.ActionArgs) =>
   act(params.id, request);
 

@@ -79,18 +79,31 @@ export function openViews(
   };
 }
 
-export function load(id) {
+// Only the loopback development server has a demo identity. Replace this
+// resolver with a verified session lookup before deploying the example.
+function ownerFor(request) {
+  if (
+    process.env.NODE_ENV === 'production' ||
+    new URL(request.url).hostname !== '127.0.0.1'
+  )
+    fail(403);
+  return 'demo';
+}
+
+export function load(id, request) {
+  const owner = ownerFor(request);
   const db = openViews();
   try {
-    return db.load('demo', id);
+    return db.load(owner, id);
   } finally {
     db.close();
   }
 }
 export async function act(id, request) {
+  const owner = ownerFor(request);
   const db = openViews();
   try {
-    await db.act('demo', id, request);
+    await db.act(owner, id, request);
     return new Response(null, {
       status: 303,
       headers: { Location: new URL(request.url).pathname },

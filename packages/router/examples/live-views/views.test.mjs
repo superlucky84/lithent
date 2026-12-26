@@ -1,9 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openViews } from './app/storage.server.mjs';
+import { openViews, load, act } from './app/storage.server.mjs';
 import { promote } from './promote.mjs';
 
 const post = (operation, origin = 'https://app.test') =>
@@ -61,6 +68,7 @@ test('promotion verifies the exact source, regenerates types and never overwrite
     appRoot,
     db,
     generate: async () => {},
+    check: async (_, __, code) => code,
   };
   await assert.rejects(
     promote({ ...opts, reviewed: 'not approved' }),
@@ -98,9 +106,64 @@ test('the checked-in SSR example matches the reviewed orders pipeline', async t 
     appRoot: fixture(t),
     db,
     generate: async () => {},
+    check: async (_, __, code) => code,
   });
   assert.equal(
     readFileSync(path, 'utf8'),
     readFileSync(new URL('./app/routes/summary.tsx', import.meta.url), 'utf8')
   );
+});
+
+test('real typegen and strict checking recover after failure and infer Live helpers', async t => {
+  const root = mkdtempSync(join(import.meta.dirname, '../views-check-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const file of ['app', 'tsconfig.json'])
+    cpSync(join(import.meta.dirname, file), join(root, file), {
+      recursive: true,
+    });
+  const db = openViews(':memory:');
+  t.after(db.close);
+  const run = reviewed => {
+    db.save('demo', 'sample', reviewed, []);
+    return promote({
+      db,
+      id: 'sample',
+      name: 'report',
+      appRoot: root,
+      reviewed,
+    });
+  };
+  await assert.rejects(
+    run('(_input, deps) => missingHelper(deps)'),
+    /missingHelper/
+  );
+  assert.equal(existsSync(join(root, 'app/routes/report.tsx')), false);
+  assert.equal(
+    existsSync(
+      join(root, '.lithent-router/types/app/routes/+types/report.d.ts')
+    ),
+    false
+  );
+  const path = await run(`(_input,deps)=>{
+ const label=n=>'Orders '+n;
+ return fTags.div({},fFragment(fTags.p({},label(deps.count))));
+ }`);
+  const code = readFileSync(path, 'utf8');
+  assert.match(code, /import { fTags, fFragment }/);
+  assert.match(code, /label = \(n: /);
+});
+
+test('the demo identity is unavailable outside local development', async t => {
+  const remote = new Request('https://app.test/views/sample');
+  assert.throws(() => load('sample', remote), { status: 403 });
+  await assert.rejects(act('sample', remote), { status: 403 });
+  const previous = process.env.NODE_ENV;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  });
+  process.env.NODE_ENV = 'production';
+  const local = new Request('http://127.0.0.1/views/sample');
+  assert.throws(() => load('sample', local), { status: 403 });
+  await assert.rejects(act('sample', local), { status: 403 });
 });

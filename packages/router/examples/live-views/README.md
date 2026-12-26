@@ -29,9 +29,11 @@ and grants while preserving the count. Set `VIEWS_DB` to override
 - The promoted component uses the same data and action on a normal route.
   Its loader leaves the stored source out of the hydration data.
 
-This loopback Vite server uses one fixed owner (`demo`). For deployment use a
-built SSR server, derive the owner from an authenticated session in every
-loader and action, enforce CSRF protection and restrict who can grant access.
+This example supports a single local user. Both routes call `ownerFor(request)`
+in `app/storage.server.mjs`. It grants the demo identity only on 127.0.0.1
+outside production and otherwise returns 403. For deployment, replace that
+resolver with a verified session lookup, reject unauthenticated requests and
+use a built SSR server. Enforce CSRF protection and restrict who can grant access.
 Only pass data the view author may read. Keep credentials on the server.
 
 ## Promote a reviewed expression
@@ -40,7 +42,12 @@ Review the local expression as application code first. Promotion gives it
 the same privileges as other server and browser modules. Use a pure function
 of the input and deps that returns an fTags node. The script checks the saved
 source against your local file, keeps fTags, writes a new route and regenerates
-route types. It refuses to overwrite files.
+route types. It refuses to overwrite files. The generator reads the Live
+runtime imports in this checkout and infers untyped helper parameters using
+the TypeScript language service. Both modes check the entire example before
+returning. A failed check removes the unchanged candidate and regenerates
+types so you can retry with the same name. Browser-only APIs and stateful
+widgets still need a separate SSR design.
 
 ```sh
 node promote.mjs orders overview orders.js.txt

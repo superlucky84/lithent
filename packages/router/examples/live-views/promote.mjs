@@ -1,3 +1,5 @@
+import { checkRoute } from './check-route.mjs';
+import ts from 'typescript';
 import { format } from 'prettier';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -9,17 +11,45 @@ import { openViews } from './app/storage.server.mjs';
 const root = import.meta.dirname;
 const valid = name =>
   typeof name === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(name);
+// Read the sandbox's named imports without loading browser modules in Node.
+function viewImports(source) {
+  const parse = text =>
+    ts.createSourceFile('view.ts', text, ts.ScriptTarget.Latest);
+  const used = new Set(['pipe', 'pipeWithDeps']);
+  function visit(node) {
+    if (ts.isIdentifier(node)) used.add(node.text);
+    ts.forEachChild(node, visit);
+  }
+  visit(parse('(' + source + '\n)'));
+  const imports = [];
+  for (const file of ['fpSymbols', 'symbols']) {
+    const runtime = readFileSync(
+      new URL('../../../../live/src/runtime/' + file + '.ts', import.meta.url),
+      'utf8'
+    );
+    for (const stmt of parse(runtime).statements) {
+      if (!ts.isImportDeclaration(stmt)) continue;
+      const module = stmt.moduleSpecifier.text;
+      if (module.startsWith('.') || module.startsWith('@/')) continue;
+      const names = stmt.importClause.namedBindings.elements
+        .map(e => e.name.text)
+        .filter(n => used.has(n));
+      if (names.length)
+        imports.push(`import { ${names.join(', ')} } from '${module}';`);
+    }
+  }
+  return imports.join('\n');
+}
 export function routeSource(id, name, source) {
   if (!valid(id) || !valid(name) || name === 'views')
     throw new Error('Invalid route or view name');
-  return `import { pipe, pipeWithDeps } from 'fp-pack';
-import { fTags } from 'lithent/ftags';
+  return `${viewImports(source)}
 import type { WDom } from 'lithent';
 import type { Route } from './+types/${name}';
 import { load, act } from '../storage.server.mjs';
 
-export function loader() {
-  const { deps, canIncrement } = load('${id}');
+export function loader({ request }: Route.LoaderArgs) {
+  const { deps, canIncrement } = load('${id}', request);
   return { deps, canIncrement };
 }
 
@@ -50,6 +80,7 @@ export async function promote({
   appRoot = root,
   db,
   generate = runTypegen,
+  check = checkRoute,
 }) {
   const { source } = db.load('demo', id);
   if (source !== reviewed.trim())
@@ -61,10 +92,25 @@ export async function promote({
   });
   const path = join(appRoot, 'app', 'routes', name + '.tsx');
   writeFileSync(path, code, { flag: 'wx' });
+  const options = { root: appRoot, appDirectory: 'app' };
   try {
-    await generate({ root: appRoot, appDirectory: 'app' });
+    await generate(options);
+    const checked = await check(appRoot, path, code);
+    if (readFileSync(path, 'utf8') !== code)
+      throw new Error('Route changed during promotion');
+    if (checked !== code) writeFileSync(path, checked);
   } catch (error) {
-    if (readFileSync(path, 'utf8') === code) unlinkSync(path);
+    if (readFileSync(path, 'utf8') === code) {
+      unlinkSync(path);
+      try {
+        await generate(options);
+      } catch (cleanup) {
+        throw new AggregateError(
+          [error, cleanup],
+          error.message + ' (type cleanup failed)'
+        );
+      }
+    }
     throw error;
   }
   return path;
@@ -99,11 +145,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     });
     console.log(path);
     if (mode) {
-      run(
-        process.execPath,
-        '../../../../node_modules/typescript/bin/tsc',
-        '--noEmit'
-      );
       run('git', 'add', '--', path);
       run('git', 'commit', '-m', 'Add reviewed route /' + name, '--', path);
       run('git', 'push', 'origin', 'HEAD:refs/heads/' + branch);
