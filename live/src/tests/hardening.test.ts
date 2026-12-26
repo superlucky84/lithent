@@ -5,7 +5,6 @@ import { buildSrcdoc } from '@/srcdoc';
 import { start } from '@/runtime/entry';
 import {
   answerLastCall,
-  begin,
   flush,
   ready,
   sandboxOf,
@@ -161,10 +160,10 @@ describe('the srcdoc against injection (DC-7)', () => {
       { autoResize: false, theme: { '--x': '1' } },
     ];
     for (const options of variants) {
-      const { sandbox } = begin(options);
-      expect(sandbox!.frame.getAttribute('sandbox')).toBe('allow-scripts');
+      const { sandbox, handle } = await ready(options);
+      expect(sandbox.frame.getAttribute('sandbox')).toBe('allow-scripts');
       const csp = /Content-Security-Policy" content="([^"]*)"/.exec(
-        sandbox!.frame.srcdoc
+        sandbox.frame.srcdoc
       );
       if (options.allowNetwork) {
         expect(csp).toBeNull();
@@ -172,6 +171,8 @@ describe('the srcdoc against injection (DC-7)', () => {
         expect(csp![1]).toMatch(/^default-src 'none'; script-src /);
         expect(csp![1]).not.toMatch(/connect-src|img-src|frame-src|\*/);
       }
+      handle.destroy();
+      expect(listening()).toBe(0);
     }
   });
 
