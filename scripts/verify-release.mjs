@@ -76,7 +76,7 @@ const vite = await readJson(resolve(repo, 'node_modules/vite/package.json'));
 const nodeTypes = await readJson(
   resolve(repo, 'node_modules/@types/node/package.json')
 );
-const paths = [
+const basePaths = [
   'lithent',
   'lithent/jsx-runtime',
   'lithent/jsx-dev-runtime',
@@ -91,9 +91,9 @@ const paths = [
   'lithent/live',
   'lithent/live/runtime',
   'lithent/live/runtime/fp',
-  'lithent-concurrent',
-  'lithent-concurrent/helper',
 ];
+const concurrentPaths = ['lithent-concurrent', 'lithent-concurrent/helper'];
+const paths = [...basePaths, ...concurrentPaths];
 await mkdir(consumer);
 await writeFile(
   join(consumer, 'package.json'),
@@ -362,7 +362,7 @@ console.log(
 const typeScopes = [
   {
     name: 'base',
-    paths: paths.slice(0, 13),
+    paths: basePaths,
     names: [
       'core',
       'jsx',
@@ -377,17 +377,20 @@ const typeScopes = [
       'agent',
       'live',
       'liveRuntime',
+      'fpRuntime',
     ],
     state: 'state',
   },
   {
     name: 'concurrent',
-    paths: paths.slice(13),
+    paths: concurrentPaths,
     names: ['core', 'helper'],
     state: 'deferred',
   },
 ];
 for (const scope of typeScopes) {
+  if (scope.paths.length !== scope.names.length)
+    throw new Error('Missing type fixture name for ' + scope.name);
   const imports = scope.paths
     .map((path, i) => `import * as ${scope.names[i]} from '${path}';`)
     .join('\n');
