@@ -76,7 +76,7 @@ const vite = await readJson(resolve(repo, 'node_modules/vite/package.json'));
 const nodeTypes = await readJson(
   resolve(repo, 'node_modules/@types/node/package.json')
 );
-const paths = [
+const basePaths = [
   'lithent',
   'lithent/jsx-runtime',
   'lithent/jsx-dev-runtime',
@@ -90,9 +90,10 @@ const paths = [
   'lithent/agent',
   'lithent/live',
   'lithent/live/runtime',
-  'lithent-concurrent',
-  'lithent-concurrent/helper',
+  'lithent/live/runtime/fp',
 ];
+const concurrentPaths = ['lithent-concurrent', 'lithent-concurrent/helper'];
+const paths = [...basePaths, ...concurrentPaths];
 await mkdir(consumer);
 await writeFile(
   join(consumer, 'package.json'),
@@ -157,7 +158,10 @@ assert.deepEqual(Object.keys(live).sort(), ['defineLiveElement', 'mountLive']);
 assert.equal(live.defineLiveElement('no-dom-live'), undefined);
 const { sandboxRuntimeCode } = await import('lithent/live/runtime');
 assert(typeof sandboxRuntimeCode == 'string' && sandboxRuntimeCode.includes('lithentLiveRuntime'));
-console.log('PASS isolated installed consumer: all 15 public import paths and distinct cores');
+const { sandboxFpRuntimeCode } = await import('lithent/live/runtime/fp');
+assert(sandboxFpRuntimeCode.includes('withGuard'));
+assert(!sandboxRuntimeCode.includes('withGuard'));
+console.log('PASS isolated installed consumer: all 16 public import paths and distinct cores');
 `
 );
 execFileSync(process.execPath, ['imports.mjs'], {
@@ -219,8 +223,9 @@ const paths = ${JSON.stringify(paths)};
   assert.equal(typeof agent.connectWebMCP(bridge), 'function');
   const live = require('lithent/live');
   assert.equal(live.defineLiveElement('no-dom-live'), undefined);
+  assert.equal(require('lithent/live/runtime/fp').sandboxFpRuntimeCode, (await import('lithent/live/runtime/fp')).sandboxFpRuntimeCode);
   assert.equal(require('lithent/live/runtime').sandboxRuntimeCode, (await import('lithent/live/runtime')).sandboxRuntimeCode);
-  console.log('PASS isolated CommonJS consumer: all 15 require paths, export parity, main and JSX/helper/SSR integration');
+  console.log('PASS isolated CommonJS consumer: all 16 require paths, export parity, main and JSX/helper/SSR integration');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `
 );
@@ -247,6 +252,7 @@ import type { RegisterAgentToolOptions, ToolCallResult } from 'lithent/agent';
 import { mountLive, defineLiveElement } from 'lithent/live';
 import type { LiveError, LiveHandle } from 'lithent/live';
 import { sandboxRuntimeCode } from 'lithent/live/runtime';
+import { sandboxFpRuntimeCode } from 'lithent/live/runtime/fp';
 import type { State, Computed } from 'lithent-concurrent/helper';
 const List = mount(renew => {
   const value: State<string> = deferred('initial', renew);
@@ -314,7 +320,7 @@ const startWidget = (container: HTMLElement): Promise<LiveHandle> =>
   mountLive({
     code: 'return lmount(() => () => fTags.p({}, "hi"))',
     container,
-    runtimeCode: sandboxRuntimeCode,
+    runtimeCode: container.dataset.fp ? sandboxFpRuntimeCode : sandboxRuntimeCode,
     theme: { '--brand': '#0064ff' },
     onError: (error: LiveError) => error.hint,
   });
@@ -356,7 +362,7 @@ console.log(
 const typeScopes = [
   {
     name: 'base',
-    paths: paths.slice(0, 13),
+    paths: basePaths,
     names: [
       'core',
       'jsx',
@@ -371,17 +377,20 @@ const typeScopes = [
       'agent',
       'live',
       'liveRuntime',
+      'fpRuntime',
     ],
     state: 'state',
   },
   {
     name: 'concurrent',
-    paths: paths.slice(13),
+    paths: concurrentPaths,
     names: ['core', 'helper'],
     state: 'deferred',
   },
 ];
 for (const scope of typeScopes) {
+  if (scope.paths.length !== scope.names.length)
+    throw new Error('Missing type fixture name for ' + scope.name);
   const imports = scope.paths
     .map((path, i) => `import * as ${scope.names[i]} from '${path}';`)
     .join('\n');

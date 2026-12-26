@@ -11,7 +11,7 @@
   "scripts": {
     "test": "vitest run --reporter verbose",
     "test:dev": "vitest",
-    "build": "vite build && vite build -c vite.runtime.config.js && node scripts/build-runtime-module.mjs"
+    "build": "vite build && vite build -c vite.runtime.config.js && vite build -c vite.runtime.config.js --mode pipeline && node scripts/build-runtime-module.mjs"
   },
   "author": "",
   "repository": {
@@ -26,6 +26,10 @@
     "sandbox",
     "agent"
   ],
+  "devDependencies": {
+    "@lithent/fp": "workspace:*",
+    "fp-pack": "^0.25.0"
+  },
   "peerDependencies": {
     "lithent": "workspace:*"
   }

@@ -36,12 +36,15 @@
     "test:dev": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
+  "dependencies": {
+    "state-ref": "^3.6.0"
+  },
   "peerDependencies": {
-    "fp-pack": "^0.22.0",
+    "fp-pack": "^0.25.0",
     "lithent": "^1.30.0"
   },
   "devDependencies": {
-    "fp-pack": "^0.23.0",
+    "fp-pack": "^0.25.0",
     "lithent": "workspace:*",
     "vite": "^8.3.6"
   },

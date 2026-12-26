@@ -112,3 +112,19 @@ and only updates a widget that has already set up its state.
   (JSON-safe is best).
 - `mode: 'direct'` shares the page's JavaScript context: never use it for
   untrusted model output.
+
+### Pipeline widgets
+
+Import `sandboxFpRuntimeCode` from `lithent/live/runtime/fp` and pass it as
+`runtimeCode` to opt into pipeline widgets. The sandbox provides `pipe`,
+`component`, `withState`, `withDerived`, `withActions`, `withEffect`,
+`withGuard`, `defineAction` and `render` alongside the existing symbols.
+The default sandbox and direct mode keep their existing symbol tables.
+
+```js
+const code = `return component(init => pipe(
+  init,
+  withState('count', 0, { agent: 'count' }),
+  render(c => h('button', { onClick: () => c.count.v++ }, String(c.count.v)))
+));`;
+```

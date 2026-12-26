@@ -56,7 +56,7 @@ export default defineConfig({
         `${entryName}.${format === 'cjs' ? 'cjs' : 'mjs'}`,
     },
     rolldownOptions: {
-      external: [/^lithent(\/.*)?$/, /^fp-pack(\/.*)?$/],
+      external: [/^state-ref(\/.*)?$/, /^lithent(\/.*)?$/, /^fp-pack(\/.*)?$/],
       output: {
         exports: 'named',
       },
