@@ -587,6 +587,18 @@ importers:
         specifier: workspace:*
         version: link:..
 
+  packages/fp:
+    devDependencies:
+      fp-pack:
+        specifier: ^0.23.0
+        version: 0.23.0
+      lithent:
+        specifier: workspace:*
+        version: link:../..
+      vite:
+        specifier: ^8.3.6
+        version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
+
   packages/hmrParser:
     dependencies:
       '@babel/parser':
@@ -2798,6 +2810,9 @@ packages:
   forwarded@0.2.0:
     resolution: {integrity: sha512-buRG0fpBtRHSTCOASe6hD258tEubFoRLb4ZNA6NxMVHNw2gOcwHo9wyablzMzOA5z9xA9L1KNjk/Nt6MT9aYow==}
     engines: {node: '>= 0.6'}
+
+  fp-pack@0.23.0:
+    resolution: {integrity: sha512-ATF5vSWQ5i4quZ5BFkZkQxCTKYJHSZeyrg1LPXL6DlhQ1/BO1DdBdV/oTypR1uVXzG+m17+xRxl7wsZCcz9JbQ==}
 
   fraction.js@4.3.7:
     resolution: {integrity: sha512-ZsDfxO51wGAXREY55a7la9LScWpwv9RxIrYABrlvOFBlH/ShPnrtsXeuUIfXKKOVicNxQ+o8JTbJvjS4M89yew==}
@@ -6680,6 +6695,8 @@ snapshots:
       mime-types: 2.1.35
 
   forwarded@0.2.0: {}
+
+  fp-pack@0.23.0: {}
 
   fraction.js@4.3.7: {}
 

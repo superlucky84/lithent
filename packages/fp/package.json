@@ -1,0 +1,69 @@
+{
+  "type": "module",
+  "name": "@lithent/fp",
+  "version": "0.1.0",
+  "description": "Pipeline-first component authoring primitives for Lithent powered by fp-pack.",
+  "sideEffects": false,
+  "main": "./dist/lithentFp.cjs",
+  "module": "./dist/lithentFp.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/lithentFp.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/lithentFp.cjs"
+      }
+    },
+    "./behaviors": {
+      "import": {
+        "types": "./dist/behaviors.d.ts",
+        "default": "./dist/behaviors.mjs"
+      },
+      "require": {
+        "types": "./dist/behaviors.d.cts",
+        "default": "./dist/behaviors.cjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "vite build",
+    "watch": "vite build --watch",
+    "test": "vitest run --reporter verbose",
+    "test:dev": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "fp-pack": "^0.22.0",
+    "lithent": "^1.30.0"
+  },
+  "devDependencies": {
+    "fp-pack": "^0.23.0",
+    "lithent": "workspace:*",
+    "vite": "^8.3.6"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/tests"
+  ],
+  "keywords": [
+    "lithent",
+    "fp-pack",
+    "pipeline",
+    "functional",
+    "components"
+  ],
+  "author": "superlucky84",
+  "license": "MIT",
+  "homepage": "https://superlucky84.github.io/lithent",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/superlucky84/lithent.git",
+    "directory": "packages/fp"
+  },
+  "packageManager": "pnpm@12.15.0"
+}
