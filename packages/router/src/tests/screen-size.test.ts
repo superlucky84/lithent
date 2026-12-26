@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { brotliCompressSync } from 'node:zlib';
 import { build, createBuilder, createLogger } from 'vite';
 import type { InlineConfig, Manifest, Plugin } from 'vite';
@@ -121,7 +122,8 @@ const buildApp = async (
   };
   const error = await build(inline).then(
     () => null,
-    ({ message }: Error) => message
+    // Vite colors the whole message on a CI server.
+    ({ message }: Error) => stripVTControlCharacters(message)
   );
   const dist = join(root, 'dist');
   const read = (file: string) => readFileSync(join(dist, file));
