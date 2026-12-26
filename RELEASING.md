@@ -1,5 +1,18 @@
 # 릴리스 절차
 
+## @lithent/router 0.11.0 / lithent 1.31.2 릴리스
+
+화면마다 받는 JS와 CSS의 크기에 한도를 두는 `screenSize()`(#188)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-6, DC-9, DC-10에 있다.
+
+- **`@lithent/router` 0.10.0 → 0.11.0**: `./vite`에 `screenSize()`가 생겨 minor를 올린다. 브라우저로 가는 파일은 0.10.0과 같다. `peerDependencies`도 그대로다.
+- **`lithent` 1.31.1 → 1.31.2**: 번들 스킬만 바뀌었다.
+- **순서**: 두 패키지는 서로의 새 버전이 없어도 동작한다. 어느 것이 먼저 나가도 된다.
+- **템플릿**: `^0.10.0`은 0.11.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `^0.11.0`으로 올린다.
+
+**발행 기록 (2026-12-26)**: PR [#224](https://github.com/superlucky84/lithent/pull/224)를 merge commit `f298e5f`로 병합하고 push Validate run [51876537323](https://github.com/superlucky84/lithent/actions/runs/51876537323)과 Deploy docs run [51876537397](https://github.com/superlucky84/lithent/actions/runs/51876537397) 통과 뒤, `main`에서 수동 실행한 Validate run [51878221861](https://github.com/superlucky84/lithent/actions/runs/51878221861)이 첫 시도에 두 패키지를 발행했다.
+
+- **발행 확인**: npm `latest`는 `lithent` 1.31.2, `@lithent/router` 0.11.0이고 둘 다 SLSA v1 provenance가 있다. 태그 둘은 `f298e5f`를 가리킨다. 저장소 밖의 앱 네 개에 npm 패키지를 설치해, 빌드가 말한 화면 크기가 Chromium이 받은 크기와 같고 한도를 넘으면 빌드가 멈추는 것을 확인했다(M-8). 범위를 올린 템플릿 넷도 새로 설치해 빌드했다(`scripts/check-templates-fresh.mjs`).
+
 ## @lithent/router 0.10.0 / @lithent/lithent-vite 0.7.0 / lithent 1.31.1 릴리스
 
 주소에서 파일을, 파일에서 화면을 찾는 `lithent-router routes` 명령과 MCP 도구(#188)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-4와 DC-5에 있다.

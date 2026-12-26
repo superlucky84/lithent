@@ -14,7 +14,7 @@
   "license": "MIT",
   "dependencies": {
     "@axtape/core": "^0.5.0",
-    "@lithent/router": "^0.10.0",
+    "@lithent/router": "^0.11.0",
     "lithent": "^1.30.1"
   },
   "devDependencies": {

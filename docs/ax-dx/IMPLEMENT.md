@@ -518,7 +518,7 @@ Files:
 - **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
 - **셋째 PR**(Phase 10–15)은 [#222](https://github.com/superlucky84/lithent/pull/222)로 병합하고 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0으로 발행했다. 발행한 패키지는 M-6으로 확인했다.
 - 템플릿은 [#223](https://github.com/superlucky84/lithent/pull/223)으로 새 버전에 올렸다.
-- **넷째 PR**(화면 크기 한도, RQ-5, Phase 16–20)은 구현과 확인(M-7), 리뷰와 지적 수정을 마쳤다. `lithent` 1.31.2와 `@lithent/router` 0.11.0으로 버전을 올려 두었다. 아직 PR이 없다.
-- **다음 순서**: 사용자가 정하면 PR. 발행하면 #188의 요구사항이 모두 끝난다.
+- **넷째 PR**(화면 크기 한도, RQ-5, Phase 16–20)은 [#224](https://github.com/superlucky84/lithent/pull/224)로 병합하고 `lithent` 1.31.2와 `@lithent/router` 0.11.0으로 발행했다. 발행한 패키지는 M-8로 확인했다.
+- **다음 순서**: 템플릿의 `@lithent/router`를 `^0.11.0`으로 올리는 PR을 병합한다. #188의 요구사항은 모두 끝났다. 이슈는 사용자가 정하면 닫는다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

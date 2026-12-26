@@ -10,7 +10,7 @@
     "type-check": "lithent-router typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@lithent/router": "^0.10.0",
+    "@lithent/router": "^0.11.0",
     "cross-env": "^7.0.3",
     "express": "^4.21.1",
     "lithent": "^1.30.0"
