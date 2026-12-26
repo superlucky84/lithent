@@ -562,10 +562,14 @@ If it needs it all, raise `max`, or give one screen a limit of its own: screens:
 - It works with `routes.ts` and with route objects that the app gives to
   `createBrowserRouter()` itself; for these leave out `lithentRouter()`. Routes
   that cannot be read from the code stop the build with their file and line.
-- Not counted: code that an open screen loads with `import()`, a stylesheet that
-  `links` loads by its URL, images, fonts, files in `public`, and what
-  `@vitejs/plugin-legacy` adds for old browsers. A route without a component,
-  such as a download, is no screen.
+- Not counted: code that an open screen loads with `import()`, web workers, a
+  stylesheet that `links` loads by its URL, images, fonts, files in `public`, and
+  what `@vitejs/plugin-legacy` adds for old browsers. A route without a
+  component, such as a download, is no screen.
+- An import that the build leaves out (`external`, or a URL of another site) has
+  no size here. The build names it under the sizes.
+- Give it only to the build of the app. A build that shares the config but starts
+  no router, such as one of Storybook, stops, as it has no screen to measure.
 
 ## Search schema, loader cache & intent preload
 

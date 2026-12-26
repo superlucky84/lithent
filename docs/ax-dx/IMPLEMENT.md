@@ -1,6 +1,6 @@
 # 실수를 바로 알려 주는 개발 도구 (#188) — 구현
 
-요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나누고(DC-1), 크기 한도를 넷째 PR로 더했다(DC-6). Phase 1–4가 첫 PR, Phase 5–9가 둘째 PR, Phase 10–15가 셋째 PR, Phase 16–19가 넷째 PR이다.
+요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계는 [DESIGN.md](./DESIGN.md)에 있다. PR 셋으로 나누고(DC-1), 크기 한도를 넷째 PR로 더했다(DC-6). Phase 1–4가 첫 PR, Phase 5–9가 둘째 PR, Phase 10–15가 셋째 PR, Phase 16–20이 넷째 PR이다.
 
 ## Phase 1 — 빌드 경고 정리: done
 
@@ -485,12 +485,40 @@ Files:
 - `packages/router/src/screen-size.ts` (modified)
 - `packages/router/src/tests/screen-size.test.ts` (modified)
 
+## Phase 20 — 넷째 PR의 리뷰 지적 수정: 완료
+
+Refs: RQ-5, RQ-8, DC-6, DC-10, M-7
+
+- [x] HTML 여러 개가 같은 시작 파일을 쓰면 정상인 앱의 빌드가 멈추거나, 무거운 페이지를 빠뜨리고 한도를 통과시켰다. Vite가 HTML을 쓰기 전의 시작 파일을 적어 두고 거기서 시작한다.
+- [x] `external`이나 다른 사이트의 주소로 뺀 라이브러리를 말없이 빠뜨렸다. 크기 아래에 이름을 적는다.
+- [x] 웹 워커를 세지 않는다고 문서에 적었다.
+- [x] HTML에서 시작하는 테스트를 더했다. 전에는 모두 스크립트에서 바로 시작했다.
+- [x] 한도를 넘은 화면은 무거운 것부터 10개만 적는다. 화면 700개인 앱에서 714줄이 나왔다.
+- [x] `cssCodeSplit: false`인 앱이 주소로만 쓰는 `style.css?url`을 더했다.
+- [x] 라우터가 없는 빌드(Storybook)와 옛 브라우저용 파일을 문서에 적었다.
+- 기본 테스트: 지적마다 그 모양의 앱. 고치기 전 코드에서는 새 테스트가 실패하고, 새 조건을 하나씩 바꾸면 테스트가 알아챈다.
+- 끝나는 조건: 위의 테스트, 전체 테스트, 저장소 밖의 앱(M-7) 통과.
+
+고치면서 더 찾은 것:
+
+- 두 화면이 함께 쓰는 스타일의 출처(`from …`)에 엉뚱한 파일을 적었다. Vite가 그 스타일을 다른 파일에 옮겨 적은 뒤에 봤기 때문이다.
+
+Files:
+
+- `docs/ax-dx/DESIGN.md` (modified)
+- `docs/ax-dx/IMPLEMENT.md` (modified)
+- `docs/ax-dx/MANUAL_TEST_CHECKLIST.md` (modified)
+- `lithentDocs/src/pages/RouterFiles.tsx` (modified)
+- `packages/router/README.md` (modified)
+- `packages/router/src/screen-size.ts` (modified)
+- `packages/router/src/tests/screen-size.test.ts` (modified)
+
 ## Current Handoff
 
 - **완료**: 첫 PR(Phase 1–4)은 [#217](https://github.com/superlucky84/lithent/pull/217)로 병합하고 `@lithent/router` 0.8.0과 `@lithent/lithent-vite` 0.6.2로 발행했다. 둘째 PR(Phase 5–9)은 [#219](https://github.com/superlucky84/lithent/pull/219)로 병합하고 `@lithent/router` 0.9.0과 `lithent` 1.31.0으로 발행했다. 발행한 패키지는 M-4로 확인했다. 템플릿도 [#220](https://github.com/superlucky84/lithent/pull/220)에서 `^0.9.0`으로 올렸다.
 - **셋째 PR**(Phase 10–15)은 [#222](https://github.com/superlucky84/lithent/pull/222)로 병합하고 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0으로 발행했다. 발행한 패키지는 M-6으로 확인했다.
 - 템플릿은 [#223](https://github.com/superlucky84/lithent/pull/223)으로 새 버전에 올렸다.
-- **넷째 PR**(화면 크기 한도, RQ-5, Phase 16–19)은 구현과 확인(M-7)을 마쳤다. `lithent` 1.31.2와 `@lithent/router` 0.11.0으로 버전을 올려 두었다. 아직 리뷰하지 않았고 PR도 없다.
-- **다음 순서**: 사용자가 정하는 대로 리뷰와 PR. 발행하면 #188의 요구사항이 모두 끝난다.
+- **넷째 PR**(화면 크기 한도, RQ-5, Phase 16–20)은 구현과 확인(M-7), 리뷰와 지적 수정을 마쳤다. `lithent` 1.31.2와 `@lithent/router` 0.11.0으로 버전을 올려 두었다. 아직 PR이 없다.
+- **다음 순서**: 사용자가 정하면 PR. 발행하면 #188의 요구사항이 모두 끝난다.
 - **막힌 것**: 없음.
 - **브랜치**: `claude/inspiring-mayer-aalttk`.

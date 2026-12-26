@@ -148,6 +148,19 @@ const buildApp = async (
   };
   const sizeOf = (...modules: string[]) =>
     Math.ceil(bytesOf(...modules) / 10) / 100;
+  /** The size of a screen of one chunk, by the files that an HTML names. */
+  const sizeFrom = (html: string, page: string) => {
+    const manifest: Manifest = JSON.parse(`${read('.vite/manifest.json')}`);
+    const { file, css = [], imports = [] } = manifest[page];
+    const found = new Set([
+      ...[...`${read(html)}`.matchAll(/(?:src|href)="\/([^"]+)"/g)].map(
+        ([, name]) => name
+      ),
+      ...[file, ...css, ...imports.map(key => manifest[key].file)],
+    ]);
+    const bytes = [...found].map(name => brotliCompressSync(read(name)).length);
+    return Math.ceil(bytes.reduce((a, b) => a + b, 0) / 10) / 100;
+  };
   return {
     root,
     dist,
@@ -156,6 +169,7 @@ const buildApp = async (
     sizes,
     bytesOf,
     sizeOf,
+    sizeFrom,
     warnings,
     inline,
   };
@@ -472,6 +486,154 @@ describe('what screenSize() measures', () => {
     expect(sizes).toEqual({ '/': sizeOf('src/heavy.ts', 'src/pages/home.ts') });
   });
 
+  const main = '<script type="module" src="/src/main.ts"></script>\n';
+  const stats = '<script type="module" src="/src/stats.ts"></script>\n';
+  const link = '<link rel="stylesheet" href="/src/site.css">';
+  const site = {
+    ...objects.files,
+    'src/stats.ts': `globalThis.stats = '${noise(9000, 31)}';`,
+    'src/small.ts': `globalThis.small = '${noise(500, 32)}';`,
+    'src/site.css': `.site { content: '${noise(3000, 33)}' }`,
+  };
+  it.each<[string, Files, InlineConfig['build']]>([
+    ['one page', { 'index.html': main }, {}],
+    ['a stylesheet of the page', { 'index.html': `${link}${main}` }, {}],
+    ['two pages with one start', { 'index.html': main, 'b.html': main }, {}],
+    [
+      // Vite takes away the entries of the first and the last.
+      'the page with the most, of three',
+      {
+        'index.html': `${stats}${main}`,
+        'b.html': `${main}<script type="module" src="/src/small.ts"></script>`,
+        'c.html': stats,
+      },
+      {},
+    ],
+    [
+      'two pages with one stylesheet',
+      { 'index.html': `${link}${main}`, 'b.html': `${link}${main}` },
+      {},
+    ],
+    [
+      'a stylesheet that a page without the router has too',
+      { 'index.html': `${link}${main}`, 'b.html': main, 'c.html': link },
+      {},
+    ],
+    [
+      'an entry of only imports',
+      { 'index.html': main },
+      {
+        modulePreload: { polyfill: false },
+        rolldownOptions: {
+          output: { codeSplitting: { groups: [{ name: 'm', test: /main/ }] } },
+        },
+      },
+    ],
+  ])('starts from the HTML as the browser does: %s', async (_, pages, more) => {
+    const input = Object.keys(pages);
+    const build = {
+      ...more,
+      rolldownOptions: { ...more?.rolldownOptions, input },
+    };
+    const files = { ...site, ...pages };
+    const result = await buildApp({ files }, {}, { build });
+    const { error, report, sizes, sizeFrom } = result;
+    expect(error).toBe(null);
+    expect(report).not.toContain('Not counted');
+    expect(sizes).toEqual({
+      '/': sizeFrom('index.html', 'src/pages/home.ts'),
+      '/tasks': sizeFrom('index.html', 'src/pages/tasks.ts'),
+      '/tasks/:id': sizeFrom('index.html', 'src/pages/task.ts'),
+    });
+    const failed = await buildApp({ files }, { max: '1 kB' }, { build });
+    const ways = partsIn(failed.error, '/tasks/:id').map(([, way]) => way);
+    expect(ways).toContainEqual(
+      expect.stringMatching(/^(index|b)\.html → src\/main\.ts → /)
+    );
+    if (pages['index.html'].includes(link)) {
+      expect(ways).toContainEqual(expect.stringContaining('from src/site.css'));
+    }
+  });
+
+  it('says what a screen loads that this build does not have', async () => {
+    const files = {
+      ...objects.files,
+      'src/start.ts':
+        "import 'https://cdn.example/start.js'; import('./main');",
+      'src/pages/task.ts': page('task', "import 'cdn-kit';"),
+      // Loaded by an open screen.
+      'src/pages/home.ts': page('home', "import('later-kit');"),
+    };
+    const rolldownOptions = {
+      input: 'src/start.ts',
+      external: ['cdn-kit', 'later-kit'],
+    };
+    const line =
+      'Not counted, as this build does not have it: https://cdn.example/start.js, cdn-kit.';
+    const lines = async (options: ScreenSizeOptions) => {
+      const { report, error, warnings } = await buildApp({ files }, options, {
+        build: { rolldownOptions },
+      });
+      expect(warnings).toEqual([]);
+      return (error ? messageOf(error) : report!).trim().split('\n');
+    };
+    expect((await lines({})).at(-2)).toBe(line);
+    expect((await lines({ max: '90 kB' })).at(-1)).toBe(line);
+    expect((await lines({ max: '1 kB' }))[4]).toBe(line);
+  });
+
+  it('does not count a stylesheet that is only loaded by its URL', async () => {
+    const url = "import url from '../style.css?url'; globalThis.url = url;";
+    const style = `.style { content: '${noise(3000, 34)}' }`;
+    const pageOf = async (files: Files) => {
+      const { sizes, sizeOf, dist } = await buildApp(
+        {
+          files: {
+            ...ROUTER,
+            'src/main.ts': ONE,
+            'src/pages/task.ts': page('task', url),
+            'src/style.css': style,
+            ...files,
+          },
+        },
+        {},
+        {
+          build: {
+            cssCodeSplit: false,
+            rolldownOptions: { input: 'src/main.ts' },
+          },
+        }
+      );
+      const css = readdirSync(join(dist, 'assets'))
+        .filter(name => name.endsWith('.css'))
+        .map(name =>
+          brotliCompressSync(readFileSync(join(dist, 'assets', name)))
+        )
+        .map(({ length }) => length / 1000);
+      return [css, sizes['/'] - sizeOf('src/pages/task.ts')] as const;
+    };
+    const [one, none] = await pageOf({});
+    expect(one).toHaveLength(1);
+    expect(none).toBe(0);
+    // The same file, which the page now also loads by itself.
+    const [same, added] = await pageOf({
+      'src/pages/task.ts': page(
+        'task',
+        `${url} import '../style.css'; import small from './small.css?url'; globalThis.small = small;`
+      ),
+      'src/pages/small.css': `.small { content: '${noise(6000, 38)}' }`,
+    });
+    expect(same).toHaveLength(2);
+    expect(added).toBeCloseTo(Math.min(...same), 1);
+    // The styles of the app, next to the file of the same name.
+    const [both, other] = await pageOf({
+      'src/pages/task.ts': page('task', `${url} import './task.css';`),
+      'src/pages/task.css': `.task { content: '${noise(6000, 35)}' }`,
+    });
+    expect(both).toHaveLength(2);
+    expect(other).toBeCloseTo(Math.max(...both), 1);
+  });
+
   it('is not misled by the text of a page', async () => {
     const { sizes, sizeOf, error } = await buildApp({
       files: {
@@ -502,11 +664,12 @@ describe('what screenSize() measures', () => {
         }
       },
     };
-    const { sizes, dist, error } = await buildApp({
+    const { sizes, dist, error, report } = await buildApp({
       files: objects.files,
       plugins: () => [inline],
     });
     expect(error).toBe(null);
+    expect(report).not.toContain('Not counted');
     const files = readdirSync(join(dist, 'assets'));
     const written = files
       .filter(name => /^(main|home)-/.test(name))
@@ -704,10 +867,10 @@ describe('the limits of screenSize()', () => {
   });
 
   it('forgets the build before', async () => {
-    const plugin = screenSize({ max: '4 kB' });
+    const plugins = screenSize({ max: '4 kB' });
     const first = await buildApp({
       files: objects.files,
-      plugins: () => [plugin],
+      plugins: () => plugins,
     });
     const again = async (code: string) => {
       const logs: string[] = [];
@@ -718,7 +881,7 @@ describe('the limits of screenSize()', () => {
           ...createLogger('silent'),
           info: text => void logs.push(text),
         },
-        plugins: [plugin],
+        plugins,
       }).then(
         () => false,
         () => true
@@ -834,6 +997,7 @@ describe('the limits of screenSize()', () => {
       { max: 1000 }
     );
     expect(messageOf(error)).toMatch(/^5 of 5 screens over the limit/);
+    expect(error).not.toContain('more');
     expect(error!.match(/The largest parts of/g)).toHaveLength(3);
     // A page is its own cause: there is no way to tell.
     const [, first] = /parts of (\S+),/.exec(error!)!;
@@ -1010,6 +1174,60 @@ describe('the limits of screenSize()', () => {
     expect(sizes).toEqual([
       ['chart-kit', 3],
       ['src/unused.ts', 1],
+    ]);
+  });
+
+  it('lists the heaviest screens of many', async () => {
+    const over = async (count: number) => {
+      const { error } = await buildApp(
+        {
+          files: {
+            ...PAGES,
+            'src/main.ts': `import { createBrowserRouter } from '@lithent/router';
+              createBrowserRouter([${Array.from(
+                { length: count },
+                (_, i) =>
+                  `{ path: 'a${i}', lazy: () => import('./pages/${i ? 'home' : 'task'}') }`
+              ).join()}]);`,
+          },
+        },
+        { max: 1 }
+      );
+      const [first, ...lines] = messageOf(error).split('\n');
+      expect(first).toContain(`${count} of ${count} screens over the limit`);
+      expect(lines[0]).toMatch(/ \/a0$/);
+      return lines.slice(0, lines.indexOf(''));
+    };
+    expect(await over(10)).toHaveLength(10);
+    const lines = await over(13);
+    expect(lines).toHaveLength(11);
+    expect(lines.at(-1)).toBe('  and 3 more');
+  });
+
+  it('names the file of a stylesheet that two screens share', async () => {
+    const { error } = await buildApp(
+      {
+        files: {
+          ...objects.files,
+          'src/pages/shared.css': `.shared { content: '${noise(4000, 36)}' }`,
+          'src/pages/task.css': `.task { content: '${noise(3000, 37)}' }`,
+          'src/pages/text.css': '.text { color: red }',
+          'src/pages/tasks.ts': page('tasks', "import './shared.css';"),
+          'src/pages/task.ts': page(
+            'task',
+            "import './shared.css'; import './task.css'; import text from './text.css?inline'; import raw from './text.css?raw'; globalThis.text = text + raw;"
+          ),
+        },
+      },
+      { max: 1000 }
+    );
+    expect(partsIn(error, '/tasks/:id')).toContainEqual([
+      expect.stringMatching(/^assets\/shared-.+\.css$/),
+      'from src/pages/shared.css',
+    ]);
+    expect(partsIn(error, '/tasks/:id')).toContainEqual([
+      expect.stringMatching(/^assets\/task-.+\.css$/),
+      'from src/pages/task.css',
     ]);
   });
 

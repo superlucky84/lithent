@@ -36,6 +36,18 @@ type Chunk = Rolldown.OutputChunk & {
   viteMetadata?: { importedCss: Set<string> };
 };
 type Context = Rolldown.PluginContext;
+/**
+ * A chunk before Vite writes the HTML. Vite then takes away an entry of only
+ * imports, as the HTML names these itself, and a chunk of only styles.
+ */
+type FirstChunk = Pick<
+  Chunk,
+  'fileName' | 'isEntry' | 'facadeModuleId' | 'imports'
+> & {
+  css: string[];
+  /** The stylesheets of the app that are in `css`. */
+  styles: string[];
+};
 
 type Screen = {
   address: string;
@@ -43,7 +55,7 @@ type Screen = {
   name: string;
   limit: number;
   bytes: number;
-  /** The files that the browser loads. */
+  /** The files that the browser loads, also those of no build: externals. */
   files: Set<string>;
   /** The modules it starts from: the page first, the start of the app last. */
   roots: string[];
@@ -94,6 +106,10 @@ const stop = (context: Context, message: string): never =>
 /** The file of a module, without what a plugin adds to its name. */
 const cleanId = (id: string) => id.replace(/[?#].*$/, '');
 
+/** A stylesheet that the page loads by itself, not as text or by its URL. */
+const isStyle = (id: string) =>
+  isCSSRequest(id) && !/[?&](?:url|inline|raw|transform-only)\b/.test(id);
+
 /** A download or an API: it answers without drawing a screen. */
 const isResource = ({ parts, fromPackage }: Route) => {
   const provided = parts.map(({ provides }) => provides);
@@ -140,31 +156,52 @@ const screensOf = (routes: Route[]) => {
   return screens;
 };
 
+/** With `build.cssCodeSplit: false` every page has the one stylesheet. */
+const oneStylesheet = (bundle: Bundle, chunks: Chunk[]) => {
+  if (!chunks.some(({ moduleIds }) => moduleIds.some(isStyle))) return [];
+  const assets = Object.values(bundle).filter(
+    (output): output is Rolldown.OutputAsset => output.type === 'asset'
+  );
+  // Another one of this name is a file that the app loads by its URL. With the
+  // same text the two are one file.
+  const own = assets.filter(({ originalFileNames }) =>
+    originalFileNames.includes('style.css')
+  );
+  return (
+    own.length ? own : assets.filter(({ names }) => names.includes('style.css'))
+  ).map(({ fileName }) => fileName);
+};
+
 /** The files of a build, by what the browser loads together. */
-const filesOf = (bundle: Bundle, cssCodeSplit: boolean) => {
+const filesOf = (
+  bundle: Bundle,
+  firstChunks: FirstChunk[],
+  cssCodeSplit: boolean
+) => {
   const chunks = Object.values(bundle).filter(
     (output): output is Chunk => output.type === 'chunk'
   );
-  /** With `build.cssCodeSplit: false` every page has the one stylesheet. */
-  const everywhere = cssCodeSplit
-    ? []
-    : Object.values(bundle)
-        .filter(
-          output =>
-            output.type === 'asset' && output.names.includes('style.css')
-        )
-        .map(({ fileName }) => fileName);
+  const removed = new Map(
+    firstChunks
+      .filter(({ fileName }) => !bundle[fileName])
+      .map(chunk => [chunk.fileName, chunk])
+  );
+  const everywhere = cssCodeSplit ? [] : oneStylesheet(bundle, chunks);
 
   /** Adds a chunk with all that it loads with it: its static imports and CSS. */
   const collect = (fileName: string, files: Set<string>) => {
-    const chunk = bundle[fileName] as Chunk | undefined;
-    if (!chunk || files.has(fileName)) return files;
-    files.add(fileName);
-    // Another plugin may have put a stylesheet into the JavaScript.
-    chunk.viteMetadata?.importedCss.forEach(
-      css => bundle[css] && files.add(css)
-    );
-    chunk.imports.forEach(name => collect(name, files));
+    const queue = new Set([fileName]);
+    for (const name of queue) {
+      if (files.has(name)) continue;
+      const chunk = bundle[name] as Chunk | undefined;
+      const gone = removed.get(name);
+      if (!gone) files.add(name);
+      // Another plugin may have put a stylesheet into the JavaScript.
+      for (const css of chunk?.viteMetadata?.importedCss || gone?.css || []) {
+        if (bundle[css]) files.add(css);
+      }
+      for (const next of (chunk || gone)?.imports || []) queue.add(next);
+    }
     return files;
   };
 
@@ -173,7 +210,7 @@ const filesOf = (bundle: Bundle, cssCodeSplit: boolean) => {
    * that leads there, also through `import()`.
    */
   const waysTo = (fileName: string) =>
-    chunks
+    [...chunks, ...removed.values()]
       .filter(({ isEntry }) => isEntry)
       .flatMap(entry => {
         const seen = new Set<string>();
@@ -183,7 +220,7 @@ const filesOf = (bundle: Bundle, cssCodeSplit: boolean) => {
             return { files, start: entry.facadeModuleId };
           }
           for (const name of files) {
-            for (const next of (bundle[name] as Chunk).dynamicImports || []) {
+            for (const next of (bundle[name] as Chunk)?.dynamicImports || []) {
               if (seen.has(next)) continue;
               seen.add(next);
               queue.push(collect(next, new Set(files)));
@@ -198,7 +235,9 @@ const filesOf = (bundle: Bundle, cssCodeSplit: boolean) => {
     let size = sizes.get(fileName);
     if (!size) {
       const output = bundle[fileName];
-      size = brotli(output.type === 'chunk' ? output.code : output.source);
+      size = !output
+        ? Promise.resolve(0)
+        : brotli(output.type === 'chunk' ? output.code : output.source);
       sizes.set(fileName, size);
     }
     return size;
@@ -206,7 +245,13 @@ const filesOf = (bundle: Bundle, cssCodeSplit: boolean) => {
   const sizeOfAll = async (files: Iterable<string>) =>
     (await Promise.all([...files].map(sizeOf))).reduce((sum, n) => sum + n, 0);
 
-  return { chunks, collect, waysTo, sizeOf, sizeOfAll };
+  /** What screens load that this build does not have. */
+  const outside = (screens: Screen[]) =>
+    [...new Set(screens.flatMap(({ files }) => [...files]))].filter(
+      name => !bundle[name]
+    );
+
+  return { chunks, collect, waysTo, sizeOf, sizeOfAll, outside };
 };
 
 type Files = ReturnType<typeof filesOf>;
@@ -244,9 +289,10 @@ const createNames = (root: string) => {
   };
 };
 
-/** How many parts of a screen the error names, and how many screens. */
+/** How much the error names: parts of a screen, screens with parts, screens. */
 const PARTS = 5;
 const CAUSES = 3;
+const LISTED = 10;
 
 /** The code of one name in a screen: its size alone, and the way to it. */
 type Part = { name: string; bytes: number; way: string };
@@ -303,6 +349,7 @@ const splitCode = async (
 const createParts = (
   context: Context,
   { chunks, sizeOf }: Files,
+  firstChunks: FirstChunk[],
   /** The chunks before they are minified, by their first names. */
   rendered: Map<string, string>,
   isMinified: boolean,
@@ -364,9 +411,9 @@ const createParts = (
     const styles = [...files]
       .filter(name => !chunks.some(({ fileName }) => fileName === name))
       .map(async name => {
-        const from = loaded
-          .filter(({ viteMetadata }) => viteMetadata?.importedCss.has(name))
-          .flatMap(({ moduleIds }) => moduleIds.filter(isCSSRequest));
+        const from = firstChunks
+          .filter(({ css }) => css.includes(name))
+          .flatMap(({ styles }) => styles);
         const way = [...new Set(from.map(nameOf))].join(', ');
         return { name, bytes: await sizeOf(name), way: way && `from ${way}` };
       });
@@ -390,7 +437,7 @@ const createParts = (
 export const screenSize = ({
   max,
   screens = {},
-}: ScreenSizeOptions = {}): Plugin => {
+}: ScreenSizeOptions = {}): Plugin[] => {
   const limit = max === undefined ? Infinity : bytesOf(max, 'max');
   const limits = new Map(
     Object.entries(screens).map(([address, size]) => [
@@ -405,6 +452,7 @@ export const screenSize = ({
   let skipped = 0;
   /** The chunks before they are minified, by their first names. */
   const rendered = new Map<string, string>();
+  let firstChunks: FirstChunk[] = [];
 
   const measure = async (context: Context, files: Files) => {
     const { source, routers } = await readApp(config).catch(error =>
@@ -498,10 +546,35 @@ export const screenSize = ({
     };
   };
 
-  return {
-    name: NAME,
+  const build: Pick<Plugin, 'apply' | 'applyToEnvironment'> = {
     apply: 'build',
     applyToEnvironment: ({ config: { consumer } }) => consumer === 'client',
+  };
+  const start: Plugin = {
+    name: `${NAME}:start`,
+    ...build,
+    generateBundle: {
+      order: 'pre',
+      handler(_, bundle) {
+        firstChunks = Object.values(bundle).flatMap(output => {
+          if (output.type !== 'chunk') return [];
+          const { fileName, isEntry, facadeModuleId, imports } = output;
+          const { viteMetadata, moduleIds } = output as Chunk;
+          return {
+            fileName,
+            isEntry,
+            facadeModuleId,
+            imports,
+            css: [...(viteMetadata?.importedCss || [])],
+            styles: moduleIds.filter(isStyle),
+          };
+        });
+      },
+    },
+  };
+  const check: Plugin = {
+    name: NAME,
+    ...build,
     configResolved(resolved) {
       config = resolved;
     },
@@ -533,7 +606,7 @@ export const screenSize = ({
         const outputs = [rolldownOptions.output].flat().length;
         if (isLegacy?.(options) && ++skipped < outputs) return;
 
-        const files = filesOf(bundle, cssCodeSplit);
+        const files = filesOf(bundle, firstChunks, cssCodeSplit);
         const { screens, root } = await measure(this, files);
 
         const known = new Set(screens.map(({ address }) => address));
@@ -548,9 +621,23 @@ export const screenSize = ({
           );
         }
 
+        const outside = files.outside(screens);
+        const uncounted = outside.length
+          ? [
+              `Not counted, as this build does not have it: ${outside.join(', ')}.`,
+            ]
+          : [];
+
         const over = screens.filter(({ bytes, limit }) => bytes > limit);
         if (over.length) {
-          const partsOf = createParts(this, files, rendered, !!minify, root);
+          const partsOf = createParts(
+            this,
+            files,
+            firstChunks,
+            rendered,
+            !!minify,
+            root
+          );
           const shown = new Set<string>();
           const causes: string[] = [];
           for (const screen of over) {
@@ -575,12 +662,18 @@ export const screenSize = ({
             [
               `${over.length} of ${screens.length} ${screens.length === 1 ? 'screen' : 'screens'} over the limit. To open a screen the browser loads this much JavaScript and CSS (Brotli):`,
               ...table(
-                over.map(({ name, bytes, limit }) => [
-                  kB(bytes),
-                  `limit ${kB(limit)}`,
-                  name,
-                ])
+                over
+                  .slice(0, LISTED)
+                  .map(({ name, bytes, limit }) => [
+                    kB(bytes),
+                    `limit ${kB(limit)}`,
+                    name,
+                  ])
               ),
+              ...(over.length > LISTED
+                ? [`  and ${over.length - LISTED} more`]
+                : []),
+              ...uncounted,
               ...causes,
               '',
               'Fix: load what a screen does not need at once with import(), or use a smaller package.',
@@ -593,7 +686,10 @@ export const screenSize = ({
           const [closest] = [...screens].sort(
             (a, b) => b.bytes / b.limit - a.bytes / a.limit
           );
-          report = `Every screen is within its limit. The closest is ${closest.name}: ${kB(closest.bytes)} of ${kB(closest.limit)}.`;
+          report = [
+            `Every screen is within its limit. The closest is ${closest.name}: ${kB(closest.bytes)} of ${kB(closest.limit)}.`,
+            ...uncounted,
+          ].join('\n');
           return;
         }
         const shared = [...screens[0].files].filter(file =>
@@ -607,6 +703,7 @@ export const screenSize = ({
                 `${kB(await files.sizeOfAll(shared))} of it is the same for every screen.`,
               ]
             : []),
+          ...uncounted,
           'Give screenSize() a `max` to stop a build that goes over it.',
         ].join('\n');
       },
@@ -615,4 +712,5 @@ export const screenSize = ({
       if (report) config.logger.info(`\n[${NAME}] ${report}`);
     },
   };
+  return [start, check];
 };

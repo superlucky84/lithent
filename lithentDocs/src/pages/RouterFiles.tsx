@@ -124,7 +124,9 @@ const copy = {
       'To choose a limit, start with screenSize(): without max the build prints the size of every screen and does not stop.',
       "screens gives one screen its own limit: screens: { '/editor/:id': '120 kB' }. Write the address as lithent-router routes shows it. An address that is no screen is an error, so a limit does not stay behind when a route is renamed.",
       '1 kB is 1,000 bytes, as in the output of Vite. A number is taken as bytes.',
-      'Not counted: code that an open screen loads with import(), a stylesheet that links loads by its URL, images, fonts and files in public.',
+      'Not counted: code that an open screen loads with import(), web workers, a stylesheet that links loads by its URL, images, fonts, files in public, and what @vitejs/plugin-legacy adds for old browsers.',
+      'An import that the build leaves out (external, or a URL of another site) has no size here. The build names it under the sizes.',
+      'Give it only to the build of the app. A build that shares the config but starts no router, such as one of Storybook, stops, as it has no screen to measure.',
     ],
     prerender: 'Static prerendering (SSG)',
     prerenderText:
@@ -185,7 +187,9 @@ const copy = {
       '한도를 정할 때는 screenSize()로 시작하세요. max가 없으면 빌드를 멈추지 않고 모든 화면의 크기를 보여 줍니다.',
       "한 화면만 한도를 다르게 하려면 screens: { '/editor/:id': '120 kB' }처럼 적습니다. 주소는 lithent-router routes가 보여 주는 그대로 적습니다. 없는 주소를 적으면 오류이므로, 라우트 이름을 바꿨을 때 예전 한도가 남지 않습니다.",
       '1 kB는 Vite의 출력과 같은 1,000바이트입니다. 숫자만 적으면 바이트입니다.',
-      '화면이 열린 뒤 import()로 받는 코드, links가 주소로 불러오는 스타일, 이미지, 글꼴, public 폴더의 파일은 세지 않습니다.',
+      '화면이 열린 뒤 import()로 받는 코드, 웹 워커, links가 주소로 불러오는 스타일, 이미지, 글꼴, public 폴더의 파일, @vitejs/plugin-legacy가 옛 브라우저용으로 더하는 파일은 세지 않습니다.',
+      '빌드에서 뺀 import(external이나 다른 사이트의 주소)는 크기를 알 수 없습니다. 빌드가 크기 아래에 그 이름을 적습니다.',
+      '앱을 만드는 빌드에만 넣으세요. Storybook처럼 설정은 함께 쓰지만 라우터를 시작하지 않는 빌드는 잴 화면이 없어서 멈춥니다.',
     ],
     prerender: '정적 프리렌더링 (SSG)',
     prerenderText:
