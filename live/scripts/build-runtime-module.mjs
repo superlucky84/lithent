@@ -10,18 +10,21 @@ import { resolve } from 'node:path';
 const dist = resolve(import.meta.dirname, '../dist');
 const code = readFileSync(resolve(dist, 'sandboxRuntime.umd.js'), 'utf8');
 const literal = JSON.stringify(code);
+const fpLiteral = JSON.stringify(
+  readFileSync(resolve(dist, 'sandboxFpRuntime.umd.js'), 'utf8')
+);
 const doc =
   '/** The sandbox runtime script (`sandboxRuntime.umd.js`) as a string. */\n';
 
 writeFileSync(
   resolve(dist, 'runtime.mjs'),
-  `${doc}export const sandboxRuntimeCode = ${literal};\n`
+  `${doc}export const sandboxRuntimeCode = ${literal};\nexport const sandboxFpRuntimeCode = ${fpLiteral};\n`
 );
 writeFileSync(
   resolve(dist, 'runtime.cjs'),
-  `'use strict';\n${doc}exports.sandboxRuntimeCode = ${literal};\n`
+  `'use strict';\n${doc}exports.sandboxRuntimeCode = ${literal};\nexports.sandboxFpRuntimeCode = ${fpLiteral};\n`
 );
-const types = `${doc}export declare const sandboxRuntimeCode: string;\n`;
+const types = `${doc}export declare const sandboxRuntimeCode: string;\nexport declare const sandboxFpRuntimeCode: string;\n`;
 writeFileSync(resolve(dist, 'runtime.d.ts'), types);
 writeFileSync(resolve(dist, 'runtime.d.cts'), types);
 

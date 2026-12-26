@@ -1,3 +1,8 @@
+import { agentState } from 'lithent/agent';
+import { metadata, registerActions } from './agent';
+import { bindDraft } from './draft';
+import type { DraftOptions } from './draft';
+import type { Watch } from 'state-ref';
 import { mount, mountCallback, updateCallback } from 'lithent';
 import type { MiddleStateWDom, Props } from 'lithent';
 import {
@@ -110,17 +115,38 @@ export function withState<
   C extends PipelineContextBase = PipelineContextBase,
 >(
   key: ContextKey<K>,
-  initialValue: V
+  initialValue: V,
+  options?: { agent?: string }
 ): (ctx: C & NoDuplicateKey<K>) => C & { readonly [P in K]: State<V> } {
-  return ctx =>
-    assignContext(ctx, {
-      [key]: state(initialValue, ctx.renew),
-    } as { readonly [P in K]: State<V> });
+  return ctx => {
+    const field = state(initialValue, ctx.renew);
+    metadata(ctx).states.push(key);
+    if (options?.agent) agentState(options.agent, () => field.v);
+    return assignContext(ctx, { [key]: field } as {
+      readonly [P in K]: State<V>;
+    });
+  };
 }
 
 /**
  * Subscribes a `store()` or `lstore()` source to `ctx.renew` and exposes it on `ctx[key]`.
  */
+export function withStore<
+  R extends { value: unknown },
+  C extends PipelineContextBase = PipelineContextBase,
+>(
+  source: Watch<R['value']> & (() => R),
+  options: DraftOptions
+): (ctx: C & NoDuplicateKey<'store'>) => C & { readonly store: R };
+export function withStore<
+  K extends string,
+  R extends { value: unknown },
+  C extends PipelineContextBase = PipelineContextBase,
+>(
+  key: ContextKey<K>,
+  source: Watch<R['value']> & (() => R),
+  options: DraftOptions
+): (ctx: C & NoDuplicateKey<K>) => C & { readonly [P in K]: R };
 export function withStore<
   K extends string,
   T,
@@ -129,8 +155,24 @@ export function withStore<
   key: ContextKey<K>,
   source: StoreSource<T>,
   options?: WithStoreOptions<T>
-): (ctx: C & NoDuplicateKey<K>) => C & { readonly [P in K]: T } {
-  return ctx => {
+): (ctx: C & NoDuplicateKey<K>) => C & { readonly [P in K]: T };
+export function withStore<K extends string, T, C extends PipelineContextBase>(
+  keyOrWatch: ContextKey<K> | Watch<T>,
+  input: StoreSource<T> | Watch<T> | DraftOptions,
+  config?: WithStoreOptions<T> | DraftOptions
+) {
+  const key = typeof keyOrWatch === 'string' ? keyOrWatch : 'store';
+  const options =
+    typeof keyOrWatch === 'string' ? config : (input as DraftOptions);
+  return (ctx: C) => {
+    metadata(ctx).stores.push(key);
+    if (options && 'agentDraft' in options) {
+      const watch = (
+        typeof keyOrWatch === 'string' ? input : keyOrWatch
+      ) as Watch<T>;
+      return assignContext(ctx, { [key]: bindDraft(ctx, key, watch, options) });
+    }
+    const source = input as StoreSource<T>;
     const storeOption =
       options?.cache !== undefined ? { cache: options.cache } : undefined;
     const storeValue =
@@ -169,6 +211,7 @@ export function withActions<
 ): (ctx: C & NoDuplicateActionKeys<C, A>) => MergeActions<C, A> {
   return ctx => {
     const nextActions = factory(ctx);
+    registerActions(ctx, factory, nextActions);
     const existing = (ctx as { readonly actions?: Record<string, unknown> })
       .actions;
     const merged = existing
@@ -278,6 +321,24 @@ export function withCache<C extends PipelineContextBase>(
   };
 }
 
+type GuardCheck = (props: unknown) => null | { value: MiddleStateWDom };
+const checks = new WeakMap<PipelineContextBase['scope'], GuardCheck[]>();
+export function withGuard<C extends PipelineContextBase>(
+  predicate: (ctx: C, props: ExtractProps<C>) => boolean,
+  fallback: (ctx: C, props: ExtractProps<C>) => MiddleStateWDom
+): (ctx: C) => C {
+  return ctx => {
+    const list = checks.get(ctx.scope) ?? [];
+    list.push(props =>
+      predicate(ctx, props as ExtractProps<C>)
+        ? { value: fallback(ctx, props as ExtractProps<C>) }
+        : null
+    );
+    checks.set(ctx.scope, list);
+    return ctx;
+  };
+}
+
 /**
  * Terminal pipeline step that produces the component's Lithent updater function.
  */
@@ -287,9 +348,18 @@ export function render<C extends PipelineContextBase>(
   return ctx => {
     const cacheCheck = (ctx as InternalCacheCarrier)[CACHE_DEPS_SYMBOL];
     const updater: PipelineUpdater<ExtractProps<C>> = props => view(ctx, props);
-    return cacheCheck
+    const draw = cacheCheck
       ? memoizeUpdater(props => cacheCheck(ctx, props), updater)
       : updater;
+    const guards = checks.get(ctx.scope);
+    if (!guards) return draw;
+    return props => {
+      for (const check of guards) {
+        const match = check(props);
+        if (match) return match.value;
+      }
+      return draw(props);
+    };
   };
 }
 
