@@ -320,9 +320,49 @@ cases.push(
     'record-release.test.mjs',
     /unconfirmed registry errors/,
     replace("row.status = 'failed';", "row.status = 'ignored';")
+  ),
+  node(
+    'browser-proof-ignore-build',
+    'ci-browser-proof.mjs',
+    'ci-browser-proof.test.mjs',
+    /name of tested files/,
+    replace('JSON.stringify([tree, built])', 'JSON.stringify([tree])')
+  ),
+  node(
+    'browser-proof-ignore-source',
+    'ci-browser-proof.mjs',
+    'ci-browser-proof.test.mjs',
+    /name of tested files/,
+    replace('JSON.stringify([tree, built])', 'JSON.stringify([built])')
+  ),
+  node(
+    'browser-proof-accept-failed-run',
+    'ci-browser-proof.mjs',
+    'ci-browser-proof.test.mjs',
+    /counts only when it passed/,
+    replace(" && run.conclusion === 'success'", '')
+  ),
+  node(
+    'browser-proof-skip-pull-request',
+    'ci-browser-proof.mjs',
+    'ci-browser-proof.test.mjs',
+    /run for a pull request/,
+    replace("  if (event === 'pull_request') return null;\n", '')
   )
 );
 for (const [id, expected, before, after] of [
+  [
+    'ci-skip-browsers-without-proof',
+    /unless an earlier run passed/,
+    'browsers_passed_in: ${{ steps.content.outputs.browsers_passed_in }}',
+    'browsers_passed_in: skip',
+  ],
+  [
+    'ci-prove-before-the-gate',
+    /unless an earlier run passed/,
+    "        if: needs.quality.outputs.browsers_passed_in == ''\n        continue-on-error: true\n        with:",
+    '        if: always()\n        continue-on-error: true\n        with:',
+  ],
   [
     'ci-drop-browsers',
     /actual workflow permits/,

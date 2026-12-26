@@ -1,4 +1,5 @@
 import type { Connect, Plugin, ViteDevServer } from 'vite';
+import { findDescribeRoutes } from './appRoutes';
 
 export const DEFAULT_AGENT_MCP_PATH = '/__lithent_mcp';
 export const DEFAULT_AGENT_MCP_BRIDGE_GLOBAL = '__lithentAgentBridge';
@@ -15,7 +16,7 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2024-11-05',
 ]);
 const SERVER_NAME = 'lithent-agent-mcp';
-const SERVER_VERSION = '0.6.2';
+const SERVER_VERSION = '0.7.0';
 const MAX_CLIENT_EVENTS = 20;
 const MIN_CALL_TIMEOUT_MS = 100;
 export const MAX_CALL_TIMEOUT_MS = 120_000;
@@ -320,6 +321,27 @@ const MCP_TOOLS = [
     },
   },
 ] as const;
+
+/** Listed when the app has a `@lithent/router` that can answer (docs/ax-dx DC-5). */
+const ROUTES_TOOL = {
+  name: 'lithent_get_routes',
+  description:
+    'Find the source files behind a screen, or the screens that use a source file, without searching the project. For an address (such as the url from lithent_list_clients) it gives the files from the layout to the page, with the loader, action and agent tools each one has, the agent tools of the components it uses, its +types file and its tests. For a file it gives every screen that uses it, to know what to check after a change. Without a target it gives every route of the app. Reads the files on disk: needs no browser tab.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'string',
+        description:
+          'An address ("/tasks/42" or a whole URL) or a file ("src/data/tasks.ts", from the project root). Leave it out for the whole app.',
+      },
+    },
+    additionalProperties: false,
+  },
+} as const;
+
+/** Answers `lithent_get_routes`. */
+type GetRoutes = (target?: string) => Promise<Record<string, unknown>>;
 
 let fallbackIdCounter = 0;
 
@@ -1265,7 +1287,9 @@ if (typeof window !== 'undefined' && __hot__) {
 };
 
 export const createAgentMcpHub = (
-  options: LithentAgentMcpOptions = {}
+  options: LithentAgentMcpOptions = {},
+  /** Finds what answers `lithent_get_routes`; asked once, at the first need. */
+  findRoutes: () => Promise<GetRoutes | undefined> = async () => undefined
 ): AgentMcpHub => {
   const opts = options ?? {};
   const endpointPath = normalizeEndpointPath(opts.path);
@@ -1632,6 +1656,9 @@ export const createAgentMcpHub = (
         (a, b) => b.lastSeenAt - a.lastSeenAt || b.connectedAt - a.connectedAt
       );
 
+  let routes: Promise<GetRoutes | undefined> | undefined;
+  const routesFinder = () => (routes ||= findRoutes());
+
   const invokeTool = async (
     toolName: string,
     rawArgs: Record<string, unknown>
@@ -1647,6 +1674,32 @@ export const createAgentMcpHub = (
           : null;
     if (clientId === null) {
       return { ok: false, code: -32602, message: 'clientId must be a string' };
+    }
+
+    const getRoutes =
+      toolName === ROUTES_TOOL.name ? await routesFinder() : undefined;
+    if (getRoutes) {
+      const { target } = rawArgs;
+      if (target !== undefined && typeof target !== 'string') {
+        return { ok: false, code: -32602, message: 'target must be a string' };
+      }
+      try {
+        return { ok: true, result: makeToolResponse(await getRoutes(target)) };
+      } catch (err) {
+        return {
+          ok: true,
+          result: makeToolResponse(
+            {
+              ok: false,
+              error: {
+                code: 'ROUTES_ERROR',
+                message: err instanceof Error ? err.message : String(err),
+              },
+            },
+            true
+          ),
+        };
+      }
     }
 
     if (toolName === 'lithent_list_clients') {
@@ -2007,7 +2060,9 @@ export const createAgentMcpHub = (
         jsonrpc: '2.0',
         id,
         result: {
-          tools: MCP_TOOLS,
+          tools: (await routesFinder())
+            ? [...MCP_TOOLS, ROUTES_TOOL]
+            : MCP_TOOLS,
         },
       };
     }
@@ -2289,7 +2344,11 @@ export const lithentAgentMcpPlugin = (
   // One hub per server: `server.restart()` sets up the new server before it
   // closes the old one, and may do so with this same plugin object.
   const attachServer = (server: ViteDevServer) => {
-    const hub = createAgentMcpHub(options);
+    const { config } = server;
+    const hub = createAgentMcpHub(options, async () => {
+      const describeRoutes = await findDescribeRoutes(server);
+      return describeRoutes && (target => describeRoutes({ config, target }));
+    });
     hub.attachWs(server.ws as unknown as AgentMcpWsChannelLike);
     server.middlewares.use(hub.createMiddleware());
     server.httpServer?.once('close', () => {

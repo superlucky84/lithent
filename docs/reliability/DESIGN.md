@@ -63,7 +63,7 @@ template-parser의 patch를 실제 packed 의존성에 반영하는 template-vit
 branch protection/ruleset 활성화는 설정 작업으로 따로 기록하며 workflow 파일 추가만으로 강제 완료라고 쓰지 않는다.
 
 Quality는 전체 fresh build, test:dual, 개발 도구 5개의 독립 runner, CI/pack 음성 fixture, 8개 패키지 소비자·Concurrent 산출물·size를 실행한다.
-로그와 검증된 build/release artifact를 업로드하고 Browser의 세 job은 동일 SHA를 checkout해 bundle hash를 대조한 뒤 각 선택 엔진의 E2E를 실행한다.
+로그와 검증된 build/release artifact를 업로드하고 Browser의 세 job은 동일 SHA를 checkout해 bundle hash를 대조한 뒤 각 선택 엔진의 E2E를 실행한다. main에서 같은 파일이 이미 통과했으면 E2E를 건너뛴다(DC-33).
 검증 job에서 pipefail을 유지하고 실패해도 로그/trace를 수집한다. 마지막 job의 check 이름 CI를 required check로 안내하되 실제 저장소 설정은 별도다.
 Phase 2·3 로컬 검증과 GitHub Actions의 실제 실행/필수 검사 활성화 상태는 구분해 기록한다.
 
@@ -189,3 +189,10 @@ publish는 검증한 tarball을 지원되는 npm CLI의 Trusted Publishing/OIDC�
 
 - [x] DC-31: U-13의 최종 리뷰에서 업로드 성공 뒤 확인 HTTP 오류→failed receipt→동일 버전 skipped→기록 0개 성공을 재현했고 U-14로 수정한다. publish 호출 뒤 registry 확인 오류/가시성 기한 소진은 패키지 `unconfirmed`, 실행 전체 `failed`로 저장한다. 업로드 전 검증/조회 오류와 확인된 integrity 충돌은 `failed`를 유지한다. 기록 job은 같은 repository/run/clean SHA의 이전 attempt를 모아 `published`와 `unconfirmed`만 대상으로 삼고, 허용 패키지·기준 초과 stable 버전·원래 archive 이름/size/SHA-256/SRI를 먼저 대조한다. 이어 registry에서 정확한 버전/SRI가 일치해야 원래 SHA에 tag/docs를 기록한다. 원래 검증 archive와 발행 시도 receipt가 원본 증거이며 이는 기존 CLI 오류 후 SRI 확인 복구와 같은 경계다. 다른 run/SHA나 `skipped`만으로 과거 발행을 인수하지 않는다. 같은 패키지의 published receipt가 있으면 우선 사용한다. 미확정 대상이 404/오류/다른 SRI이면 명시 실패로 남기고, 독립적으로 확인된 다른 패키지의 기록은 계속한다. 원래 receipt가 없는 경우의 provenance 기반 수동 복구는 유지한다. 검증: RQ-11, RQ-12, RQ-14, RQ-16, M-14, executor·record·production adapter 합성 통합·결함 주입.
 - [x] DC-32: U-17(2026-11-08)로 `ci.yml`의 publish·release-records 조건과 발행/기록 스크립트의 실행 맥락 가드를 main의 `workflow_dispatch`로 한정한다. PR·main push는 같은 검증과 후보 미리보기만 한다. 재실행 복구·환경·OIDC·활성화 변수 계약은 그대로다. `environment` 승인 대기 대신 수동 실행을 발행 결정으로 쓴다. 검증: RQ-13, M-9, 결함 주입 `ci-publish-on-push`·`ci-record-on-push`.
+- [x] DC-33: U-18(2026-12-26)로 main push와 수동 실행은 같은 파일이 세 브라우저에서 이미 통과했으면 E2E를 건너뛴다. PR은 언제나 돌린다.
+  - 같은 파일: 소스 tree와 `build-manifest.json`의 모든 파일(발행할 tarball 포함)의 hash가 같다. 커밋과 실행 시각이 들어가는 기록 파일 네 개만 뺀다. PR #224의 PR·main·발행 실행은 따로 빌드했지만 938개 중 이 네 개만 달랐다.
+  - 증거: 세 브라우저와 CI gate가 통과한 실행만 그 hash가 이름인 artifact(`browsers-passed-<hash>`, 30일)를 남긴다. 다음 실행은 이 이름으로 찾고, 이 커밋이나 그 부모(병합한 PR의 head)의 `ci.yml` 실행이 성공으로 끝났는지 GitHub에 다시 묻는다. E2E를 건너뛴 실행은 증거를 남기지 않는다.
+  - 확실하지 않으면 돌린다: 못 찾음, 만료, 다른 내용, squash 병합, GitHub 오류가 모두 그렇다. PR이 통과한 뒤 main이 바뀌었으면 내용이 달라서 돌린다.
+  - 발행 조건은 그대로다. 브라우저 job은 건너뛰지 않고 단계만 건너뛰므로 quality·browser·gate의 성공을 그대로 요구한다. 근거가 된 실행의 주소를 job summary에 적는다. Quality에는 읽기 권한(`actions: read`)만 더한다.
+  - 고르지 않은 것: PR에서만 돌리기(합쳐진 코드를 검사하지 않고 발행할 수 있다), 병합 전 최신 main 요구(안전하지만 main이 바뀔 때마다 모든 PR의 CI를 다시 돌린다).
+  - 검증: RQ-6, RQ-7, M-15, `ci-browser-proof`·`release-workflow` 테스트, 결함 주입 `browser-proof-*`·`ci-skip-browsers-without-proof`·`ci-prove-before-the-gate`.

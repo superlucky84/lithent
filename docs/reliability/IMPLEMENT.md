@@ -565,10 +565,43 @@ Files:
 - `scripts/tests/release-integration.test.mjs` (modified)
 - `scripts/tests/release-workflow.test.mjs` (modified)
 
+## Phase 9 — 이미 검사한 파일의 브라우저 테스트 생략: done
+
+Refs: RQ-6, RQ-7, DC-33, M-15
+
+진입: U-18(2026-12-26). PR #224의 세 실행(PR·main push·발행)이 같은 파일로 E2E를 세 번 돌렸다. 한 번에 약 8분이고, 병합부터 발행 시작까지 29분이었다.
+
+- [x] `scripts/ci-browser-proof.mjs`가 검사할 파일의 hash를 만들고, 같은 hash로 통과한 이전 실행을 찾는다.
+- [x] `ci.yml`의 브라우저 단계는 찾은 실행이 없을 때만 돈다. CI gate가 통과한 뒤 증거를 남긴다.
+- [x] 발행 조건과 발행 스크립트는 바꾸지 않았다.
+- [x] 테스트와 결함 주입 6개를 추가했다.
+- [x] CONTRIBUTING·RELEASING과 이 정본 4종을 맞췄다.
+
+Exit: 같은 파일이면 건너뛰고, 다르거나 확실하지 않으면 돌린다. 실제 GitHub의 확인은 M-15다.
+
+2026-12-26 검증(Linux, Node 24.22.1):
+
+- `pnpm test:ci` 60 PASS. 결함 주입 42/42 검출.
+- 세 실행의 실제 `build-manifest.json`으로 만든 hash가 모두 같다.
+
+Files:
+
+- `.github/workflows/ci.yml` (modified)
+- `CONTRIBUTING.md` (modified)
+- `RELEASING.md` (modified)
+- `docs/reliability/DESIGN.md` (modified)
+- `docs/reliability/IMPLEMENT.md` (modified)
+- `docs/reliability/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/reliability/REQUIREMENTS.md` (modified)
+- `scripts/check-reliability-mutations.mjs` (modified)
+- `scripts/ci-browser-proof.mjs` (added)
+- `scripts/tests/ci-browser-proof.test.mjs` (added)
+- `scripts/tests/release-workflow.test.mjs` (modified)
+
 ## 현재 인계
 
-- done: Phase 0~8 완료. 2026-11-07 PR #107 병합 run이 8개 패키지를 Trusted Publishing으로 발행했다. U-17로 Phase 8에서 발행을 main 수동 실행으로 바꿨다.
-- next: Phase 8 브랜치 `chore/manual-npm-publish`를 검토해 main에 병합한다. 이후 릴리스는 버전업을 병합한 뒤 Actions → Validate → Run workflow(main)로 발행하고, 첫 수동 발행에서 publish·태그·docs dispatch를 확인해 M-9에 기록한다.
+- done: Phase 0~9 완료. 발행은 main 수동 실행으로 하고, 이미 검사한 파일의 브라우저 테스트는 main에서 생략한다.
+- next: Phase 9는 [PR #225](https://github.com/superlucky84/lithent/pull/225)로 병합했고 main push에서 확인했다. 다음 발행에서 M-15의 남은 것을 확인한다.
 - blockers: 없음.
-- latest commit: 기준 main은 `b569ee3`이고 Phase 8 커밋은 `chore/manual-npm-publish` HEAD(`git rev-parse HEAD`)로 확인한다.
-- source of truth: 발행 조건은 `.github/workflows/ci.yml`과 `scripts/release-context.mjs`, 운영 절차는 [RELEASING](../../RELEASING.md)이다. PR #105~#107의 발행 수정과 Vite 8 릴리스는 이 정본의 단계로 기록하지 않았고 CHANGELOG·RELEASING에 있다.
+- latest commit: Phase 9의 merge commit은 `e5d8f805`다. Phase 9 커밋은 `git log -- scripts/ci-browser-proof.mjs`로 확인한다.
+- source of truth: 발행 조건은 `.github/workflows/ci.yml`과 `scripts/release-context.mjs`, 운영 절차는 [RELEASING](../../RELEASING.md)이다.

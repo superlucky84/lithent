@@ -88,6 +88,11 @@ accepted; an empty or unknown selection fails. Each engine keeps the `base` and
 WebKit automation and actual Safari/OS IME checks are recorded separately in
 [docs/reliability](./docs/reliability/IMPLEMENT.md).
 
+A pull request always runs the three browsers. On main the Validate workflow
+skips them when the same source and the same built files have already passed in
+all three, and links the run in which they did. When main has moved since the
+pull request was tested, the files differ and the tests run.
+
 ## Renderer fuzz tests
 
 Rendering defects can depend on the order of several updates. A keyed row that

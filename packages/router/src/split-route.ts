@@ -5,7 +5,7 @@
 // or declarations reachable only from `loader`, replacing it with
 // `export const hasServerLoader = true;` while preserving line numbers.
 
-type AstNode = {
+export type AstNode = {
   type: string;
   start: number;
   end: number;
@@ -23,6 +23,13 @@ const isNode = (value: unknown): value is AstNode =>
   !!value &&
   typeof value === 'object' &&
   typeof (value as AstNode).type === 'string';
+
+/** The nodes right below a node, in the order of the source. */
+export const childNodes = (node: AstNode): AstNode[] =>
+  Object.keys(node)
+    .filter(key => !NON_CHILD_KEYS.has(key))
+    .flatMap(key => node[key])
+    .filter(isNode);
 
 /** Collects binding identifier names introduced by a pattern (id, destructuring, rest, default). */
 const collectPatternBindings = (

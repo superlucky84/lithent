@@ -2,6 +2,61 @@
 
 ## 2026-12-25
 
+### @lithent/router 0.11.0
+
+- **`screenSize()` stops a build when a screen is too large.** Add
+  `screenSize({ max: '45 kB' })` from `@lithent/router/vite` to `plugins`. Every
+  `vite build` adds up the JavaScript and CSS that the browser loads to open
+  each screen, compressed with Brotli. Over the limit no file is written, and
+  the build lists the largest parts with the imports that bring them in (#188).
+  - It works with `routes.ts` and with route objects that the app gives to
+    `createBrowserRouter()` itself.
+  - `screens: { '/editor/:id': '120 kB' }` gives one screen its own limit.
+    Without `max` the build prints the size of every screen.
+- `lithent-router routes` shows the start of a routes array that it cannot read.
+  Of an array on several lines it showed only `[`.
+- Files that reach the browser are the same as in 0.10.0.
+
+### lithent 1.31.2
+
+- The bundled skill explains `screenSize()`.
+
+### create-lithent templates (no package release)
+
+- `basic`, `express` and `agent-app` now target `@lithent/router` `^0.11.0`.
+
+### @lithent/router 0.10.0
+
+- **`lithent-router routes` finds the files of a screen.** Give it an address
+  and it prints the files from the layout to the page, with what the route takes
+  from each one, the agent tools of it and its components, its `+types` file and
+  the tests that import it. Give it a file and it prints every screen that uses the file, to know what
+  to check after a change. Without either it prints every route. `--json` for
+  tools (#188).
+  - It works with `routes.ts` and with route objects that the app gives to
+    `createBrowserRouter()` itself. The code of the app does not run. An array
+    of routes that is not written out in the code, or that code changes
+    anywhere, stops the command with its file and line.
+  - `describeRoutes()` of `@lithent/router/vite` returns the same answer.
+- `typegen` says that `routes.ts` has to export an array, when it does not.
+- Files that reach the browser are the same as in 0.9.0.
+
+### @lithent/lithent-vite 0.7.0
+
+- **New MCP tool `lithent_get_routes`.** With `agentMcp` on, an AI agent asks
+  for the files behind the `url` of a tab, or for the screens that use a file.
+  It is the answer of `lithent-router routes --json`, and is listed when the app
+  has `@lithent/router` 0.10 or later (#188).
+
+### lithent 1.31.1
+
+- The bundled skill explains `lithent-router routes`.
+
+### create-lithent templates (no package release)
+
+- `basic`, `express` and `agent-app` now target `@lithent/router` `^0.10.0`,
+  and all four templates `@lithent/lithent-vite` `^0.7.0`.
+
 ### @lithent/router 0.9.0
 
 - **Errors on the server are logged.** An error that the app did not throw on

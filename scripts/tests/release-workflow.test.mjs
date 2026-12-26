@@ -138,7 +138,7 @@ test('browser jobs keep the system packages Playwright installs in a cache', asy
   assert.equal(job.steps[save].uses, 'actions/cache/save@v4');
   assert.equal(
     job.steps[save].if,
-    "steps.browser-deps-cache.outputs.cache-hit != 'true'"
+    "needs.quality.outputs.browsers_passed_in == '' && steps.browser-deps-cache.outputs.cache-hit != 'true'"
   );
   const script = job.steps[install].run;
   assert.match(script, /Dir::Cache::Archives "%s\/"/);
@@ -157,6 +157,71 @@ test('browser jobs keep the system packages Playwright installs in a cache', asy
       Number(job['timeout-minutes']),
     'the install step times out before the job, with its own error'
   );
+});
+
+test('browser jobs test unless an earlier run passed with the same files', async () => {
+  const { quality, browser, gate, publish } = (await workflow('ci.yml')).jobs;
+  const find = quality.steps.findIndex(step => step.id === 'content');
+  assert.equal(
+    quality.steps[find].run,
+    'node scripts/ci-browser-proof.mjs',
+    'one script decides'
+  );
+  assert.deepEqual(quality.steps[find].env, {
+    GITHUB_TOKEN: '${{ github.token }}',
+  });
+  assert.equal(quality.steps[find].if, undefined);
+  assert(
+    find > quality.steps.findIndex(step => step.id === 'bundle'),
+    'the names of the built files are known'
+  );
+  for (const name of ['content', 'browsers_passed_in'])
+    assert.equal(
+      quality.outputs[name],
+      `\${{ steps.content.outputs.${name} }}`
+    );
+
+  const runs = (step, browsers_passed_in) =>
+    step.if === undefined ||
+    evaluate(
+      step.if.replace(
+        /steps\.browser-deps-cache\.outputs\.cache-hit/,
+        "'false'"
+      ),
+      { needs: { quality: { outputs: { browsers_passed_in } } } }
+    );
+  const url = 'https://github.com/superlucky84/lithent/actions/runs/1';
+  assert.deepEqual(
+    browser.steps.filter(step => !runs(step, '')),
+    [browser.steps[0]],
+    'without an earlier run everything runs'
+  );
+  assert.deepEqual(
+    browser.steps.filter(step => runs(step, url)),
+    [browser.steps[0]],
+    'nothing but the note runs'
+  );
+  assert.match(browser.steps[0].run, /\$PASSED_IN/);
+  assert.equal(browser.if, undefined, 'a skipped job is no success');
+
+  // Only a run that tested leaves a proof, after the gate has passed.
+  const names = gate.steps.map(step => step.name ?? step.uses);
+  const reject = names.indexOf(
+    'Reject failed, cancelled or skipped mandatory jobs'
+  );
+  const proof = gate.steps.slice(reject + 1);
+  assert.equal(proof.length, 2);
+  for (const step of proof) {
+    assert.equal(step.if, "needs.quality.outputs.browsers_passed_in == ''");
+    assert.equal(step['continue-on-error'], 'true');
+  }
+  assert.equal(gate.steps[reject]['continue-on-error'], undefined);
+  assert.equal(
+    proof[1].with.name,
+    'browsers-passed-${{ needs.quality.outputs.content }}'
+  );
+  assert.equal(proof[1].with.overwrite, 'true', 'a run can be repeated');
+  assert.doesNotMatch(JSON.stringify(publish), /browsers_passed_in/);
 });
 
 test('workflow wiring keeps original-attempt artifacts and restricts privilege to the two release jobs', async () => {
@@ -193,7 +258,11 @@ test('workflow wiring keeps original-attempt artifacts and restricts privilege t
       assert.equal(job.env.GH_TOKEN, undefined);
     }
   }
-  for (const name of ['quality', 'browser', 'gate'])
+  assert.deepEqual(config.jobs.quality.permissions, {
+    contents: 'read',
+    actions: 'read',
+  });
+  for (const name of ['browser', 'gate'])
     assert.equal(config.jobs[name].permissions, undefined);
   const receipts = config.jobs['release-records'].steps.find(
     step => step.with?.pattern

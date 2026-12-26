@@ -447,6 +447,130 @@ npx lithent-router typegen
 # optional flags: --root <dir> --app-dir <dir> --out-dir <dir>
 ```
 
+## The files behind a screen (`lithent-router routes`)
+
+`lithent-router routes` answers two questions from the source files, for you and
+for an AI agent: which files make this screen, and which screens use this file.
+
+```bash
+npx lithent-router routes /tasks/42          # an address, or a whole URL
+npx lithent-router routes src/data/tasks.ts  # a file
+npx lithent-router routes                    # every route of the app
+```
+
+An address gives its files from the layout to the page, with what the route
+takes from each one, the agent tools that it and its components register, its
+`+types` file and the tests that import it:
+
+```text
+/tasks/:id  (id = 42)  from src/routes.ts
+
+/
+  src/root.tsx
+    provides  Component, Layout, ErrorBoundary, meta
+    types     .lithent-router/types/src/+types/root.d.ts
+
+/tasks/:id
+  src/routes/tasks.$id.tsx
+    provides  Component, loader, action, handle, meta
+    tools     set_task_status, delete_task
+    types     .lithent-router/types/src/routes/+types/tasks.$id.d.ts
+```
+
+A tool of a component is shown with its file, such as
+`tools  add_comment  (src/components/Comments.tsx)`.
+
+A file gives every screen that uses it, also through other files, and its tests:
+what to check after a change.
+
+```text
+src/data/tasks.server.ts
+
+Screens that use it, from src/routes.ts
+  through src/routes/tasks.$id.tsx
+    /tasks/:id
+  through src/routes/_index.tsx
+    /
+
+No test imports it.
+```
+
+- `--json` prints the same answer as JSON, and nothing else, on stdout. The MCP
+  server of `@lithent/lithent-vite` gives it as the tool `lithent_get_routes`.
+- It works with `routes.ts` and with route objects that the app gives to
+  `createBrowserRouter()` or another router itself. Your code does not run, only
+  the Vite config and `routes.ts`. Route objects are read from the source, so
+  they must be written out: an array that a function call makes, or that your
+  code changes anywhere, stops the command with its file and line. A router in a
+  test or a story (`*.test.*`, `*.stories.*`) is not a part of the app.
+- Imports are found with the `resolve.alias` and `resolve.tsconfigPaths` of your
+  Vite config. A name that only a plugin knows, such as one of
+  `vite-tsconfig-paths`, is not followed.
+- When something could not be followed, for example `import()` of a computed
+  name, the answer says so at the end, with the line. Files in `public` are used
+  by their address, which is not looked for.
+- A test counts when it imports the file. A browser test that opens the page by
+  its address does not import it.
+- It finds the app from any folder in it. Flags: `--root <dir>`,
+  `--config <file>`, `--app-dir <dir>`.
+
+In a build script or a plugin, `describeRoutes({ config, target })` from
+`@lithent/router/vite` returns the same object.
+
+## A size limit for every screen (`screenSize()`)
+
+One heavy import can double what the browser loads for a page. `screenSize()`
+adds up the JavaScript and CSS of every screen in each `vite build`, and stops
+the build when one is over your limit.
+
+```ts
+// vite.config.ts
+import lithentRouter, { screenSize } from '@lithent/router/vite';
+
+export default defineConfig({
+  plugins: [lithentRouter(), screenSize({ max: '45 kB' })],
+});
+```
+
+The size of a screen is what the browser loads to open it by its address: the
+start of the app, the layouts, the page and what they import, compressed with
+Brotli. Over the limit, no file is written and the build says what is heavy, and
+which import brings it in:
+
+```text
+1 of 2 screens over the limit. To open a screen the browser loads this much JavaScript and CSS (Brotli):
+  55.25 kB  limit 45.00 kB  /tasks/:id
+
+The largest parts of /tasks/:id, each compressed alone:
+  21.78 kB  lodash                    src/routes/tasks.$id.tsx → src/lib/label.ts → lodash
+  14.33 kB  @lithent/router           src/routes/tasks.$id.tsx → @lithent/router
+   8.17 kB  lithent                   src/routes/tasks.$id.tsx → lithent
+   4.63 kB  assets/root-CzUIG3NV.css  from src/main.css
+   2.01 kB  src/agent/copilot.ts      src/root.tsx → src/components/CopilotPanel.tsx → src/agent/copilot.ts
+
+Fix: load what a screen does not need at once with import(), or use a smaller package.
+If it needs it all, raise `max`, or give one screen a limit of its own: screens: { '/tasks/:id': '56 kB' }.
+```
+
+- To choose a limit, start with `screenSize()`: without `max` the build prints
+  the size of every screen and does not stop.
+- `screens: { '/editor/:id': '120 kB' }` gives one screen its own limit. Write
+  the address as `lithent-router routes` shows it. An address that is no screen
+  is an error, so a limit does not stay behind when a route is renamed.
+- A size is text such as `'45 kB'`, or a number of bytes. 1 kB is 1,000 bytes, as
+  in the output of Vite.
+- It works with `routes.ts` and with route objects that the app gives to
+  `createBrowserRouter()` itself; for these leave out `lithentRouter()`. Routes
+  that cannot be read from the code stop the build with their file and line.
+- Not counted: code that an open screen loads with `import()`, web workers, a
+  stylesheet that `links` loads by its URL, images, fonts, files in `public`, and
+  what `@vitejs/plugin-legacy` adds for old browsers. A route without a
+  component, such as a download, is no screen.
+- An import that the build leaves out (`external`, or a URL of another site) has
+  no size here. The build names it under the sizes.
+- Give it only to the build of the app. A build that shares the config but starts
+  no router, such as one of Storybook, stops, as it has no screen to measure.
+
 ## Search schema, loader cache & intent preload
 
 - **Search schema**: export `validateSearch` (a plain function or any Standard
@@ -932,7 +1056,7 @@ waits for a timer runs at its local speed.
 | `@lithent/router/recorder`  | browser         | `createLithentRecorder` — records router and agent events for `@axtape/core` tapes in production, without values (about 2 kB Brotli when used, 0B when unused)                                                                                                                                                                                                                                                                        |
 | `@lithent/router/routes`    | Node (build)    | `route`, `index`, `layout`, `prefix`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@lithent/router/fs-routes` | Node (build)    | `flatRoutes()`                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), and `lithent-router typegen` CLI (needs `vite` 8)                                                                                                                                                                                                                      |
+| `@lithent/router/vite`      | Node (build)    | Vite plugin (`serverLoaders`, `typegen`, `prerender`), `+types` generator (`generateRouteTypes`, `runTypegen`), SSG (`prerenderRoutes`, `collectStaticPaths`), app structure (`describeRoutes`), a size limit for screens (`screenSize`), and the `lithent-router typegen` and `lithent-router routes` CLI (needs `vite` 8)                                                                                                           |
 | `@lithent/router/node`      | Node server     | `toRequest`, `sendResponse` for Express, Fastify, Koa, `node:http`                                                                                                                                                                                                                                                                                                                                                                    |
 | `@lithent/router/virtual`   | types           | `/// <reference types="@lithent/router/virtual" />` types `virtual:lithent-router/routes`                                                                                                                                                                                                                                                                                                                                             |
 

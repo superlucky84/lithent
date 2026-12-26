@@ -1,5 +1,32 @@
 # 릴리스 절차
 
+## @lithent/router 0.11.0 / lithent 1.31.2 릴리스
+
+화면마다 받는 JS와 CSS의 크기에 한도를 두는 `screenSize()`(#188)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-6, DC-9, DC-10에 있다.
+
+- **`@lithent/router` 0.10.0 → 0.11.0**: `./vite`에 `screenSize()`가 생겨 minor를 올린다. 브라우저로 가는 파일은 0.10.0과 같다. `peerDependencies`도 그대로다.
+- **`lithent` 1.31.1 → 1.31.2**: 번들 스킬만 바뀌었다.
+- **순서**: 두 패키지는 서로의 새 버전이 없어도 동작한다. 어느 것이 먼저 나가도 된다.
+- **템플릿**: `^0.10.0`은 0.11.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `^0.11.0`으로 올린다.
+
+**발행 기록 (2026-12-26)**: PR [#224](https://github.com/superlucky84/lithent/pull/224)를 merge commit `f298e5f`로 병합하고 push Validate run [51876537323](https://github.com/superlucky84/lithent/actions/runs/51876537323)과 Deploy docs run [51876537397](https://github.com/superlucky84/lithent/actions/runs/51876537397) 통과 뒤, `main`에서 수동 실행한 Validate run [51878221861](https://github.com/superlucky84/lithent/actions/runs/51878221861)이 첫 시도에 두 패키지를 발행했다.
+
+- **발행 확인**: npm `latest`는 `lithent` 1.31.2, `@lithent/router` 0.11.0이고 둘 다 SLSA v1 provenance가 있다. 태그 둘은 `f298e5f`를 가리킨다. 저장소 밖의 앱 네 개에 npm 패키지를 설치해, 빌드가 말한 화면 크기가 Chromium이 받은 크기와 같고 한도를 넘으면 빌드가 멈추는 것을 확인했다(M-8). 범위를 올린 템플릿 넷도 새로 설치해 빌드했다(`scripts/check-templates-fresh.mjs`).
+
+## @lithent/router 0.10.0 / @lithent/lithent-vite 0.7.0 / lithent 1.31.1 릴리스
+
+주소에서 파일을, 파일에서 화면을 찾는 `lithent-router routes` 명령과 MCP 도구(#188)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-4와 DC-5에 있다.
+
+- **`@lithent/router` 0.9.0 → 0.10.0**: 명령 `lithent-router routes`와 `./vite`의 `describeRoutes()`가 생겨 minor를 올린다. 브라우저로 가는 파일은 0.9.0과 같다. `peerDependencies`도 그대로다.
+- **`@lithent/lithent-vite` 0.6.2 → 0.7.0**: MCP 도구 `lithent_get_routes`가 생겼다. 앱에 설치된 `@lithent/router`가 0.10 이상일 때만 보인다.
+- **`lithent` 1.31.0 → 1.31.1**: 번들 스킬만 바뀌었다.
+- **순서**: 세 패키지는 서로의 새 버전이 없어도 동작한다. 어느 것이 먼저 나가도 된다.
+- **템플릿**: `^0.9.0`은 0.10.0을, `^0.6.0`은 0.7.0을 받지 않는다. 발행을 확인한 뒤 후속 PR에서 `@lithent/router`를 `^0.10.0`으로, `@lithent/lithent-vite`를 `^0.7.0`으로 올린다.
+
+**발행 기록 (2026-12-25)**: PR [#222](https://github.com/superlucky84/lithent/pull/222)를 merge commit `4b11de1`로 병합하고 push Validate run [51811343104](https://github.com/superlucky84/lithent/actions/runs/51811343104)과 Deploy docs run [51811343135](https://github.com/superlucky84/lithent/actions/runs/51811343135) 통과 뒤, `main`에서 수동 실행한 Validate run [51817790906](https://github.com/superlucky84/lithent/actions/runs/51817790906)이 첫 시도에 세 패키지를 발행했다. push Validate의 Firefox 작업은 첫 시도에 저장소를 내려받다 35분 동안 멈춰 취소됐고, 그 작업만 다시 돌려 통과했다.
+
+- **발행 확인**: npm `latest`는 `lithent` 1.31.1, `@lithent/lithent-vite` 0.7.0, `@lithent/router` 0.10.0이고 셋 다 SLSA v1 provenance가 있다. 태그 셋은 `4b11de1`을 가리킨다. 저장소 밖의 앱 다섯 개에 npm 패키지를 설치해, 명령의 답이 실제 빌드의 모듈 관계와 같고 MCP 도구가 같은 답을 주는 것을 확인했다(M-6). 범위를 올린 템플릿 넷도 새로 설치해 빌드했다(`scripts/check-templates-fresh.mjs`).
+
 ## @lithent/router 0.9.0 / lithent 1.31.0 릴리스
 
 라우트에서 난 오류의 원인을 콘솔과 서버 로그에 적고(#188), 운영에서 예상하지 못한 오류의 메시지를 가려 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-3과 DC-8에 있다.
@@ -671,6 +698,7 @@ PR 생성까지이며, 병합·npm 발행·태그 생성은 수행하지 않는�
 
 사용자 U-17(2026-11-08)에 따라 버전업된 패키지는 **main을 대상으로 Validate를 수동 실행할 때만** 발행한다.
 그 run의 Quality·세 브라우저·CI가 모두 성공해야 발행한다(U-10의 검증 조건 유지). main 병합(push)은 같은 검증만 하고 발행·태그 job을 건너뛴다.
+같은 파일이 PR에서 이미 세 브라우저를 통과했으면 main push와 발행은 브라우저 테스트를 건너뛰고, 그 실행의 주소를 요약에 적는다(U-18, 설계 DC-33). 확인할 수 없으면 다시 돌린다.
 발행하려면 Actions → **Validate** → **Run workflow** → Branch **main**을 실행한다.
 릴리스 PR이 **병합된 뒤에** 실행하고, run의 head SHA가 그 병합 커밋인지 확인한다. 병합 전에 실행하면 이전 main에서 돌아 올릴 버전이 없다(1.26.2 때).
 후보 계산·실제 tarball/소비자 검증·OIDC 발행 job·성공 태그·root 문서 dispatch를 구현했다.

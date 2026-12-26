@@ -1,7 +1,14 @@
 #!/usr/bin/env node
-import { runTypegenCli } from '../dist/vite.mjs';
+import { runCli } from '../dist/vite.mjs';
 
-runTypegenCli(process.argv.slice(2)).catch(err => {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+// A plugin of the app's Vite config may keep the process alive: end it once
+// everything is written.
+const end = code => process.stdout.write('', () => process.exit(code));
+
+runCli(process.argv.slice(2)).then(
+  () => end(0),
+  error => {
+    console.error(error instanceof Error ? error.message : String(error));
+    end(1);
+  }
+);

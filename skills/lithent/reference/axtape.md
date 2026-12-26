@@ -104,7 +104,8 @@ export default defineConfig({
 
 - **Dev-only (`apply: 'serve'`)**: 0 B in `vite build`, loopback-only (`127.0.0.1` / `::1`) by default, respects `confirm` policies and optional `readOnly: true`.
 - **MCP endpoint**: `http://127.0.0.1:<port>/__lithent_mcp` (Streamable HTTP) or stdio bridge via `npx lithent-agent-mcp --url http://127.0.0.1:<port>/__lithent_mcp`.
-- **Tools**: `lithent_list_clients`, `lithent_list_tools`, `lithent_get_state`, `lithent_call_tool` (returns `@lithent/router/axtape` `LithentTurnTrace` automatically when `<LithentAxtape />` / `connectLithentAxtape` is active), and `lithent_get_trace`.
+- **Tools**: `lithent_list_clients`, `lithent_list_tools`, `lithent_get_state`, `lithent_call_tool` (returns `@lithent/router/axtape` `LithentTurnTrace` automatically when `<LithentAxtape />` / `connectLithentAxtape` is active), `lithent_get_trace`, and with `@lithent/router` 0.10 or later `lithent_get_routes`.
+- **From the screen to the code**: give `lithent_get_routes` the `url` of a tab from `lithent_list_clients` to get the files behind that screen, with their loaders, actions, agent tools and tests. Give it a file to get every screen that uses it, to know what to check after a change. It is the answer of `npx lithent-router routes [address | file] --json`, so without the MCP server run the command.
 - **Approval and timeouts**: a call to a `requiresConfirm` tool ends when the user rejects it or the approved tool finishes, with no server timeout. Calls to other tools end after `timeoutMs` (default 15 s). An error says whether the tool did not start or may have run; in the second case read `lithent_get_state` before calling it again.
 
 ---
