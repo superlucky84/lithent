@@ -55,3 +55,30 @@ test('Pick limits generated actions and drops unrelated tape content', () => {
   expect(() => generate(tape, { name: 'legacyClear' })).toThrow();
   expect(generate(tape, { name: 'legacyAdd' })).toBe(read('generated.mjs'));
 });
+
+test('a replacement owns the scope and moving it to a frame revokes page access', async ({
+  page,
+}) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  const widget = page.locator('cart-review');
+  await expect(widget).toContainText('Lithent cart 1');
+  await widget.evaluate(el =>
+    el.replaceWith(document.createElement('cart-review'))
+  );
+  await expect(widget).toContainText('Lithent cart 1');
+  await page.locator('#propose').click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await widget.evaluate(el => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    frame.contentDocument.body.append(el);
+  });
+  await expect(
+    page.frameLocator('iframe').locator('cart-review')
+  ).toContainText('Lithent cart 1');
+  await page.locator('#propose').click();
+  await expect(page.locator('#status')).toHaveText('NOT_FOUND');
+  expect(errors).toEqual([]);
+});

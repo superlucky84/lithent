@@ -71,6 +71,7 @@ export default defineConfig({
     rolldownOptions: {
       external: ['lithent'],
       output: {
+        generatedCode: { symbols: false },
         globals: {
           lithent: 'lithent',
         },

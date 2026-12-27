@@ -73,11 +73,18 @@ type State = {
  * file — RC-3.)
  */
 const states = new WeakMap<HTMLElement, State>();
-const stateOf = (el: HTMLElement) => states.get(el)!;
+
+const destroy = (host: HTMLElement) => {
+  const state = states.get(host)!;
+  if (state.d) {
+    state.d();
+    state.d = state.r = undefined;
+  }
+};
 
 /** Set a prop and re-render if mounted (renew is batched per microtask). */
 const update = (el: HTMLElement, key: string, value: unknown) => {
-  const state = stateOf(el);
+  const state = states.get(el)!;
   state.p[key] = value;
   // Before the first connect there is no renew: the first render reads p.
   if (state.r) state.r();
@@ -158,15 +165,12 @@ export const defineElement = <
   const existing = customElements.get(name);
   if (existing) return existing as new () => LithentElementOf<S>;
 
-  const { shadow = true, props: spec = {} as S, styles } = options;
-  let agent = options.agent;
-  if (agent?.exposeBridge && 'agentBridge' in spec)
-    throw Error('agentBridge is reserved');
+  const { shadow = true, props: spec = {} as S, styles = [], agent } = options;
   // DC-5: `host` is the prop that carries the element itself.
   if ('host' in spec) throw Error('"host" is reserved');
   // FR-6: styles apply only inside a shadow root (DESIGN §5); one sheet per
   // definition, shared by every instance and created on first use.
-  const css = shadow && styles ? styles.join('\n') : '';
+  const css = shadow && styles.join('\n');
   let sheet: CSSStyleSheet | undefined;
 
   // FR-3: kebab-case attribute -> camelCase prop key.
@@ -176,12 +180,10 @@ export const defineElement = <
     keyOf[(attrOf[key] = key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()))] =
       key;
   }
-  const observed = Object.keys(keyOf);
-
   class LithentElement extends HTMLElement {
     // A getter rather than a static field: static fields compile to helpers.
     static get observedAttributes() {
-      return observed;
+      return Object.keys(keyOf);
     }
 
     constructor() {
@@ -193,92 +195,92 @@ export const defineElement = <
     }
 
     connectedCallback() {
-      const state = stateOf(this);
+      const state = states.get(this)!;
       // Still mounted: this is the reconnect half of a move (DC-4).
       if (state.d) return;
-      // Only opted-in elements request the shared agent module. A pending
-      // import can outlive the first connection or serve multiple instances.
-      if (agent) {
-        import('lithent/agent/shared').then(({ agentElement }) => {
-          if (agent) {
-            component = agentElement(
-              component as TagFunction,
-              agent
-            ) as typeof component;
-            agent = undefined;
+      // Even a cached module yields before mounting. This lets the previous
+      // owner finish its queued disconnect during a same-task replacement.
+      const start = (view: TagFunction) => {
+        // FR-4: a value assigned before the element was defined is an own
+        // property that hides the prototype accessor (DESIGN §4.2). Take it over
+        // here rather than in the constructor: an upgrade runs the attribute
+        // callbacks after the constructor and before this, and the property is
+        // the richer value. lithent sets both on an element it renders before
+        // the definition (B-3), so an object or `false` must not be turned back
+        // into the attribute string.
+        for (const key in spec) {
+          // Object.hasOwn, not this.hasOwnProperty: a prop may be named that.
+          if (Object.hasOwn(this, key)) {
+            const value = (this as unknown as Props)[key];
+            delete (this as unknown as Props)[key];
+            // Through the accessor, so `undefined` falls back to the attribute
+            // (or `false`) as everywhere else.
+            (this as unknown as Props)[key] = value;
           }
-          if (this.isConnected) this.connectedCallback();
-        });
-        return;
-      }
-
-      // FR-4: a value assigned before the element was defined is an own
-      // property that hides the prototype accessor (DESIGN §4.2). Take it over
-      // here rather than in the constructor: an upgrade runs the attribute
-      // callbacks after the constructor and before this, and the property is
-      // the richer value. lithent sets both on an element it renders before
-      // the definition (B-3), so an object or `false` must not be turned back
-      // into the attribute string.
-      for (const key in spec) {
-        // Object.hasOwn, not this.hasOwnProperty: a prop may be named that.
-        if (Object.hasOwn(this, key)) {
-          const value = (this as unknown as Props)[key];
-          delete (this as unknown as Props)[key];
-          // Through the accessor, so `undefined` falls back to the attribute
-          // (or `false`) as everywhere else.
-          (this as unknown as Props)[key] = value;
         }
-      }
 
-      // DC-8: open shadow root by default; `shadow: false` renders into the
-      // element itself. A shadow root survives disconnects, so reuse it.
-      let root = state.root;
-      if (!root) {
-        root = state.root = shadow
-          ? this.attachShadow({ mode: shadow === 'closed' ? 'closed' : 'open' })
-          : this;
-        // Styles go in once per root: the root, and a fallback <style> in it,
-        // outlive disconnects (DESIGN §5, R-2).
-        if (css) {
-          if ('adoptedStyleSheets' in root) {
-            if (!sheet) {
-              sheet = new CSSStyleSheet();
-              sheet.replaceSync(css);
+        // DC-8: open shadow root by default; `shadow: false` renders into the
+        // element itself. A shadow root survives disconnects, so reuse it.
+        let root = state.root;
+        if (!root) {
+          root = state.root = shadow
+            ? this.attachShadow({
+                mode: shadow === 'closed' ? 'closed' : 'open',
+              })
+            : this;
+          // Styles go in once per root: the root, and a fallback <style> in it,
+          // outlive disconnects (DESIGN §5, R-2).
+          if (css) {
+            if ('adoptedStyleSheets' in root) {
+              if (!sheet) {
+                sheet = new CSSStyleSheet();
+                sheet.replaceSync(css);
+              }
+              (root as ShadowRoot).adoptedStyleSheets = [sheet];
+            } else {
+              const style = document.createElement('style');
+              style.textContent = css;
+              root.appendChild(style);
             }
-            (root as ShadowRoot).adoptedStyleSheets = [sheet];
-          } else {
-            const style = document.createElement('style');
-            style.textContent = css;
-            root.appendChild(style);
           }
         }
-      }
-      // DC-6: in light DOM the element owns its children; drop server
-      // fallback content (or anything added while detached) before rendering.
-      if (!shadow) this.textContent = '';
+        // DC-6: in light DOM the element owns its children; drop server
+        // fallback content (or anything added while detached) before rendering.
+        if (!shadow) this.textContent = '';
 
-      const Host = mount(renew => {
-        state.r = renew;
-        return () =>
-          h(component as unknown as TagFunction, { ...state.p, host: this });
-      });
+        const Host = mount(renew => {
+          state.r = renew;
+          return () => h(view, { ...state.p, host: this });
+        });
 
-      // DC-9: `render` only appends into its wrapper, so a ShadowRoot works.
-      state.d = render(h(Host, {}), root as unknown as HTMLElement);
+        // DC-9: `render` only appends into its wrapper, so a ShadowRoot works.
+        state.d = render(h(Host, {}), root as unknown as HTMLElement);
+      };
+      if (agent) {
+        import('lithent/agent/shared')
+          .then(m => {
+            if (this.isConnected && !state.d)
+              start(
+                m.agentElement(
+                  this,
+                  component as TagFunction,
+                  agent
+                ) as TagFunction
+              );
+          })
+          .catch(error => emit(this, 'agent-error', error));
+      } else start(component as TagFunction);
+    }
+
+    adoptedCallback() {
+      // Adoption must not retain tools or pending approvals in the old document.
+      if (agent) destroy(this);
     }
 
     disconnectedCallback() {
-      // DC-4: keep the instance across a move. A single-call move
-      // (appendChild, insertBefore) runs this after the element is back, so
-      // isConnected is already true; a remove() then insert in the same task
-      // is caught by waiting a microtask. connectedCallback sees `d` and
-      // does nothing.
-      const state = stateOf(this);
+      // DC-4: keep a move in the same document mounted.
       queueMicrotask(() => {
-        if (!this.isConnected && state.d) {
-          state.d();
-          state.d = state.r = undefined;
-        }
+        if (!this.isConnected) destroy(this);
       });
     }
 
@@ -301,7 +303,7 @@ export const defineElement = <
   for (const key in spec) {
     Object.defineProperty(LithentElement.prototype, key, {
       get(this: LithentElement) {
-        return stateOf(this).p[key];
+        return states.get(this)!.p[key];
       },
       set(this: LithentElement, value: unknown) {
         update(

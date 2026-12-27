@@ -89,7 +89,9 @@ function approve(
 
 function pageFor(doc: Owner): Page {
   if (doc[PAGE]) return doc[PAGE];
-  const bridge = createAgentBridge() as SharedAgentBridge;
+  const bridge = createAgentBridge({
+    onConflict: 'error',
+  }) as SharedAgentBridge;
   const page: Page = {
     bridge,
     pinned: false,
@@ -149,19 +151,21 @@ const registry = (bridge: AgentBridge) =>
 // Keep the instance's public bridge local. Only its scoped declarations are
 // published, and removing one element never disposes another owner's tools.
 export function agentElement(
+  host: HTMLElement,
   component: TagFunction,
   options: ElementAgentOptions
 ) {
-  return mount<{ host: HTMLElement }>((_renew, props) => {
-    const { host } = props;
-    const doc = host.ownerDocument;
-    const page = pageFor(doc);
-    const id =
-      typeof options.scopeId === 'function'
-        ? options.scopeId(host)
-        : (options.scopeId ?? host.localName + '-' + ++page.serial);
-    if (!/^[a-zA-Z0-9_-]+$/.test(id) || page.scopes.has(id))
-      throw new Error('Invalid or duplicate agent scope: ' + id);
+  if (options.exposeBridge && 'agentBridge' in host)
+    throw Error('agentBridge is reserved');
+  const doc = host.ownerDocument;
+  const page = pageFor(doc);
+  const id =
+    typeof options.scopeId === 'function'
+      ? options.scopeId(host)
+      : (options.scopeId ?? host.localName + '-' + ++page.serial);
+  if (!/^[a-zA-Z0-9_-]+$/.test(id) || page.scopes.has(id))
+    throw new Error('Invalid or duplicate agent scope: ' + id);
+  return mount<{ host: HTMLElement }>(() => {
     const local = createAgentBridge();
     local.setConfirmHandler(ctx => approve(doc, local, ctx));
     const original = registry(local);
@@ -185,21 +189,42 @@ export function agentElement(
       dispose();
       (local as AgentBridge & { [REG]: Registry })[REG] = original;
     };
+    const queue = () => {
+      original.q();
+      shared?.q();
+    };
+    // The page owns its existing names. Keep a conflicting widget tool
+    // available locally and tell the host why publication failed.
+    function publish(add: (registry: Registry) => () => void) {
+      if (!shared) return;
+      try {
+        return add(shared);
+      } catch (error) {
+        host.dispatchEvent(
+          new CustomEvent('agent-error', {
+            detail: error,
+            bubbles: true,
+            composed: true,
+          })
+        );
+        return;
+      }
+    }
     (local as AgentBridge & { [REG]: Registry })[REG] = {
       t: (name, entry) => {
         const key = prefix + name;
-        const scoped = { ...entry, d: { ...entry.d, name: key } };
-        return both(original.t(key, scoped), shared?.t(key, scoped));
+        const scoped = { ...entry, d: { ...entry.d, name: key }, q: queue };
+        return both(
+          original.t(key, scoped),
+          publish(r => r.t(key, scoped))
+        );
       },
       s: (name, entry) =>
         both(
           original.s(prefix + name, entry),
-          shared?.s(prefix + name, { ...entry })
+          publish(r => r.s(prefix + name, { ...entry }))
         ),
-      q: () => {
-        original.q();
-        shared?.q();
-      },
+      q: queue,
     };
     mountCallback(() => {
       page.scopes.add(id);

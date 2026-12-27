@@ -17,6 +17,8 @@ export const REG = Symbol.for('lithent.agent.registry.v1');
 
 export type ToolEntry = {
   d: ToolDescriptor;
+  /** A mirrored tool schedules snapshot checks on both bridges. */
+  q?: () => void;
   s?: ParamSpec;
   run: (args: Record<string, unknown>) => unknown;
   /** Confirm policy (DC-5): `true` → the bridge's handler. */
@@ -229,7 +231,7 @@ export const createAgentBridge = ({
       } catch (error) {
         return fail('EXECUTION_ERROR', message(error));
       } finally {
-        registry.q();
+        (e.q || registry.q)();
       }
     },
     subscribe: listener => {

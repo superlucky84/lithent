@@ -75,8 +75,8 @@ defineElement('cart-review', Cart, {
 });
 ```
 
-With `agent`, the first connection loads `lithent/agent/shared` asynchronously
-and mounts the component inside an `AgentScope`. Use a bundler or an import
+With `agent`, each new mount waits asynchronously for `lithent/agent/shared`
+and renders inside an `AgentScope`. Use a bundler or an import
 map resolving the shared entry and its dependencies. A single-file IIFE
 bundler can inline the optional code. Without `agent`, mounting stays
 synchronous.
@@ -92,4 +92,12 @@ synchronous.
   when exposed.
 - A move within the document keeps the scope. Removal releases the tools,
   states, pending approval dialogs and exposed property after a microtask.
-  An explicit bridge on a declaration still overrides the scope.
+  A replacement can reuse that scope in the same task. Moving the element
+  to another document immediately releases its old scope and mounts a fresh
+  instance in the destination. An explicit bridge on a declaration still
+  overrides the scope.
+- Listen for `agent-error` before connecting the element. The event bubbles
+  across shadow roots and carries the error in `detail`. A failed module load,
+  reserved property or duplicate scope prevents mounting. A name collision
+  during publication leaves the conflicting declaration available only on
+  the local bridge and preserves the existing page registration.

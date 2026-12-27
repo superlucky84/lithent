@@ -169,3 +169,126 @@ it('disconnects widget-owned WebMCP subscriptions after the last widget leaves',
     else Reflect.deleteProperty(document, 'modelContext');
   }
 });
+
+const Counter = mount(() => {
+  let n = 0;
+  agentState('count', () => n);
+  agentAction({ name: 'add', description: 'Increment', run: () => ++n });
+  agentAction({
+    name: 'fail',
+    description: 'Increment then fail',
+    run: async () => {
+      n++;
+      throw Error('failed');
+    },
+  });
+  return () => h('span', {}, 'Mounted');
+});
+function counter(tag: `${string}-${string}`) {
+  const Cart = defineElement(tag, Counter, {
+    agent: { scopeId: 'shop', exposeBridge: true, webmcp: true },
+  })!;
+  return new Cart();
+}
+
+it('hands a scope to a replacement but rejects two connected owners', async () => {
+  const page = getSharedAgentBridge();
+  const first = counter('first-cart');
+  document.body.append(first);
+  await vi.waitFor(() => expect(first.agentBridge).toBeDefined());
+  const next = counter('first-cart');
+  first.replaceWith(next);
+  await vi.waitFor(() => expect(next.agentBridge).toBeDefined());
+  expect(first.agentBridge).toBeUndefined();
+  expect(next.shadowRoot!.textContent).toBe('Mounted');
+  const duplicate = counter('second-cart');
+  const failure = new Promise<unknown>(resolve =>
+    duplicate.addEventListener(
+      'agent-error',
+      e => resolve((e as CustomEvent).detail),
+      { once: true }
+    )
+  );
+  document.body.append(duplicate);
+  expect(await failure).toMatchObject({
+    message: expect.stringContaining('duplicate agent scope'),
+  });
+  expect(duplicate.agentBridge).toBeUndefined();
+  expect(await page.callTool('shop__add')).toEqual({ ok: true, value: 1 });
+});
+
+it('removes the original document registrations on adoption and mounts in the new document', async () => {
+  const page = getSharedAgentBridge();
+  const doc = document.implementation.createHTMLDocument();
+  const dest = getSharedAgentBridge({ document: doc });
+  const el = counter('travel-cart');
+  document.body.append(el);
+  await vi.waitFor(() => expect(el.agentBridge).toBeDefined());
+  const local = el.agentBridge!;
+  try {
+    doc.body.append(el);
+    expect(page.listTools()).toEqual([]);
+    expect(local.listTools()).toEqual([]);
+    expect(page.getState()).toEqual({});
+    await vi.waitFor(() => expect(dest.listTools()).toHaveLength(2));
+    expect(el.agentBridge).not.toBe(local);
+    expect(await dest.callTool('shop__add')).toEqual({ ok: true, value: 1 });
+    expect(await page.callTool('shop__add')).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' },
+    });
+  } finally {
+    el.remove();
+    await Promise.resolve();
+    dest.dispose();
+  }
+});
+
+it('notifies both catalogs once per change even without a redraw or after a failed action', async () => {
+  const page = getSharedAgentBridge();
+  const el = counter('notify-cart');
+  document.body.append(el);
+  await vi.waitFor(() => expect(el.agentBridge).toBeDefined());
+  const local = el.agentBridge!;
+  const events = [local, page].map(bridge => {
+    const counts: unknown[] = [];
+    bridge.subscribe(event => {
+      if (event.type === 'state-changed') counts.push(event.state.shop__count);
+    });
+    return counts;
+  });
+  await local.callTool('shop__add');
+  await page.callTool('shop__add');
+  expect(await page.callTool('shop__fail')).toMatchObject({ ok: false });
+  await Promise.resolve();
+  expect(events).toEqual([
+    [1, 2, 3],
+    [1, 2, 3],
+  ]);
+});
+
+it('preserves host tools and state in either registration order', async () => {
+  const page = getSharedAgentBridge();
+  const host = { name: 'shop__add', description: 'Existing', run: () => 42 };
+  page.registerAction(host);
+  page.registerState('shop__count', () => 42);
+  const el = counter('conflict-cart');
+  const errors = vi.fn();
+  el.addEventListener('agent-error', errors);
+  document.body.append(el);
+  await vi.waitFor(() => expect(el.agentBridge).toBeDefined());
+  expect(errors).toHaveBeenCalledTimes(2);
+  expect(await el.agentBridge!.callTool('shop__add')).toEqual({
+    ok: true,
+    value: 1,
+  });
+  expect(await page.callTool('shop__add')).toEqual({ ok: true, value: 42 });
+  expect(page.getState()).toEqual({ shop__count: 42 });
+  expect(() => page.registerAction({ ...host, name: 'shop__fail' })).toThrow(
+    /already registered/
+  );
+  el.remove();
+  await Promise.resolve();
+  expect(await page.callTool('shop__add')).toEqual({ ok: true, value: 42 });
+  expect(page.getState()).toEqual({ shop__count: 42 });
+});

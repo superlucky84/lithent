@@ -178,8 +178,11 @@ removeState();
 
 The shared bridge is a public catalog for trusted code on the same page.
 WebMCP publishes **all** its tools, including host tools present when a widget
-enables WebMCP. Keep private actions on an independent bridge. Namespacing
-prevents accidental collisions. Enforce permissions and business rules on the
+enables WebMCP. Keep private actions on an independent bridge. The page keeps the first registration for
+each tool or state name. Duplicate imperative registrations throw. Widgets
+report publication conflicts through `agent-error`. Calls through either
+bridge check both sets of state subscriptions after the action settles,
+including when it fails. Enforce permissions and business rules on the
 server. Never put credentials into state or confirmation messages.
 
 The first available WebMCP target is connected once. You can supply
