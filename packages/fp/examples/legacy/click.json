@@ -1,0 +1,11 @@
+{
+  "schema": "axtape@1",
+  "events": [
+    {
+      "t": 1,
+      "kind": "click",
+      "target": { "tag": "button", "selector": "#add" },
+      "point": { "x": 20, "y": 20 }
+    }
+  ]
+}

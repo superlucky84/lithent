@@ -54,10 +54,10 @@
     "build:test": "pnpm --filter lithent-test build",
     "build:agent": "pnpm --filter lithent-agent build",
     "build:live": "pnpm --filter lithent-live build",
-    "playground:element": "pnpm build:core && pnpm build:concurrent && pnpm build:element && pnpm --filter lithent-element playground",
+    "playground:element": "pnpm build:core && pnpm build:concurrent && pnpm build:helper && pnpm build:test && pnpm build:agent && pnpm build:element && pnpm --filter lithent-element playground",
     "build:examples": "pnpm --filter lithent-examples build",
     "build:docs": "pnpm --filter lithent-docs build",
-    "build:sequence": "pnpm build:core && pnpm build:concurrent && pnpm build:jsxruntime && pnpm build:helper && pnpm build:devHelper && pnpm build:concurrentHelper && pnpm build:ssr && pnpm build:tag && pnpm build:ftags && pnpm build:element && pnpm build:test && pnpm build:agent && pnpm build:fp && pnpm build:live && pnpm build:hmrParser && pnpm build:lithentTemplateParser && pnpm build:lithentTemplateVite && pnpm build:lithentMdx && pnpm build:lithentVite && pnpm build:router",
+    "build:sequence": "pnpm build:core && pnpm build:concurrent && pnpm build:jsxruntime && pnpm build:helper && pnpm build:devHelper && pnpm build:concurrentHelper && pnpm build:ssr && pnpm build:tag && pnpm build:ftags && pnpm build:test && pnpm build:agent && pnpm build:element && pnpm build:fp && pnpm build:live && pnpm build:hmrParser && pnpm build:lithentTemplateParser && pnpm build:lithentTemplateVite && pnpm build:lithentMdx && pnpm build:lithentVite && pnpm build:router",
     "build:parallel": "pnpm --filter '!lithent-concurrent' --filter '!lithent-concurrent-helper' --filter '!jsx-runtime' --filter '!lithent-helper' --filter '!lithent-dev-helper' --filter '!@lithent/hmr-parser' --filter '!@lithent/lithent-template-parser' --filter '!@lithent/lithent-template-vite' --filter '!@lithent/lithent-mdx' --filter '!@lithent/lithent-vite' --filter '!lithent-ssr' --filter '!lithent-tag' --filter '!lithent-ftags' --filter '!lithent-element' --filter '!lithent-test' --filter '!lithent-agent' --filter '!lithent-live' --filter '!@lithent/router' --filter '!@lithent/fp' --filter '!create-lithent' build",
     "build": "pnpm run build:sequence && pnpm run build:parallel",
     "watch:core": "vite build --watch",
@@ -196,6 +196,16 @@
       "require": {
         "types": "./agent/dist/index.d.cts",
         "default": "./agent/dist/lithentAgent.cjs"
+      }
+    },
+    "./agent/shared": {
+      "import": {
+        "types": "./agent/dist/shared.d.ts",
+        "default": "./agent/dist/shared.mjs"
+      },
+      "require": {
+        "types": "./agent/dist/shared.d.cts",
+        "default": "./agent/dist/shared.cjs"
       }
     },
     "./live": {

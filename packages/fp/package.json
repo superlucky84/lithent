@@ -44,9 +44,14 @@
     "lithent": "^1.30.0"
   },
   "devDependencies": {
+    "@stateref/connect-react": "19.2.1",
+    "@stateref/connect-vue": "3.6.0",
     "fp-pack": "^0.25.0",
     "lithent": "workspace:*",
-    "vite": "^8.3.6"
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "^8.3.6",
+    "vue": "3.5.48"
   },
   "files": [
     "dist",

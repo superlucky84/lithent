@@ -12,7 +12,7 @@
     "test": "vitest run --reporter verbose",
     "test:dev": "vitest",
     "watch": "vite build --watch",
-    "build": "vite build"
+    "build": "vite build && vite build -c vite.shared.config.js"
   },
   "author": "",
   "repository": {

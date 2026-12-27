@@ -88,6 +88,7 @@ const basePaths = [
   'lithent/element',
   'lithent/test',
   'lithent/agent',
+  'lithent/agent/shared',
   'lithent/live',
   'lithent/live/runtime',
   'lithent/live/runtime/fp',
@@ -143,6 +144,8 @@ assert.equal(element.defineElement('no-dom', () => null), undefined);
 const testing = await import('lithent/test');
 assert.deepEqual(Object.keys(testing).sort(), ['act', 'cleanup', 'render']);
 assert.throws(() => testing.render(base.h('p', {})), /needs a DOM/);
+const shared = await import('lithent/agent/shared');
+assert.throws(() => shared.getSharedAgentBridge(), /document/);
 const agent = await import('lithent/agent');
 assert.deepEqual(Object.keys(agent).sort(), ['AgentScope', 'agentAction', 'agentState', 'connectWebMCP', 'createAgentBridge', 'defaultAgentBridge', 'registerAgentState', 'registerAgentTool', 'useAgentBridge']);
 const bridge = agent.createAgentBridge();
@@ -213,6 +216,7 @@ const paths = ${JSON.stringify(paths)};
   assert.equal(element.defineElement('no-dom', () => null), undefined);
   const testing = require('lithent/test');
   assert.throws(() => testing.render(base.h('p', {})), /needs a DOM/);
+  assert.equal(typeof require('lithent/agent/shared').getSharedAgentBridge, 'function');
   const agent = require('lithent/agent');
   const bridge = agent.createAgentBridge();
   const Agentic = base.mount(() => {
@@ -375,6 +379,7 @@ const typeScopes = [
       'element',
       'test',
       'agent',
+      'sharedAgent',
       'live',
       'liveRuntime',
       'fpRuntime',
