@@ -10,10 +10,10 @@ import type {
 } from '@/types';
 
 /**
- * The registry behind a bridge, reached through this module-private symbol so
+ * The registry behind a bridge, reached through a versioned symbol shared by compatible bundles so
  * the public `AgentBridge` contract stays the one consumers see (§2.1).
  */
-export const REG = Symbol();
+export const REG = Symbol.for('lithent.agent.registry.v1');
 
 export type ToolEntry = {
   d: ToolDescriptor;

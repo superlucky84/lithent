@@ -217,6 +217,9 @@ jobs:
         with:
           path: ${{ steps.browser-deps.outputs.dir }}
           key: ${{ steps.browser-deps.outputs.key }}
+      - name: Shared cart in React, Vue and Lithent
+        if: needs.quality.outputs.browsers_passed_in == ''
+        run: pnpm exec playwright test --config packages/fp/examples/legacy/playwright.config.mjs
       - name: Saved and promoted Live views
         if: needs.quality.outputs.browsers_passed_in == ''
         run: pnpm exec playwright test --config packages/router/examples/live-views/playwright.config.mjs

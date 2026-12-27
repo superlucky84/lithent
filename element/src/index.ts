@@ -1,3 +1,5 @@
+import type { ElementAgentOptions } from 'lithent/agent/shared';
+import type { AgentBridge } from 'lithent/agent';
 import { h, mount, render } from 'lithent';
 import type { Props, TagFunction } from 'lithent';
 
@@ -38,12 +40,17 @@ export type ElementProps<S extends PropSpec> = PropsOf<S> & {
 };
 
 /** The element `defineElement` registers, with a property per prop. */
-export type LithentElementOf<S extends PropSpec> = HTMLElement & PropsOf<S>;
+export type LithentElementOf<S extends PropSpec> = HTMLElement &
+  PropsOf<S> &
+  ('agentBridge' extends keyof S
+    ? unknown
+    : { readonly agentBridge?: AgentBridge });
 
 export type DefineElementOptions<S extends PropSpec = PropSpec> = {
   props?: S;
   shadow?: boolean | 'open' | 'closed';
   styles?: string[];
+  agent?: ElementAgentOptions;
 };
 
 /** What an element keeps between callbacks. */
@@ -152,6 +159,9 @@ export const defineElement = <
   if (existing) return existing as new () => LithentElementOf<S>;
 
   const { shadow = true, props: spec = {} as S, styles } = options;
+  let agent = options.agent;
+  if (agent?.exposeBridge && 'agentBridge' in spec)
+    throw Error('agentBridge is reserved');
   // DC-5: `host` is the prop that carries the element itself.
   if ('host' in spec) throw Error('"host" is reserved');
   // FR-6: styles apply only inside a shadow root (DESIGN §5); one sheet per
@@ -186,6 +196,21 @@ export const defineElement = <
       const state = stateOf(this);
       // Still mounted: this is the reconnect half of a move (DC-4).
       if (state.d) return;
+      // Only opted-in elements request the shared agent module. A pending
+      // import can outlive the first connection or serve multiple instances.
+      if (agent) {
+        import('lithent/agent/shared').then(({ agentElement }) => {
+          if (agent) {
+            component = agentElement(
+              component as TagFunction,
+              agent
+            ) as typeof component;
+            agent = undefined;
+          }
+          if (this.isConnected) this.connectedCallback();
+        });
+        return;
+      }
 
       // FR-4: a value assigned before the element was defined is an own
       // property that hides the prototype accessor (DESIGN §4.2). Take it over

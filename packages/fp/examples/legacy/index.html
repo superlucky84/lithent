@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>One shared cart</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        font: 17px/1.5 system-ui;
+        max-width: 42rem;
+        margin: 5vh auto;
+        padding: 1rem;
+        color: #183441;
+      }
+      button {
+        font: inherit;
+        margin-right: 0.5rem;
+        cursor: pointer;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>One shared cart</h1>
+    <button id="add">Add one</button><button id="clear">Empty cart</button>
+    <div id="react"></div>
+    <div id="vue"></div>
+    <cart-review></cart-review>
+    <h2>Agent tools</h2>
+    <button id="legacy">Call legacy add</button>
+    <button id="propose">Propose one more</button>
+    <p id="status" role="status"></p>
+    <h2>Adapter prototype</h2>
+    <p>Click a cart control, then inspect its recorded action.</p>
+    <button id="inspect">Prepare prompt</button>
+    <pre id="prompt"></pre>
+    <label
+      >Proposed action <input id="proposal" placeholder='{"name":"legacyAdd"}'
+    /></label>
+    <button id="preview">Preview adapter</button>
+    <pre id="code"></pre>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

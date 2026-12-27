@@ -61,7 +61,7 @@ export default defineConfig({
     // Preserve the browser target used before the Vite 8 migration.
     target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     emptyOutDir: false,
-    sourcemap: true,
+    sourcemap: 'hidden',
     lib: {
       formats: ['es', 'umd', 'cjs'],
       entry: resolve(import.meta.dirname, 'src/index.ts'),
@@ -74,8 +74,10 @@ export default defineConfig({
       },
     },
     rolldownOptions: {
-      external: ['lithent'],
+      external: ['lithent', 'lithent/agent/shared'],
       output: {
+        generatedCode: { symbols: false },
+        dynamicImportInCjs: false,
         globals: {
           lithent: 'lithent',
         },
