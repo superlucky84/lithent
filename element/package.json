@@ -13,7 +13,7 @@
     "test": "vitest run --reporter verbose",
     "test:dev": "vitest",
     "watch": "vite build --watch",
-    "build": "vite build && node scripts/build-playground.mjs",
+    "build": "vite build && vite build -c vite.scoped.config.js && node scripts/build-playground.mjs",
     "playground": "node scripts/build-playground.mjs"
   },
   "author": "",

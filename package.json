@@ -178,6 +178,16 @@
         "default": "./element/dist/lithentElement.cjs"
       }
     },
+    "./element/scoped": {
+      "import": {
+        "types": "./element/dist/scoped.d.ts",
+        "default": "./element/dist/scoped.mjs"
+      },
+      "require": {
+        "types": "./element/dist/scoped.d.cts",
+        "default": "./element/dist/scoped.cjs"
+      }
+    },
     "./test": {
       "import": {
         "types": "./test/dist/index.d.ts",

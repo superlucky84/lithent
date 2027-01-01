@@ -254,6 +254,8 @@ export function Card({title}, children) {return <article>{title}{children}</arti
       );
       expect(plugins.map(plugin => plugin.name)).toEqual([
         'lithent:template-vite',
+        'lithent:scoped-css-jsx',
+        'lithent:scoped-css',
         'lithent:hmr-boundary',
       ]);
     });

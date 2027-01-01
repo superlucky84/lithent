@@ -10,8 +10,27 @@ export {
   AGENT_MCP_WS_EVENTS,
 } from './agentMcp';
 export { createAgentMcpStdioHandler } from './mcpStdio';
+export {
+  lithentScopedCssPlugin,
+  scopeCss,
+  transformScopedJsx,
+  computeScopeAttribute,
+  collectScopedCssSpecifiers,
+  isScopedCssRequest,
+  DEFAULT_SCOPED_CSS_PREFIX,
+  DEFAULT_SHADOW_HELPER_IMPORT,
+} from './scopedCss';
 
 export type { LithentVitePluginOptions, LithentHmrApi } from './plugin';
+export type {
+  LithentScopedCssOptions,
+  LithentScopedCssApi,
+  ScopedCssShadowMode,
+  ScopedCssMapEntry,
+  ScopedCssResult,
+  ScopedJsxImport,
+  ScopedJsxTransformResult,
+} from './scopedCss';
 export type {
   LithentAgentMcpOptions,
   AgentMcpClientEventRecord,

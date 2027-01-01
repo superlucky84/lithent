@@ -703,12 +703,21 @@ importers:
 
   packages/lithentVite:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.26.2
+        version: 7.29.21
       '@lithent/hmr-parser':
         specifier: workspace:*
         version: link:../hmrParser
       '@lithent/lithent-template-vite':
         specifier: workspace:*
         version: link:../lithentTemplateVite
+      lightningcss:
+        specifier: ^1.33.0
+        version: 1.33.0
+      magic-string:
+        specifier: ^0.30.11
+        version: 0.30.21
     devDependencies:
       lithent:
         specifier: workspace:*
@@ -725,6 +734,9 @@ importers:
       '@lithent/fp':
         specifier: workspace:*
         version: link:../fp
+      '@lithent/lithent-vite':
+        specifier: workspace:*
+        version: link:../lithentVite
       fp-pack:
         specifier: ^0.25.0
         version: 0.25.0
@@ -933,11 +945,6 @@ packages:
 
   '@babel/parser@7.26.8':
     resolution: {integrity: sha512-TZIQ25pkSoaKEYYaHbbxkfL36GNsQ6iFiBbeuzAkLnXayKR1yP1zFe+NxuZWWsUyvt8icPU9CCq0sgWGXR1GEw==}
-    engines: {node: '>=6.0.0'}
-    hasBin: true
-
-  '@babel/parser@7.28.5':
-    resolution: {integrity: sha512-KKBU1VGYR7ORr3At5HAtUQ+TV3SzRCXmA/8OdDZiLDBIZxVyzXuztPjfLd3BV1PRAQGCMWWSHYhL0F8d5uHBDQ==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -4931,10 +4938,6 @@ snapshots:
     dependencies:
       '@babel/types': 7.28.5
 
-  '@babel/parser@7.28.5':
-    dependencies:
-      '@babel/types': 7.28.5
-
   '@babel/parser@7.29.21':
     dependencies:
       '@babel/types': 7.29.20
@@ -5928,7 +5931,7 @@ snapshots:
 
   '@vue/compiler-core@3.5.13':
     dependencies:
-      '@babel/parser': 7.28.5
+      '@babel/parser': 7.29.21
       '@vue/shared': 3.5.13
       entities: 4.5.0
       estree-walker: 2.0.2
@@ -8923,7 +8926,7 @@ snapshots:
       debug: 4.4.0(supports-color@8.1.1)
       kolorist: 1.8.0
       local-pkg: 1.2.1
-      magic-string: 0.30.19
+      magic-string: 0.30.21
       typescript: 5.6.3
     optionalDependencies:
       vite: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
@@ -8942,7 +8945,7 @@ snapshots:
       debug: 4.4.0(supports-color@8.1.1)
       kolorist: 1.8.0
       local-pkg: 1.2.1
-      magic-string: 0.30.19
+      magic-string: 0.30.21
       typescript: 5.7.2
     optionalDependencies:
       vite: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)

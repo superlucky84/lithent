@@ -2,7 +2,7 @@ import { checkRoute } from './check-route.mjs';
 import ts from 'typescript';
 import { format } from 'prettier';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runTypegen } from '@lithent/router/vite';
@@ -40,10 +40,15 @@ function viewImports(source) {
   }
   return imports.join('\n');
 }
-export function routeSource(id, name, source) {
+export function routeSource(id, name, source, styles) {
   if (!valid(id) || !valid(name) || name === 'views')
     throw new Error('Invalid route or view name');
-  return `${viewImports(source)}
+  const styleImport =
+    Array.isArray(styles) &&
+    styles.some(css => typeof css === 'string' && css.trim())
+      ? `import './${name}.scoped.css';\n`
+      : '';
+  return `${styleImport}${viewImports(source)}
 import type { WDom } from 'lithent';
 import type { Route } from './+types/${name}';
 import { load, act } from '../storage.server.mjs';
@@ -77,6 +82,7 @@ export async function promote({
   id,
   name,
   reviewed,
+  styles,
   appRoot = root,
   db,
   generate = runTypegen,
@@ -85,13 +91,28 @@ export async function promote({
   const { source } = db.load('demo', id);
   if (source !== reviewed.trim())
     throw new Error('Saved view differs from reviewed source');
-  const code = await format(routeSource(id, name, source), {
+  const styleParts = Array.isArray(styles)
+    ? styles.filter(css => typeof css === 'string' && css.trim())
+    : [];
+  const cssText = styleParts.length ? styleParts.join('\n\n') + '\n' : null;
+  const code = await format(routeSource(id, name, source, styleParts), {
     parser: 'typescript',
     singleQuote: true,
     trailingComma: 'es5',
   });
   const path = join(appRoot, 'app', 'routes', name + '.tsx');
+  const cssPath = cssText
+    ? join(appRoot, 'app', 'routes', name + '.scoped.css')
+    : null;
   writeFileSync(path, code, { flag: 'wx' });
+  if (cssPath && cssText) {
+    try {
+      writeFileSync(cssPath, cssText, { flag: 'wx' });
+    } catch (error) {
+      unlinkSync(path);
+      throw error;
+    }
+  }
   const options = { root: appRoot, appDirectory: 'app' };
   try {
     await generate(options);
@@ -100,8 +121,16 @@ export async function promote({
       throw new Error('Route changed during promotion');
     if (checked !== code) writeFileSync(path, checked);
   } catch (error) {
-    if (readFileSync(path, 'utf8') === code) {
+    if (existsSync(path) && readFileSync(path, 'utf8') === code) {
       unlinkSync(path);
+      if (
+        cssPath &&
+        cssText &&
+        existsSync(cssPath) &&
+        readFileSync(cssPath, 'utf8') === cssText
+      ) {
+        unlinkSync(cssPath);
+      }
       try {
         await generate(options);
       } catch (cleanup) {

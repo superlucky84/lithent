@@ -86,6 +86,7 @@ const basePaths = [
   'lithent/tag',
   'lithent/ftags',
   'lithent/element',
+  'lithent/element/scoped',
   'lithent/test',
   'lithent/agent',
   'lithent/agent/shared',
@@ -141,6 +142,9 @@ assert.deepEqual(Object.keys(helper).sort(), ['deferred', 'hasPendingRender', 'l
 const element = await import('lithent/element');
 assert.deepEqual(Object.keys(element).sort(), ['defineElement', 'emit']);
 assert.equal(element.defineElement('no-dom', () => null), undefined);
+const elementScoped = await import('lithent/element/scoped');
+assert.deepEqual(Object.keys(elementScoped).sort(), ['adoptScopedStyle', 'createScopeRef', 'mergeScopeRef', 'withScopeRef']);
+assert.equal(elementScoped.adoptScopedStyle(null, 'data-l-test', 'p{}'), false);
 const testing = await import('lithent/test');
 assert.deepEqual(Object.keys(testing).sort(), ['act', 'cleanup', 'render']);
 assert.throws(() => testing.render(base.h('p', {})), /needs a DOM/);
@@ -164,7 +168,7 @@ assert(typeof sandboxRuntimeCode == 'string' && sandboxRuntimeCode.includes('lit
 const { sandboxFpRuntimeCode } = await import('lithent/live/runtime/fp');
 assert(sandboxFpRuntimeCode.includes('withGuard'));
 assert(!sandboxRuntimeCode.includes('withGuard'));
-console.log('PASS isolated installed consumer: all 16 public import paths and distinct cores');
+console.log('PASS isolated installed consumer: all ${paths.length} public import paths and distinct cores');
 `
 );
 execFileSync(process.execPath, ['imports.mjs'], {
@@ -214,6 +218,9 @@ const paths = ${JSON.stringify(paths)};
     '<p>packed &amp; usable</p><b>CommonJS</b>');
   const element = require('lithent/element');
   assert.equal(element.defineElement('no-dom', () => null), undefined);
+  const elementScoped = require('lithent/element/scoped');
+  assert.deepEqual(Object.keys(elementScoped).sort(), ['adoptScopedStyle', 'createScopeRef', 'mergeScopeRef', 'withScopeRef']);
+  assert.equal(elementScoped.adoptScopedStyle(null, 'data-l-cjs', '.a{}'), false);
   const testing = require('lithent/test');
   assert.throws(() => testing.render(base.h('p', {})), /needs a DOM/);
   assert.equal(typeof require('lithent/agent/shared').getSharedAgentBridge, 'function');
@@ -229,7 +236,7 @@ const paths = ${JSON.stringify(paths)};
   assert.equal(live.defineLiveElement('no-dom-live'), undefined);
   assert.equal(require('lithent/live/runtime/fp').sandboxFpRuntimeCode, (await import('lithent/live/runtime/fp')).sandboxFpRuntimeCode);
   assert.equal(require('lithent/live/runtime').sandboxRuntimeCode, (await import('lithent/live/runtime')).sandboxRuntimeCode);
-  console.log('PASS isolated CommonJS consumer: all 16 require paths, export parity, main and JSX/helper/SSR integration');
+  console.log('PASS isolated CommonJS consumer: all ${paths.length} require paths, export parity, main and JSX/helper/SSR integration');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `
 );
@@ -377,6 +384,7 @@ const typeScopes = [
       'tag',
       'ftags',
       'element',
+      'elementScoped',
       'test',
       'agent',
       'sharedAgent',

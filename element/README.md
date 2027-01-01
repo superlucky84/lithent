@@ -101,3 +101,14 @@ synchronous.
   reserved property or duplicate scope prevents mounting. A name collision
   during publication leaves the conflicting declaration available only on
   the local bridge and preserves the existing page registration.
+
+## Auto-scoped CSS in Shadow DOM (`lithent/element/scoped`)
+
+When compiling `*.scoped.css` components with `@lithent/lithent-vite` using
+`scopedCss: { shadow: true | 'only' }`, Vite emits lazy sheet references that
+call `lithent/element/scoped` (`adoptScopedStyle`, `createScopeRef`,
+`mergeScopeRef`, `withScopeRef`). Each stylesheet is constructed once and
+adopted into the enclosing `ShadowRoot` (`adoptedStyleSheets`, with a
+`<style data-lithent-scoped>` fallback) via `el.getRootNode()` on mount —
+including for conditional/lazy children and closed shadow roots. Standard Light
+DOM builds never import `lithent/element/scoped` (0 B runtime overhead).

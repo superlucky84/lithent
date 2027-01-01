@@ -91,6 +91,51 @@ test('promotion verifies the exact source, regenerates types and never overwrite
   await assert.rejects(promote(opts), { code: 'EEXIST' });
 });
 
+test('promotion preserves live styles verbatim in *.scoped.css and rolls back on failure', async t => {
+  const appRoot = fixture(t);
+  const db = openViews(':memory:');
+  t.after(db.close);
+  const styledSource =
+    "(_input, deps) => fTags.article({ class: 'card' }, String(deps.count))";
+  const css = '.card { display: grid; gap: var(--space-3); }';
+  db.save('demo', 'styled', styledSource, []);
+
+  await assert.rejects(
+    promote({
+      id: 'styled',
+      name: 'bad-styled',
+      reviewed: styledSource,
+      styles: [css],
+      appRoot,
+      db,
+      generate: async () => {
+        throw Error('typegen failed');
+      },
+      check: async (_, __, code) => code,
+    }),
+    /typegen failed/
+  );
+  assert.equal(
+    existsSync(join(appRoot, 'app/routes/bad-styled.scoped.css')),
+    false
+  );
+
+  const routePath = await promote({
+    id: 'styled',
+    name: 'styled-card',
+    reviewed: styledSource,
+    styles: [css],
+    appRoot,
+    db,
+    generate: async () => {},
+    check: async (_, __, code) => code,
+  });
+  const routeCode = readFileSync(routePath, 'utf8');
+  const cssPath = join(appRoot, 'app/routes/styled-card.scoped.css');
+  assert.ok(routeCode.includes("import './styled-card.scoped.css';"));
+  assert.equal(readFileSync(cssPath, 'utf8'), `${css}\n`);
+});
+
 test('the checked-in SSR example matches the reviewed orders pipeline', async t => {
   const db = openViews(':memory:');
   t.after(db.close);
