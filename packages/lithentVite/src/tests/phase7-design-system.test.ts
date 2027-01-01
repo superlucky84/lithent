@@ -751,4 +751,62 @@ describe('Phase 7 — Layer 2 primitives, Design System Manifest, ax-dx CSS guar
     expect(badge.props.id).toEqual({ type: 'string', required: false });
     expect(badge.props.tone?.variants).toEqual(['info', 'warn']);
   });
+
+  it('guarantees 0B style JS runtime and 0B dev reverse-map in Light DOM production builds (Phase 9)', async () => {
+    write(
+      'node_modules/lithent/scoped.js',
+      `export const __SHOULD_NEVER_BE_IN_LIGHT_DOM_PROD__ = true;
+       export const registerShadowScopedStyle = () => {};`
+    );
+    write(
+      'src/tokens.css',
+      `@layer tokens { :root { --color-accent: #2563eb; --space-4: 1rem; } }`
+    );
+    write(
+      'src/Card.scoped.css',
+      `.card { padding: var(--space-4); color: var(--color-accent); }`
+    );
+    write(
+      'src/main.tsx',
+      `import './tokens.css';
+       import './Card.scoped.css';
+       export const Card = () => <article class="card">Hello</article>;`
+    );
+
+    const out = await build({
+      root,
+      mode: 'production',
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [lithentVitePlugin({ devtoolsInProd: false })],
+      build: {
+        write: false,
+        minify: false,
+        lib: {
+          entry: join(root, 'src/main.tsx'),
+          formats: ['es'],
+          fileName: 'main',
+        },
+      },
+    });
+
+    const outputs = (Array.isArray(out) ? out : [out]).flatMap(r =>
+      'output' in r ? r.output : []
+    );
+    const jsBundle = outputs
+      .filter(o => o.type === 'chunk')
+      .map(o => o.code)
+      .join('\n');
+    const cssBundle = outputs
+      .filter(o => o.type === 'asset' && o.fileName.endsWith('.css'))
+      .map(o => String(o.source))
+      .join('\n');
+
+    expect(cssBundle).toContain(':where([data-l-');
+    expect(jsBundle).toContain('data-l-');
+    expect(jsBundle).not.toContain('__SHOULD_NEVER_BE_IN_LIGHT_DOM_PROD__');
+    expect(jsBundle).not.toContain('registerShadowScopedStyle');
+    expect(jsBundle).not.toContain('__LITHENT_SCOPED_CSS_MAP__');
+    expect(jsBundle).not.toContain('/@lithent-scoped-css/');
+  });
 });

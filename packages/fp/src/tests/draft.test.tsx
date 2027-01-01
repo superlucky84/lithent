@@ -109,3 +109,41 @@ it('invalidates a cached view on proposal, conflict and discard', async () => {
   expect(root.querySelector('section')).toBeNull();
   destroy();
 });
+
+it('preserves all pending changes untouched when Partial Apply fails on a conflicted selection', async () => {
+  const { root, click, edit, source, destroy } = cart();
+  await edit();
+  // Uncheck qty, keep total selected, then introduce a live conflict on total.
+  const boxes = Array.from(
+    root.querySelectorAll('input')
+  ) as HTMLInputElement[];
+  expect(boxes).toHaveLength(2);
+  boxes[0].click();
+  expect(boxes[0].checked).toBe(false);
+  expect(boxes[1].checked).toBe(true);
+
+  source.total.value = 77;
+  await nextTick();
+  click('Partial Apply');
+  await nextTick();
+
+  // Live store stays untouched and BOTH pending changes (qty + total) remain intact
+  expect(source.qty.value).toBe(1);
+  expect(source.total.value).toBe(77);
+  expect(root.querySelectorAll('input')).toHaveLength(2);
+  expect(root.textContent).toContain('store.qty');
+  expect(root.textContent).toContain('store.total');
+
+  // Now uncheck conflicted total, check clean qty -> Partial Apply succeeds cleanly
+  const nextBoxes = Array.from(
+    root.querySelectorAll('input')
+  ) as HTMLInputElement[];
+  nextBoxes[0].click();
+  nextBoxes[1].click();
+  click('Partial Apply');
+  await nextTick();
+  expect(source.qty.value).toBe(10);
+  expect(source.total.value).toBe(77);
+  expect(root.querySelector('section')).toBeNull();
+  destroy();
+});

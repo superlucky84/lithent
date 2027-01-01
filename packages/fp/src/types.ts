@@ -128,6 +128,10 @@ export type StoreSource<T> =
 export interface WithStoreOptions<T> {
   observe?: StoreObserver<T> | null;
   cache?: boolean;
+  /** Expose the store's current snapshot read-only to `<AgentScope>` (`DC-15`). */
+  agent?: string;
+  /** Explicit `false` keeps normal store subscription (never creates a draft). */
+  agentDraft?: false;
 }
 
 export const CACHE_DEPS_SYMBOL = Symbol.for('lithent.fp.cacheDeps');

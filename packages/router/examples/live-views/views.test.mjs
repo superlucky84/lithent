@@ -11,7 +11,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openViews, load, act } from './app/storage.server.mjs';
-import { promote } from './promote.mjs';
+import {
+  LIVE_SYMBOL_MANIFEST,
+  collectFreeIdentifiers,
+  promote,
+  runPromoteCli,
+  viewImports,
+} from './promote.mjs';
 
 const post = (operation, origin = 'https://app.test') =>
   new Request('https://app.test/views/sample', {
@@ -211,4 +217,156 @@ test('the demo identity is unavailable outside local development', async t => {
   const local = new Request('http://127.0.0.1/views/sample');
   assert.throws(() => load('sample', local), { status: 403 });
   await assert.rejects(act('sample', local), { status: 403 });
+});
+
+test('viewImports extracts only free identifiers and matches live runtime symbol manifest', () => {
+  const shadowed = `(_input, deps) => {
+    const state = deps.mount;
+    const render = (effect) => ({ store: effect, fTags });
+    return render(state).fTags.p({}, String(deps.count));
+  }`;
+  const free = collectFreeIdentifiers(shadowed);
+  assert.equal(free.has('fTags'), true);
+  assert.equal(free.has('state'), false);
+  assert.equal(free.has('mount'), false);
+  assert.equal(free.has('render'), false);
+  assert.equal(free.has('effect'), false);
+  assert.equal(free.has('store'), false);
+
+  const imports = viewImports(shadowed);
+  assert.ok(imports.includes("import { fTags } from 'lithent/ftags';"));
+  assert.ok(!imports.includes('state'));
+  assert.ok(!imports.includes('mount'));
+  assert.ok(!imports.includes('render'));
+  assert.ok(!imports.includes('effect'));
+  assert.ok(!imports.includes('store'));
+
+  // Verify LIVE_SYMBOL_MANIFEST stays synchronized with live/src/runtime/{fpSymbols,symbols}.ts
+  const manifestSymbols = new Set(
+    LIVE_SYMBOL_MANIFEST.flatMap(([, names]) => names)
+  );
+  for (const rel of ['fpSymbols.ts', 'symbols.ts']) {
+    const text = readFileSync(
+      new URL('../../../../live/src/runtime/' + rel, import.meta.url),
+      'utf8'
+    );
+    const importMatches = [
+      ...text.matchAll(/import\s*\{([^}]+)\}\s*from\s*'([^'.][^']*)'/g),
+    ];
+    for (const [, rawNames, mod] of importMatches) {
+      if (mod.startsWith('@/')) continue;
+      for (const name of rawNames
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)) {
+        assert.ok(
+          manifestSymbols.has(name),
+          `Expected LIVE_SYMBOL_MANIFEST to include ${name} from ${mod}`
+        );
+      }
+    }
+  }
+});
+
+test('runPromoteCli enforces --pr git preconditions and stages both route and scoped CSS', async () => {
+  const mkDeps = (gitState, withScopedCss = false) => {
+    const calls = [];
+    let closed = false;
+    return {
+      calls,
+      isClosed: () => closed,
+      deps: {
+        run: (cmd, ...args) => {
+          calls.push([cmd, ...args]);
+          if (cmd === 'git' && args[0] === 'status') return gitState.status;
+          if (cmd === 'git' && args[0] === 'branch') return gitState.branch;
+          if (cmd === 'git' && args[0] === 'rev-parse' && args[1] === 'HEAD')
+            return gitState.head;
+          if (
+            cmd === 'git' &&
+            args[0] === 'rev-parse' &&
+            args[1] === 'origin/main'
+          )
+            return gitState.main;
+          if (cmd === 'gh' && args[0] === 'pr')
+            return 'https://github.com/example/repo/pull/42\n';
+          return '';
+        },
+        openDb: () => ({
+          close: () => {
+            closed = true;
+          },
+        }),
+        readFile: () => source,
+        promoteFn: async () => '/tmp/app/routes/overview.tsx',
+        fileExists: p =>
+          withScopedCss && p === '/tmp/app/routes/overview.scoped.css',
+        log: () => {},
+      },
+    };
+  };
+
+  // Dirty checkout rejected
+  await assert.rejects(
+    runPromoteCli(
+      ['orders', 'overview', 'orders.js.txt', '--pr'],
+      mkDeps({
+        status: ' M dirty.ts',
+        branch: 'promote/overview',
+        head: 'abc',
+        main: 'abc',
+      }).deps
+    ),
+    /clean checkout/
+  );
+
+  // Wrong branch rejected
+  await assert.rejects(
+    runPromoteCli(
+      ['orders', 'overview', 'orders.js.txt', '--pr'],
+      mkDeps({ status: '', branch: 'main', head: 'abc', main: 'abc' }).deps
+    ),
+    /promote\/overview/
+  );
+
+  // Non-origin/main HEAD rejected
+  await assert.rejects(
+    runPromoteCli(
+      ['orders', 'overview', 'orders.js.txt', '--pr'],
+      mkDeps({
+        status: '',
+        branch: 'promote/overview',
+        head: 'def',
+        main: 'abc',
+      }).deps
+    ),
+    /origin\/main/
+  );
+
+  // Clean checkout with scoped CSS stages BOTH .tsx and .scoped.css, commits, pushes, opens PR
+  const ok = mkDeps(
+    { status: '', branch: 'promote/overview', head: 'abc', main: 'abc' },
+    true
+  );
+  const result = await runPromoteCli(
+    ['orders', 'overview', 'orders.js.txt', '--pr'],
+    ok.deps
+  );
+  assert.equal(ok.isClosed(), true);
+  assert.deepEqual(result.files, [
+    '/tmp/app/routes/overview.tsx',
+    '/tmp/app/routes/overview.scoped.css',
+  ]);
+  assert.ok(result.prUrl?.includes('/pull/42'));
+  assert.ok(
+    ok.calls.some(
+      c =>
+        c[0] === 'git' &&
+        c[1] === 'add' &&
+        c.includes('/tmp/app/routes/overview.scoped.css')
+    )
+  );
+  assert.ok(
+    ok.calls.some(c => c[0] === 'gh' && c[1] === 'pr' && c[2] === 'create')
+  );
 });

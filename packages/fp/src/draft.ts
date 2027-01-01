@@ -34,6 +34,50 @@ function allowed(key: string, change: DraftChange, writes: readonly string[]) {
   });
 }
 
+function replaySelectedChange(
+  rootRef: { value: unknown },
+  change: DraftChange
+): boolean {
+  const path = change.path;
+  if (path.length === 0) {
+    if (!change.after.exists) return false;
+    rootRef.value = change.after.value;
+    return true;
+  }
+  let cursor: unknown = rootRef;
+  for (let i = 0; i < path.length - 1; i++) {
+    if (cursor == null || typeof cursor !== 'object') return false;
+    cursor = Reflect.get(cursor, path[i]);
+  }
+  if (cursor == null || typeof cursor !== 'object') return false;
+  const leafKey = path[path.length - 1];
+  if (!change.after.exists) {
+    const parentRef = cursor as { value: unknown };
+    const current = parentRef.value;
+    if (current == null || typeof current !== 'object') return false;
+    if (Array.isArray(current)) {
+      const nextArr = current.slice();
+      nextArr.splice(Number(leafKey), 1);
+      parentRef.value = nextArr;
+      return true;
+    }
+    const nextObj: Record<PropertyKey, unknown> = {
+      ...(current as Record<PropertyKey, unknown>),
+    };
+    Reflect.deleteProperty(nextObj, leafKey);
+    parentRef.value = nextObj;
+    return true;
+  }
+  const leafRef = Reflect.get(cursor, leafKey) as
+    | { value: unknown }
+    | undefined;
+  if (!leafRef || typeof leafRef !== 'object' || !('value' in leafRef)) {
+    return false;
+  }
+  leafRef.value = change.after.value;
+  return true;
+}
+
 export function bindDraft<T>(
   ctx: PipelineContextBase,
   key: string,
@@ -113,24 +157,54 @@ export function bindDraft<T>(
         discard();
         return false;
       }
-      if (!changes.some(c => !selected || selected.has(c.id))) return false;
-      if (changes.some(c => c.conflict && (!selected || selected.has(c.id)))) {
+      const chosen = selected
+        ? changes.filter(c => selected.has(c.id))
+        : changes;
+      if (!chosen.length) return false;
+      if (chosen.some(c => c.conflict)) {
         ctx.renew();
         return false;
       }
-      // Resolve against the newest version after each edit (change handles are versioned).
-      if (selected)
-        for (const c of changes) {
-          if (selected.has(c.id)) continue;
-          const current = pending.changes().find(item => item.id === c.id);
-          if (!current || !pending.resolve(current, 'source').ok) {
+      if (!selected || chosen.length === changes.length) {
+        if (!pending.apply().ok) {
+          ctx.renew();
+          return false;
+        }
+        discard();
+        return true;
+      }
+      // Partial Apply: replay only selected changes into an isolated transaction
+      // so any mid-apply failure leaves `review.draft` completely untouched.
+      const commitDraft = create();
+      try {
+        for (const change of chosen) {
+          if (
+            !replaySelectedChange(
+              commitDraft.ref as Record<string | number, unknown> & {
+                value: unknown;
+              },
+              change
+            )
+          ) {
             ctx.renew();
             return false;
           }
         }
-      if (!pending.apply().ok) {
+        const commitChanges = commitDraft.changes();
+        if (
+          commitChanges.some(
+            c => c.conflict || !allowed(key, c, review.writes)
+          ) ||
+          !commitDraft.apply().ok
+        ) {
+          ctx.renew();
+          return false;
+        }
+      } catch {
         ctx.renew();
         return false;
+      } finally {
+        commitDraft.discard();
       }
       discard();
       return true;

@@ -1,5 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { h, render as mountDom, nextTick } from 'lithent';
+import { lstore, store } from 'lithent/helper';
 import {
   AgentScope,
   createAgentBridge,
@@ -18,6 +19,7 @@ import {
   withCache,
   defineAction,
   draftReview,
+  draftSession,
   render,
 } from '../index';
 
@@ -213,4 +215,73 @@ it('keeps delegated actions isolated across awaits and cleans up on unmount', as
   release();
   expect((await pending).ok).toBe(false);
   expect(watch().amount.value).toBe(1);
+});
+
+it('exposes regular store() and lstore() read-only via withStore(..., { agent }) and respects agentDraft: false (DC-15)', async () => {
+  const bridge = createAgentBridge();
+  const prefs = store({ theme: 'light', density: 'comfortable' });
+  const filters = lstore({ tag: 'all' });
+  let capturedDraft: unknown = 'unset';
+
+  const Panel = component(init =>
+    pipe(
+      init,
+      withStore('prefs', prefs, { agent: 'user_prefs', agentDraft: false }),
+      withStore('filters', filters, { agent: 'active_filters' }),
+      withActions(c => ({
+        setDark: () => {
+          c.prefs.theme = 'dark';
+          c.filters.tag = 'featured';
+        },
+      })),
+      render(c => {
+        capturedDraft = draftSession(c);
+        return (
+          <button class="toggle" onClick={c.actions.setDark}>
+            {c.prefs.theme}:{c.filters.tag}
+          </button>
+        );
+      })
+    )
+  );
+
+  const root = document.createElement('div');
+  const destroy = mountDom(
+    <AgentScope bridge={bridge}>
+      <Panel />
+    </AgentScope>,
+    root
+  );
+
+  expect(capturedDraft).toBeUndefined();
+  expect(bridge.getState()).toMatchObject({
+    user_prefs: { theme: 'light', density: 'comfortable' },
+    active_filters: { tag: 'all' },
+  });
+
+  (root.querySelector('.toggle') as HTMLButtonElement).click();
+  await nextTick();
+  expect(root.textContent).toBe('dark:featured');
+  expect(bridge.getState()).toMatchObject({
+    user_prefs: { theme: 'dark', density: 'comfortable' },
+    active_filters: { tag: 'featured' },
+  });
+
+  destroy();
+  expect(bridge.getState()).toEqual({});
+
+  // Runtime defense: 2-arg watch form with agentDraft: false must reject cleanly
+  const watch = createStore({ n: 1 });
+  const Bad = component(init =>
+    pipe(
+      init,
+      withStore(watch, { agentDraft: false } as unknown as {
+        agentDraft: true;
+      }),
+      render(() => <div />)
+    )
+  );
+  expect(() => mountDom(<Bad />, document.createElement('div'))).toThrow(
+    TypeError
+  );
 });

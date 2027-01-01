@@ -8,8 +8,8 @@
   - 구현 완료(Phase 1–4): `packages/fp/`(`@lithent/fp`, `@lithent/fp/behaviors`, `examples/legacy/`), `live/src/runtime/fpSymbols.ts`, `packages/router/src/fp.ts`, `packages/router/src/server.tsx`, `packages/router/examples/live-views/`, `agent/src/shared.ts`, `agent/src/bridge.ts`, `element/src/index.ts`, `e2e/fp.spec.ts`, `scripts/verify-release.mjs`.
   - 예정 범위(Phase 6–10): `packages/lithentVite/`, `packages/router/`(라우트 CSS 분할·`screenSize()` 연동), `element/`, `live/`, `packages/fp/`(`DC-15` 일반 `withStore(..., { agent })` 및 Phase 9 하드닝), `createLithent/`, `lithent-agent-addon.md`, `skills/lithent/`, `lithentDocs/`.
 - **현황** (2027-01-01, 기준 `main` 커밋 `bfa2a85`, 작업 브랜치 `feat/v2-phase5`):
-  - **구현 완료**: Phase 0(PoC) 및 Phase 1–4(PR [#221](https://github.com/superlucky84/lithent/pull/221), [#228](https://github.com/superlucky84/lithent/pull/228), [#229](https://github.com/superlucky84/lithent/pull/229), [#230](https://github.com/superlucky84/lithent/pull/230))는 `main`에 병합되었다. `feat/v2-phase5`에 Phase 5(`40984d7`), Phase 6(`81a3e7d`), Phase 7(`079e1bd`), 그리고 **Phase 8**(복합 페이지 3종 dogfooding 및 `DC-7` `queue` 재평가 [`DOGFOODING.md`](./DOGFOODING.md), `create-lithent` 템플릿 2.0 Pipeline + 3-Layer CSS 및 `legacy-bridge` 추가, 2.0 통합 문서 `lithentDocs`·`lithent-agent-addon.md`·`skills/lithent/SKILL.md`) 구현·검증이 완료되었다.
-  - **계약 확정 / 미구현**: Phase 9(Test Hardening 및 `DC-15`), Phase 10(Integration Test & 2.0 Release Gate)은 미구현 계획이다.
+  - **구현 완료**: Phase 0(PoC) 및 Phase 1–4(PR [#221](https://github.com/superlucky84/lithent/pull/221), [#228](https://github.com/superlucky84/lithent/pull/228), [#229](https://github.com/superlucky84/lithent/pull/229), [#230](https://github.com/superlucky84/lithent/pull/230))는 `main`에 병합되었다. `feat/v2-phase5`에 Phase 5(`40984d7`), Phase 6(`81a3e7d`), Phase 7(`079e1bd`), Phase 8(`49ad367`), 그리고 **Phase 9**(Test Hardening: `DC-15` 일반 `withStore(..., { agent })` + `{ agentDraft: false }` 방어, `Partial Apply` 실패 복구, `promote.mjs` 자유 변수 추출·패키지 심볼 매니페스트·`--pr` 경계 테스트, `split-route.ts` FP 격리, Light DOM 0B 런타임 회귀, 전체 듀얼 코어·툴체인 검증)와 **Phase 10** 자동/브라우저 통합 검증(Pillar A–D E2E 40/40, `verify-release.mjs` ALL PASS, `size-report.js` 9/9)까지 완료되었다.
+  - **릴리스 수동 승인 대기**: Phase 10의 외부/수동 게이트(`M-3` 실제 GitHub `--pr` 발행, `M-8` 외부 `js-framework-benchmark` 측정 — 단 `src/`·`lithentConcurrent/src/` 변경 0줄 확인 완료, 사람 최종 수동 승인 및 `#216`/`#226` 이슈 최종 동기화)만 남아 있다.
 
 ## 1. 목적
 
@@ -19,7 +19,7 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
 
 ## 2. 요구사항
 
-### 구현 완료 범위 (Phase 0–8)
+### 구현 완료 범위 (Phase 0–9)
 
 - **RQ-1 (제로 애너테이션 파이프라인 작성 — `@lithent/fp`)**:
   - `fp-pack`의 `pipe` 위에서 6–15단계 컴포넌트 설정/렌더 파이프라인이 수동 파라미터 타입 애너테이션 없이 타입 추론되어야 한다.
@@ -27,11 +27,11 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
   - 컨텍스트 키 중복·예약 키 침범·액션 키 중복을 컴파일 타임에 차단하고, 기존 `mount`/`lmount` 및 무상태 함수 컴포넌트와 호환되어야 한다.
 - **RQ-2 (코어 순수성, 듀얼 코어 및 성능 보전)**:
   - 제로 의존성 `lithent` 기본 코어(~5KB Brotli)와 `lithent-concurrent` 코어에 파이프라인/에이전트/스타일 런타임 의존성을 강제 추가하지 않는다.
-  - 모든 2.0 기능은 기본 코어와 `lithent-concurrent` 두 코어에서 모두 동작해야 하며, `js-framework-benchmark`에서 성능 회귀가 없어야 한다. (Phase 1–4, 6–7 듀얼 코어 테스트는 완료; 2.0 최종 번들·벤치마크 검증은 Phase 9–10 게이트)
+  - 모든 2.0 기능은 기본 코어와 `lithent-concurrent` 두 코어에서 모두 동작해야 하며, `js-framework-benchmark`에서 성능 회귀가 없어야 한다. (Phase 1–9 전체 듀얼 코어 테스트 및 번들 예산 9/9 통과, `src/`·`lithentConcurrent/src/` 변경 0줄 확인; 외부 `js-framework-benchmark` 실측은 릴리스 게이트에서 최종 확인)
 - **RQ-3 (UI 렌더 가드 및 통합 AI/Agent 브리지)**:
   - `withGuard((c, props) => cond, fallback)`로 `render()`가 UI 단락 렌더를 자동 처리하여 컴포넌트 작성자가 `pipeSideEffect`/`runPipeResult` 보일러플레이트를 직접 다루지 않게 한다(`DC-6`).
   - `withState(..., { agent })`, `withStore(..., { agentDraft: true, agent })`, `defineAction`, `withInspection`으로 선언한 상태·액션·구조 정보를 사람 UI와 `lithent/agent`(WebMCP, `confirm`)가 동일 클로저 위에서 공유한다.
-  - *(계약 확정, Phase 9 구현 예정 — `DC-15`)* 일반 `withStore(key, source, { agent })`도 `<AgentScope>` 읽기 노출을 지원하여 `agent`(읽기 노출)와 `agentDraft: true`(쓰기 트랜잭션 격리)를 직교하게 유지한다.
+  - *(Phase 9 구현 완료 — `DC-15`)* 일반 `withStore(key, source, { agent })`도 `<AgentScope>` 읽기 노출을 지원하며 `{ agentDraft: false }` 시 드래프트를 생성하지 않아 `agent`(읽기 노출)와 `agentDraft: true`(쓰기 트랜잭션 격리)가 직교하게 동작한다.
 - **RQ-4 (Pillar A — AI 트랜잭션 드래프트 및 시각적 Diff 승인 UI, `#178`)**:
   - `withStore(..., { agentDraft: true })`가 에이전트 호출을 라이브 상태에 바로 쓰지 않고 컴포넌트당 단일 `state-ref/draft` 트랜잭션에서 격리 실행한다.
   - `defineAction({ writes })` 선언 경로를 실제 렌즈 경로와 대조해 범위 밖 쓰기·예외·반환된 `SideEffect` 시 자동 롤백(`discard`)한다(`DC-7`).

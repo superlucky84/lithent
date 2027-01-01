@@ -374,3 +374,46 @@ it('preserves HydrateFallback while splitting the server loader', async () => {
   expect(code).toContain('CLIENT_WAIT_VIEW');
   expect(code).not.toContain('SERVER_ONLY_VALUE');
 });
+
+it('strips @lithent/router/fp server pipelines, pipeWithDeps, and *.server DB calls from client output (Phase 9)', () => {
+  const src = `import { pipeAsyncSideEffect, pipeWithDeps, runPipeResult } from 'fp-pack';
+import { guardRedirect, guardStatus, parseSearchStep } from '@lithent/router/fp';
+import { queryOrders, mutateOrder } from './orders.server';
+import { formatOrderBadge } from './format';
+
+const requireSession = args => !args.request.headers.get('cookie');
+
+export const loader = args =>
+  pipeAsyncSideEffect(
+    args,
+    parseSearchStep(raw => ({ q: String(raw.q ?? '') })),
+    guardRedirect(requireSession, '/login'),
+    pipeWithDeps(async (ctx, deps) => deps.query(ctx.search.q))({
+      query: queryOrders,
+    })
+  ).then(runPipeResult);
+
+export const action = args =>
+  pipeAsyncSideEffect(
+    args,
+    guardStatus(requireSession, 403),
+    async () => mutateOrder()
+  ).then(runPipeResult);
+
+export default function OrdersPage() {
+  return formatOrderBadge('CLIENT_SAFE_BADGE');
+}
+`;
+  const res = stripServerLoader(src, parseAst);
+  expect(res.hasLoader).toBe(true);
+  expect(res.hasAction).toBe(true);
+  expect(res.code).not.toContain('./orders.server');
+  expect(res.code).not.toContain('queryOrders');
+  expect(res.code).not.toContain('mutateOrder');
+  expect(res.code).not.toContain('@lithent/router/fp');
+  expect(res.code).not.toContain('pipeAsyncSideEffect');
+  expect(res.code).not.toContain('pipeWithDeps');
+  expect(res.code).not.toContain('requireSession');
+  expect(res.code).toContain("import { formatOrderBadge } from './format';");
+  expect(res.code).toContain('CLIENT_SAFE_BADGE');
+});
