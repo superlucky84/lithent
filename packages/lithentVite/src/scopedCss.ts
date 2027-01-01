@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
 import {
@@ -9,10 +10,32 @@ import {
   type TokenOrValue,
 } from 'lightningcss';
 import MagicString from 'magic-string';
-import type { Plugin, ResolvedConfig } from 'vite';
+import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite';
+import {
+  DEFAULT_ALLOWED_GLOBAL_CSS,
+  analyzeComponentStaticClasses,
+  checkPlainCssGlobalLeak,
+  checkScopedCssBareGlobal,
+  checkTokenBypassInCss,
+  checkUnknownStaticClasses,
+  checkUnusedScopedClasses,
+  extractScopedCssClasses,
+  type CssGuardrailDiagnostic,
+  type LithentCssGuardrailsOptions,
+  type StaticClassAnalysis,
+} from './cssGuardrails';
+import {
+  extractDesignSystemManifest,
+  findTokensCssFile,
+  type DesignSystemManifest,
+} from './designSystem';
 
 export const DEFAULT_SCOPED_CSS_PREFIX = 'data-l-';
 export const DEFAULT_SHADOW_HELPER_IMPORT = 'lithent/element/scoped';
+export const SCOPED_CSS_MAP_ENDPOINT = '/@lithent-scoped-css/map';
+export const SCOPED_CSS_CLIENT_URL = '/@lithent-scoped-css/client';
+const SCOPED_CSS_CLIENT_ID = '\0virtual:lithent-scoped-css/client';
+export const SCOPED_CSS_WS_EVENT = 'lithent:scoped-css:map';
 
 export type ScopedCssShadowMode = false | true | 'only';
 
@@ -43,6 +66,13 @@ export interface LithentScopedCssOptions {
    */
   shadowHelperImport?: string;
   /**
+   * Static CSS guardrails (`DC-11`, `DC-13`, `#188` RQ-8).
+   * Enabled by default: auto-skips token & plain-CSS checks when `tokens.css`
+   * is absent (0 false positives on 1.x apps). Pass `false` to disable, or an
+   * options object (e.g. `{ tokens: 'error' }`) to customize severity.
+   */
+  guardrails?: boolean | LithentCssGuardrailsOptions;
+  /**
    * Optional callback invoked whenever a `.scoped.css` scope mapping is
    * recorded (used by dev tooling / Phase 7 `layoutAudit` reverse mapping).
    */
@@ -51,6 +81,9 @@ export interface LithentScopedCssOptions {
 
 export interface LithentScopedCssApi {
   getScopeMap(): ReadonlyMap<string, ScopedCssMapEntry>;
+  getRelativeScopeMap(): Record<string, ScopedCssMapEntry>;
+  getDiagnostics(): ReadonlyArray<CssGuardrailDiagnostic>;
+  getDesignSystem(): DesignSystemManifest | null;
 }
 
 export interface ScopedCssResult {
@@ -1088,12 +1121,121 @@ export const transformScopedJsx = (
   };
 };
 
+const IGNORE_FILE_RE = /\/\*\s*lithent-css-ignore-file\b[\s\S]*?\*\//;
+
+const normalizeBasePrefix = (base?: string): string => {
+  if (!base || base === '/' || base === './') return '';
+  const withLead = base.startsWith('/') ? base : `/${base}`;
+  return withLead.replace(/\/+$/, '');
+};
+
+const isLoopbackRemote = (addr?: string): boolean => {
+  if (!addr) return true;
+  const normalized = addr.trim().toLowerCase();
+  return (
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '::ffff:127.0.0.1' ||
+    normalized === 'localhost'
+  );
+};
+
+const extractHostname = (hostHeader: string): string => {
+  const trimmed = hostHeader.trim().toLowerCase();
+  if (trimmed.startsWith('[')) {
+    const closeIdx = trimmed.indexOf(']');
+    return closeIdx === -1 ? trimmed : trimmed.slice(1, closeIdx);
+  }
+  const colonIdx = trimmed.indexOf(':');
+  return colonIdx === -1 ? trimmed : trimmed.slice(0, colonIdx);
+};
+
+const isLoopbackHostname = (hostname: string): boolean =>
+  hostname === 'localhost' ||
+  hostname === '127.0.0.1' ||
+  hostname === '::1' ||
+  hostname === '[::1]';
+
+const isAllowedDevRequest = (req: {
+  headers?: Record<string, string | string[] | undefined>;
+  socket?: { remoteAddress?: string };
+}): boolean => {
+  if (!isLoopbackRemote(req.socket?.remoteAddress)) return false;
+  const host = req.headers?.host;
+  const hostStr = Array.isArray(host) ? host[0] : host;
+  if (hostStr && !isLoopbackHostname(extractHostname(hostStr))) {
+    return false;
+  }
+  const origin = req.headers?.origin;
+  const originStr = Array.isArray(origin) ? origin[0] : origin;
+  if (originStr) {
+    try {
+      const parsed = new URL(originStr);
+      if (!isLoopbackHostname(parsed.hostname.toLowerCase())) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+};
+
+const detectRouterAppDir = (
+  resolvedConfig: ResolvedConfig | undefined
+): string | undefined => {
+  if (!resolvedConfig?.root || !resolvedConfig.plugins) return undefined;
+  for (const p of resolvedConfig.plugins) {
+    const api = p.api as { app?: () => { appDir?: string } } | undefined;
+    const rawAppDir =
+      typeof api?.app === 'function' ? api.app()?.appDir : undefined;
+    if (typeof rawAppDir === 'string' && rawAppDir.trim()) {
+      const rel = normalizePosix(
+        relative(resolvedConfig.root, resolve(resolvedConfig.root, rawAppDir))
+      );
+      return rel && !rel.startsWith('..') && !rel.startsWith('/')
+        ? rel
+        : rawAppDir;
+    }
+  }
+  return undefined;
+};
+
+const generateDevScopeMapClientCode = (mapEndpoint: string): string => `
+const map = (window.__LITHENT_SCOPED_CSS_MAP__ =
+  window.__LITHENT_SCOPED_CSS_MAP__ || Object.create(null));
+
+const applyEntries = (entries) => {
+  if (!entries || typeof entries !== 'object') return;
+  for (const [key, value] of Object.entries(entries)) {
+    map[key] = value;
+  }
+};
+
+if (typeof fetch === 'function') {
+  fetch(${JSON.stringify(mapEndpoint)})
+    .then(res => (res.ok ? res.json() : null))
+    .then(data => applyEntries(data && data.scopes))
+    .catch(() => {});
+}
+
+if (import.meta.hot) {
+  import.meta.hot.on(${JSON.stringify(SCOPED_CSS_WS_EVENT)}, payload => {
+    applyEntries(payload && payload.scopes);
+  });
+}
+`;
+
 /**
  * Creates the Vite plugins implementing Pillar D (`#226`) auto-scoped CSS:
  * 1. `lithent:scoped-css-jsx` (`enforce: 'pre'`): tags intrinsic HTML JSX tags
  *    with deterministic `data-l-<hash>=""` attributes for `.scoped.css` imports.
  * 2. `lithent:scoped-css` (`enforce: 'pre'`): rewrites `.scoped.css` selectors
- *    with Lightning CSS to `:where([data-l-<hash>])` and unwraps `:global(...)`.
+ *    with Lightning CSS to `:where([data-l-<hash>])`, unwraps `:global(...)`,
+ *    and runs `ax-dx` static CSS guardrails (`DC-11`, `DC-13`).
+ * 3. `lithent:scoped-css-dev` (`apply: 'serve'`, 0B in prod): exposes the
+ *    dev-only `data-l-<hash>` → `{ cssFile, componentFiles }` reverse map over
+ *    HTTP/HMR for `@axtape/core` `layoutAudit` and Dev MCP.
  */
 export const lithentScopedCssPlugin = (
   options: LithentScopedCssOptions = {}
@@ -1102,9 +1244,116 @@ export const lithentScopedCssPlugin = (
   const prefix = options.attributePrefix ?? DEFAULT_SCOPED_CSS_PREFIX;
   const shadowHelperImport =
     options.shadowHelperImport ?? DEFAULT_SHADOW_HELPER_IMPORT;
+  const guardrailsEnabled = options.guardrails !== false;
+  const guardrailOpts: LithentCssGuardrailsOptions =
+    options.guardrails && typeof options.guardrails === 'object'
+      ? options.guardrails
+      : {};
+  const allowedGlobalFiles = [
+    ...DEFAULT_ALLOWED_GLOBAL_CSS,
+    ...(guardrailOpts.allowedGlobalFiles ?? []),
+  ];
 
   let config: ResolvedConfig | undefined;
+  let devServer: ViteDevServer | undefined;
+  let hasTokensFile = false;
+  let projectHasGlobalCss = false;
+  let detectedAppDir: string | undefined;
+
   const scopeMap = new Map<string, ScopedCssMapEntry>();
+  const diagnosticsByKey = new Map<string, CssGuardrailDiagnostic[]>();
+  const declaredClassesByCss = new Map<string, Set<string> | null>();
+  const importersByCss = new Map<string, Map<string, StaticClassAnalysis>>();
+
+  const toRelPath = (filePath: string): string => {
+    const normalized = normalizePosix(filePath);
+    if (!config?.root) return normalized;
+    const rel = normalizePosix(relative(config.root, filePath));
+    return rel && !rel.startsWith('..') && !rel.startsWith('/')
+      ? rel
+      : normalized;
+  };
+
+  const toRelativeEntry = (entry: ScopedCssMapEntry): ScopedCssMapEntry => ({
+    scopeAttr: entry.scopeAttr,
+    cssFile: toRelPath(entry.cssFile),
+    componentFiles: entry.componentFiles.map(toRelPath),
+  });
+
+  const getRelativeScopeMap = (): Record<string, ScopedCssMapEntry> => {
+    const out: Record<string, ScopedCssMapEntry> = Object.create(null);
+    for (const [attr, entry] of scopeMap.entries()) {
+      out[attr] = toRelativeEntry(entry);
+    }
+    return out;
+  };
+
+  const getAllDiagnostics = (): CssGuardrailDiagnostic[] => {
+    const all: CssGuardrailDiagnostic[] = [];
+    for (const items of diagnosticsByKey.values()) {
+      all.push(...items);
+    }
+    return all;
+  };
+
+  const buildDesignSystemOptions = () => {
+    const appDirTokens = detectedAppDir
+      ? [`${detectedAppDir}/tokens.css`, `${detectedAppDir}/styles/tokens.css`]
+      : [];
+    const appDirUi = detectedAppDir
+      ? [`${detectedAppDir}/ui`, `${detectedAppDir}/components/ui`]
+      : [];
+    return {
+      ...(guardrailOpts.tokensPaths || appDirTokens.length > 0
+        ? {
+            tokensPaths: [
+              ...(guardrailOpts.tokensPaths ?? []),
+              ...appDirTokens,
+              'src/tokens.css',
+              'src/styles/tokens.css',
+              'app/tokens.css',
+              'app/styles/tokens.css',
+              'tokens.css',
+              'styles/tokens.css',
+            ],
+          }
+        : {}),
+      ...(appDirUi.length > 0
+        ? {
+            uiDirs: [
+              ...appDirUi,
+              'src/ui',
+              'app/ui',
+              'src/components/ui',
+              'app/components/ui',
+              'ui',
+            ],
+          }
+        : {}),
+    };
+  };
+
+  const detectGlobalUtilityCss = (root: string, appDir?: string): boolean => {
+    const candidates = [
+      ...(appDir
+        ? [
+            `${appDir}/global.css`,
+            `${appDir}/globals.css`,
+            `${appDir}/styles/global.css`,
+            `${appDir}/styles/globals.css`,
+          ]
+        : []),
+      'src/global.css',
+      'src/globals.css',
+      'src/styles/global.css',
+      'src/styles/globals.css',
+      'app/global.css',
+      'app/globals.css',
+      'global.css',
+      'globals.css',
+    ];
+    return candidates.some(rel => existsSync(resolve(root, rel)));
+  };
 
   const recordScope = (
     scopeAttr: string,
@@ -1124,11 +1373,74 @@ export const lithentScopedCssPlugin = (
       }
     }
     options.onScopeMap?.(entry);
+    if (devServer) {
+      devServer.ws.send(SCOPED_CSS_WS_EVENT, {
+        scopes: { [scopeAttr]: toRelativeEntry(entry) },
+      });
+    }
   };
+
+  const pruneComponentLinks = (
+    componentFile: string,
+    keepCssFiles?: ReadonlySet<string>
+  ) => {
+    const normalizedComp = normalizePosix(componentFile);
+    for (const [cssFile, map] of importersByCss.entries()) {
+      if (keepCssFiles?.has(cssFile)) continue;
+      map.delete(normalizedComp);
+      if (map.size === 0) {
+        importersByCss.delete(cssFile);
+      }
+    }
+    for (const entry of scopeMap.values()) {
+      if (keepCssFiles?.has(entry.cssFile)) continue;
+      const idx = entry.componentFiles.indexOf(normalizedComp);
+      if (idx !== -1) {
+        entry.componentFiles.splice(idx, 1);
+      }
+    }
+  };
+
+  const setFileDiagnostics = (
+    fileKey: string,
+    ctx: { warn?: (msg: string) => void; error?: (msg: string) => never },
+    items: CssGuardrailDiagnostic[]
+  ) => {
+    if (items.length === 0) {
+      diagnosticsByKey.delete(fileKey);
+      return;
+    }
+    diagnosticsByKey.set(fileKey, items);
+    for (const diag of items) {
+      guardrailOpts.onDiagnostic?.(diag);
+      if (diag.severity === 'error') {
+        if (typeof ctx.error === 'function') {
+          ctx.error(`[@lithent/lithent-vite] ${diag.message}`);
+        } else {
+          throw new Error(`[@lithent/lithent-vite] ${diag.message}`);
+        }
+      } else {
+        ctx.warn?.(`[@lithent/lithent-vite] ${diag.message}`);
+      }
+    }
+  };
+
+  const effectiveModes = () => ({
+    tokens: guardrailOpts.tokens ?? (hasTokensFile ? 'warn' : 'off'),
+    bareGlobal: guardrailOpts.globalLeak ?? 'warn',
+    plainGlobal: guardrailOpts.globalLeak ?? (hasTokensFile ? 'warn' : 'off'),
+    classMismatch: guardrailOpts.classMismatch ?? 'warn',
+  });
 
   const api: { lithentScopedCss: LithentScopedCssApi } = {
     lithentScopedCss: {
       getScopeMap: () => scopeMap,
+      getRelativeScopeMap,
+      getDiagnostics: () => getAllDiagnostics(),
+      getDesignSystem: () =>
+        config?.root
+          ? extractDesignSystemManifest(config.root, buildDesignSystemOptions())
+          : null,
     },
   };
 
@@ -1138,14 +1450,31 @@ export const lithentScopedCssPlugin = (
     api,
     configResolved(resolvedConfig) {
       config = resolvedConfig;
+      detectedAppDir = detectRouterAppDir(resolvedConfig);
+      hasTokensFile = Boolean(
+        resolvedConfig.root &&
+          findTokensCssFile(resolvedConfig.root, buildDesignSystemOptions())
+      );
+      projectHasGlobalCss = Boolean(
+        resolvedConfig.root &&
+          detectGlobalUtilityCss(resolvedConfig.root, detectedAppDir)
+      );
+    },
+    buildStart() {
+      diagnosticsByKey.clear();
+      declaredClassesByCss.clear();
+      importersByCss.clear();
     },
     async transform(code, id) {
       const cleanId = cleanModuleId(id);
-      if (
-        normalizePosix(cleanId).includes('/node_modules/') ||
-        !SCRIPT_FILE_RE.test(cleanId) ||
-        !code.includes('.scoped.css')
-      ) {
+      const normId = normalizePosix(cleanId);
+      if (normId.includes('/node_modules/') || !SCRIPT_FILE_RE.test(cleanId)) {
+        return null;
+      }
+
+      if (!code.includes('.scoped.css')) {
+        diagnosticsByKey.delete(`jsx:${normId}`);
+        pruneComponentLinks(cleanId);
         return null;
       }
 
@@ -1155,9 +1484,14 @@ export const lithentScopedCssPlugin = (
       } catch {
         return null;
       }
-      if (rawImports.length === 0) return null;
+      if (rawImports.length === 0) {
+        diagnosticsByKey.delete(`jsx:${normId}`);
+        pruneComponentLinks(cleanId);
+        return null;
+      }
 
       const resolvedImports: ScopedJsxImport[] = [];
+      const activeCssFiles = new Set<string>();
       for (const item of rawImports) {
         let resolvedPath: string | undefined;
         if (typeof this.resolve === 'function') {
@@ -1179,12 +1513,70 @@ export const lithentScopedCssPlugin = (
           config?.root,
           prefix
         );
+        activeCssFiles.add(normalizePosix(resolvedPath));
         recordScope(scopeAttr, resolvedPath, cleanId);
         resolvedImports.push({
           specifier: item.specifier,
           cssFile: resolvedPath,
           scopeAttr,
         });
+      }
+
+      pruneComponentLinks(cleanId, activeCssFiles);
+
+      if (guardrailsEnabled) {
+        const modes = effectiveModes();
+        if (modes.classMismatch !== 'off') {
+          const analysis = analyzeComponentStaticClasses(code);
+          const unionDeclared = new Set<string>();
+          let allCssReadable = true;
+
+          for (const imp of resolvedImports) {
+            const normCss = normalizePosix(imp.cssFile);
+            let map = importersByCss.get(normCss);
+            if (!map) {
+              map = new Map<string, StaticClassAnalysis>();
+              importersByCss.set(normCss, map);
+            }
+            map.set(normId, analysis);
+
+            let declared = declaredClassesByCss.get(normCss);
+            if (declared === undefined) {
+              try {
+                const rawCss = readFileSync(imp.cssFile, 'utf8');
+                declared = IGNORE_FILE_RE.test(rawCss)
+                  ? null
+                  : extractScopedCssClasses(rawCss, imp.cssFile);
+                declaredClassesByCss.set(normCss, declared);
+              } catch {
+                allCssReadable = false;
+              }
+            }
+            if (declared) {
+              for (const cls of declared) unionDeclared.add(cls);
+            } else if (declared === null) {
+              allCssReadable = false;
+            }
+          }
+
+          const unknownDiags =
+            allCssReadable && unionDeclared.size > 0
+              ? checkUnknownStaticClasses(
+                  analysis,
+                  unionDeclared,
+                  toRelPath(cleanId),
+                  modes.classMismatch,
+                  {
+                    projectHasGlobalCss:
+                      projectHasGlobalCss &&
+                      guardrailOpts.classMismatch !== 'error',
+                  }
+                )
+              : [];
+          setFileDiagnostics(`jsx:${normId}`, this, unknownDiags);
+        } else {
+          diagnosticsByKey.delete(`jsx:${normId}`);
+        }
       }
 
       const result = transformScopedJsx(code, cleanId, resolvedImports, {
@@ -1207,10 +1599,57 @@ export const lithentScopedCssPlugin = (
       config = resolvedConfig;
     },
     transform(code, id) {
-      if (!isScopedCssRequest(id) || isRawOrUrlCssQuery(id)) {
+      const cleanId = cleanModuleId(id);
+      const normId = normalizePosix(cleanId);
+      if (normId.includes('/node_modules/') || isRawOrUrlCssQuery(id)) {
         return null;
       }
-      const cleanId = cleanModuleId(id);
+
+      if (!isScopedCssRequest(id)) {
+        if (
+          guardrailsEnabled &&
+          /\.css$/i.test(cleanId) &&
+          !isInlineCssQuery(id)
+        ) {
+          const modes = effectiveModes();
+          if (modes.plainGlobal !== 'off') {
+            const leakDiags = checkPlainCssGlobalLeak(
+              code,
+              toRelPath(cleanId),
+              modes.plainGlobal,
+              allowedGlobalFiles
+            );
+            setFileDiagnostics(`css:${normId}`, this, leakDiags);
+          } else {
+            diagnosticsByKey.delete(`css:${normId}`);
+          }
+        }
+        return null;
+      }
+
+      const relCss = toRelPath(cleanId);
+      if (guardrailsEnabled) {
+        const modes = effectiveModes();
+        const fileDiags: CssGuardrailDiagnostic[] = [];
+        if (modes.bareGlobal !== 'off') {
+          fileDiags.push(
+            ...checkScopedCssBareGlobal(code, relCss, modes.bareGlobal)
+          );
+        }
+        if (modes.tokens !== 'off') {
+          fileDiags.push(...checkTokenBypassInCss(code, relCss, modes.tokens));
+        }
+        if (modes.classMismatch !== 'off') {
+          declaredClassesByCss.set(
+            normId,
+            IGNORE_FILE_RE.test(code)
+              ? null
+              : extractScopedCssClasses(code, cleanId)
+          );
+        }
+        setFileDiagnostics(`css:${normId}`, this, fileDiags);
+      }
+
       const scopeAttr = computeScopeAttribute(cleanId, config?.root, prefix);
       recordScope(scopeAttr, cleanId);
       const result = scopeCss(code, scopeAttr, cleanId);
@@ -1219,7 +1658,142 @@ export const lithentScopedCssPlugin = (
         map: null,
       };
     },
+    buildEnd() {
+      if (!guardrailsEnabled) return;
+      const modes = effectiveModes();
+      if (modes.classMismatch === 'off') return;
+      for (const [cssFile, declared] of declaredClassesByCss.entries()) {
+        const key = `unused:${cssFile}`;
+        if (!declared) {
+          diagnosticsByKey.delete(key);
+          continue;
+        }
+        const importers = importersByCss.get(cssFile);
+        if (!importers || importers.size === 0) {
+          diagnosticsByKey.delete(key);
+          continue;
+        }
+        const unusedDiags = checkUnusedScopedClasses(
+          toRelPath(cssFile),
+          declared,
+          Array.from(importers.values()),
+          modes.classMismatch
+        );
+        setFileDiagnostics(key, this, unusedDiags);
+      }
+    },
   };
 
-  return [jsxPlugin, cssPlugin];
+  // Strictly `apply: 'serve'` so production bundles contain 0B of reverse
+  // scope mapping metadata or dev client code (`RQ-9`, `M-6`).
+  const devScopeMapPlugin: Plugin = {
+    name: 'lithent:scoped-css-dev',
+    apply: 'serve',
+    configureServer(server) {
+      devServer = server;
+      const basePrefix = normalizeBasePrefix(server.config.base);
+      const mapEndpointWithBase = `${basePrefix}${SCOPED_CSS_MAP_ENDPOINT}`;
+
+      const onChange = (file: string) => {
+        const norm = normalizePosix(file);
+        if (SCOPED_CSS_FILE_RE.test(norm)) {
+          declaredClassesByCss.delete(norm);
+        }
+      };
+      const onUnlink = (file: string) => {
+        const norm = normalizePosix(file);
+        diagnosticsByKey.delete(`jsx:${norm}`);
+        diagnosticsByKey.delete(`css:${norm}`);
+        diagnosticsByKey.delete(`unused:${norm}`);
+        declaredClassesByCss.delete(norm);
+        importersByCss.delete(norm);
+        pruneComponentLinks(file);
+        if (SCOPED_CSS_FILE_RE.test(norm)) {
+          for (const [attr, entry] of scopeMap.entries()) {
+            if (entry.cssFile === norm) {
+              scopeMap.delete(attr);
+            }
+          }
+        }
+      };
+
+      server.watcher?.on?.('change', onChange);
+      server.watcher?.on?.('unlink', onUnlink);
+      server.httpServer?.once('close', () => {
+        server.watcher?.off?.('change', onChange);
+        server.watcher?.off?.('unlink', onUnlink);
+        if (devServer === server) {
+          devServer = undefined;
+        }
+      });
+
+      server.middlewares.use((req, res, next) => {
+        const url = req.url?.split('?')[0];
+        if (url !== SCOPED_CSS_MAP_ENDPOINT && url !== mapEndpointWithBase) {
+          next();
+          return;
+        }
+        const method = (req.method || 'GET').toUpperCase();
+        if (method !== 'GET' && method !== 'HEAD') {
+          res.statusCode = 405;
+          res.setHeader('Allow', 'GET, HEAD');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Method Not Allowed' }));
+          return;
+        }
+        if (!isAllowedDevRequest(req)) {
+          res.statusCode = 403;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Forbidden' }));
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(
+          method === 'HEAD'
+            ? ''
+            : JSON.stringify({
+                scopes: getRelativeScopeMap(),
+                diagnostics: getAllDiagnostics(),
+              })
+        );
+      });
+    },
+    resolveId(id) {
+      const cleanId = cleanModuleId(id);
+      const basePrefix = normalizeBasePrefix(config?.base);
+      const clientWithBase = `${basePrefix}${SCOPED_CSS_CLIENT_URL}`;
+      if (
+        cleanId === SCOPED_CSS_CLIENT_URL ||
+        cleanId === clientWithBase ||
+        cleanId === 'virtual:lithent-scoped-css/client'
+      ) {
+        return SCOPED_CSS_CLIENT_ID;
+      }
+      return null;
+    },
+    load(id) {
+      if (id === SCOPED_CSS_CLIENT_ID) {
+        const mapEndpoint = `${normalizeBasePrefix(config?.base)}${SCOPED_CSS_MAP_ENDPOINT}`;
+        return generateDevScopeMapClientCode(mapEndpoint);
+      }
+      return null;
+    },
+    transformIndexHtml() {
+      const clientUrl = `${normalizeBasePrefix(config?.base)}${SCOPED_CSS_CLIENT_URL}`;
+      return [
+        {
+          tag: 'script',
+          attrs: {
+            type: 'module',
+            src: clientUrl,
+          },
+          injectTo: 'head',
+        },
+      ];
+    },
+  };
+
+  return [jsxPlugin, cssPlugin, devScopeMapPlugin];
 };

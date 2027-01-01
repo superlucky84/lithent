@@ -2,7 +2,7 @@
 
 요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 설계와 결정 목록은 [DESIGN.md](./DESIGN.md), 릴리스 수동 확인 항목은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)에 있다.
 
-> **복구 주석 (2026-12-31)**: Phase 0–4의 체크리스트·검증 기록·`Files:` 블록은 GitHub 이슈 [#216](https://github.com/superlucky84/lithent/issues/216)·[#226](https://github.com/superlucky84/lithent/issues/226)과 `main`에 병합된 PR [#221](https://github.com/superlucky84/lithent/pull/221)(`0fd3cde`), [#228](https://github.com/superlucky84/lithent/pull/228)(`20382dc`), [#229](https://github.com/superlucky84/lithent/pull/229)(`434efc1`), [#230](https://github.com/superlucky84/lithent/pull/230)(`bfa2a85`)의 실제 Git 이력을 근거로 복원했다. Phase 5–10은 미착수 계획이며, 2026-12-31 기준 새로 테스트를 재실행하지 않았으므로 과거 PR의 검증 기록을 이력으로 보존한다.
+> **복구 주석 (2026-12-31)**: Phase 0–4의 체크리스트·검증 기록·`Files:` 블록은 GitHub 이슈 [#216](https://github.com/superlucky84/lithent/issues/216)·[#226](https://github.com/superlucky84/lithent/issues/226)과 `main`에 병합된 PR [#221](https://github.com/superlucky84/lithent/pull/221)(`0fd3cde`), [#228](https://github.com/superlucky84/lithent/pull/228)(`20382dc`), [#229](https://github.com/superlucky84/lithent/pull/229)(`434efc1`), [#230](https://github.com/superlucky84/lithent/pull/230)(`bfa2a85`)의 실제 Git 이력을 근거로 복원했다. 2026-12-31 복원 시점의 과거 PR 검증 기록을 이력으로 보존하며, 이후 Phase 5–7은 `feat/v2-phase5`에서 순차 구현·검증되었고 Phase 8–10이 미착수 계획이다.
 
 ## Phase 0 — TS 추론 및 에르고노믹스 PoC: done
 
@@ -242,17 +242,42 @@ Files:
 - `pnpm-lock.yaml` (modified)
 - `scripts/verify-release.mjs` (modified)
 
-## Phase 7 — Design System Manifest, `ax-dx` CSS 가드레일 및 `layoutAudit` 역매핑 (Pillar D): pending
+## Phase 7 — Design System Manifest, `ax-dx` CSS 가드레일 및 `layoutAudit` 역매핑 (Pillar D): done
 
-Refs: RQ-7, RQ-9, DC-11, DC-12, DC-13, DC-14, M-6
+Refs: RQ-2, RQ-7, RQ-9, DC-11, DC-12, DC-13, DC-14, M-6
 
-- 진입 조건: Phase 6 완료 및 `DC-11`, `DC-12`, `DC-13` 확정.
-- [ ] copy-owned Layer 2 레이아웃 프리미티브(`<Stack>`, `<Row>`, `<Grid>` + `ui/Layout.scoped.css`, `DC-12`) 레퍼런스 구현 및 Shadow DOM 자동 채택 검증.
-- [ ] `lithent graph --json` 및 Dev MCP에 컴팩트 Design System Manifest(`tokens.css` 변수 + `ui/` 컴포넌트 prop/variant 메타데이터, Layer 2 역조회) 노출(`#173`, `#188`).
-- [ ] `#188` RQ-8(오탐 없음)을 만족하는 `ax-dx` 정적 CSS 가드레일(전역 누수·단독 bare `:global(...)`, `tokens.css` 존재 시 기본 `'warn'`·`'error'` 옵트인·`/* lithent-css-ignore */` 토큰 우회, 정적 클래스 불일치 — 동적 클래스 표현식 파일 제외) 구현(`DC-11`, `DC-13`).
-- [ ] 개발 전용 `data-l-<hash>` → `{ cssFile, componentFile }` 역매핑을 생성해 `@axtape/core` `layoutAudit` 및 Dev MCP가 원인 `.scoped.css` 파일을 보고하도록 연동(운영 0B).
-- 기준 테스트: 가드레일 정탐/무오탐 테스트, MCP/CLI JSON 스키마 테스트, 운영 빌드 0B 확인.
-- 종료 조건: `M-6` 기준을 충족하는 자동 테스트 통과 및 운영 번들 무영향 확인.
+- 진입 조건: Phase 6 완료(`81a3e7d`) 및 `DC-11`, `DC-12`, `DC-13` 확정.
+- [x] copy-owned Layer 1 `tokens.css`(`createLithent/shared/tokens.css`) 및 Layer 2 레이아웃 프리미티브(`<Stack>`, `<Row>`, `<Grid>` + `createLithent/shared/ui/Layout.tsx`, `Layout.scoped.css`, `DC-12`) 레퍼런스 구현, Light DOM 0B 런타임 및 Shadow DOM `adoptedStyleSheets` 자동 채택 검증.
+- [x] `lithent-router routes --json`(`packages/router/src/design-system.ts`, `describe-routes.ts`, `cli.ts`) 및 Dev MCP `lithent_get_design_system`(`packages/lithentVite/src/designSystem.ts`, `agentMcp.ts`)에 컴팩트 Design System Manifest(`tokens.css` 변수 + `ui/` 컴포넌트 prop/variant 메타데이터, `lithentRouter({ appDirectory })` 자동 반영) 노출 및 Layer 2(`src/ui/Layout.tsx`, `Layout.scoped.css`) 변경 시 영향 라우트 역조회 검증(`#173`, `#188`).
+- [x] `#188` RQ-8(오탐 없음)을 만족하는 `ax-dx` 정적 CSS 가드레일(`packages/lithentVite/src/cssGuardrails.ts`, `scopedCss.ts`): 전역 셀렉터 누수·단독 bare `:global(...)`, `tokens.css` 존재 시 기본 `'warn'`·미존재 시 자동 생략·`'error'` 옵트인·`/* lithent-css-ignore */` 토큰 우회, 정적 클래스 불일치(동적 클래스 표현식/spread/구조분해 `fTags`/루트 `global.css` 생략, `:is()`/`:not()`/`:has()` 재귀 수집, 문자열/`url(#...)`/상대 토큰 컬러/`*.module.css`/`?inline` 무오탐) 구현(`DC-11`, `DC-13`).
+- [x] 개발 전용(`lithent:scoped-css-dev`, `apply: 'serve'`, 운영 0B) `data-l-<hash>` → `{ cssFile, componentFiles }` 역매핑(`/@lithent-scoped-css/map` GET+루프백/Origin 검증+`config.base` 대응, 파일별 진단 HMR/watcher 갱신, `window.__LITHENT_SCOPED_CSS_MAP__`, HMR `lithent:scoped-css:map`), Dev MCP `lithent_get_design_system({ scopeAttr })`, `@lithent/router/axtape` `resolveScopedCssSource`/`enrichLayoutAudit`(인라인 `NODE_ENV === 'production'` DCE 0B 검증) 구현.
+- 기준 테스트 (2027-01-01 통과, 코드 리뷰 피드백 반영 포함): `pnpm build:lithentVite`, `pnpm build:router`, `pnpm --filter @lithent/router typecheck`, `prettier`/`eslint` 0오류, `@lithent/lithent-vite` 6파일 74/74 통과(`phase7-design-system.test.ts` 포함), `@lithent/router` base 5파일 73/73(`design-system-routes`, `describe-routes`, `cli`, `axtape`, `scoped-css-router`) + `LITHENT_CORE=concurrent` 2파일 14/14 통과, `node scripts/size-report.js` 9/9 예산 통과, `node scripts/verify-release.mjs` ALL PASS(9개 패키지·18개 진입점·DEV-gated 0B·Node16/NodeNext 선언).
+- 종료 조건: `M-6` 기준을 충족하는 자동 테스트 통과 및 운영 번들 0B 무영향 확인.
+
+Files:
+
+- `createLithent/shared/tokens.css` (added)
+- `createLithent/shared/ui/Layout.scoped.css` (added)
+- `createLithent/shared/ui/Layout.tsx` (added)
+- `createLithent/shared/ui/index.ts` (added)
+- `createLithent/tsconfig.json` (modified)
+- `docs/v2/DESIGN.md` (modified)
+- `docs/v2/IMPLEMENT.md` (modified)
+- `docs/v2/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/v2/REQUIREMENTS.md` (modified)
+- `packages/lithentVite/src/agentMcp.ts` (modified)
+- `packages/lithentVite/src/cssGuardrails.ts` (added)
+- `packages/lithentVite/src/designSystem.ts` (added)
+- `packages/lithentVite/src/index.ts` (modified)
+- `packages/lithentVite/src/scopedCss.ts` (modified)
+- `packages/lithentVite/src/tests/phase7-design-system.test.ts` (added)
+- `packages/lithentVite/src/tests/plugin-transform.test.ts` (modified)
+- `packages/router/src/axtape.tsx` (modified)
+- `packages/router/src/cli.ts` (modified)
+- `packages/router/src/describe-routes.ts` (modified)
+- `packages/router/src/design-system.ts` (added)
+- `packages/router/src/tests/design-system-routes.test.ts` (added)
+- `packages/router/src/vite.ts` (modified)
 
 ## Phase 8 — Dogfooding, `create-lithent` 템플릿 및 2.0 통합 문서/스킬: pending
 
@@ -300,12 +325,13 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, DC-14,
   - Phase 3(Pillar B: `@lithent/router/fp`, `requestPipeline`, `DC-4`, `examples/live-views` SQLite + `promote.mjs`, PR [#229](https://github.com/superlucky84/lithent/pull/229), `434efc1`) `main` 병합 완료.
   - Phase 4(Pillar C: `lithent/agent/shared`, `DC-5`, `defineElement` `agent` 옵션, `examples/legacy` React/Vue 공유 + `axtape` 프로토타입, PR [#230](https://github.com/superlucky84/lithent/pull/230), `bfa2a85`) `main` 병합 완료.
   - Phase 5(Styling Track RFC `DC-8`–`DC-13`, Pillar D 2.0.0 필수 게이트 포함 `DC-14`, 일반 `withStore(..., { agent })` 확장 `DC-15`) 확정 및 `docs/v2/`·GitHub 이슈 `#226` 동기화(`40984d7`) 완료.
-  - Phase 6(`@lithent/lithent-vite` `*.scoped.css` + Lightning CSS `:where([data-l-<hash>])` + `:global(...)`, SSR/라우터 청킹·`screenSize()` 연동·0B 운영 런타임, `lithent/element/scoped` Shadow DOM 지연 `adoptedStyleSheets`, `lithent/live` `{ code, styles }` 승격 이식성) 구현, 코드 리뷰 피드백 반영, 듀얼 코어·번들 예산·`verify-release.mjs` 검증 완료.
+  - Phase 6(`@lithent/lithent-vite` `*.scoped.css` + Lightning CSS `:where([data-l-<hash>])` + `:global(...)`, SSR/라우터 청킹·`screenSize()` 연동·0B 운영 런타임, `lithent/element/scoped` Shadow DOM 지연 `adoptedStyleSheets`, `lithent/live` `{ code, styles }` 승격 이식성, 리뷰 반영 및 `verify-release` 통과, `81a3e7d`) 완료.
+  - Phase 7(Layer 1 `tokens.css` & Layer 2 `<Stack>`/`<Row>`/`<Grid>` + `Layout.scoped.css`, `lithent-router routes --json` & Dev MCP `lithent_get_design_system` 매니페스트 및 Layer 2 역조회, `ax-dx` 정적 CSS 가드레일, 개발 전용 `data-l-<hash>` 역매핑 및 `@lithent/router/axtape` `resolveScopedCssSource`/`enrichLayoutAudit`) 구현, 코드 리뷰 피드백 반영, 듀얼 코어·번들 예산·`verify-release.mjs` 검증 완료.
 - **다음 순서**:
-  - **Phase 7**: Layer 2 레이아웃 프리미티브(`<Stack>`, `<Row>`, `<Grid>` + `ui/Layout.scoped.css`), `lithent graph --json`/Dev MCP Design System Manifest, `ax-dx` 정적 CSS 가드레일(`DC-11`, `DC-13`, `#188` RQ-8), `@axtape/core` `layoutAudit` 역매핑 구현.
+  - **Phase 8**: 복합 페이지 dogfooding, `create-lithent` 템플릿 4종(2.0 Pipeline + 3-Layer CSS) 갱신, 2.0 통합 문서(`lithentDocs`)·`lithent-agent-addon.md`·`skills/lithent/SKILL.md` 발행.
 - **막힌 것 / 주의 사항**:
-  - Phase 7 착수를 막는 미확정 결정은 없다.
+  - Phase 8 착수를 막는 미확정 결정은 없다.
   - Phase 3 `packages/router/examples/live-views/promote.mjs --pr`의 실제 GitHub PR 생성 경로는 아직 미실행 상태이며, 멀티유저 운영 배포에는 인증 세션 기반 소유자 해석기가 필요하다.
   - Phase 1–4 코드 리뷰 경계 케이스 3건(`withStore` `agentDraft: false`, `Partial Apply` 실패 복구, `promote.mjs` `viewImports` 범위)과 `DC-15`(일반 `withStore(..., { agent })`)는 Phase 9 하드닝 체크리스트에 반영되어 있다.
   - GitHub 이슈 `#216`의 하단 `Progress Log` 테이블에는 Phase 2–4 병합 기록이 아직 반영되지 않았다(체크박스는 완료 표시됨).
-- **작업 브랜치 및 기준 커밋**: `feat/v2-phase5` (Phase 5 커밋 `40984d7`, 기준 `main` 커밋 `bfa2a857019f8f077e91467427a573101b2e9bf7`).
+- **작업 브랜치 및 기준 커밋**: `feat/v2-phase5` (Phase 5 커밋 `40984d7`, Phase 6 커밋 `81a3e7d`, 기준 `main` 커밋 `bfa2a857019f8f077e91467427a573101b2e9bf7`).

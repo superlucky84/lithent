@@ -1345,3 +1345,164 @@ export const LithentAxtape = /*#__PURE__*/ mount<LithentAxtapeProps>(
     return () => Fragment({});
   }
 );
+
+export interface ScopedCssSourceInfo {
+  scopeAttr: string;
+  cssFile: string;
+  componentFiles: string[];
+}
+
+export type ScopedCssReverseMap = Record<string, ScopedCssSourceInfo>;
+
+export interface LayoutAuditIssueLike {
+  element?: Element | null;
+  selector?: string;
+  scopeAttr?: string;
+  attributes?: Record<string, string>;
+  [key: string]: unknown;
+}
+
+export type EnrichedLayoutAuditIssue<T extends LayoutAuditIssueLike> = T & {
+  scopedCss?: ScopedCssSourceInfo[];
+};
+
+const DEFAULT_SCOPE_ATTR_PREFIX = 'data-l-';
+
+const escapePrefixRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const readGlobalScopeMap = (): ScopedCssReverseMap | null => {
+  const g = globalThis as unknown as {
+    __LITHENT_SCOPED_CSS_MAP__?: ScopedCssReverseMap;
+  };
+  return g.__LITHENT_SCOPED_CSS_MAP__ ?? null;
+};
+
+const collectScopeAttrsFromElement = (
+  element: Element,
+  prefix: string,
+  walkAncestors: boolean
+): string[] => {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const lowerPrefix = prefix.toLowerCase();
+  let current: Element | null = element;
+  while (current) {
+    const attrs = current.attributes;
+    if (attrs) {
+      for (let i = 0; i < attrs.length; i += 1) {
+        const name = attrs[i].name.toLowerCase();
+        if (name.startsWith(lowerPrefix) && !seen.has(name)) {
+          seen.add(name);
+          found.push(name);
+        }
+      }
+    }
+    if (!walkAncestors || found.length > 0) break;
+    current = current.parentElement;
+  }
+  return found;
+};
+
+export interface ResolveScopedCssOptions {
+  scopeMap?: ScopedCssReverseMap | null;
+  walkAncestors?: boolean;
+  attributePrefix?: string;
+}
+
+/**
+ * Dev-only reverse lookup from a DOM element, `data-l-<hash>` attribute name,
+ * or attribute list to its source `*.scoped.css` file(s) (`RQ-9`, `#226`).
+ * Keep the `process.env.NODE_ENV` check inline so production builds
+ * dead-code-eliminate the lookup body to a no-op returning `[]`.
+ */
+export const resolveScopedCssSource = (
+  target: Element | string | ReadonlyArray<string> | null | undefined,
+  options: ResolveScopedCssOptions = {}
+): ScopedCssSourceInfo[] => {
+  if (process.env.NODE_ENV === 'production') {
+    return [];
+  }
+  if (!target) return [];
+  const map = options.scopeMap ?? readGlobalScopeMap();
+  if (!map) return [];
+
+  const prefix = options.attributePrefix ?? DEFAULT_SCOPE_ATTR_PREFIX;
+  const escapedPrefix = escapePrefixRegExp(prefix);
+  const exactAttrRe = new RegExp(`^${escapedPrefix}[a-z0-9_-]+$`, 'i');
+  const selectorAttrRe = new RegExp(`\\b(${escapedPrefix}[a-z0-9_-]+)`, 'gi');
+
+  let attrs: string[];
+  if (typeof target === 'string') {
+    const trimmed = target.trim();
+    attrs = exactAttrRe.test(trimmed)
+      ? [trimmed.toLowerCase()]
+      : Array.from(trimmed.matchAll(selectorAttrRe), m => m[1].toLowerCase());
+  } else if (Array.isArray(target)) {
+    attrs = target
+      .filter(
+        (item): item is string =>
+          typeof item === 'string' && exactAttrRe.test(item.trim())
+      )
+      .map(item => item.trim().toLowerCase());
+  } else if (typeof target === 'object' && 'attributes' in target) {
+    attrs = collectScopeAttrsFromElement(
+      target as Element,
+      prefix,
+      options.walkAncestors ?? true
+    );
+  } else {
+    attrs = [];
+  }
+
+  const out: ScopedCssSourceInfo[] = [];
+  const seen = new Set<string>();
+  for (const attr of attrs) {
+    if (seen.has(attr)) continue;
+    seen.add(attr);
+    if (!Object.prototype.hasOwnProperty.call(map, attr)) continue;
+    const entry = map[attr];
+    if (entry) {
+      out.push({
+        scopeAttr: entry.scopeAttr || attr,
+        cssFile: entry.cssFile,
+        componentFiles: Array.isArray(entry.componentFiles)
+          ? [...entry.componentFiles]
+          : [],
+      });
+    }
+  }
+  return out;
+};
+
+/**
+ * Enrich `@axtape/core` `layoutAudit` issues with their originating
+ * `*.scoped.css` file(s) using the dev-only `data-l-<hash>` reverse map
+ * (`RQ-9`, `M-6`). Keep the `process.env.NODE_ENV` check inline so production
+ * builds dead-code-eliminate the reverse lookup completely.
+ */
+export const enrichLayoutAudit = <T extends LayoutAuditIssueLike>(
+  issues: ReadonlyArray<T>,
+  options: ResolveScopedCssOptions = {}
+): EnrichedLayoutAuditIssue<T>[] => {
+  if (process.env.NODE_ENV === 'production') {
+    return issues.map(item => ({ ...item }));
+  }
+
+  return issues.map(issue => {
+    let matches: ScopedCssSourceInfo[] = [];
+    if (issue.element) {
+      matches = resolveScopedCssSource(issue.element, options);
+    }
+    if (matches.length === 0 && issue.scopeAttr) {
+      matches = resolveScopedCssSource(issue.scopeAttr, options);
+    }
+    if (matches.length === 0 && issue.attributes) {
+      matches = resolveScopedCssSource(Object.keys(issue.attributes), options);
+    }
+    if (matches.length === 0 && issue.selector) {
+      matches = resolveScopedCssSource(issue.selector, options);
+    }
+    return matches.length > 0 ? { ...issue, scopedCss: matches } : { ...issue };
+  });
+};

@@ -256,6 +256,7 @@ export function Card({title}, children) {return <article>{title}{children}</arti
         'lithent:template-vite',
         'lithent:scoped-css-jsx',
         'lithent:scoped-css',
+        'lithent:scoped-css-dev',
         'lithent:hmr-boundary',
       ]);
     });

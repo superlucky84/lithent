@@ -39,7 +39,7 @@
   4. `lithent/live`의 `{ code, styles }` 위젯을 SSR 라우트로 승격할 때 스타일 재작성 없이 동일하게 렌더링되는지 확인한다.
 
 - [ ] **M-6 Pillar D — Design System Manifest, `ax-dx` CSS 가드레일 및 `layoutAudit` 역매핑** (`RQ-9`, `DC-11`, `DC-12`, `DC-13`, `DC-14`)
-  1. `lithent graph --json` 및 Dev MCP 도구 출력에 `tokens.css` 변수와 `ui/` 컴포넌트(`<Stack>`, `<Row>`, `<Grid>` 포함, `DC-12`) prop 메타데이터가 포함되고, Layer 2 파일 변경 시 영향 라우트가 정확히 역조회되는지 확인한다.
+  1. `lithent-router routes --json` 및 Dev MCP `lithent_get_design_system` 출력에 `tokens.css` 변수와 `ui/` 컴포넌트(`<Stack>`, `<Row>`, `<Grid>` 포함, `DC-12`) prop 메타데이터가 포함되고, Layer 2 파일 변경 시 영향 라우트가 정확히 역조회되는지 확인한다.
   2. 전역 셀렉터 누수(일반 `.css` 및 단독 bare `:global(...)`, `DC-11`)·하드코딩 색상·정적 클래스 불일치를 넣었을 때 `tokens.css` 존재 앱에서 기본 `'warn'` 보고, `'error'` 옵트인 시 빌드 차단, `/* lithent-css-ignore */` 해제, `tokens.css` 미존재 앱 및 동적 클래스 표현식 파일에서 오탐 0(`DC-13`)을 확인한다.
   3. 개발 서버에서 의도적 레이아웃 오버플로를 만든 뒤 `@axtape/core` `layoutAudit`가 원인 `.scoped.css` 파일 경로로 역매핑하는지, 운영 빌드에는 역매핑 테이블이 0B인지 확인한다.
 

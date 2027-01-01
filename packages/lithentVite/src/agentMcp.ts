@@ -1,5 +1,7 @@
 import type { Connect, Plugin, ViteDevServer } from 'vite';
 import { findDescribeRoutes } from './appRoutes';
+import { extractDesignSystemManifest } from './designSystem';
+import type { LithentScopedCssApi } from './scopedCss';
 
 export const DEFAULT_AGENT_MCP_PATH = '/__lithent_mcp';
 export const DEFAULT_AGENT_MCP_BRIDGE_GLOBAL = '__lithentAgentBridge';
@@ -342,6 +344,30 @@ const ROUTES_TOOL = {
 
 /** Answers `lithent_get_routes`. */
 type GetRoutes = (target?: string) => Promise<Record<string, unknown>>;
+
+/**
+ * Listed when the app has a Design System (`tokens.css` / `ui/`) or the
+ * `lithentScopedCssPlugin` active (`RQ-9`, `#226`).
+ */
+const DESIGN_SYSTEM_TOOL = {
+  name: 'lithent_get_design_system',
+  description:
+    'Read the compact Design System Manifest (tokens.css variables and Layer 2 ui/ component prop/variant metadata), dev-only data-l-<hash> scoped CSS reverse map (for attributing DOM audit hits back to *.scoped.css files), and current ax-dx static CSS guardrail diagnostics. Reads project files and Vite dev state: needs no browser tab.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      scopeAttr: {
+        type: 'string',
+        description:
+          'Optional data-l-<hash> attribute to resolve directly to its source *.scoped.css file and importing component files.',
+      },
+    },
+    additionalProperties: false,
+  },
+} as const;
+
+/** Answers `lithent_get_design_system`. */
+type GetDesignSystem = (scopeAttr?: string) => Promise<Record<string, unknown>>;
 
 let fallbackIdCounter = 0;
 
@@ -1289,7 +1315,10 @@ if (typeof window !== 'undefined' && __hot__) {
 export const createAgentMcpHub = (
   options: LithentAgentMcpOptions = {},
   /** Finds what answers `lithent_get_routes`; asked once, at the first need. */
-  findRoutes: () => Promise<GetRoutes | undefined> = async () => undefined
+  findRoutes: () => Promise<GetRoutes | undefined> = async () => undefined,
+  /** Finds what answers `lithent_get_design_system`; asked once, at the first need. */
+  findDesignSystem: () => Promise<GetDesignSystem | undefined> = async () =>
+    undefined
 ): AgentMcpHub => {
   const opts = options ?? {};
   const endpointPath = normalizeEndpointPath(opts.path);
@@ -1658,6 +1687,8 @@ export const createAgentMcpHub = (
 
   let routes: Promise<GetRoutes | undefined> | undefined;
   const routesFinder = () => (routes ||= findRoutes());
+  let designSystem: Promise<GetDesignSystem | undefined> | undefined;
+  const designSystemFinder = () => (designSystem ||= findDesignSystem());
 
   const invokeTool = async (
     toolName: string,
@@ -1693,6 +1724,41 @@ export const createAgentMcpHub = (
               ok: false,
               error: {
                 code: 'ROUTES_ERROR',
+                message: err instanceof Error ? err.message : String(err),
+              },
+            },
+            true
+          ),
+        };
+      }
+    }
+
+    const getDesignSystem =
+      toolName === DESIGN_SYSTEM_TOOL.name
+        ? await designSystemFinder()
+        : undefined;
+    if (getDesignSystem) {
+      const { scopeAttr } = rawArgs;
+      if (scopeAttr !== undefined && typeof scopeAttr !== 'string') {
+        return {
+          ok: false,
+          code: -32602,
+          message: 'scopeAttr must be a string',
+        };
+      }
+      try {
+        return {
+          ok: true,
+          result: makeToolResponse(await getDesignSystem(scopeAttr)),
+        };
+      } catch (err) {
+        return {
+          ok: true,
+          result: makeToolResponse(
+            {
+              ok: false,
+              error: {
+                code: 'DESIGN_SYSTEM_ERROR',
                 message: err instanceof Error ? err.message : String(err),
               },
             },
@@ -2056,13 +2122,22 @@ export const createAgentMcpHub = (
     }
 
     if (method === 'tools/list') {
+      const [hasRoutes, hasDesignSystem] = await Promise.all([
+        routesFinder(),
+        designSystemFinder(),
+      ]);
+      const tools: Array<
+        | (typeof MCP_TOOLS)[number]
+        | typeof ROUTES_TOOL
+        | typeof DESIGN_SYSTEM_TOOL
+      > = [...MCP_TOOLS];
+      if (hasRoutes) tools.push(ROUTES_TOOL);
+      if (hasDesignSystem) tools.push(DESIGN_SYSTEM_TOOL);
       return {
         jsonrpc: '2.0',
         id,
         result: {
-          tools: (await routesFinder())
-            ? [...MCP_TOOLS, ROUTES_TOOL]
-            : MCP_TOOLS,
+          tools,
         },
       };
     }
@@ -2345,10 +2420,88 @@ export const lithentAgentMcpPlugin = (
   // closes the old one, and may do so with this same plugin object.
   const attachServer = (server: ViteDevServer) => {
     const { config } = server;
-    const hub = createAgentMcpHub(options, async () => {
-      const describeRoutes = await findDescribeRoutes(server);
-      return describeRoutes && (target => describeRoutes({ config, target }));
-    });
+    const findScopedCssApi = (): LithentScopedCssApi | undefined => {
+      for (const p of config.plugins || []) {
+        const candidate = (
+          p.api as { lithentScopedCss?: LithentScopedCssApi } | undefined
+        )?.lithentScopedCss;
+        if (candidate) return candidate;
+      }
+      return undefined;
+    };
+
+    const findRouterAppDir = (): string | undefined => {
+      for (const p of config.plugins || []) {
+        const api = p.api as { app?: () => { appDir?: string } } | undefined;
+        const appDir =
+          typeof api?.app === 'function' ? api.app()?.appDir : undefined;
+        if (typeof appDir === 'string' && appDir.trim()) return appDir;
+      }
+      return undefined;
+    };
+
+    const readFallbackManifest = () => {
+      const appDir = findRouterAppDir();
+      if (!appDir) return extractDesignSystemManifest(config.root);
+      return extractDesignSystemManifest(config.root, {
+        tokensPaths: [
+          `${appDir}/tokens.css`,
+          `${appDir}/styles/tokens.css`,
+          'src/tokens.css',
+          'src/styles/tokens.css',
+          'app/tokens.css',
+          'app/styles/tokens.css',
+          'tokens.css',
+          'styles/tokens.css',
+        ],
+        uiDirs: [
+          `${appDir}/ui`,
+          `${appDir}/components/ui`,
+          'src/ui',
+          'app/ui',
+          'src/components/ui',
+          'app/components/ui',
+          'ui',
+        ],
+      });
+    };
+
+    const hub = createAgentMcpHub(
+      options,
+      async () => {
+        const describeRoutes = await findDescribeRoutes(server);
+        return describeRoutes && (target => describeRoutes({ config, target }));
+      },
+      async () => {
+        const scopedApi = findScopedCssApi();
+        const initialManifest = scopedApi
+          ? scopedApi.getDesignSystem()
+          : readFallbackManifest();
+        if (!scopedApi && !initialManifest) return undefined;
+
+        return async (scopeAttr?: string) => {
+          const scopeMap = scopedApi
+            ? scopedApi.getRelativeScopeMap()
+            : (Object.create(null) as Record<string, unknown>);
+          if (scopeAttr !== undefined) {
+            return {
+              scopeAttr,
+              match: Object.prototype.hasOwnProperty.call(scopeMap, scopeAttr)
+                ? scopeMap[scopeAttr]
+                : null,
+            };
+          }
+          const manifest = scopedApi
+            ? scopedApi.getDesignSystem()
+            : readFallbackManifest();
+          return {
+            ...(manifest ?? { components: [] }),
+            scopeMap,
+            diagnostics: scopedApi ? [...scopedApi.getDiagnostics()] : [],
+          };
+        };
+      }
+    );
     hub.attachWs(server.ws as unknown as AgentMcpWsChannelLike);
     server.middlewares.use(hub.createMiddleware());
     server.httpServer?.once('close', () => {

@@ -19,7 +19,28 @@ export {
   isScopedCssRequest,
   DEFAULT_SCOPED_CSS_PREFIX,
   DEFAULT_SHADOW_HELPER_IMPORT,
+  SCOPED_CSS_MAP_ENDPOINT,
+  SCOPED_CSS_CLIENT_URL,
+  SCOPED_CSS_WS_EVENT,
 } from './scopedCss';
+export {
+  extractDesignSystemManifest,
+  findTokensCssFile,
+  parseTokensCss,
+  DEFAULT_TOKENS_PATHS,
+  DEFAULT_UI_DIRS,
+} from './designSystem';
+export {
+  checkTokenBypassInCss,
+  checkPlainCssGlobalLeak,
+  checkScopedCssBareGlobal,
+  findBareGlobalSelectors,
+  extractScopedCssClasses,
+  analyzeComponentStaticClasses,
+  checkUnknownStaticClasses,
+  checkUnusedScopedClasses,
+  DEFAULT_ALLOWED_GLOBAL_CSS,
+} from './cssGuardrails';
 
 export type { LithentVitePluginOptions, LithentHmrApi } from './plugin';
 export type {
@@ -31,6 +52,20 @@ export type {
   ScopedJsxImport,
   ScopedJsxTransformResult,
 } from './scopedCss';
+export type {
+  DesignSystemPropSpec,
+  DesignSystemComponentEntry,
+  DesignSystemTokensEntry,
+  DesignSystemManifest,
+  ExtractDesignSystemOptions,
+} from './designSystem';
+export type {
+  CssGuardrailMode,
+  CssGuardrailRule,
+  CssGuardrailDiagnostic,
+  LithentCssGuardrailsOptions,
+  StaticClassAnalysis,
+} from './cssGuardrails';
 export type {
   LithentAgentMcpOptions,
   AgentMcpClientEventRecord,

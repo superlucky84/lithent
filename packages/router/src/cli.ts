@@ -133,6 +133,21 @@ export const formatRoutes = (report: RoutesReport): string => {
     for (const { source, routes } of routers) {
       block(source, '', ...table(treeRows(routes!)));
     }
+    if (report.designSystem) {
+      const dsLines: string[] = ['Design system'];
+      if (report.designSystem.tokens) {
+        const count = Object.keys(report.designSystem.tokens.variables).length;
+        dsLines.push(
+          `  tokens      ${report.designSystem.tokens.file} (${count} vars)`
+        );
+      }
+      for (const comp of report.designSystem.components) {
+        const propNames = Object.keys(comp.props);
+        const detail = propNames.length ? `  props: ${list(propNames)}` : '';
+        dsLines.push(`  ${comp.name.padEnd(11)} ${comp.file}${detail}`);
+      }
+      block(...dsLines);
+    }
   }
 
   if (gaps) {

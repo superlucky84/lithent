@@ -7,9 +7,9 @@
 - **코드 범위**:
   - 구현 완료(Phase 1–4): `packages/fp/`(`@lithent/fp`, `@lithent/fp/behaviors`, `examples/legacy/`), `live/src/runtime/fpSymbols.ts`, `packages/router/src/fp.ts`, `packages/router/src/server.tsx`, `packages/router/examples/live-views/`, `agent/src/shared.ts`, `agent/src/bridge.ts`, `element/src/index.ts`, `e2e/fp.spec.ts`, `scripts/verify-release.mjs`.
   - 예정 범위(Phase 6–10): `packages/lithentVite/`, `packages/router/`(라우트 CSS 분할·`screenSize()` 연동), `element/`, `live/`, `packages/fp/`(`DC-15` 일반 `withStore(..., { agent })` 및 Phase 9 하드닝), `createLithent/`, `lithent-agent-addon.md`, `skills/lithent/`, `lithentDocs/`.
-- **현황** (2026-12-31, 기준 `main` 커밋 `bfa2a85`, 작업 브랜치 `feat/v2-phase5`):
-  - **구현 완료**: Phase 0(PoC) 및 Phase 1–4(PR [#221](https://github.com/superlucky84/lithent/pull/221), [#228](https://github.com/superlucky84/lithent/pull/228), [#229](https://github.com/superlucky84/lithent/pull/229), [#230](https://github.com/superlucky84/lithent/pull/230))는 `main`에 병합되었다. Phase 5(RFC 결정 `DC-8`–`DC-15`)와 **Phase 6**(`@lithent/lithent-vite` `*.scoped.css`, `lithent/element/scoped` Shadow DOM, `lithent/live` 승격 이식성)는 `feat/v2-phase5`에 구현·검증되었다.
-  - **계약 확정 / 미구현**: Phase 7(Layer 2 레이아웃 프리미티브, Design System Manifest, `ax-dx` CSS 가드레일, `layoutAudit` 역매핑) 및 Phase 8–10은 미구현 계획이다.
+- **현황** (2027-01-01, 기준 `main` 커밋 `bfa2a85`, 작업 브랜치 `feat/v2-phase5`):
+  - **구현 완료**: Phase 0(PoC) 및 Phase 1–4(PR [#221](https://github.com/superlucky84/lithent/pull/221), [#228](https://github.com/superlucky84/lithent/pull/228), [#229](https://github.com/superlucky84/lithent/pull/229), [#230](https://github.com/superlucky84/lithent/pull/230))는 `main`에 병합되었다. `feat/v2-phase5`에 Phase 5(`40984d7`), Phase 6(`81a3e7d`), 그리고 **Phase 7**(Layer 2 `<Stack>`/`<Row>`/`<Grid>` + `tokens.css`, Design System Manifest, `ax-dx` 정적 CSS 가드레일, 개발 전용 `data-l-<hash>` 역매핑 및 `@lithent/router/axtape` `layoutAudit` 연동) 구현·검증이 완료되었다.
+  - **계약 확정 / 미구현**: Phase 8(Dogfooding, `create-lithent` 템플릿 4종, 2.0 통합 문서/스킬), Phase 9(Test Hardening 및 `DC-15`), Phase 10(Integration Test & 2.0 Release Gate)은 미구현 계획이다.
 
 ## 1. 목적
 
@@ -19,7 +19,7 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
 
 ## 2. 요구사항
 
-### 구현 완료 범위 (Phase 0–6)
+### 구현 완료 범위 (Phase 0–7)
 
 - **RQ-1 (제로 애너테이션 파이프라인 작성 — `@lithent/fp`)**:
   - `fp-pack`의 `pipe` 위에서 6–15단계 컴포넌트 설정/렌더 파이프라인이 수동 파라미터 타입 애너테이션 없이 타입 추론되어야 한다.
@@ -27,7 +27,7 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
   - 컨텍스트 키 중복·예약 키 침범·액션 키 중복을 컴파일 타임에 차단하고, 기존 `mount`/`lmount` 및 무상태 함수 컴포넌트와 호환되어야 한다.
 - **RQ-2 (코어 순수성, 듀얼 코어 및 성능 보전)**:
   - 제로 의존성 `lithent` 기본 코어(~5KB Brotli)와 `lithent-concurrent` 코어에 파이프라인/에이전트/스타일 런타임 의존성을 강제 추가하지 않는다.
-  - 모든 2.0 기능은 기본 코어와 `lithent-concurrent` 두 코어에서 모두 동작해야 하며, `js-framework-benchmark`에서 성능 회귀가 없어야 한다. (Phase 1–4, 6 듀얼 코어 테스트는 완료; 2.0 최종 번들·벤치마크 검증은 Phase 9–10 게이트)
+  - 모든 2.0 기능은 기본 코어와 `lithent-concurrent` 두 코어에서 모두 동작해야 하며, `js-framework-benchmark`에서 성능 회귀가 없어야 한다. (Phase 1–4, 6–7 듀얼 코어 테스트는 완료; 2.0 최종 번들·벤치마크 검증은 Phase 9–10 게이트)
 - **RQ-3 (UI 렌더 가드 및 통합 AI/Agent 브리지)**:
   - `withGuard((c, props) => cond, fallback)`로 `render()`가 UI 단락 렌더를 자동 처리하여 컴포넌트 작성자가 `pipeSideEffect`/`runPipeResult` 보일러플레이트를 직접 다루지 않게 한다(`DC-6`).
   - `withState(..., { agent })`, `withStore(..., { agentDraft: true, agent })`, `defineAction`, `withInspection`으로 선언한 상태·액션·구조 정보를 사람 UI와 `lithent/agent`(WebMCP, `confirm`)가 동일 클로저 위에서 공유한다.
@@ -43,18 +43,18 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
   - `defineElement`의 `agent: { webmcp, exposeBridge, scopeId }` 옵션으로 마운트/언마운트·문서 이동 시 자동 등록/해제 및 확인 다이얼로그를 연결한다.
   - `lithent/agent/shared`의 `getSharedAgentBridge()`로 레거시 페이지 어댑터와 `<lithent-element>` 위젯이 문서 단위 단일 WebMCP 카탈로그를 공유한다(SSR 싱글턴 금지, `DC-5`).
   - React/Vue 레거시 호스트와 Lithent 위젯이 `state-ref` 스토어 및 `state-ref/draft` 승인 흐름을 공유하고, `axtape` 기록/핀에서 사람 검토용 `fp-pack` 어댑터를 생성하는 프로토타입을 검증한다.
-- **RQ-7 (Pillar D — AI-First 자동 스코프 CSS 및 3-Layer 디자인 시스템, `#226`, 코어 스코핑 Phase 6 구현 완료 / Layer 2 `ui/` Phase 7 예정)**:
-  - Layer 1 `tokens.css`(전역 시맨틱 CSS 변수), Layer 2 타입 기반 copy-owned `ui/` 컴포넌트(`#173` 정렬, 레이아웃 프리미티브 `<Stack>`/`<Row>`/`<Grid>` + `Layout.scoped.css` 포함 — `DC-12`, Phase 7 구현 예정), Layer 3 컴포넌트 격리 `*.scoped.css`(`DC-8`) 계약을 도입한다.
+- **RQ-7 (Pillar D — AI-First 자동 스코프 CSS 및 3-Layer 디자인 시스템, `#226`, Phase 6–7 구현 완료)**:
+  - Layer 1 `tokens.css`(전역 시맨틱 CSS 변수, `createLithent/shared/tokens.css`), Layer 2 타입 기반 copy-owned `ui/` 컴포넌트(`#173` 정렬, `<Stack>`/`<Row>`/`<Grid>` + `Layout.scoped.css` — `DC-12`, Phase 7 완료), Layer 3 컴포넌트 격리 `*.scoped.css`(`DC-8`) 계약을 도입한다.
   - `@lithent/lithent-vite` + Lightning CSS로 파일 단위 스코프 공유(`DC-10`, `.scoped.css` 경로 기준 해시)와 내장 HTML JSX/`fTags`/`h` 태그 `data-l-<hash>` 태깅·`:where([data-l-<hash>])` 속성 셀렉터 재작성(`DC-9`), `innerHTML`/외부 위젯용 `:global(...)` 탈출구(`DC-11`), SSR 파리티, `@lithent/router` 라우트별 CSS 분할 및 `screenSize()`(`#188`) 연동을 제공하며, Light DOM 운영 빌드에서 스타일 JS 런타임은 0B다(Phase 6 완료).
 - **RQ-8 (Pillar D — Shadow DOM & `lithent/live` 스타일 이식성, `#226`, Phase 6 구현 완료)**:
   - `lithent/element/scoped`로 `ShadowRoot` 마운트 시 누락된 `CSSStyleSheet`를 `adoptedStyleSheets`에 지연 채택한다(`lithent/element` 1,000B 예산 유지, Light DOM 빌드에서는 0B로 트리셰이킹).
   - `lithent/live`의 `{ code, styles }` 분리 구조와 호환되어 Pillar B 승격(`promote.mjs`) 시 스타일 재작성 없이 `<name>.scoped.css`로 그대로 승격된다.
-
-### 계약 확정 / 미구현 범위 (Phase 7–10)
-- **RQ-9 (Pillar D — 디자인 시스템 매니페스트, `ax-dx` CSS 가드레일 및 `layoutAudit` 역매핑, `#226`, `#188`, 계약 확정 / 미구현)**:
-  - `lithent graph --json`과 Dev MCP에서 `tokens.css` 변수 및 `ui/` 컴포넌트 prop 메타데이터(`<Stack>`/`<Row>`/`<Grid>` 포함)를 단일 컴팩트 JSON으로 노출한다.
+- **RQ-9 (Pillar D — 디자인 시스템 매니페스트, `ax-dx` CSS 가드레일 및 `layoutAudit` 역매핑, `#226`, `#188`, Phase 7 구현 완료)**:
+  - `lithent-router routes --json`(`describeRoutes`)과 Dev MCP(`lithent_get_design_system`)에서 `tokens.css` 변수 및 `ui/` 컴포넌트 prop/variant 메타데이터(`<Stack>`/`<Row>`/`<Grid>` 포함)를 단일 컴팩트 JSON으로 노출하고, Layer 2 파일 변경 시 영향 라우트 역조회를 지원한다.
   - `#188` RQ-8(오탐 없음)을 만족하는 정적 CSS 가드레일(전역 셀렉터 누수·단독 bare `:global(...)`, 토큰 우회 하드코딩 색상, 정적 클래스 불일치 — 동적 클래스 표현식 파일 제외)을 제공한다. 토큰 가드레일은 `tokens.css`가 존재할 때 기본 `'warn'`으로 동작하며(`tokens.css` 미존재 시 자동 생략), `'error'` 빌드 차단은 플러그인 옵션으로 옵트인하고 국소 예외는 `/* lithent-css-ignore */` 주석을 지원한다(`DC-11`, `DC-13`).
-  - 개발 전용 `data-l-<hash>` → `{ cssFile, componentFile }` 역매핑(`@axtape/core` `layoutAudit`용, 운영 0B)을 제공한다.
+  - 개발 전용(`apply: 'serve'`, 운영 0B) `data-l-<hash>` → `{ cssFile, componentFiles }` 역매핑(`/@lithent-scoped-css/map`, `window.__LITHENT_SCOPED_CSS_MAP__`, `@lithent/router/axtape` `resolveScopedCssSource`/`enrichLayoutAudit`)을 제공한다.
+
+### 계약 확정 / 미구현 범위 (Phase 8–10)
 - **RQ-10 (Dogfooding, 템플릿 및 2.0 통합 문서/스킬, 계획)**:
   - 검색·페이지네이션·폼 검증·비동기 로딩·`agentDraft`·SSR·3-Layer `*.scoped.css`를 포함한 복합 페이지 2–3개를 dogfooding해 1.x `lmount` 대비 AI 생성 및 사람 검토 품질을 비교한다.
   - `create-lithent` 템플릿(SSR / SPA / Widget / Legacy Bridge, `#181`)을 2.0 Pipeline + 3-Layer CSS(`tokens.css`, `ui/` 레이아웃 프리미티브, `*.scoped.css`) Golden Path로 갱신한다(`DC-12`, `DC-14`).

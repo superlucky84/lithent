@@ -5,6 +5,7 @@
     "express",
     "basic",
     "widget",
+    "shared",
     "**/node_modules/**",
     "__tests__"
   ],
