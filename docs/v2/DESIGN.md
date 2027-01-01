@@ -2,7 +2,7 @@
 
 요구사항은 [REQUIREMENTS.md](./REQUIREMENTS.md), 단계별 구현 및 검증 이력은 [IMPLEMENT.md](./IMPLEMENT.md), 수동 확인 절차는 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)에 있다.
 
-> 이 문서는 **구현 완료된 동작(Phase 0–4, `main` `bfa2a85`)**과 **제안/미확정 설계(Styling Track `#226`, Phase 5)**를 명시적으로 구분한다.
+> 이 문서는 **구현 완료된 동작(Phase 0–4, `main` `bfa2a85`)**과 **계약 확정 / 미구현 설계(Pillar D `#226` `DC-8`–`DC-14` 및 `DC-15`, Phase 5 확정)**를 명시적으로 구분한다.
 
 ## 1. 아키텍처 개요
 
@@ -25,7 +25,7 @@ Lithent 컴포넌트는 원래 2단계 클로저 함수 `(renew, props, children
 
 - **모듈**: `packages/fp/src/agent.ts`, `packages/fp/src/draft.ts`, `live/src/runtime/fpSymbols.ts`.
 - **통합 선언**:
-  - `withState(key, init, { agent })`와 `withStore(key, watch, { agentDraft: true, agent })`(단축형 `withStore(watch, { agentDraft: true, agent })`)가 가장 가까운 `<AgentScope>`의 브리지에 상태를 노출한다. (일반 `WithStoreOptions`에는 현재 `agent` 옵션이 없다.)
+  - `withState(key, init, { agent })`와 `withStore(key, watch, { agentDraft: true, agent })`(단축형 `withStore(watch, { agentDraft: true, agent })`)가 가장 가까운 `<AgentScope>`의 브리지에 상태를 노출한다. *(현재 구현 기준 일반 `WithStoreOptions`에는 `agent`가 없으며, 일반 `withStore(key, source, { agent })` 읽기 노출 확장은 `DC-15`로 확정되어 Phase 9 하드닝에서 구현한다.)*
   - `defineAction({ description, params?, writes?, confirm?, run })`으로 감싼 액션만 도구로 등록된다. 사람 UI 클릭은 확인 다이얼로그 없이 동일 핸들러를 호출하고, 에이전트 호출은 `confirm` 및 `writes` 정책을 거친다.
   - `withInspection(name)`은 상태 키·스토어 키·액션 이름·선언된 `writes` 스키마를 `bridge.getState()` JSON으로 노출한다(`DC-7`).
 - **트랜잭션 드래프트 (`state-ref/draft`)**:
@@ -62,22 +62,24 @@ Lithent 컴포넌트는 원래 2단계 클로저 함수 `(renew, props, children
   - React(`@stateref/connect-react`)·Vue(`@stateref/connect-vue`) 호스트와 Lithent Custom Element 위젯이 동일 `state-ref` 스토어 및 `state-ref/draft` 리뷰를 공유한다.
   - `adapter.mjs` / `generate.mjs`는 `axtape@1` 클릭/핀 기록에서 허용 목록(allowlist) 내 액션만 선택·검증해 확인 게이트가 붙은 `fp-pack` 어댑터 모듈을 미리보기로 생성한다(호스티드 LLM 호출·자동 실행 없음).
 
-### 1.5 AI-First 자동 스코프 CSS & 3-Layer 디자인 시스템 (제안 / 미착수 — Pillar D, `#226`)
+### 1.5 AI-First 자동 스코프 CSS & 3-Layer 디자인 시스템 (계약 확정 / 미구현 — Pillar D, `#226`)
 
-> 아래 내용은 `#226`의 제안 설계이며, `DC-8`–`DC-13` 결정 완료 후 구현에 착수한다.
+> Phase 5(2026-12-31)에서 `DC-8`–`DC-14`가 확정되었으며, Phase 6–7에서 구현한다. Lithent 2.0.0 필수 출시 게이트에 포함된다(`DC-14`).
 
 - **3-Layer 계약**:
   - **Layer 1 (`tokens.css`)**: `@layer tokens` 아래 ~50개 시맨틱 CSS 변수(색상·간격·타이포·반경·그림자). Shadow DOM과 `lithent/live`를 자연스럽게 관통.
-  - **Layer 2 (`ui/` 컴포넌트, `#173`)**: 각 컴포넌트가 자체 스코프 `.css`를 소유하고 타입이 지정된 TS props만 노출(전역 CSS 클래스 비노출).
-  - **Layer 3 (기능/화면 컴포넌트)**: `OrderPage.tsx` + `OrderPage.css` 쌍으로 화면 고유 레이아웃을 100% 격리.
+  - **Layer 2 (`ui/` 컴포넌트, `#173`)**: copy-owned 컴포넌트들이 각각 자체 `*.scoped.css`를 소유하고 타입이 지정된 TS props만 노출(전역 CSS 클래스 비노출). 반복 레이아웃은 소규모 레이아웃 프리미티브(`<Stack>`, `<Row>`, `<Grid>` + `ui/Layout.scoped.css`)로 제공한다(`DC-12`).
+  - **Layer 3 (기능/화면 컴포넌트)**: `OrderPage.tsx` + `OrderPage.scoped.css` 쌍으로 화면 고유 레이아웃·반응형 `@container` 스타일을 100% 격리(`DC-8`).
 - **빌드·런타임 파이프라인**:
-  - `@lithent/vite` + Lightning CSS가 내장 HTML JSX 태그에 결정적 스코프 속성(`data-l-<hash>`)을 부여하고 CSS 셀렉터를 재작성(또는 `@scope` — `DC-9`). 자식 커스텀 컴포넌트에는 부여하지 않는 도넛 스코핑.
+  - 옵트인(`DC-8`): `*.scoped.css` 접미사를 가진 import만 자동 스코핑한다. 일반 `.css`(`tokens.css`, `reset.css`, 서드파티, 1.x 앱 CSS)는 전역 유지한다.
+  - 스코핑(`DC-9`, `DC-10`): `@lithent/vite` + Lightning CSS가 `.scoped.css` 파일 경로 기준 결정적 해시(`data-l-<hash>`)를 생성하고, 해당 `.scoped.css`를 import한 `.tsx` 파일 단위 내 모든 내장 HTML JSX 태그에 `data-l-<hash>`를 부착한다(자식 커스텀 컴포넌트에는 미부착 — 도넛 스코핑). CSS 셀렉터는 특이성 증가 0을 유지하는 `:where([data-l-<hash>])` 형태(`.card:where([data-l-<hash>])`)로 재작성한다.
+  - 탈출구(`DC-11`): `innerHTML`·서드파티 DOM 위젯 하위 타겟팅(`.prose :global(h2)` → `.prose:where([data-l-<hash>]) h2`) 및 외부 조상 컨텍스트 매칭(`:global([data-density="compact"]) .card`)을 위해 `:global(...)`를 지원한다.
   - Light DOM Vite/Router 빌드: 라우트별 정적 CSS 분할 + `screenSize()`(`#188`) 측정, **운영 JS 스타일 런타임 0B**, SSR FOUC 없음.
   - Shadow DOM(`lithent/element`): 컴파일 시 부착된 지연 시트 참조를 마운트 시 `el.getRootNode()` 기준 `WeakSet<Document | ShadowRoot>` 캐시로 `adoptedStyleSheets`에 1회 등록(Light DOM 빌드에서는 0B 트리셰이킹).
   - `lithent/live`: 기존 `{ code, styles }` 분리 구조와 일치시켜 Pillar B 승격 호환 유지.
 - **개발/CLI 전용 도구 (운영 0B)**:
-  - Design System Manifest(`lithent graph --json`, Dev MCP): `tokens.css` 변수 + `ui/` prop/variant 스키마 JSON, Layer 2 변경 시 영향 라우트 역조회(`#188` RQ-4).
-  - `ax-dx` 정적 CSS 가드레일(`#188` RQ-8 준수): 전역 셀렉터 누수, 하드코딩 색상 토큰 우회, 정적 `class="..."` ↔ `.css` 불일치 검사(동적 클래스 표현식 파일은 오탐 방지를 위해 미사용 경고 생략).
+  - Design System Manifest(`lithent graph --json`, Dev MCP): `tokens.css` 변수 + `ui/` 컴포넌트(`<Stack>`/`<Row>`/`<Grid>` 포함) prop/variant 스키마 JSON, Layer 2 변경 시 영향 라우트 역조회(`#188` RQ-4).
+  - `ax-dx` 정적 CSS 가드레일(`#188` RQ-8 준수, `DC-11`, `DC-13`): 전역 셀렉터 누수(`tokens.css`/`reset.css` 외 전역 `.css` 및 스코프 셀렉터 없는 단독 bare `:global(...)`), 하드코딩 색상 토큰 우회(`tokens.css` 존재 시 기본 `'warn'`, 미존재 시 자동 생략, `'error'` 빌드 차단은 플러그인 옵션 옵트인, 인라인 `/* lithent-css-ignore */` 탈출구), 정적 `class="..."` ↔ `.scoped.css` 불일치 검사(동적 클래스 표현식 파일은 미사용 경고 생략).
   - `@axtape/core` `layoutAudit` 역매핑: 개발 전용 `data-l-<hash> → { cssFile, componentFile }` 맵.
 
 ## 2. 결정 체크리스트
@@ -120,23 +122,45 @@ Lithent 컴포넌트는 원래 2단계 클로저 함수 `(renew, props, children
   - _버린 대안_: (a) 개발 모드 Proxy 읽기 추적기 + AST PR 요약 봇 + 3-정책 비동기 스케줄러(`latest`/`queue`/`parallel`).
   - _검증_: `packages/fp/src/tests/agent.test.tsx`, `packages/fp/src/tests/draft.test.tsx`, `e2e/fp.spec.ts`, `M-2`, `M-7`.
 
-### 미확정 결정 (Styling Track `#226` D1–D6 — `TBD`)
+### 확정된 결정 (Phase 5 — Styling Track `#226` D1–D6, 2.0 범위 및 `withStore` 확장)
 
-- [ ] **DC-8 (`TBD`, `#226` D1): 스코프 CSS 옵트인 규칙** (`RQ-7`).
-  - _후보_: 형제 `import './Card.css'` 자동 스코핑 vs 명시적 `import './Card.scoped.css'`(또는 `?scoped`)로 서드파티·레거시 비스코프 CSS 호환 유지.
-  - _검증 예정_: Phase 5 결정 후 Phase 6 단위/통합 테스트 및 `M-5`.
-- [ ] **DC-9 (`TBD`, `#226` D2): CSS 스코핑 메커니즘** (`RQ-7`, `RQ-8`).
-  - _후보_: 속성 셀렉터 재작성(`.card[data-l-<hash>]`) vs 네이티브 CSS `@scope` (브라우저 지원 및 Shadow DOM 상호운용 비교).
+- [x] **DC-8 (확정 2026-12-31, `#226` D1): 스코프 CSS 옵트인에 명시적 파일 접미사 `*.scoped.css`를 사용한다** (`RQ-7`).
+  - _선택_: (a) `import './Card.scoped.css'` 명시적 접미사 규칙. 일반 `.css`(`tokens.css`, `reset.css`, 서드파티, 1.x 앱 CSS)는 전역 유지.
+  - _근거_: 1.x 앱(`App.tsx` + `App.css`) 점진적 도입 시 브레이킹 체인지가 없고, 파일명 자체로 스코프 여부가 확정되어 `ax-dx` 무오탐 정적 분석(`#188` RQ-8)·1:N import·Shadow DOM 지연 시트 매핑이 모두 결정적으로 동작한다.
+  - _버린 대안_: (b) 형제 `Card.css` 자동 스코핑(1.x 호환성 깨짐 및 이름 불일치 시 조용한 전역 누수 위험), (c) `?scoped` import 쿼리(TS/IDE 및 파일 단독 판별 불편).
+  - _검증 예정_: Phase 6 단위/통합 테스트 및 `M-5`.
+- [x] **DC-9 (확정 2026-12-31, `#226` D2): 속성 셀렉터 재작성(`.card:where([data-l-<hash>])`)으로 CSS를 스코핑한다** (`RQ-7`, `RQ-8`).
+  - _선택_: (a) 내장 HTML JSX 태그에만 `data-l-<hash>`를 부착하고, Lightning CSS로 셀렉터를 특이성 증가 0의 `:where([data-l-<hash>])` 형태로 재작성한다.
+  - _근거_: Fragment/다중 루트에서도 완벽한 도넛 스코핑을 보장하고, 전 브라우저·Shadow DOM에서 100% 동일하게 동작하며, DOM 요소의 `data-l-<hash>` 속성에서 `@axtape/core` `layoutAudit`의 `.scoped.css` 역매핑으로 1:1 직결된다. `:where(...)`로 요소 셀렉터 특이성 상승 문제도 차단한다.
+  - _버린 대안_: (b) 네이티브 CSS `@scope`(Fragment/다중 루트에서 도넛 경계 붕괴, 구형 브라우저 호환성 위험, `layoutAudit` 역매핑 모호성).
   - _검증 예정_: Phase 6 듀얼 코어·브라우저 테스트 및 `M-5`.
-- [ ] **DC-10 (`TBD`, `#226` D3): 다중 컴포넌트 `.tsx` 파일 스코프 단위** (`RQ-7`).
-  - _후보_: 파일 단위 스코프 공유(CSS Modules 파리티) vs 컴포넌트별 AST 스코핑.
+- [x] **DC-10 (확정 2026-12-31, `#226` D3): 다중 컴포넌트 `.tsx` 파일은 파일 단위로 스코프를 공유하며, 해시는 `.scoped.css` 경로 기준으로 생성한다** (`RQ-7`).
+  - _선택_: (a) 파일 단위 스코프 공유(CSS Modules 패리티) + `.scoped.css` 파일 경로 기반 결정적 해시.
+  - _근거_: 한 파일 내 복합 컴포넌트(`Tabs`+`TabList`+`Tab`)와 일반 JSX 헬퍼 함수(`renderRow()`)를 AST 휴리스틱 없이 100% 결정적으로 스코핑한다. 해시를 `.scoped.css` 경로 기준으로 생성해 여러 `.tsx`가 같은 `.scoped.css`를 공유 import해도 CSS 중복 출력이 없고 `layoutAudit` 역매핑이 1:1을 유지한다.
+  - _버린 대안_: (b) 컴포넌트별 AST 스코핑(단일 `.scoped.css` ↔ 다중 컴포넌트 매핑 불가, JSX 헬퍼 판별 실패 및 복잡도 급증).
   - _검증 예정_: Phase 6 테스트 및 `M-5`.
-- [ ] **DC-11 (`TBD`, `#226` D4): `innerHTML` 탈출구 문법** (`RQ-7`).
-  - _후보_: `:global(...)` 지원 vs `@scope` 기반 처리.
-  - _검증 예정_: Phase 6 테스트 및 `M-5`.
-- [ ] **DC-12 (`TBD`, `#226` D5): 반복 레이아웃 패턴 작성성** (`RQ-7`, `RQ-9`).
-  - _후보_: 소규모 Layer 2 프리미티브(`<Stack>`, `<Row>`, `<Grid>`) vs 소수의 선별된 레이아웃 유틸리티 허용.
-  - _검증 예정_: Phase 7–8 dogfooding 및 `M-6`, `M-7`.
-- [ ] **DC-13 (`TBD`, `#226` D6): 디자인 토큰 가드레일 기본 강도** (`RQ-9`).
-  - _후보_: 개발 경고(warning) 기본 vs `ax-dx` 옵트인 빌드 오류.
-  - _검증 예정_: Phase 7 가드레일 테스트 및 `M-6`.
+- [x] **DC-11 (확정 2026-12-31, `#226` D4): `innerHTML` 및 외부 DOM 탈출구로 `:global(...)`을 지원하고, 단독 bare `:global(...)`은 `ax-dx`에서 경고한다** (`RQ-7`, `RQ-9`).
+  - _선택_: (a) `:global(...)` 문법 지원(`.prose :global(h2)` → `.prose:where([data-l-<hash>]) h2`, `:global([data-density="compact"]) .card` 조상 매칭 포함) + Phase 7 `ax-dx`에서 스코프 셀렉터 없는 단독 bare `:global(...)` 전역 누수 경고.
+  - _근거_: `DC-9`(속성 셀렉터)와 단일 모델로 브라우저/Shadow DOM 호환성을 100% 유지하면서, `innerHTML`·서드파티 DOM 위젯과 외부 조상 매칭을 익숙한 문법 하나로 해결한다.
+  - _버린 대안_: (b) `innerHTML` 전용 `@scope` 병행(브라우저 호환성 위험 재발 및 이중 모델), (c) `:deep(...)` 전용(외부 조상 컨텍스트 매칭 불가).
+  - _검증 예정_: Phase 6–7 테스트 및 `M-5`, `M-6`.
+- [x] **DC-12 (확정 2026-12-31, `#226` D5): 반복 레이아웃 패턴은 소규모 Layer 2 프리미티브(`<Stack>`, `<Row>`, `<Grid>`)로 제공한다** (`RQ-7`, `RQ-9`, `RQ-10`).
+  - _선택_: (a) `#173` copy-owned `ui/` 구조에 맞춘 얇은 무상태 Layer 2 컴포넌트 `<Stack>`, `<Row>`, `<Grid>` + `ui/Layout.scoped.css`.
+  - _근거_: 전역 CSS 클래스 0개 원칙을 지키면서 `ShadowRoot` 내부에서도 `adoptedStyleSheets`로 자동 동작하고, 토큰 기반 TS props 검증 및 Design System Manifest(`lithent graph --json`) 자동 노출을 얻는다. 복잡한 레이아웃은 Layer 3 `*.scoped.css`에 작성한다.
+  - _버린 대안_: (b) 전역 레이아웃 유틸리티 클래스(`.l-row` 등 — Shadow DOM 비호환, TS 미검증, 미니 Tailwind 비대화 위험), (c) 프리미티브 없음(매 화면 보일러플레이트 래퍼 클래스 반복).
+  - _검증 예정_: Phase 7–8 dogfooding·템플릿 테스트 및 `M-6`, `M-7`.
+- [x] **DC-13 (확정 2026-12-31, `#226` D6): 디자인 토큰 가드레일은 `tokens.css` 존재 시 기본 `'warn'`, 빌드 차단은 옵션 옵트인으로 둔다** (`RQ-9`).
+  - _선택_: (a) `'off' | 'warn' | 'error'` 구성. `tokens.css`가 존재하는 프로젝트에서 기본 `'warn'`(미존재 시 자동 생략), 빌드 차단(`'error'`)은 Vite 플러그인 옵션으로 옵트인, 국소 예외는 `/* lithent-css-ignore */` 주석 지원.
+  - _근거_: `#188` RQ-5("켠 앱에서만 빌드 차단") 및 RQ-8("정상 앱 오탐 0") 원칙과 완전히 일치하며, 개발 콘솔/Dev MCP 경고로 AI 자가 복구 루프를 유지하면서 CI 강제 옵션도 제공한다.
+  - _버린 대안_: (b) 기본부터 `'error'` 빌드 차단(프로토타이핑·기존 앱 마찰로 가드레일 비활성화 유도), (c) 기본 `'off'`(3-Layer 신규 프로젝트에서 AI 토큰 우회 피드백 누락).
+  - _검증 예정_: Phase 7 가드레일 정탐/무오탐 테스트 및 `M-6`.
+- [x] **DC-14 (확정 2026-12-31): Pillar D (`#226`, Phase 6–7 전체)를 Lithent 2.0.0 필수 출시 게이트에 포함한다** (`RQ-7`, `RQ-8`, `RQ-9`, `RQ-10`, `RQ-11`).
+  - _선택_: (a) Phase 5 → 6 → 7 → 8 → 9 → 10 순서로 Pillar A–D 4대 축을 모두 포함한 Lithent 2.0.0 완결 출시.
+  - _근거_: `create-lithent` 템플릿 4종, 2.0 통합 문서, `SKILL.md`, Dogfooding을 3-Layer `*.scoped.css`까지 포함해 한 번에 완성하여 2.0→2.1 이중 개편을 방지하고 AI-First 2.0 모델을 완결한다.
+  - _버린 대안_: (b) Pillar D 전체를 2.1 트랙으로 분리, (c) Phase 6만 2.0.0 포함하고 Phase 7을 2.1로 분리.
+  - _검증 예정_: Phase 6–10 게이트 및 `M-5`–`M-8`.
+- [x] **DC-15 (확정 2026-12-31): 일반 `withStore(key, source, { agent })`에도 `<AgentScope>` 읽기 노출을 확장 지원한다** (`RQ-3`).
+  - _선택_: (a) `WithStoreOptions<T>`에 `agent?: string`을 추가해 일반 `store()`/`lstore()`도 `agentState(options.agent, () => storeValue)`로 노출한다. 구현은 Phase 9 하드닝(`packages/fp/src/core.ts` `{ agentDraft: false }` 분기 방어)과 함께 반영한다.
+  - _근거_: `withState(..., { agent })`와의 API 비대칭을 2.0.0 공개 API 고정 전에 제거하고, `agent`(읽기 노출)와 `agentDraft: true`(쓰기 트랜잭션 격리)를 직교 옵션으로 정리한다.
+  - _버린 대안_: (b) `agentDraft: true` 전용 유지(일반 읽기 전용 공용 스토어 노출 시 수동 `withMount`+`agentState` 보일러플레이트 필요).
+  - _검증 예정_: Phase 9 단위/타입 테스트(`packages/fp/src/tests/agent.test.tsx`, `types.test.tsx`) 및 `M-2`.

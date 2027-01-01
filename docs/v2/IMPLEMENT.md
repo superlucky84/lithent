@@ -179,27 +179,36 @@ Files:
 - `pnpm-lock.yaml` (modified)
 - `scripts/verify-release.mjs` (modified)
 
-## Phase 5 — Styling Track RFC 결정 (Pillar D, `#226`): pending
+## Phase 5 — Styling Track RFC 결정 및 2.0 범위 확정 (Pillar D, `#226`): done
 
-Refs: RQ-7, RQ-8, RQ-9, DC-8, DC-9, DC-10, DC-11, DC-12, DC-13
+Refs: RQ-3, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, DC-8, DC-9, DC-10, DC-11, DC-12, DC-13, DC-14, DC-15
 
 - 진입 조건: Phase 4 병합 완료(`bfa2a85`) 및 `#226` 오픈 결정 `DC-8`–`DC-13` 검토 준비.
-- [ ] `DC-8`(`#226` D1: 옵트인 규칙) 결정 및 근거 기록.
-- [ ] `DC-9`(`#226` D2: 속성 셀렉터 vs `@scope`) 결정 및 브라우저/Shadow DOM 호환 검증.
-- [ ] `DC-10`(`#226` D3: 다중 컴포넌트 `.tsx` 파일 스코프 단위) 결정.
-- [ ] `DC-11`(`#226` D4: `innerHTML` `:global()` 탈출구) 결정.
-- [ ] `DC-12`(`#226` D5: 레이아웃 프리미티브 vs 유틸리티) 결정(`#173`과 정렬).
-- [ ] `DC-13`(`#226` D6: 토큰 가드레일 기본 강도) 결정(`#188` RQ-8과 정렬).
-- [ ] 확정 결정을 `docs/v2/REQUIREMENTS.md`, `docs/v2/DESIGN.md`, `docs/v2/IMPLEMENT.md`, `#226`에 동기화.
-- 기준 테스트: 문서 일관성 검사(`docatlas check docs/v2/IMPLEMENT.md`) 및 필요 시 소규모 Vite + Lightning CSS PoC.
-- 종료 조건: `DC-8`–`DC-13`의 `TBD`가 모두 해소되어 Phase 6 구현 계약이 고정된다.
+- [x] `DC-14` 확정: Pillar D (`#226`, Phase 6–7 전체)를 Lithent 2.0.0 필수 출시 게이트에 포함(Phase 5 → 10 완결).
+- [x] `DC-8`(`#226` D1) 확정: 명시적 파일 접미사 `*.scoped.css` 옵트인(일반 `.css` 전역 유지).
+- [x] `DC-9`(`#226` D2) 확정: 속성 셀렉터 재작성(`.card:where([data-l-<hash>])`, 특이성 증가 0, 도넛 스코핑).
+- [x] `DC-10`(`#226` D3) 확정: 다중 컴포넌트 `.tsx` 파일 단위 스코프 공유 + `.scoped.css` 경로 기준 결정적 해시.
+- [x] `DC-11`(`#226` D4) 확정: `innerHTML`/외부 DOM 탈출구 `:global(...)` 지원 + Phase 7 `ax-dx`에서 단독 bare `:global(...)` 전역 누수 경고.
+- [x] `DC-12`(`#226` D5) 확정: 소규모 Layer 2 copy-owned 레이아웃 프리미티브(`<Stack>`, `<Row>`, `<Grid>` + `ui/Layout.scoped.css`, `#173` 정렬).
+- [x] `DC-13`(`#226` D6) 확정: 디자인 토큰 가드레일은 `tokens.css` 존재 시 기본 `'warn'`(미존재 시 자동 생략, `#188` RQ-8 정렬), `'error'` 빌드 차단은 옵션 옵트인 + `/* lithent-css-ignore */` 탈출구.
+- [x] `DC-15` 확정: 일반 `withStore(key, source, { agent })` 읽기 노출 확장(Phase 9 하드닝에서 `{ agentDraft: false }` 방어와 함께 구현).
+- [x] 확정 결정을 `docs/v2/REQUIREMENTS.md`, `docs/v2/DESIGN.md`, `docs/v2/IMPLEMENT.md`, `docs/v2/MANUAL_TEST_CHECKLIST.md` 및 GitHub 이슈 `#226`에 동기화.
+- 기준 테스트 (2026-12-31 통과): `docatlas check docs/v2/IMPLEMENT.md` (`Checked 1 document: 6 Files records with 101 file entries in 1 of them; 0 errors, 0 warnings.`).
+- 종료 조건: `DC-8`–`DC-15`가 모두 확정되어 Phase 6–10 구현 계약이 고정된다.
+
+Files:
+
+- `docs/v2/DESIGN.md` (modified)
+- `docs/v2/IMPLEMENT.md` (modified)
+- `docs/v2/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/v2/REQUIREMENTS.md` (modified)
 
 ## Phase 6 — `@lithent/vite` 자동 스코프 CSS 및 Shadow DOM/`lithent/live` 이식성 (Pillar D): pending
 
-Refs: RQ-2, RQ-7, RQ-8, DC-8, DC-9, DC-10, DC-11, M-5
+Refs: RQ-2, RQ-7, RQ-8, DC-8, DC-9, DC-10, DC-11, DC-14, M-5
 
-- 진입 조건: Phase 5 완료(`DC-8`–`DC-11` 확정).
-- [ ] `@lithent/vite`에 내장 HTML JSX 태그 스코프 태깅 + Lightning CSS 셀렉터 스코핑 구현(자식 컴포넌트 비전파 도넛 스코핑).
+- 진입 조건: Phase 5 완료(`DC-8`–`DC-11`, `DC-14` 확정).
+- [ ] `@lithent/vite`에 `*.scoped.css` 옵트인(`DC-8`), `.scoped.css` 경로 기준 해시·파일 단위 스코프 공유(`DC-10`), 내장 HTML JSX 태그 `data-l-<hash>` 태깅 + Lightning CSS `:where([data-l-<hash>])` 재작성(`DC-9`, 자식 커스텀 컴포넌트 비전파 도넛 스코핑), `:global(...)` 탈출구(`DC-11`) 구현.
 - [ ] SSR 파리티, `@lithent/router` 라우트별 CSS 청킹 및 `screenSize()`(`#188`) 측정 연동, Light DOM 운영 빌드 0B JS 스타일 런타임 검증.
 - [ ] `lithent/element`에 `ShadowRoot` 마운트 시 지연 `adoptedStyleSheets` 채택(`WeakSet` 캐시) 추가 및 Light DOM 빌드 0B 트리셰이킹 검증.
 - [ ] `lithent/live`의 `{ code, styles }` 분리 및 Pillar B Source Promotion 간 스타일 무재작성 호환 검증(`#177`).
@@ -208,51 +217,52 @@ Refs: RQ-2, RQ-7, RQ-8, DC-8, DC-9, DC-10, DC-11, M-5
 
 ## Phase 7 — Design System Manifest, `ax-dx` CSS 가드레일 및 `layoutAudit` 역매핑 (Pillar D): pending
 
-Refs: RQ-7, RQ-9, DC-12, DC-13, M-6
+Refs: RQ-7, RQ-9, DC-11, DC-12, DC-13, DC-14, M-6
 
-- 진입 조건: Phase 6 완료 및 `DC-12`, `DC-13` 확정.
+- 진입 조건: Phase 6 완료 및 `DC-11`, `DC-12`, `DC-13` 확정.
+- [ ] copy-owned Layer 2 레이아웃 프리미티브(`<Stack>`, `<Row>`, `<Grid>` + `ui/Layout.scoped.css`, `DC-12`) 레퍼런스 구현 및 Shadow DOM 자동 채택 검증.
 - [ ] `lithent graph --json` 및 Dev MCP에 컴팩트 Design System Manifest(`tokens.css` 변수 + `ui/` 컴포넌트 prop/variant 메타데이터, Layer 2 역조회) 노출(`#173`, `#188`).
-- [ ] `#188` RQ-8(오탐 없음)을 만족하는 `ax-dx` 정적 CSS 가드레일(전역 누수, 토큰 우회, 정적 클래스 불일치 — 동적 클래스 표현식 파일 제외) 구현.
-- [ ] 개발 전용 `data-l-<hash>` → `{ cssFile, componentFile }` 역매핑을 생성해 `@axtape/core` `layoutAudit` 및 Dev MCP가 원인 `.css` 파일을 보고하도록 연동(운영 0B).
+- [ ] `#188` RQ-8(오탐 없음)을 만족하는 `ax-dx` 정적 CSS 가드레일(전역 누수·단독 bare `:global(...)`, `tokens.css` 존재 시 기본 `'warn'`·`'error'` 옵트인·`/* lithent-css-ignore */` 토큰 우회, 정적 클래스 불일치 — 동적 클래스 표현식 파일 제외) 구현(`DC-11`, `DC-13`).
+- [ ] 개발 전용 `data-l-<hash>` → `{ cssFile, componentFile }` 역매핑을 생성해 `@axtape/core` `layoutAudit` 및 Dev MCP가 원인 `.scoped.css` 파일을 보고하도록 연동(운영 0B).
 - 기준 테스트: 가드레일 정탐/무오탐 테스트, MCP/CLI JSON 스키마 테스트, 운영 빌드 0B 확인.
 - 종료 조건: `M-6` 기준을 충족하는 자동 테스트 통과 및 운영 번들 무영향 확인.
 
 ## Phase 8 — Dogfooding, `create-lithent` 템플릿 및 2.0 통합 문서/스킬: pending
 
-Refs: RQ-1, RQ-2, RQ-10, DC-7, M-7
+Refs: RQ-1, RQ-2, RQ-10, DC-7, DC-12, DC-14, M-7
 
-- 진입 조건: Phase 4 완료(Styling Track 통합 시 Phase 7 완료 포함).
-- [ ] 복합 페이지 2–3개(검색 + 페이지네이션 + 폼 검증 + 비동기 로딩 + `agentDraft` + SSR) dogfooding 수행 및 1.x `lmount` 대비 AI 생성/사람 검토 비교 기록(`queue` 비동기 정책 필요 여부 재평가 포함).
-- [ ] `create-lithent` 템플릿(SSR / SPA / Widget / Legacy Bridge, `#181`)을 2.0 Pipeline Golden Path(및 3-Layer CSS 적용 시 포함)로 업데이트.
-- [ ] **Core-6 Golden Path**, UI(`withLatestTask`) vs 서버(`pipeAsyncSideEffect` + `pipeWithDeps`) 비동기 경계, 표준 Behavior 작성 계약을 중심으로 2.0 통합 문서(`lithentDocs`), `lithent-agent-addon.md`, `skills/lithent/SKILL.md` 발행(`DC-7`).
+- 진입 조건: Phase 7 완료(`DC-14`에 따라 Pillar D 포함).
+- [ ] 복합 페이지 2–3개(검색 + 페이지네이션 + 폼 검증 + 비동기 로딩 + `agentDraft` + SSR + 3-Layer `*.scoped.css`) dogfooding 수행 및 1.x `lmount` 대비 AI 생성/사람 검토 비교 기록(`queue` 비동기 정책 필요 여부 재평가 포함).
+- [ ] `create-lithent` 템플릿(SSR / SPA / Widget / Legacy Bridge, `#181`)을 2.0 Pipeline + 3-Layer CSS(`tokens.css`, `ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`) Golden Path로 업데이트.
+- [ ] **Core-6 Golden Path**, UI(`withLatestTask`) vs 서버(`pipeAsyncSideEffect` + `pipeWithDeps`) 비동기 경계, 표준 Behavior 계약, 3-Layer `*.scoped.css` 스타일링 계약을 중심으로 2.0 통합 문서(`lithentDocs`), `lithent-agent-addon.md`, `skills/lithent/SKILL.md` 발행(`DC-7`, `DC-8`–`DC-15`).
 - 기준 테스트: 생성된 `create-lithent` 템플릿별 설치·타입검사·빌드·E2E 통과.
 - 종료 조건: 템플릿과 2.0 문서/스킬이 최신 패키지 API와 일치하고 `M-7` 검증 준비가 끝난다.
 
 ## Phase 9 — Test Hardening (듀얼 코어·번들·벤치마크·회귀 강화): pending
 
-Refs: RQ-2, RQ-5, RQ-11, M-8
+Refs: RQ-2, RQ-3, RQ-5, RQ-11, DC-15, M-2, M-8
 
 - 진입 조건: Phase 6–8 구현 완료.
 - [ ] `lithent` 기본 코어(~5KB Brotli)와 `lithent-concurrent` 코어 번들 예산 및 0B 스타일 런타임 회귀 테스트 고정.
 - [ ] `js-framework-benchmark` 측정으로 1.x 대비 0 회귀 검증 및 결과 기록.
 - [ ] `split-route.ts` 클라이언트 번들 서버 코드 무유출 검증 강화 및 Phase 3 `promote.mjs --pr` 경로의 실환경/모의 경계 테스트 보강.
-- [ ] Phase 1–4 리뷰 후속 하드닝: `withStore`의 `{ agentDraft: false }` 방어(`packages/fp/src/core.ts`), `Partial Apply` 실패 시 복구 정책(`packages/fp/src/draft.ts`), `promote.mjs` `viewImports` 자유 변수 추출·패키지 심볼 매니페스트 전환.
+- [ ] Phase 1–4 리뷰 후속 하드닝 및 `DC-15`: `packages/fp/src/core.ts` 일반 `withStore(..., { agent })` 읽기 노출 지원 + `{ agentDraft: false }` 방어, `packages/fp/src/draft.ts` `Partial Apply` 실패 시 복구 정책, `promote.mjs` `viewImports` 자유 변수 추출·패키지 심볼 매니페스트 전환.
 - [ ] 6–15단계 Zero-annotation TS 추론 및 `@ts-expect-error` 가드, 경계 오류(충돌·취소·문서 이동·중복 스코프·동적 클래스) 회귀 테스트 강화.
 - 기준 테스트: `pnpm test:dual`, `pnpm test:fp`, `pnpm verify:release`, `pnpm size`, `pnpm bench:units`.
 - 종료 조건: 듀얼 코어·번들·벤치마크·보안/격리 경계에 미해결 회귀가 없다.
 
 ## Phase 10 — Integration Test & 2.0 Release Gate 검증: pending
 
-Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8
+Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, DC-14, M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8
 
 - 진입 조건: Phase 9 완료.
 - [ ] **Pillar A 실증**: WebMCP 에이전트 변경이 `state-ref/draft`에서 실행되고, 인라인 필드 diff 표시, `SideEffect`/범위 위반 시 롤백, 사용자 승인 시 커밋됨을 실제 브라우저에서 확인(`M-2`).
 - [ ] **Pillar B 실증**: `lithent/live` 위젯이 (1) `pipeWithDeps` 로직 재작성 없이 Dev/PR Source Promotion으로 `@lithent/router` SSR 라우트에 승격되고, (2) `/views/:id`에서 DB 기반으로 영속 실행됨을 확인(`M-3`).
 - [ ] **Pillar C 실증**: 레거시 비-Lithent 페이지가 기존 레거시 액션 + `<lithent-element>` 위젯을 단일 공용 WebMCP 브리지와 `state-ref` 스토어로 연결함을 확인(`M-4`).
-- [ ] **Pillar D 실증**: 자동 스코프 `.css` + `tokens.css` 컴포넌트가 Light DOM SSR에서 0B 런타임, `lithent/element` Shadow DOM 자동 채택, 개발 모드 `layoutAudit` `.css` 역매핑을 만족함을 확인(`M-5`, `M-6`). *(Pillar D를 2.0.0 필수 게이트로 포함할지 2.1 트랙으로 분리할지는 Phase 5 진입 시 확정 — TBD)*
+- [ ] **Pillar D 실증 (2.0.0 필수 게이트, `DC-14`)**: `*.scoped.css` + `tokens.css` + `ui/` 컴포넌트가 Light DOM SSR에서 0B 런타임, `lithent/element` Shadow DOM 자동 채택, 개발 모드 `layoutAudit` `.scoped.css` 역매핑을 만족함을 확인(`M-5`, `M-6`).
 - [ ] [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md) `M-1`–`M-8` 전체 수행 및 결과 기록, GitHub 이슈 `#216`·`#226` 체크리스트 및 Progress Log 최종 동기화.
 - 기준 테스트: 전체 CI 스위트(듀얼 코어 단위/타입/릴리스/브라우저 매트릭스) + `M-1`–`M-8` 통과.
-- 종료 조건: `#216` Exit Criteria 게이트 전부 통과 및 Lithent 2.0 릴리스 준비 완료.
+- 종료 조건: `#216` Exit Criteria 게이트 전부 통과 및 Lithent 2.0.0 릴리스 준비 완료.
 
 ## Current Handoff
 
@@ -262,12 +272,12 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, M-1, M
   - Phase 2(Pillar A: `withGuard`, `defineAction`, `agentDraft`, `draftReview`, `lithent/live/runtime/fp`, PR [#228](https://github.com/superlucky84/lithent/pull/228), `20382dc`) `main` 병합 완료.
   - Phase 3(Pillar B: `@lithent/router/fp`, `requestPipeline`, `DC-4`, `examples/live-views` SQLite + `promote.mjs`, PR [#229](https://github.com/superlucky84/lithent/pull/229), `434efc1`) `main` 병합 완료.
   - Phase 4(Pillar C: `lithent/agent/shared`, `DC-5`, `defineElement` `agent` 옵션, `examples/legacy` React/Vue 공유 + `axtape` 프로토타입, PR [#230](https://github.com/superlucky84/lithent/pull/230), `bfa2a85`) `main` 병합 완료.
-  - `docs/v2/` 4종 문서(`REQUIREMENTS.md`, `DESIGN.md`, `IMPLEMENT.md`, `MANUAL_TEST_CHECKLIST.md`) 복구 작성 및 리뷰 보정 완료.
+  - Phase 5(Styling Track RFC `DC-8`–`DC-13`, Pillar D 2.0.0 필수 게이트 포함 `DC-14`, 일반 `withStore(..., { agent })` 확장 `DC-15`) 확정 및 `docs/v2/` 4종·GitHub 이슈 `#226` 동기화 완료.
 - **다음 순서**:
-  - **Phase 5**: Styling Track([`#226`](https://github.com/superlucky84/lithent/issues/226))의 미확정 결정 `DC-8`–`DC-13`(D1–D6)과 Pillar D의 2.0.0 필수 게이트 포함 여부를 확정하고 구현으로 진입한다.
+  - **Phase 6**: `@lithent/vite` 자동 스코프 CSS(`*.scoped.css`, `:where([data-l-<hash>])`, 파일 단위 스코프, `:global(...)`), SSR/라우터 CSS 청킹·0B 런타임, `lithent/element` Shadow DOM 지연 `adoptedStyleSheets`, `lithent/live` `{ code, styles }` 승격 이식성 구현에 착수한다.
 - **막힌 것 / 주의 사항**:
-  - `DC-8`–`DC-13` (`#226` D1–D6) 및 Pillar D의 2.0.0 필수 게이트 포함 여부가 `TBD` 상태다.
+  - Phase 6 착수를 막는 미확정 결정(`TBD`)은 모두 해소되었다.
   - Phase 3 `packages/router/examples/live-views/promote.mjs --pr`의 실제 GitHub PR 생성 경로는 아직 미실행 상태이며, 멀티유저 운영 배포에는 인증 세션 기반 소유자 해석기가 필요하다.
-  - Phase 1–4 코드 리뷰 경계 케이스 3건(`withStore` `agentDraft: false`, `Partial Apply` 실패 복구, `promote.mjs` `viewImports` 범위)을 Phase 9 하드닝 체크리스트에 기록해 두었다.
+  - Phase 1–4 코드 리뷰 경계 케이스 3건(`withStore` `agentDraft: false`, `Partial Apply` 실패 복구, `promote.mjs` `viewImports` 범위)과 `DC-15`(일반 `withStore(..., { agent })`)는 Phase 9 하드닝 체크리스트에 반영되어 있다.
   - GitHub 이슈 `#216`의 하단 `Progress Log` 테이블에는 Phase 2–4 병합 기록이 아직 반영되지 않았다(체크박스는 완료 표시됨).
 - **작업 브랜치 및 기준 커밋**: `feat/v2-phase5` (기준 `main` 커밋 `bfa2a857019f8f077e91467427a573101b2e9bf7`).
