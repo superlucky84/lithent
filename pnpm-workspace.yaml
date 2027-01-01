@@ -18,6 +18,7 @@ packages:
   - 'createLithent/express'
   - 'createLithent/basic'
   - 'createLithent/widget'
+  - 'createLithent/legacy-bridge'
   - 'createLithent/agent-app'
   - 'showcase/ax-demo'
   - 'showcase/ax-demo/app'

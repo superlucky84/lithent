@@ -1,17 +1,14 @@
 /*
- * Shadow DOM styles. The host page themes the widget through the custom
- * properties below (they inherit into the shadow root) and through
- * ::part(card) and ::part(send). Nothing else crosses the boundary.
+ * Layer 3 component-scoped Shadow DOM styles.
+ * The host page themes the widget through custom properties (--feedback-*)
+ * or Layer 1 tokens (--color-*, --space-*, --radius-*) and ::part(card|send).
  */
 :host {
   display: block;
   max-width: 360px;
-  font:
-    14px/1.5 system-ui,
-    -apple-system,
-    'Segoe UI',
-    'Apple SD Gothic Neo',
-    sans-serif;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
 }
 
 :host([hidden]) {
@@ -19,29 +16,29 @@
 }
 
 .card {
-  --accent: var(--feedback-accent, #2563eb);
-  --bg: var(--feedback-bg, #ffffff);
-  --text: var(--feedback-text, #1f2937);
-  --muted: var(--feedback-muted, #6b7280);
-  --border: var(--feedback-border, #e5e7eb);
+  --accent: var(--feedback-accent, var(--color-accent));
+  --bg: var(--feedback-bg, var(--color-bg));
+  --text: var(--feedback-text, var(--color-text));
+  --muted: var(--feedback-muted, var(--color-text-muted));
+  --border: var(--feedback-border, var(--color-border));
 
   margin: 0;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--feedback-radius, 12px);
+  border-radius: var(--feedback-radius, var(--radius-lg));
   background: var(--bg);
   color: var(--text);
 }
 
 .question,
 .thanks {
-  margin: 0 0 10px;
+  margin: 0;
   font-weight: 600;
 }
 
 .faces {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 button {
@@ -59,12 +56,13 @@ textarea:focus-visible {
 .face {
   flex: 1;
   min-width: 0;
-  padding: 6px 0;
+  padding: var(--space-2) 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   font-size: 22px;
   line-height: 1.2;
+  text-transform: none;
   filter: grayscale(0.6);
 }
 
@@ -80,16 +78,15 @@ textarea:focus-visible {
 
 .details {
   display: grid;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--space-2);
 }
 
 textarea {
   box-sizing: border-box;
   width: 100%;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -102,15 +99,16 @@ textarea::placeholder {
 
 .send {
   justify-self: end;
-  padding: 6px 16px;
+  padding: var(--space-2) var(--space-4);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-weight: 600;
 }
 
 .again {
+  align-self: flex-start;
   padding: 0;
   border: 0;
   background: none;
@@ -120,7 +118,7 @@ textarea::placeholder {
 
 ::slotted([slot='footer']) {
   display: block;
-  margin-top: 10px;
+  margin-top: var(--space-2);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }

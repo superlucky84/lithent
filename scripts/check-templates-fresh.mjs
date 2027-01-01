@@ -20,7 +20,7 @@ import { spawn, spawnSync } from 'child_process';
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const templates = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ['basic', 'express', 'widget', 'agent-app'];
+  : ['basic', 'express', 'widget', 'legacy-bridge', 'agent-app'];
 /** Templates with a production server: a page with an `h1`, and a missing one. */
 const servers = {
   express: { page: '/', missing: '/no-such-category' },

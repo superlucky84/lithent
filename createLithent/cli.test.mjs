@@ -58,3 +58,15 @@ test('the intro banner shows the package version', t => {
   const { stdout } = run(t, 'example');
   assert.equal(stripAnsi(stdout).match(/Lithent\s+v(\S+)/)?.[1], version);
 });
+
+test('--help lists all built-in 2.0 templates including legacy-bridge', t => {
+  const { stdout } = run(t, '--help');
+  const plain = stripAnsi(stdout);
+  for (const name of ['ssr', 'spa', 'widget', 'legacy-bridge', 'agent-app']) {
+    assert.ok(
+      plain.includes(`--template ${name}`),
+      `expected --help to include --template ${name}`
+    );
+  }
+});
+

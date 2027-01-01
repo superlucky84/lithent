@@ -1,12 +1,15 @@
-import { mount } from 'lithent';
+import { pipe } from 'fp-pack';
+import { component, render } from '@lithent/fp';
 import { Link } from '@lithent/router';
-import type { RouteProps } from '@lithent/router';
-import { ManualCounter, ReactiveCounter } from '@/components/Counters';
+import type { MetaFunction, RouteProps } from '@lithent/router';
+import { ManualCounter, PipelineCounter } from '@/components/Counters';
 import { categories, getRecipes } from '@/data/recipes';
+import { Grid, Stack } from '@/ui';
+import './_index.scoped.css';
 
 /**
- * Runs before the page is drawn, on every visit. Replace the local data with
- * your own API call.
+ * Runs on the server for the first request and in the browser on client-side
+ * navigation. Replace the local data with your own API or database call.
  */
 export const loader = async () => ({
   categories: categories.map(category => ({
@@ -15,45 +18,55 @@ export const loader = async () => ({
   })),
 });
 
-const Index = mount<RouteProps<typeof loader>>(() => props => {
-  const data = props.loaderData;
+/** Rendered by `<Meta />` in src/root.tsx on both SSR and client transitions. */
+export const meta: MetaFunction = () => [{ title: 'Recipes · Lithent App' }];
 
-  return (
-    <div>
-      <section>
-        <h1 class="text-3xl font-bold">Welcome to your Lithent app</h1>
-        <p class="mt-2 text-stone-600">
-          Edit <code>src/routes/_index.tsx</code> and save to see it update. The
-          same counter is written in both component styles:
-        </p>
-        <div class="mt-6 grid gap-4 sm:grid-cols-2">
-          <ManualCounter />
-          <ReactiveCounter />
-        </div>
-      </section>
+const Index = component<RouteProps<typeof loader>>(init =>
+  pipe(
+    init,
+    render((_c, props) => {
+      const data = props.loaderData;
 
-      <section class="mt-12">
-        <h2 class="text-2xl font-bold">Recipes</h2>
-        <ul class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {data.categories.map(category => (
-            <li key={category.id}>
-              <Link
-                to={`/${category.id}`}
-                class={`block rounded-2xl p-5 transition hover:-translate-y-0.5 hover:shadow-md ${category.color}`}
-              >
-                <span class="text-4xl">{category.emoji}</span>
-                <h3 class="mt-3 text-lg font-semibold">{category.name}</h3>
-                <p class="text-sm opacity-80">{category.blurb}</p>
-                <p class="mt-2 text-xs font-semibold uppercase tracking-wide opacity-70">
-                  {category.count} recipes
-                </p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-});
+      return (
+        <Stack gap="8">
+          <section>
+            <Stack gap="4">
+              <h1 class="hero-title">Welcome to your Lithent app</h1>
+              <p class="lead">
+                Edit <code>src/routes/_index.tsx</code> and save to see it
+                update. Built with the Lithent 2.0 Pipeline and 3-Layer scoped
+                CSS:
+              </p>
+              <Grid cols="2" gap="4">
+                <PipelineCounter />
+                <ManualCounter />
+              </Grid>
+            </Stack>
+          </section>
+
+          <section>
+            <Stack gap="4">
+              <h2 class="section-title">Recipes</h2>
+              <ul class="category-list">
+                {data.categories.map(category => (
+                  <li key={category.id}>
+                    <div class="category-card" data-tone={category.tone}>
+                      <Link to={`/${category.id}`}>
+                        <span class="emoji">{category.emoji}</span>
+                        <h3 class="card-title">{category.name}</h3>
+                        <p class="card-blurb">{category.blurb}</p>
+                        <p class="card-count">{category.count} recipes</p>
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Stack>
+          </section>
+        </Stack>
+      );
+    })
+  )
+);
 
 export default Index;

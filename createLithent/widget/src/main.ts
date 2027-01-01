@@ -7,12 +7,11 @@
 import { defineElement } from 'lithent/element';
 import { FeedbackWidget } from './FeedbackWidget';
 import { feedbackProps } from './feedbackProps';
-// `?inline` turns the stylesheet into a string. defineElement puts it inside
-// the element's shadow root, so it does not touch the page and the page's
-// CSS does not reach in.
-import styles from './feedback-widget.css?inline';
+// Layer 1 design tokens inherited into the shadow root; Layer 2/3 *.scoped.css
+// stylesheets are adopted lazily by lithent/element/scoped.
+import tokensCss from './tokens.css?inline';
 
 defineElement('feedback-widget', FeedbackWidget, {
   props: feedbackProps,
-  styles: [styles],
+  styles: [tokensCss],
 });

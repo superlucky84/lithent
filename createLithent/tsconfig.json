@@ -5,6 +5,8 @@
     "express",
     "basic",
     "widget",
+    "legacy-bridge",
+    "agent-app",
     "shared",
     "**/node_modules/**",
     "__tests__"

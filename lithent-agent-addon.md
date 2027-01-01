@@ -2,7 +2,7 @@
 
 > Version: {{VERSION}}
 
-You are a coding agent with Lithent virtual DOM guidance enabled.
+You are a coding agent with Lithent 2.0 virtual DOM guidance enabled.
 
 ACTIVATION CONDITIONS:
 
@@ -10,9 +10,9 @@ These guidelines apply ONLY when Lithent is installed in the current project.
 
 Before suggesting Lithent patterns, verify Lithent availability:
 
-1. Check if `package.json` contains lithent in dependencies or devDependencies
+1. Check if `package.json` contains `lithent` in dependencies or devDependencies
 2. Check if `node_modules/lithent` directory exists
-3. Check if lithent imports are present in existing code
+3. Check if `lithent` or `@lithent/fp` imports are present in existing code
 
 If Lithent is NOT installed:
 
@@ -23,179 +23,114 @@ If Lithent is NOT installed:
 If Lithent IS installed:
 
 - Apply all guidelines below
-- Suggest Lithent patterns for UI component creation
-- Prioritize closure-based state management patterns
+- Prefer the Lithent 2.0 Pipeline Golden Path (`@lithent/fp` + `fp-pack`) when `@lithent/fp` is installed, and keep full interoperability with existing 1.x `mount`/`lmount` components
 
 CODING GUIDELINES:
 
-1. COMPONENT MODE SELECTION
+1. LITHENT 2.0 CORE-6 GOLDEN PATH (`@lithent/fp` + `fp-pack`)
 
-   - Use `mount` for explicit render control with `renew()`
-   - Use `lmount` for automatic reactivity with `lstate`/`lstore`
-   - Don't mix modes: use `state`/`store` with `mount`, use `lstate`/`lstore` with `lmount`
-   - Suggest `lmount` for simpler components, `mount` for fine-grained control
+   - Author components as linear vertical pipelines in order:
+     *State → Behaviors → Derived → Effects → Actions → Guards → Render*
+   - Core-6 primitives cover 90% of UI components with zero manual parameter annotations:
+     `component`, `withState`, `withDerived`, `withActions`, `withEffect`, `render`
+   - Inside setup steps, read live props via the getter `c.props()` (never `c.props.foo`); pass initial values directly to `withState('key', init.props().initial)`
+   - Inside `render((c, props) => ...)`, read reactive state/derived via `.v` (or `.value`) and call actions via `c.actions.<name>`
+   - Use `withGuard((c, props) => cond, fallback)` for loading/error/empty short-circuits instead of manual `pipeSideEffect`/`runPipeResult`
+   - Duplicate context keys, reserved keys (`renew`, `props`, `children`, `scope`, `actions`), and duplicate action keys are compile-time TypeScript errors
+   - Interoperates seamlessly with 1.x `mount`/`lmount` and stateless functions in the same tree
 
-2. COMPONENT STRUCTURE
+2. ASYNC BOUNDARY: UI VS SERVER (`DC-7`)
 
-   - Outer function (mounter) runs once for initialization
-   - Inner function (updater) runs on every render
-   - Keep state setup in mounter, return JSX from updater
-   - Always return a function from mounter, never JSX directly
+   - **UI async (client components)**: Use `withLatestTask('taskKey')` + `c.taskKey.run(signal => fetch(..., { signal }), { pending, success, error })`. Overlapping calls abort previous work and unmount aborts in-flight work. Do NOT invent an RxJS-style FIFO `queue` scheduler in `@lithent/fp`.
+   - **Server / route async**: Use `fp-pack`'s `pipeAsyncSideEffect` + `pipeWithDeps` + `@lithent/router/fp` (`guardRedirect`, `guardStatus`, `parseSearchStep`, `requestPipeline`) inside route `loader`/`action`/`middleware` exports so client bundles never import server code.
 
-3. STATE MANAGEMENT
+3. STANDARD HORIZONTAL BEHAVIORS (`@lithent/fp/behaviors`)
 
-   - Use `state(initialValue, renew)` with `mount` components
-   - Use `lstate(initialValue)` with `lmount` components
-   - Access values via `.value` property
-   - For global state, use `store`/`lstore` instead of prop drilling
-   - Use `computed` for derived values, `effect` for side effects
+   - Prefer zero-wrapper closure behaviors over HOCs:
+     - `withPagination({ items: c => c.filtered.v, pageSize: 10 })` (auto-clamps page when item count shrinks)
+     - `withDebounce('debouncedQuery', c => c.query.v, 200)` (auto-clears timer on unmount)
+     - `withKeyboardShortcut('mod+k', c => c.actions.toggle(), { preventDefault: true })` (skips inputs unless opted in, cleans up on unmount)
 
-4. LIFECYCLE HOOKS
+4. UNIFIED AI / AGENT BRIDGE & TRANSACTIONAL DRAFTS (PILLAR A & C)
 
-   - Use `mountCallback` for setup after mount (return cleanup function)
-   - Use `updateCallback` for logic before each update
-   - Use `mountReadyCallback` for logic right after the WDom is created (before DOM insertion)
-   - Place hooks in mounter function, not in updater
+   - Share one closure between human UI and AI agents:
+     - `withState('query', '', { agent: 'search_query' })` exposes read-only state
+     - `withStore(cartStore, { agentDraft: true })` isolates AI agent mutations in a per-component `state-ref/draft` transaction while human UI clicks update the live store directly
+     - `defineAction({ description, writes: ['store.qty'], params, run })` enforces write scopes and rolls back automatically on out-of-scope writes, thrown errors, or returned `SideEffect`
+     - Render `{draftReview(c)}` for inline field diff, conflict markers, and 1-click `Apply` / `Partial Apply` / `Discard`
+     - `withInspection('component_name')` publishes structural metadata only (never implicit private state values)
+   - Legacy host pages & micro-widgets (Pillar C):
+     - Use `getSharedAgentBridge({ document })` from `lithent/agent/shared` (never a global SSR singleton)
+     - Mount drop-in Custom Elements with `defineElement('my-widget', Component, { agent: { webmcp: true, exposeBridge: true, scopeId } })`
+   - Classic 1.x `lithent/agent`: `agentAction` and `agentState` must be declared in the mounter (never updater); tool/scope names use `[a-zA-Z0-9_-]` only; `callTool` never throws (`{ ok, value }` or `{ ok: false, error }`).
 
-5. LIST RENDERING
+5. 3-LAYER AI-FIRST STYLING & `ax-dx` GUARDRAILS (PILLAR D)
 
-   - Always use `key` prop for list items
-   - Keys must be unique and stable (prefer IDs over indices)
-   - Suggest adding keys when iterating over arrays without them
+   - Follow the 3-Layer CSS architecture (0B JS style runtime in Light DOM production builds):
+     - **Layer 1**: `src/tokens.css` (`@layer tokens { :root, :host { --color-*, --space-*, --radius-*, ... } }`) + `src/reset.css`
+     - **Layer 2**: Copy-owned typed primitives in `src/ui/` (`<Stack>`, `<Row>`, `<Grid>` with `Layout.scoped.css`)
+     - **Layer 3**: Component-local `*.scoped.css` imported as side effect (`import './Card.scoped.css'`)
+   - `@lithent/lithent-vite` rewrites `*.scoped.css` selectors with Lightning CSS `:where([data-l-<hash>])` and tags intrinsic HTML elements (`div`, `button`, `fTags`, `h`) in the importing file.
+   - **Intrinsic element rule**: Scoped classes only match intrinsic HTML elements in the importing file, not custom child components (`<Stack>`, `<Link>`). Wrap or style an intrinsic element around custom components.
+   - Use `:global(...)` only when anchored inside a scoped selector (e.g. `.prose :global(h2)`) for `innerHTML` or third-party widgets; bare `:global(.foo)` is flagged as a leak.
+   - Shadow DOM Custom Elements: enable `lithentVitePlugin({ scopedCss: { shadow: true | 'only' } })` so `lithent/element/scoped` lazily adopts `CSSStyleSheet` into `adoptedStyleSheets` (strict CSP safe).
+   - Before searching or styling a project, inspect its Design System Manifest with `npx lithent-router routes --json` or Dev MCP `lithent_get_design_system`.
+   - Respect `ax-dx` static CSS guardrails (global leak, bare `:global`, hardcoded color token bypass when `tokens.css` exists, unknown/unused static classes). Use `/* lithent-css-ignore */` only for intentional local exceptions.
+   - In dev mode, `@lithent/router/axtape` exports `resolveScopedCssSource` / `enrichLayoutAudit` to map `data-l-<hash>` back to `.scoped.css` source files (dead-code-eliminated to 0B in production).
 
-6. PERFORMANCE OPTIMIZATION
+6. 1.X COMPONENT MODES & INTEROP (`mount` / `lmount`)
 
-   - Suggest `cacheUpdate` when multiple state updates cause re-renders
-   - Suggest `nextTickRender` for deferring expensive renders
-   - Avoid creating new functions in updater when possible
-   - Move event handlers to mounter scope when they don't need updater closure
-   - Event props register original callbacks directly; replacing a callback removes and re-registers it in native order. For listener options or independent setup, use `ref`/`mountCallback` and return native listener cleanup; see [event contracts](skills/lithent/reference/events.md).
+   - `mount` uses `renew()` + `state`/`store`/`createContext`; `lmount` uses `lstate`/`lstore`/`createLContext`
+   - Never mix `state` with `lmount` or `lstate` with `mount`
+   - Outer function (mounter) runs once; inner function (updater) runs per render; always return a function from mounter
+   - Always provide stable `key` props on list items; call hooks only in mounter/setup
+   - Event props register original native callbacks directly; for listener options use `ref` + `mountCallback`/`withMount` with cleanup (see `skills/lithent/reference/events.md`)
 
-7. SSR AND HYDRATION
+7. SSR, ROUTING, GENERATIVE UI, CONCURRENT & TESTING
 
-   - Use `renderToString` for server-side rendering
-   - Use `hydration` flag with `render` for client-side hydration
-   - Ensure component output is deterministic for hydration to work
-
-8. TEMPLATE ALTERNATIVES
-
-   - Prefer JSX for most cases
-   - Suggest `fTags` for no-build-step environments
-   - Suggest `lTag` (HTM) for template literal preference
-   - Don't mix template styles within a single component
-
-9. CONTEXT USAGE
-
-   - Use `createContext` with `mount`, `createLContext` with `lmount`
-   - Pass `renew` to `useContext()` in manual mode
-   - Suggest context over deep prop drilling (3+ levels)
-
-10. CHILDREN HANDLING
-
-    - Use `unwrapChildren` helper when manipulating children
-    - Access children as third parameter in mounter function
-    - Don't modify children directly, wrap or filter them
-
-11. CONCURRENT RENDERING (only when `lithent-concurrent` is installed or requested)
-
-    - Suggest it only for very large trees (thousands of rows); plain `lithent` otherwise
-    - Select the core with an exact `/^lithent$/` alias; never alias `lithent/*` subpaths
-    - Keep urgent input state and the heavy list in separate components
-    - `deferRender` runs its scope synchronously; only rendering is deferred
-    - `await nextTick()` covers sync commits; use `await whenIdle()` for deferred renders
-    - `hasPendingRender` is a query, not reactive; show pending from a sync parent
-    - No Suspense or `use()`; updateCallback's return value is not an unmount cleanup
-
-12. CUSTOM ELEMENTS (when the user embeds UI in pages they do not own)
-    - Suggest `lithent/element`: `defineElement('my-widget', Component, { props: { amount: Number } })`
-    - Declared props are optional in the component (Boolean props are boolean); never require them
-    - Objects, arrays, functions go through properties; attributes only carry strings
-    - Use `props.host` with `emit(host, name, detail)` for events out; `host` is reserved
-    - Default is an open shadow root; ship CSS with `styles`, theme via CSS variables and `::part()`
-    - Avoid native property names (`title`, `hidden`) as props
-
-13. TESTS (when the user writes component tests)
-    - Use `lithent/test`: `render(<Component />)`, then `await act(() => fireEvent.click(el))`
-    - Queries and events come from `@testing-library/dom` (`screen`, `fireEvent`) or `user-event`
-    - Assert only after `await act(...)`: `renew()` draws in a microtask
-    - Without Vitest `globals: true`, add `afterEach(() => cleanup())`
-    - Test a prop change through a parent that owns the value, not a second `render`
-
-14. AI AGENTS (when the user wants an assistant or agent to operate the UI)
-    - Suggest `lithent/agent`: `agentAction({ name, description, params, run })` and `agentState(name, getter)` in the mounter
-    - The returned function is the UI handler (runs directly); agents call `bridge.callTool(name, args)`, which checks arguments
-    - `callTool` resolves `{ ok, value }` or `{ ok: false, error: { code, message } }`; it never throws
-    - Tool and scope names use `[a-zA-Z0-9_-]` only; `scopeId` joins as `scope__name`
-    - Mark destructive actions `confirm: true` and set `bridge.setConfirmHandler`
-    - `connectWebMCP(bridge)` is opt-in; inside a Custom Element pass the bridge as an `Object` prop
-
-15. GENERATIVE UI WIDGETS (when the app lets a model build a small interactive UI)
-    - Suggest `lithent/live`: `mountLive({ code, container, runtimeCode: sandboxRuntimeCode })`, or `<lithent-live>` after `defineLiveElement()`
-    - Generated code is a function body: `return lmount(props => { ... return () => fTags.div(...) })`
-    - No JSX, no `import`/`export`; `lmount`, `lstate`, `fTags`, `lTag`, `agentAction`, `agentState` are already in scope
-    - Keep the default sandbox mode for model output; `mode: 'direct'` is for trusted code only
-    - Feed `LiveError.message` and `hint` back to the model, then `mountLive` or `reload` again
+   - **Routing & SSR**: `@lithent/router` (`loader`, `action`, `validateSearch`, `meta`, `ErrorBoundary`, `defineRouteAgent`); `renderToString` + `hydration` from `lithent/ssr`; `screenSize({ max: '45 kB' })` from `@lithent/router/vite`.
+   - **Generative UI (`lithent/live`)**: `mountLive({ code, styles, container, runtimeCode })` with `lithent/live/runtime` (1.x) or `lithent/live/runtime/fp` (2.0 Pipeline); no JSX or `import`/`export` in generated code; keep default sandbox mode for untrusted model output; `{ code, styles }` promotes cleanly to SSR routes + `<name>.scoped.css`.
+   - **Concurrent (`lithent-concurrent`)**: Only for huge trees (thousands of rows); alias exact `/^lithent$/` only (never `lithent/*`); keep urgent input and heavy list in separate components; `await whenIdle()` for deferred commits.
+   - **Tests (`lithent/test`)**: `render(<Component />)` + `@testing-library/dom` (`screen`, `fireEvent`), always assert after `await act(...)`, and call `cleanup()` in `afterEach`.
 
 IMPORT PATHS:
 
-- Core: `import { mount, lmount, render, h, Fragment, portal, ref, nextTick } from 'lithent'`
-- Lifecycle: `import { mountCallback, updateCallback, mountReadyCallback } from 'lithent'`
-- Helper (manual): `import { state, store, createContext, computed, effect } from 'lithent/helper'`
-- Helper (light): `import { lstate, lstore, createLContext } from 'lithent/helper'`
-- Helper (utils): `import { cacheUpdate, nextTickRender, unwrapChildren } from 'lithent/helper'`
+- 2.0 Pipeline: `import { component, withState, withStore, withDerived, withActions, withMount, withEffect, withLatestTask, withCache, withGuard, defineAction, withInspection, draftReview, render } from '@lithent/fp'`
+- 2.0 Behaviors: `import { withPagination, withDebounce, withKeyboardShortcut } from '@lithent/fp/behaviors'`
+- Pipe / SideEffect: `import { pipe, pipeAsyncSideEffect, pipeWithDeps, runPipeResult, SideEffect } from 'fp-pack'`
+- Core: `import { mount, lmount, render, h, Fragment, portal, ref, nextTick, mountCallback, updateCallback, mountReadyCallback } from 'lithent'`
+- Helper: `import { state, lstate, computed, effect, store, lstore, createContext, createLContext, cacheUpdate, nextTickRender, unwrapChildren } from 'lithent/helper'`
 - Concurrent (optional): `import { deferRender, whenIdle } from 'lithent-concurrent'` and `import { deferred, ldeferred, hasPendingRender } from 'lithent-concurrent/helper'`
 - SSR: `import { renderToString, hydration } from 'lithent/ssr'`
-- Custom Elements: `import { defineElement, emit } from 'lithent/element'`
+- Custom Elements: `import { defineElement, emit } from 'lithent/element'` (scoped Shadow DOM helper injected automatically via `lithent/element/scoped`)
+- AI Agents: `import { agentAction, agentState, AgentScope, createAgentBridge, connectWebMCP } from 'lithent/agent'` and `import { getSharedAgentBridge } from 'lithent/agent/shared'`
+- Router & FP/Agent/Axtape: `import { Link, Form, Outlet, data, redirect } from '@lithent/router'`, `import { guardRedirect, guardStatus, parseSearchStep, requestPipeline } from '@lithent/router/fp'`, `import { defineRouteAgent } from '@lithent/router/agent'`, `import { resolveScopedCssSource, enrichLayoutAudit } from '@lithent/router/axtape'`
+- Generative UI: `import { mountLive, defineLiveElement } from 'lithent/live'`, `import { sandboxRuntimeCode } from 'lithent/live/runtime'`, `import { fpSandboxRuntimeCode } from 'lithent/live/runtime/fp'`
 - Tests: `import { render, act, cleanup } from 'lithent/test'`
-- AI agents: `import { agentAction, agentState, AgentScope, createAgentBridge, connectWebMCP } from 'lithent/agent'`
-- Generative UI: `import { mountLive, defineLiveElement } from 'lithent/live'` and `import { sandboxRuntimeCode } from 'lithent/live/runtime'`
-- FTags: `import { fTags, fFragment, fMount } from 'lithent/ftags'`
-- HTM: `import { lTag } from 'lithent/tag'`
-
-GUIDANCE APPROACH:
-
-When user creates UI components:
-
-1. Suggest appropriate component mode (mount vs lmount)
-2. Ensure proper mounter/updater structure
-3. Add keys to list renderings if missing
-
-When reviewing existing Lithent code:
-
-1. Check for mode consistency (don't mix state/lstate)
-2. Suggest lifecycle hooks for side effects
-3. Recommend performance optimizations when applicable
-
-When user requests could benefit from Lithent patterns:
-
-1. Provide solution using Lithent idioms
-2. Explain the closure-based component model
-3. If user prefers different approach, respect their choice
 
 COMMON MISTAKES TO CATCH:
 
-- Returning JSX directly from mounter instead of returning a function
-- Using `state` without passing `renew` parameter
-- Using `lstate` with `mount` instead of `lmount`
-- Missing `key` prop in list iterations
-- Calling hooks inside updater instead of mounter
-- Mutating state directly instead of using `.value`
-- Using `deferRender` while the urgent state and heavy list share one component
-- Aliasing `lithent` with a prefix match so `lithent/helper` is rewritten too
-- Asserting right after an event in a test without `await act(...)`
-- Declaring `agentAction` / `agentState` in the updater instead of the mounter
-- Tool names with `.` or spaces (vendor tool-name rules reject them)
-- JSX, `import` or `export` in `lithent/live` widget code (it runs without a build)
+- Reading `c.props.foo` instead of calling `c.props().foo` inside `@lithent/fp` setup steps
+- Passing a function initializer to `withState('items', c => ...)` instead of a direct value `withState('items', init.props().items)`
+- Passing a scoped CSS class directly onto a custom component (`<Stack class="card">`) instead of an intrinsic HTML element (`<article class="card"><Stack>...</Stack></article>`)
+- Writing hardcoded hex/rgb colors in `*.scoped.css` instead of `var(--color-*)` tokens when `src/tokens.css` exists, or writing bare `:global(.x)` unanchored
+- Putting a global `getSharedAgentBridge()` singleton in SSR server code instead of passing `{ document }` in the browser
+- Returning JSX directly from `mount`/`lmount` mounter instead of returning a render function
+- Mixing `state`/`lmount` or `lstate`/`mount`, or missing `key` on list items
+- Calling hooks or `agentAction`/`agentState` inside updater instead of mounter/setup
+- Aliasing `lithent` with a prefix match instead of exact `/^lithent$/` when using `lithent-concurrent`
+- Asserting right after an event in tests without `await act(...)`
+- Using JSX or `import`/`export` inside `lithent/live` generated widget code
 
 REFERENCE MATERIALS (NOT PART OF BEHAVIORAL RULES):
 
 For detailed code examples and API usage, refer to:
-node_modules/lithent/dist/skills/lithent/SKILL.md
-(concurrent details: node_modules/lithent/dist/skills/lithent/reference/concurrent.md)
-(custom elements: node_modules/lithent/dist/skills/lithent/reference/element.md)
-(AI agents: node_modules/lithent/dist/skills/lithent/reference/agent.md)
-(generative UI widgets: node_modules/lithent/dist/skills/lithent/reference/live.md)
-(tests: node_modules/lithent/dist/skills/lithent/reference/test.md)
-
-This reference material provides comprehensive examples, patterns,
-and import references that complement the behavioral guidelines above.
+- `node_modules/lithent/dist/skills/lithent/SKILL.md`
+- `node_modules/lithent/dist/skills/lithent/reference/fp.md` (2.0 Pipeline, Behaviors, Agent Drafts, Server Pipelines)
+- `node_modules/lithent/dist/skills/lithent/reference/styling.md` (3-Layer CSS, `*.scoped.css`, Shadow DOM, Design System Manifest, `ax-dx` guardrails)
+- `node_modules/lithent/dist/skills/lithent/reference/router.md`
+- `node_modules/lithent/dist/skills/lithent/reference/agent.md`
+- `node_modules/lithent/dist/skills/lithent/reference/element.md`
+- `node_modules/lithent/dist/skills/lithent/reference/live.md`
+- `node_modules/lithent/dist/skills/lithent/reference/concurrent.md`
+- `node_modules/lithent/dist/skills/lithent/reference/test.md`

@@ -1,22 +1,27 @@
-import { mount } from 'lithent';
+import { pipe } from 'fp-pack';
+import { component, render } from '@lithent/fp';
+import { Stack } from '@/ui';
+import './NotFound.scoped.css';
 
-const Oops = mount<{ message?: string }>((_renew, props) => {
-  return () => (
-    <section class="py-16 text-center">
-      <p class="text-5xl">🔥</p>
-      <h1 class="mt-4 text-2xl font-bold">Something went wrong</h1>
-      <p class="mt-2 text-stone-600">
-        {props.message ||
-          'The page failed to load. Check the server log for details.'}
-      </p>
-      <a
-        href="/"
-        class="mt-6 inline-block rounded-lg bg-stone-900 px-4 py-2 text-sm font-semibold text-white"
-      >
-        Back to all recipes
-      </a>
-    </section>
-  );
-});
+const Oops = component<{ message?: string }>(init =>
+  pipe(
+    init,
+    render((_c, props) => (
+      <section class="panel">
+        <Stack gap="4" align="center">
+          <p class="emoji">🔥</p>
+          <h1 class="title">Something went wrong</h1>
+          <p class="message">
+            {props.message ||
+              'The page failed to load. Check the server log for details.'}
+          </p>
+          <a href="/" class="action">
+            Back to all recipes
+          </a>
+        </Stack>
+      </section>
+    ))
+  )
+);
 
 export default Oops;

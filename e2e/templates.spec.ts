@@ -1,3 +1,8 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { readFileSync } from 'node:fs';
+import { extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './test';
 import { origin, ports } from './ports.mjs';
@@ -7,6 +12,9 @@ import { origin, ports } from './ports.mjs';
 // server and the basic SPA's preview server (playwright.config.ts).
 const express = origin(ports.express);
 const basic = origin(ports.basic);
+const legacyBridgeDist = fileURLToPath(
+  new URL('../createLithent/legacy-bridge/dist/', import.meta.url)
+);
 
 /** An expected 404 page leaves its response out of the error list. */
 const allow404 = (errors: string[], path: string) => {
@@ -135,5 +143,83 @@ test.describe('basic template (SPA, data mode)', () => {
     });
     await expect(heading(page)).toHaveText('Page not found');
     await expect(page.locator('header')).toHaveCount(1);
+  });
+});
+
+test.describe('legacy-bridge template (Shared WebMCP + Shadow DOM Widget)', () => {
+  test('syncs legacy host DOM, Shadow DOM widget, and agentDraft approval on one bridge', async ({
+    page,
+  }) => {
+    const mimeTypes: Record<string, string> = {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.map': 'application/json; charset=utf-8',
+    };
+    const server = createServer((req, res) => {
+      const reqPath = (req.url || '/').split('?')[0];
+      const rel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+      const fullPath = resolve(legacyBridgeDist, rel);
+      if (!fullPath.startsWith(legacyBridgeDist)) {
+        res.writeHead(403).end();
+        return;
+      }
+      try {
+        const body = readFileSync(fullPath);
+        res.writeHead(200, {
+          'content-type':
+            mimeTypes[extname(fullPath)] || 'application/octet-stream',
+        });
+        res.end(body);
+      } catch {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise<void>(resolveListen =>
+      server.listen(0, '127.0.0.1', () => resolveListen())
+    );
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      await page.goto(`http://127.0.0.1:${port}/`);
+      const widget = page.locator('legacy-cart-widget');
+
+      await expect(page.locator('#legacy-status')).toContainText('1 item(s)');
+      await expect(widget.locator('.summary')).toContainText('1 item');
+      await expect(page.locator('#bridge-tools')).toContainText(
+        'legacy_add_item'
+      );
+      await expect(page.locator('#bridge-tools')).toContainText(
+        'cart__proposeCartUpdate'
+      );
+
+      // Legacy host click updates both host and Shadow DOM widget
+      await page.click('#legacy-add');
+      await expect(page.locator('#legacy-status')).toContainText('2 item(s)');
+      await expect(widget.locator('.summary')).toContainText('2 items');
+
+      // Widget click updates both widget and legacy host
+      await widget.getByRole('button', { name: '+1 from Widget' }).click();
+      await expect(page.locator('#legacy-status')).toContainText('3 item(s)');
+
+      // Simulated AI agent proposal runs in draft without mutating live store
+      await page.click('#agent-propose');
+      await expect(page.locator('#legacy-status')).toContainText('3 item(s)');
+      const applyBtn = widget.getByRole('button', {
+        name: 'Apply',
+        exact: true,
+      });
+      await expect(applyBtn).toBeVisible();
+      await applyBtn.click();
+
+      await expect(page.locator('#legacy-status')).toContainText('5 item(s)');
+      await expect(widget.locator('.summary')).toContainText(
+        'Express shipping (AI proposal)'
+      );
+    } finally {
+      await new Promise<void>(resolveClose =>
+        server.close(() => resolveClose())
+      );
+    }
   });
 });

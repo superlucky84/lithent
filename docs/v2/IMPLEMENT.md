@@ -279,16 +279,124 @@ Files:
 - `packages/router/src/tests/design-system-routes.test.ts` (added)
 - `packages/router/src/vite.ts` (modified)
 
-## Phase 8 — Dogfooding, `create-lithent` 템플릿 및 2.0 통합 문서/스킬: pending
+## Phase 8 — Dogfooding, `create-lithent` 템플릿 및 2.0 통합 문서/스킬: done
 
 Refs: RQ-1, RQ-2, RQ-10, DC-7, DC-12, DC-14, M-7
 
-- 진입 조건: Phase 7 완료(`DC-14`에 따라 Pillar D 포함).
-- [ ] 복합 페이지 2–3개(검색 + 페이지네이션 + 폼 검증 + 비동기 로딩 + `agentDraft` + SSR + 3-Layer `*.scoped.css`) dogfooding 수행 및 1.x `lmount` 대비 AI 생성/사람 검토 비교 기록(`queue` 비동기 정책 필요 여부 재평가 포함).
-- [ ] `create-lithent` 템플릿(SSR / SPA / Widget / Legacy Bridge, `#181`)을 2.0 Pipeline + 3-Layer CSS(`tokens.css`, `ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`) Golden Path로 업데이트.
-- [ ] **Core-6 Golden Path**, UI(`withLatestTask`) vs 서버(`pipeAsyncSideEffect` + `pipeWithDeps`) 비동기 경계, 표준 Behavior 계약, 3-Layer `*.scoped.css` 스타일링 계약을 중심으로 2.0 통합 문서(`lithentDocs`), `lithent-agent-addon.md`, `skills/lithent/SKILL.md` 발행(`DC-7`, `DC-8`–`DC-15`).
-- 기준 테스트: 생성된 `create-lithent` 템플릿별 설치·타입검사·빌드·E2E 통과.
+- 진입 조건: Phase 7 완료(`079e1bd`, `DC-14`에 따라 Pillar D 포함).
+- [x] 복합 페이지 3종(Page 1 카탈로그 검색+디바운스+페이지네이션+비동기 `withLatestTask`+SSR+1.x `lmount` 파리티, Page 2 주문 폼 검증+`agentDraft`+`draftReview`+`SideEffect` 롤백+`withKeyboardShortcut`, Page 3 워크스페이스 티켓 트리아지 대시보드) dogfooding 스위트(`packages/fp/src/tests/dogfooding.test.tsx`) 듀얼 코어 통과 및 1.x 대비 비교·`DC-7` `queue` 비동기 정책 미추가 재평가 기록([`DOGFOODING.md`](./DOGFOODING.md)).
+- [x] `create-lithent` 템플릿(SSR `express` / SPA `basic` / Widget `widget` / 신규 Legacy Bridge `legacy-bridge`, `#181`)을 2.0 Pipeline(`@lithent/fp` + `fp-pack`) + 3-Layer CSS(`src/tokens.css`, `src/reset.css`, `src/ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`) Golden Path로 업데이트하고 CLI(`createLithent/index.ts`, `cli.test.mjs`, `README.md`)·워크스페이스·CI 매니페스트 연동 완료.
+- [x] **Core-6 Golden Path**, UI(`withLatestTask`) vs 서버(`pipeAsyncSideEffect` + `pipeWithDeps`) 비동기 경계, 표준 Behavior 계약, 3-Layer `*.scoped.css` 스타일링 계약을 중심으로 2.0 통합 문서(`lithentDocs/src/pages/Pipeline*.tsx`, `ScopedCss*.tsx`, `Sidebar.tsx`, `Layout.tsx`), `lithent-agent-addon.md`, `skills/lithent/SKILL.md` 및 `reference/{fp,styling}.md`·`constraints/{rules,mistakes}.md` 발행 및 `node scripts/build-skills.js` 빌드 검증(`DC-7`, `DC-8`–`DC-15`).
+- 기준 테스트 (2027-01-01 통과): `pnpm test:fp` base/concurrent 각 7파일 27/27 + `tsc --noEmit` 0오류, `create-lithent` CLI 테스트 4/4 통과, 5개 템플릿(`express`/`basic`/`widget`/`legacy-bridge`/`agent-app`) 타입검사·빌드·`lithent-router routes --json` Design System Manifest 검증(위젯 IIFE 12.07 KB / 13.00 KB 예산, ES 5.50 KB), `pnpm build:docs` 0오류, `scripts/check-scaffold.mjs --check` base + concurrent 통과, Playwright E2E(`templates.spec.ts` 6/6 포함 `express`/`basic`/`legacy-bridge`, `widget-template.spec.ts` 2/2, `release-docs.spec.ts` 2/2, `fp.spec.ts` 2/2 — 총 12/12 통과), `scripts/tests/*.test.mjs` 60/60 통과, `scripts/size-report.js` 9/9 통과, `scripts/verify-release.mjs` ALL PASS.
 - 종료 조건: 템플릿과 2.0 문서/스킬이 최신 패키지 API와 일치하고 `M-7` 검증 준비가 끝난다.
+
+Files:
+
+- `createLithent/README.md` (modified)
+- `createLithent/basic/index.html` (modified)
+- `createLithent/basic/package.json` (modified)
+- `createLithent/basic/src/components/Counters.scoped.css` (added)
+- `createLithent/basic/src/components/Counters.tsx` (modified)
+- `createLithent/basic/src/components/Header.scoped.css` (added)
+- `createLithent/basic/src/components/Header.tsx` (modified)
+- `createLithent/basic/src/components/NotFound.scoped.css` (added)
+- `createLithent/basic/src/components/NotFound.tsx` (modified)
+- `createLithent/basic/src/data/recipes.ts` (modified)
+- `createLithent/basic/src/index.tsx` (modified)
+- `createLithent/basic/src/input.css` (deleted)
+- `createLithent/basic/src/reset.css` (added)
+- `createLithent/basic/src/root.scoped.css` (added)
+- `createLithent/basic/src/root.tsx` (modified)
+- `createLithent/basic/src/routes/$category.scoped.css` (added)
+- `createLithent/basic/src/routes/$category.tsx` (modified)
+- `createLithent/basic/src/routes/$category_.$recipe.scoped.css` (added)
+- `createLithent/basic/src/routes/$category_.$recipe.tsx` (modified)
+- `createLithent/basic/src/routes/_index.scoped.css` (added)
+- `createLithent/basic/src/routes/_index.tsx` (modified)
+- `createLithent/basic/src/tokens.css` (added)
+- `createLithent/basic/src/ui/Layout.scoped.css` (added)
+- `createLithent/basic/src/ui/Layout.tsx` (added)
+- `createLithent/basic/src/ui/index.ts` (added)
+- `createLithent/basic/tailwind.config.js` (deleted)
+- `createLithent/basic/vite.config.js` (modified)
+- `createLithent/cli.test.mjs` (modified)
+- `createLithent/express/package.json` (modified)
+- `createLithent/express/src/components/Counters.scoped.css` (added)
+- `createLithent/express/src/components/Counters.tsx` (modified)
+- `createLithent/express/src/components/Header.scoped.css` (added)
+- `createLithent/express/src/components/Header.tsx` (modified)
+- `createLithent/express/src/components/NotFound.scoped.css` (added)
+- `createLithent/express/src/components/NotFound.tsx` (modified)
+- `createLithent/express/src/components/Oops.tsx` (modified)
+- `createLithent/express/src/data/recipes.ts` (modified)
+- `createLithent/express/src/main.css` (deleted)
+- `createLithent/express/src/reset.css` (added)
+- `createLithent/express/src/root.scoped.css` (added)
+- `createLithent/express/src/root.tsx` (modified)
+- `createLithent/express/src/routes/$category.scoped.css` (added)
+- `createLithent/express/src/routes/$category.tsx` (modified)
+- `createLithent/express/src/routes/$category_.$recipe.scoped.css` (added)
+- `createLithent/express/src/routes/$category_.$recipe.tsx` (modified)
+- `createLithent/express/src/routes/_index.scoped.css` (added)
+- `createLithent/express/src/routes/_index.tsx` (modified)
+- `createLithent/express/src/tokens.css` (added)
+- `createLithent/express/src/ui/Layout.scoped.css` (added)
+- `createLithent/express/src/ui/Layout.tsx` (added)
+- `createLithent/express/src/ui/index.ts` (added)
+- `createLithent/express/tailwind.config.js` (deleted)
+- `createLithent/express/vite.config.js` (modified)
+- `createLithent/index.ts` (modified)
+- `createLithent/legacy-bridge/.gitignore` (added)
+- `createLithent/legacy-bridge/.prettierrc` (added)
+- `createLithent/legacy-bridge/README.md` (added)
+- `createLithent/legacy-bridge/eslint.config.js` (added)
+- `createLithent/legacy-bridge/index.html` (added)
+- `createLithent/legacy-bridge/package.json` (added)
+- `createLithent/legacy-bridge/src/CartWidget.scoped.css` (added)
+- `createLithent/legacy-bridge/src/CartWidget.tsx` (added)
+- `createLithent/legacy-bridge/src/main.ts` (added)
+- `createLithent/legacy-bridge/src/reset.css` (added)
+- `createLithent/legacy-bridge/src/store.ts` (added)
+- `createLithent/legacy-bridge/src/tokens.css` (added)
+- `createLithent/legacy-bridge/src/ui/Layout.scoped.css` (added)
+- `createLithent/legacy-bridge/src/ui/Layout.tsx` (added)
+- `createLithent/legacy-bridge/src/ui/index.ts` (added)
+- `createLithent/legacy-bridge/src/vite-env.d.ts` (added)
+- `createLithent/legacy-bridge/tsconfig.json` (added)
+- `createLithent/legacy-bridge/vite.config.js` (added)
+- `createLithent/tsconfig.json` (modified)
+- `createLithent/widget/package.json` (modified)
+- `createLithent/widget/scripts/size.mjs` (modified)
+- `createLithent/widget/src/FeedbackWidget.scoped.css` (added)
+- `createLithent/widget/src/FeedbackWidget.tsx` (modified)
+- `createLithent/widget/src/feedback-widget.css` (deleted)
+- `createLithent/widget/src/main.ts` (modified)
+- `createLithent/widget/src/tokens.css` (added)
+- `createLithent/widget/src/ui/Layout.scoped.css` (added)
+- `createLithent/widget/src/ui/Layout.tsx` (added)
+- `createLithent/widget/src/ui/index.ts` (added)
+- `createLithent/widget/vite.config.js` (modified)
+- `docs/v2/DOGFOODING.md` (added)
+- `docs/v2/IMPLEMENT.md` (modified)
+- `docs/v2/REQUIREMENTS.md` (modified)
+- `e2e/templates.spec.ts` (modified)
+- `lithent-agent-addon.md` (modified)
+- `lithentDocs/src/components/Layout.tsx` (modified)
+- `lithentDocs/src/components/Sidebar.tsx` (modified)
+- `lithentDocs/src/pages/Pipeline.tsx` (added)
+- `lithentDocs/src/pages/Pipeline_ko.tsx` (added)
+- `lithentDocs/src/pages/ScopedCss.tsx` (added)
+- `lithentDocs/src/pages/ScopedCss_ko.tsx` (added)
+- `packages/fp/src/tests/dogfooding.test.tsx` (added)
+- `pnpm-lock.yaml` (modified)
+- `pnpm-workspace.yaml` (modified)
+- `scripts/check-templates-fresh.mjs` (modified)
+- `scripts/ci-build-artifacts.mjs` (modified)
+- `skills/lithent/SKILL.md` (modified)
+- `skills/lithent/constraints/mistakes.md` (modified)
+- `skills/lithent/constraints/rules.md` (modified)
+- `skills/lithent/reference/fp.md` (added)
+- `skills/lithent/reference/styling.md` (added)
 
 ## Phase 9 — Test Hardening (듀얼 코어·번들·벤치마크·회귀 강화): pending
 
@@ -326,12 +434,13 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, DC-14,
   - Phase 4(Pillar C: `lithent/agent/shared`, `DC-5`, `defineElement` `agent` 옵션, `examples/legacy` React/Vue 공유 + `axtape` 프로토타입, PR [#230](https://github.com/superlucky84/lithent/pull/230), `bfa2a85`) `main` 병합 완료.
   - Phase 5(Styling Track RFC `DC-8`–`DC-13`, Pillar D 2.0.0 필수 게이트 포함 `DC-14`, 일반 `withStore(..., { agent })` 확장 `DC-15`) 확정 및 `docs/v2/`·GitHub 이슈 `#226` 동기화(`40984d7`) 완료.
   - Phase 6(`@lithent/lithent-vite` `*.scoped.css` + Lightning CSS `:where([data-l-<hash>])` + `:global(...)`, SSR/라우터 청킹·`screenSize()` 연동·0B 운영 런타임, `lithent/element/scoped` Shadow DOM 지연 `adoptedStyleSheets`, `lithent/live` `{ code, styles }` 승격 이식성, 리뷰 반영 및 `verify-release` 통과, `81a3e7d`) 완료.
-  - Phase 7(Layer 1 `tokens.css` & Layer 2 `<Stack>`/`<Row>`/`<Grid>` + `Layout.scoped.css`, `lithent-router routes --json` & Dev MCP `lithent_get_design_system` 매니페스트 및 Layer 2 역조회, `ax-dx` 정적 CSS 가드레일, 개발 전용 `data-l-<hash>` 역매핑 및 `@lithent/router/axtape` `resolveScopedCssSource`/`enrichLayoutAudit`) 구현, 코드 리뷰 피드백 반영, 듀얼 코어·번들 예산·`verify-release.mjs` 검증 완료.
+  - Phase 7(Layer 1 `tokens.css` & Layer 2 `<Stack>`/`<Row>`/`<Grid>` + `Layout.scoped.css`, `lithent-router routes --json` & Dev MCP `lithent_get_design_system` 매니페스트 및 Layer 2 역조회, `ax-dx` 정적 CSS 가드레일, 개발 전용 `data-l-<hash>` 역매핑 및 `@lithent/router/axtape` `resolveScopedCssSource`/`enrichLayoutAudit`, 코드 리뷰 반영 및 `verify-release` 통과, `079e1bd`) 완료.
+  - Phase 8(복합 페이지 3종 dogfooding 및 `DC-7` `queue` 미추가 재평가 [`DOGFOODING.md`](./DOGFOODING.md), `create-lithent` 템플릿 `express`/`basic`/`widget`/`legacy-bridge` 2.0 Pipeline + 3-Layer CSS 업그레이드 및 E2E 검증, 2.0 통합 문서 `lithentDocs`·`lithent-agent-addon.md`·`skills/lithent/` 발행) 구현 및 검증 완료.
 - **다음 순서**:
-  - **Phase 8**: 복합 페이지 dogfooding, `create-lithent` 템플릿 4종(2.0 Pipeline + 3-Layer CSS) 갱신, 2.0 통합 문서(`lithentDocs`)·`lithent-agent-addon.md`·`skills/lithent/SKILL.md` 발행.
+  - **Phase 9**: Test Hardening (듀얼 코어·번들·벤치마크·회귀 강화, Phase 1–4 리뷰 후속 3건 및 `DC-15` 일반 `withStore(..., { agent })` 구현).
 - **막힌 것 / 주의 사항**:
-  - Phase 8 착수를 막는 미확정 결정은 없다.
+  - Phase 9 착수를 막는 미확정 결정은 없다.
   - Phase 3 `packages/router/examples/live-views/promote.mjs --pr`의 실제 GitHub PR 생성 경로는 아직 미실행 상태이며, 멀티유저 운영 배포에는 인증 세션 기반 소유자 해석기가 필요하다.
   - Phase 1–4 코드 리뷰 경계 케이스 3건(`withStore` `agentDraft: false`, `Partial Apply` 실패 복구, `promote.mjs` `viewImports` 범위)과 `DC-15`(일반 `withStore(..., { agent })`)는 Phase 9 하드닝 체크리스트에 반영되어 있다.
   - GitHub 이슈 `#216`의 하단 `Progress Log` 테이블에는 Phase 2–4 병합 기록이 아직 반영되지 않았다(체크박스는 완료 표시됨).
-- **작업 브랜치 및 기준 커밋**: `feat/v2-phase5` (Phase 5 커밋 `40984d7`, Phase 6 커밋 `81a3e7d`, 기준 `main` 커밋 `bfa2a857019f8f077e91467427a573101b2e9bf7`).
+- **작업 브랜치 및 기준 커밋**: `feat/v2-phase5` (Phase 5 커밋 `40984d7`, Phase 6 커밋 `81a3e7d`, Phase 7 커밋 `079e1bd`, 기준 `main` 커밋 `bfa2a857019f8f077e91467427a573101b2e9bf7`).

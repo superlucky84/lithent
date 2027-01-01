@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Legacy Bridge · Lithent 2.0</title>
+  </head>
+  <body>
+    <main class="host-shell">
+      <header class="host-header">
+        <h1>Legacy Host Page + Lithent 2.0 Micro-Widget</h1>
+        <p>
+          A plain non-Lithent page and a Shadow DOM
+          <code>&lt;legacy-cart-widget&gt;</code> share one
+          <code>state-ref</code> store and one document-scoped
+          <code>getSharedAgentBridge()</code> catalog.
+        </p>
+      </header>
+
+      <section class="host-panel">
+        <h2>Legacy Host Controls (vanilla DOM)</h2>
+        <p id="legacy-status">Loading shared cart...</p>
+        <div class="host-actions">
+          <button id="legacy-add" type="button">Add 1 via Legacy Host</button>
+          <button id="agent-propose" type="button">
+            Simulate AI Agent Draft (+2 items)
+          </button>
+        </div>
+        <pre id="bridge-tools" aria-live="polite"></pre>
+      </section>
+
+      <section class="host-panel">
+        <h2>Drop-in Lithent 2.0 Custom Element</h2>
+        <legacy-cart-widget></legacy-cart-widget>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

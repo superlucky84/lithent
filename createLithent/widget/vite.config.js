@@ -47,9 +47,9 @@ const hostPage = () => ({
 
 export default defineConfig({
   plugins: [
-    // Hot-swaps edited components. A custom element cannot be defined twice,
-    // so edits to main.ts, the props or the CSS reload the page instead.
-    lithentVitePlugin(),
+    // Hot-swaps edited components and adopts *.scoped.css into ShadowRoot via
+    // adoptedStyleSheets (strict CSP safe, zero <style> injection).
+    lithentVitePlugin({ scopedCss: { shadow: 'only' } }),
     hostPage(),
     !process.env.VITEST &&
       checker({

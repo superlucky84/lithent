@@ -10,7 +10,10 @@ import { resolve } from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 
 // Brotli bytes allowed for dist/<name>.js. Raise it on purpose, not by accident.
-const BUDGET = 10 * 1024;
+// Raised from 10 KB -> 13 KB for Lithent 2.0 Pipeline (@lithent/fp) + 3-Layer
+// Shadow Scoped CSS (tokens.css, ui/Layout, FeedbackWidget.scoped.css).
+// Plain `mount` + raw CSS stays under 10 KB if you need the minimal footprint.
+const BUDGET = 13 * 1024;
 
 const root = resolve(import.meta.dirname, '..');
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));

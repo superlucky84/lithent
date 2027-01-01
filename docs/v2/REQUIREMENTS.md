@@ -8,8 +8,8 @@
   - 구현 완료(Phase 1–4): `packages/fp/`(`@lithent/fp`, `@lithent/fp/behaviors`, `examples/legacy/`), `live/src/runtime/fpSymbols.ts`, `packages/router/src/fp.ts`, `packages/router/src/server.tsx`, `packages/router/examples/live-views/`, `agent/src/shared.ts`, `agent/src/bridge.ts`, `element/src/index.ts`, `e2e/fp.spec.ts`, `scripts/verify-release.mjs`.
   - 예정 범위(Phase 6–10): `packages/lithentVite/`, `packages/router/`(라우트 CSS 분할·`screenSize()` 연동), `element/`, `live/`, `packages/fp/`(`DC-15` 일반 `withStore(..., { agent })` 및 Phase 9 하드닝), `createLithent/`, `lithent-agent-addon.md`, `skills/lithent/`, `lithentDocs/`.
 - **현황** (2027-01-01, 기준 `main` 커밋 `bfa2a85`, 작업 브랜치 `feat/v2-phase5`):
-  - **구현 완료**: Phase 0(PoC) 및 Phase 1–4(PR [#221](https://github.com/superlucky84/lithent/pull/221), [#228](https://github.com/superlucky84/lithent/pull/228), [#229](https://github.com/superlucky84/lithent/pull/229), [#230](https://github.com/superlucky84/lithent/pull/230))는 `main`에 병합되었다. `feat/v2-phase5`에 Phase 5(`40984d7`), Phase 6(`81a3e7d`), 그리고 **Phase 7**(Layer 2 `<Stack>`/`<Row>`/`<Grid>` + `tokens.css`, Design System Manifest, `ax-dx` 정적 CSS 가드레일, 개발 전용 `data-l-<hash>` 역매핑 및 `@lithent/router/axtape` `layoutAudit` 연동) 구현·검증이 완료되었다.
-  - **계약 확정 / 미구현**: Phase 8(Dogfooding, `create-lithent` 템플릿 4종, 2.0 통합 문서/스킬), Phase 9(Test Hardening 및 `DC-15`), Phase 10(Integration Test & 2.0 Release Gate)은 미구현 계획이다.
+  - **구현 완료**: Phase 0(PoC) 및 Phase 1–4(PR [#221](https://github.com/superlucky84/lithent/pull/221), [#228](https://github.com/superlucky84/lithent/pull/228), [#229](https://github.com/superlucky84/lithent/pull/229), [#230](https://github.com/superlucky84/lithent/pull/230))는 `main`에 병합되었다. `feat/v2-phase5`에 Phase 5(`40984d7`), Phase 6(`81a3e7d`), Phase 7(`079e1bd`), 그리고 **Phase 8**(복합 페이지 3종 dogfooding 및 `DC-7` `queue` 재평가 [`DOGFOODING.md`](./DOGFOODING.md), `create-lithent` 템플릿 2.0 Pipeline + 3-Layer CSS 및 `legacy-bridge` 추가, 2.0 통합 문서 `lithentDocs`·`lithent-agent-addon.md`·`skills/lithent/SKILL.md`) 구현·검증이 완료되었다.
+  - **계약 확정 / 미구현**: Phase 9(Test Hardening 및 `DC-15`), Phase 10(Integration Test & 2.0 Release Gate)은 미구현 계획이다.
 
 ## 1. 목적
 
@@ -19,7 +19,7 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
 
 ## 2. 요구사항
 
-### 구현 완료 범위 (Phase 0–7)
+### 구현 완료 범위 (Phase 0–8)
 
 - **RQ-1 (제로 애너테이션 파이프라인 작성 — `@lithent/fp`)**:
   - `fp-pack`의 `pipe` 위에서 6–15단계 컴포넌트 설정/렌더 파이프라인이 수동 파라미터 타입 애너테이션 없이 타입 추론되어야 한다.
@@ -54,11 +54,12 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
   - `#188` RQ-8(오탐 없음)을 만족하는 정적 CSS 가드레일(전역 셀렉터 누수·단독 bare `:global(...)`, 토큰 우회 하드코딩 색상, 정적 클래스 불일치 — 동적 클래스 표현식 파일 제외)을 제공한다. 토큰 가드레일은 `tokens.css`가 존재할 때 기본 `'warn'`으로 동작하며(`tokens.css` 미존재 시 자동 생략), `'error'` 빌드 차단은 플러그인 옵션으로 옵트인하고 국소 예외는 `/* lithent-css-ignore */` 주석을 지원한다(`DC-11`, `DC-13`).
   - 개발 전용(`apply: 'serve'`, 운영 0B) `data-l-<hash>` → `{ cssFile, componentFiles }` 역매핑(`/@lithent-scoped-css/map`, `window.__LITHENT_SCOPED_CSS_MAP__`, `@lithent/router/axtape` `resolveScopedCssSource`/`enrichLayoutAudit`)을 제공한다.
 
-### 계약 확정 / 미구현 범위 (Phase 8–10)
-- **RQ-10 (Dogfooding, 템플릿 및 2.0 통합 문서/스킬, 계획)**:
-  - 검색·페이지네이션·폼 검증·비동기 로딩·`agentDraft`·SSR·3-Layer `*.scoped.css`를 포함한 복합 페이지 2–3개를 dogfooding해 1.x `lmount` 대비 AI 생성 및 사람 검토 품질을 비교한다.
-  - `create-lithent` 템플릿(SSR / SPA / Widget / Legacy Bridge, `#181`)을 2.0 Pipeline + 3-Layer CSS(`tokens.css`, `ui/` 레이아웃 프리미티브, `*.scoped.css`) Golden Path로 갱신한다(`DC-12`, `DC-14`).
-  - **Core-6 Golden Path**(`component`, `withState`, `withDerived`, `withActions`, `withEffect`, `render`), UI(`withLatestTask`) vs 서버(`pipeAsyncSideEffect` + `pipeWithDeps`) 비동기 경계, 표준 Behavior 계약, 3-Layer 스타일링 계약을 중심으로 2.0 통합 문서와 `lithent-agent-addon.md` / `SKILL.md`를 발행한다(`DC-7`, `DC-8`–`DC-15`).
+- **RQ-10 (Dogfooding, 템플릿 및 2.0 통합 문서/스킬, Phase 8 구현 완료)**:
+  - 검색·페이지네이션·폼 검증·비동기 로딩·`agentDraft`·SSR·3-Layer 레이아웃을 포함한 복합 페이지 3종(`packages/fp/src/tests/dogfooding.test.tsx`)을 dogfooding해 1.x `lmount` 대비 AI 생성 및 사람 검토 품질을 비교하고 `DC-7`(`queue` 미추가)을 재확인했다([`DOGFOODING.md`](./DOGFOODING.md)).
+  - `create-lithent` 템플릿(SSR `express` / SPA `basic` / Widget `widget` / Legacy Bridge `legacy-bridge`, `#181`)을 2.0 Pipeline + 3-Layer CSS(`tokens.css`, `ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`) Golden Path로 갱신했다(`DC-12`, `DC-14`).
+  - **Core-6 Golden Path**(`component`, `withState`, `withDerived`, `withActions`, `withEffect`, `render`), UI(`withLatestTask`) vs 서버(`pipeAsyncSideEffect` + `pipeWithDeps`) 비동기 경계, 표준 Behavior 계약, 3-Layer 스타일링 계약을 중심으로 2.0 통합 문서(`lithentDocs/src/pages/Pipeline*.tsx`, `ScopedCss*.tsx`), `lithent-agent-addon.md`, `skills/lithent/SKILL.md` 및 `reference/{fp,styling}.md`를 발행했다(`DC-7`, `DC-8`–`DC-15`).
+
+### 계약 확정 / 미구현 범위 (Phase 9–10)
 - **RQ-11 (2.0 출시 게이트 검증, 계획 — `DC-14`)**:
   - Zero-annotation TS 추론, 코어 ~5KB Brotli 및 `js-framework-benchmark` 0 회귀, `split-route.ts` 서버 코드 무유출, **Pillar A–D 4대 실증 조건 전부**를 2.0.0 필수 출시 게이트로 충족해야 2.0.0을 출시한다(`DC-14`).
 

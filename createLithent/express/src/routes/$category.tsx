@@ -1,5 +1,12 @@
-import { mount } from 'lithent';
-import { computed } from 'lithent/helper';
+import { pipe } from 'fp-pack';
+import {
+  component,
+  render,
+  withActions,
+  withDerived,
+  withState,
+  withStore,
+} from '@lithent/fp';
 import { Link, data } from '@lithent/router';
 import type {
   LoaderFunctionArgs,
@@ -9,6 +16,8 @@ import type {
 import { favoriteStore, isFavorite } from '@/favorites';
 import { getCategory, getRecipes } from '@/data/recipes';
 import type { Category, Recipe } from '@/data/recipes';
+import { Row, Stack } from '@/ui';
+import './$category.scoped.css';
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   const category = getCategory(params.category!);
@@ -30,101 +39,112 @@ type SortKey = 'time' | 'name';
  * another; the list below is keyed by category, so its search and sort start
  * over for each one.
  */
-const CategoryPage = mount<RouteProps<typeof loader>>(() => props => [
-  <RecipeList key={props.loaderData.category.id} {...props.loaderData} />,
-]);
+const CategoryPage = component<RouteProps<typeof loader>>(init =>
+  pipe(
+    init,
+    render((_c, props) => [
+      <RecipeList key={props.loaderData.category.id} {...props.loaderData} />,
+    ])
+  )
+);
 
-const RecipeList = mount<{ category: Category; recipes: Recipe[] }>(
-  (renew, props) => {
-    const favorites = favoriteStore(renew);
-
-    // Component state is just closure variables.
-    let query = '';
-    let sort: SortKey = 'time';
-
-    const visible = computed(() =>
-      props.recipes
-        .filter(recipe =>
-          recipe.name.toLowerCase().includes(query.trim().toLowerCase())
+const RecipeList = component<{ category: Category; recipes: Recipe[] }>(init =>
+  pipe(
+    init,
+    withStore('favorites', favoriteStore),
+    withState('query', ''),
+    withState('sort', 'time' as SortKey),
+    withDerived('visible', c =>
+      c
+        .props()
+        .recipes.filter(recipe =>
+          recipe.name.toLowerCase().includes(c.query.v.trim().toLowerCase())
         )
         .sort((a, b) =>
-          sort === 'time' ? a.minutes - b.minutes : a.name.localeCompare(b.name)
+          c.sort.v === 'time'
+            ? a.minutes - b.minutes
+            : a.name.localeCompare(b.name)
         )
-    );
+    ),
+    withActions(c => ({
+      setQuery: (next: string) => {
+        c.query.v = next;
+      },
+      setSort: (next: SortKey) => {
+        c.sort.v = next;
+      },
+    })),
+    render((c, { category, recipes }) => (
+      <Stack gap="4">
+        <span class="back-link">
+          <Link to="/">← All categories</Link>
+        </span>
+        <Stack gap="1">
+          <h1 class="title">
+            {category.emoji} {category.name}
+          </h1>
+          <p class="blurb">{category.blurb}</p>
+        </Stack>
 
-    const onSearch = (event: Event) => {
-      query = (event.target as HTMLInputElement).value;
-      renew();
-    };
-
-    const onSort = (event: Event) => {
-      sort = (event.target as HTMLSelectElement).value as SortKey;
-      renew();
-    };
-
-    return ({ category, recipes }) => (
-      <div>
-        <Link to="/" class="text-sm text-stone-500 hover:text-stone-900">
-          ← All categories
-        </Link>
-        <h1 class="mt-2 text-3xl font-bold">
-          {category.emoji} {category.name}
-        </h1>
-        <p class="text-stone-600">{category.blurb}</p>
-
-        <div class="mt-6 flex flex-wrap items-center gap-3">
+        <Row gap="3" align="center" wrap>
           <input
             type="search"
             placeholder="Search recipes"
             aria-label="Search recipes"
-            value={query}
-            onInput={onSearch}
-            class="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2"
+            value={c.query.v}
+            onInput={(event: Event) =>
+              c.actions.setQuery((event.target as HTMLInputElement).value)
+            }
+            class="search-input"
           />
           <select
             aria-label="Sort recipes"
-            onChange={onSort}
-            class="rounded-lg border border-stone-300 bg-white px-3 py-2"
+            onChange={(event: Event) =>
+              c.actions.setSort(
+                (event.target as HTMLSelectElement).value as SortKey
+              )
+            }
+            class="sort-select"
           >
-            <option value="time" selected={sort === 'time'}>
+            <option value="time" selected={c.sort.v === 'time'}>
               Quickest first
             </option>
-            <option value="name" selected={sort === 'name'}>
+            <option value="name" selected={c.sort.v === 'name'}>
               A to Z
             </option>
           </select>
-        </div>
-        <p class="mt-3 text-sm text-stone-500">
-          {visible.value.length} of {recipes.length} recipes
+        </Row>
+
+        <p class="meta">
+          {c.visible.v.length} of {recipes.length} recipes
         </p>
 
-        <ul class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.value.map(recipe => (
+        <ul class="recipe-list">
+          {c.visible.v.map(recipe => (
             <li key={recipe.id}>
-              <Link
-                to={`/${category.id}/${recipe.id}`}
-                class="block h-full rounded-2xl border border-stone-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md"
-              >
-                <div class="flex items-start justify-between">
-                  <span class="text-4xl">{recipe.emoji}</span>
-                  {isFavorite(favorites.ids, recipe.id) && (
-                    <span class="text-amber-500" title="Favorite">
-                      ★
-                    </span>
-                  )}
-                </div>
-                <h2 class="mt-3 font-semibold">{recipe.name}</h2>
-                <p class="text-sm text-stone-600">{recipe.summary}</p>
-                <p class="mt-2 text-xs text-stone-500">
-                  {recipe.minutes} min · {recipe.difficulty}
-                </p>
-              </Link>
+              <article class="recipe-card">
+                <Link to={`/${category.id}/${recipe.id}`}>
+                  <Row justify="between" align="start">
+                    <span class="emoji">{recipe.emoji}</span>
+                    {isFavorite(c.favorites.ids, recipe.id) && (
+                      <span class="fav" title="Favorite">
+                        ★
+                      </span>
+                    )}
+                  </Row>
+                  <h2 class="card-title">{recipe.name}</h2>
+                  <p class="card-summary">{recipe.summary}</p>
+                  <p class="card-meta">
+                    {recipe.minutes} min · {recipe.difficulty}
+                  </p>
+                </Link>
+              </article>
             </li>
           ))}
         </ul>
-      </div>
-    );
-  }
+      </Stack>
+    ))
+  )
 );
 
 export default CategoryPage;

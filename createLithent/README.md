@@ -24,23 +24,19 @@ This command installs and runs `create-lithent`, which will guide you through th
 The CLI will prompt you for:
 
 1. **Project name**: Choose a name for your project directory
-2. **Template type**: Select one of four options:
-   - **SSR (Express)**: Server-side rendering with Express. Ideal for SEO and optimized first-load performance
-   - **SPA (Vite)**: Client-side rendering with Vite. Perfect for fast development and simple deployments
-   - **Widget (Custom Element)**: A widget other websites embed with one `<script>` tag and one HTML tag, whatever they are built with
+2. **Template type**: Select one of five options:
+   - **SSR (Express + 2.0 Pipeline + 3-Layer CSS)**: Server-side rendering with Express, `@lithent/router`, `@lithent/fp`, and 3-Layer CSS (`tokens.css` → `ui/` → `*.scoped.css`)
+   - **SPA (Vite + 2.0 Pipeline + 3-Layer CSS)**: Client-side rendering with Vite, `@lithent/router`, `@lithent/fp`, and 3-Layer CSS
+   - **Widget (Custom Element + Shadow Scoped CSS)**: A single-file `<script>` widget using `@lithent/fp` and automatic Shadow DOM `adoptedStyleSheets` (`lithent/element/scoped`)
+   - **Legacy Bridge (Shared WebMCP + Drop-in Widget)**: Plain non-Lithent host page + `<legacy-cart-widget>` sharing one `state-ref` store, `getSharedAgentBridge(document)`, and `agentDraft` inline diff review
    - **Agent App (SSR + Router + WebMCP + Copilot)**: Full-stack `@lithent/router` SSR workspace wired with `@lithent/router/agent`, `lithent/agent`, WebMCP, confirmation modal, and a vendor-agnostic `Cmd+K` BYOK Copilot panel
 
-The SSR and SPA templates start with the same small recipe catalog: a counter
-written in both component styles, client-side routing, search and sorting with
-closure state, and favorites shared through a store. The widget template starts
-with a feedback card. The agent-app template starts with an SSR task workspace
-shared by humans, WebMCP browser agents, and a built-in Copilot. Each
-template's README explains how to replace the demo with your own code.
+The SSR and SPA templates start with the same recipe catalog written on the Lithent 2.0 Pipeline (`@lithent/fp` + `fp-pack`) and 3-Layer CSS (`src/tokens.css`, `src/ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`) alongside a 1.x `mount` interop counter. The widget template starts with a strict-CSP Shadow DOM feedback card, the legacy-bridge template connects a vanilla host page and a drop-in Lithent widget on one WebMCP bridge, and agent-app starts with an SSR task workspace.
 
 To skip the prompts, name the template:
 
 ```bash
-npx create-lithent@latest my-app --template agent-app   # or ssr, spa, widget
+npx create-lithent@latest my-app --template ssr            # or spa, widget, legacy-bridge, agent-app
 ```
 
 ### Installation and Development
