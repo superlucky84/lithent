@@ -74,7 +74,7 @@
     {
       "name": "@lithent/fp",
       "directory": "packages/fp",
-      "baseline": "0.1.0"
+      "baseline": "0.0.0"
     }
   ]
 }
