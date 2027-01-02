@@ -4,15 +4,15 @@
 
 <br clear="left"/>
 
-**Lithent is a JavaScript library for building lightweight, predictable UIs with familiar closure-based patterns.**
+**Lithent 2.0 is a lightweight, predictable UI library built for both humans and AI agents — pairing a ~4.9KB closure core with Pipeline-First authoring (`@lithent/fp`), transactional agent guardrails, and zero-runtime scoped CSS.**
 
-It trims away unnecessary magic and complex APIs so your UI code stays simple, explicit, and easy to reason about.
+It trims away unnecessary magic so UI code stays explicit, composable, and easy to reason about — while remaining 100% interoperable with Lithent 1.x `mount`/`lmount` components and adding **0 bytes** to the core runtime.
 
 <br />
 
 <div align="left">
 
-### 🚀 [Get Started](https://superlucky84.github.io/lithent/#/guide/quick-start) · 📖 [Documentation](https://superlucky84.github.io/lithent/#/) · 💡 [Examples](https://superlucky84.github.io/lithent/#/examples/1) · ▶️ [Try it online](https://stackblitz.com/github/superlucky84/lithent/tree/main/createLithent/basic)
+### 🚀 [Get Started](https://superlucky84.github.io/lithent/#/guide/quick-start) · 🧬 [2.0 Pipeline](https://superlucky84.github.io/lithent/#/guide/pipeline) · 🎨 [3-Layer CSS](https://superlucky84.github.io/lithent/#/guide/scoped-css) · 📖 [Documentation](https://superlucky84.github.io/lithent/#/) · 💡 [Examples](https://superlucky84.github.io/lithent/#/examples/1) · ▶️ [Try it online](https://stackblitz.com/github/superlucky84/lithent/tree/main/createLithent/basic)
 
 </div>
 
@@ -20,29 +20,32 @@ It trims away unnecessary magic and complex APIs so your UI code stays simple, e
 
 ## Why Lithent?
 
-**Lightweight DOM manipulation without the framework weight.** The ~4.9KB Brotli core (minified UMD) drives complete UIs. Need state management? Opt into helpers like expansion packs instead of adopting a full stack.
+**Lightweight DOM manipulation without the framework weight.** The ~4.9KB Brotli core (minified UMD) drives complete UIs. Need pipeline composition, transactional AI agent workflows, full-stack SSR routing, or zero-runtime scoped CSS? Opt into modular packages like expansion packs instead of adopting a monolithic stack.
 
-Bring in only what you need — let the stack scale with your project.
+Bring in only what you need — let the stack scale from a single `<script>` widget to a full-stack SSR app.
 
 **Design philosophy:**
 
-- **Small Bundle** — ~4.9KB Brotli core (minified UMD) with optional extensions
-- **Closure-based State** — No magic, just JavaScript
-- **Manual or Reactive** — Choose your update strategy
-- **Progressive Enhancement** — From static HTML to full SPA
+- **Small, Untouched Core** — ~4.9KB Brotli core (`4,894 B`, 0B growth in 2.0) with optional extensions
+- **Closure & Pipeline State** — Explicit JavaScript closures or linear `@lithent/fp` pipelines with zero-annotation TypeScript inference
+- **Human + AI Native** — Share one closure between human UI and WebMCP agents, with `state-ref/draft` transactional review and rollback
+- **Zero-Runtime 3-Layer CSS** — Standard CSS tokens + copy-owned layout primitives + `*.scoped.css` (0B JS runtime in Light DOM, strict-CSP `adoptedStyleSheets` in Shadow DOM)
+- **Progressive Enhancement** — From static HTML and legacy Custom Elements to full-stack SSR/SSG
 
 ### How it compares
 
-|                                        | Lithent                                   | Preact                           | React                                |
-| -------------------------------------- | ----------------------------------------- | -------------------------------- | ------------------------------------ |
-| Core size (Brotli)                     | ~4.9KB                                    | ~4.5KB                           | ~94KB (`react` + `react-dom/client`) |
-| Component state                        | Closure variables                         | Hooks (or Signals)               | Hooks                                |
-| Rules of hooks                         | None                                      | When using hooks                 | Yes                                  |
-| Updates                                | Manual `renew()` or reactive helpers      | Automatic                        | Automatic                            |
-| No-build templates                     | Included (`lithent/ftags`, `lithent/tag`) | Separate `htm` package           | Not built in                         |
-| Export a component as a Custom Element | Included (`lithent/element`, <1KB)        | Separate `preact-custom-element` | Not built in                         |
+|                                        | Lithent 2.0                                                   | Preact                           | React                                |
+| -------------------------------------- | ------------------------------------------------------------- | -------------------------------- | ------------------------------------ |
+| Core size (Brotli)                     | ~4.9KB (`4,894 B`)                                            | ~4.5KB                           | ~94KB (`react` + `react-dom/client`) |
+| Component state                        | Closures or `@lithent/fp` pipelines                           | Hooks (or Signals)               | Hooks                                |
+| Rules of hooks                         | None                                                          | When using hooks                 | Yes                                  |
+| Updates                                | Manual `renew()`, reactive helpers, or `@lithent/fp`          | Automatic                        | Automatic                            |
+| Zero-runtime scoped CSS                | Built into `@lithent/lithent-vite` (`*.scoped.css`, 0B Light) | External                         | External                             |
+| Transactional AI agent bridge          | Built in (`lithent/agent`, `@lithent/fp` `agentDraft`)        | External                         | External                             |
+| No-build templates                     | Included (`lithent/ftags`, `lithent/tag`)                     | Separate `htm` package           | Not built in                         |
+| Export a component as a Custom Element | Included (`lithent/element`, 1KB + `adoptedStyleSheets`)      | Separate `preact-custom-element` | Not built in                         |
 
-<sub>Sizes are the minified production builds compressed with Node's default Brotli settings (lithent 1.25.9 UMD, Preact 11.2.0, React 19.3.1), measured on 2026-11-13. Lithent is in the same weight class as Preact; it differs in the component model, not in size.</sub>
+<sub>Sizes are the minified production builds compressed with Node's default Brotli settings (`lithent` UMD, Preact 11.2.0, React 19.3.1; `lithent` core `src/` is unchanged in 2.0.0 at 4,894 B Brotli). Lithent is in the same weight class as Preact; it differs in the component model and built-in agent/styling workflow, not in core size.</sub>
 
 ### Benchmark
 
@@ -56,7 +59,7 @@ In the official [js-framework-benchmark](https://krausest.github.io/js-framework
 | Preact 11.0.0 (classes) |                        1.31 |             53.1 |                            6.2 |
 | React 19.2.0 (hooks)    |                        1.55 |            228.9 |                           51.4 |
 
-<sub>The CPU score is the weighted geometric mean the results page shows: how much slower than the fastest implementation, averaged over the nine CPU benchmarks. Lithent ranks 96th of 214 keyed implementations. First paint and size are medians of the published samples for each benchmark app. The Lithent entry carries note [#1261](https://github.com/krausest/js-framework-benchmark/issues/1261) (manual caching of (v)dom nodes) because its rows use `cacheUpdate`. Checked on 2026-11-23.</sub>
+<sub>The CPU score is the weighted geometric mean the results page shows: how much slower than the fastest implementation, averaged over the nine CPU benchmarks. Lithent ranks 96th of 214 keyed implementations. First paint and size are medians of the published samples for each benchmark app. The Lithent entry carries note [#1261](https://github.com/krausest/js-framework-benchmark/issues/1261) (manual caching of (v)dom nodes) because its rows use `cacheUpdate`. Checked on 2026-11-23. Lithent 2.0.0 makes 0 lines of changes to `src/` and `lithentConcurrent/src/`.</sub>
 
 <br />
 
@@ -68,12 +71,22 @@ In the official [js-framework-benchmark](https://krausest.github.io/js-framework
 npx create-lithent@latest
 ```
 
-Pick a project name and template (SSR / SPA / Widget) and you’re ready to go.
+Pick a project name and template — all templates ship ready for Lithent 2.0:
+
+- **`express`** — Full-stack SSR app (`@lithent/router` + `@lithent/fp` + 3-Layer CSS)
+- **`basic`** — Client-side SPA (`@lithent/fp` + 3-Layer CSS)
+- **`widget`** — Embeddable Shadow DOM Custom Element (`lithent/element` + `adoptedStyleSheets`)
+- **`legacy-bridge`** — Plain non-Lithent host page + `<lithent-element>` sharing one WebMCP bridge and `state-ref` store
+- **`agent-app`** — SSR task app with Dev MCP, route agents, and `axtape` inspection
 
 ### Install via npm
 
 ```bash
+# Core library
 npm install lithent
+
+# Optional 2.0 Pipeline-First authoring
+npm install @lithent/fp fp-pack
 ```
 
 ### Use directly from a CDN
@@ -89,11 +102,56 @@ npm install lithent
 
 <br />
 
-## Two ways to build components
+## Three ways to build components
 
-Lithent offers two complementary styles you can freely mix in the same project.
+Lithent 2.0 lets you freely mix all three styles in the same component tree.
 
-**Manual Mode** — Explicit control with `renew()`
+### 1. Pipeline-First (`@lithent/fp`, Recommended for 2.0)
+
+Linear top-to-bottom pipelines powered by `fp-pack` with zero manual parameter annotations, compile-time duplicate/reserved key checks, and reusable horizontal behaviors (`@lithent/fp/behaviors`):
+
+```tsx
+import { pipe } from 'fp-pack';
+import {
+  component,
+  withState,
+  withDerived,
+  withActions,
+  render,
+} from '@lithent/fp';
+
+export const Counter = component<{ initial?: number }>(init =>
+  pipe(
+    init,
+    withState('count', init.props().initial ?? 0),
+    withDerived('doubled', c => c.count.v * 2),
+    withActions(c => ({
+      inc: () => {
+        c.count.v += 1;
+      },
+    })),
+    render(c => (
+      <button onClick={c.actions.inc}>
+        {c.count.v} (×2 = {c.doubled.v})
+      </button>
+    ))
+  )
+);
+```
+
+### 2. Light API Mode (`lmount`) — Automatic reactivity
+
+```tsx
+import { lmount } from 'lithent';
+import { lstate } from 'lithent/helper';
+
+const Counter = lmount(() => {
+  const count = lstate(0);
+  return () => <button onClick={() => count.value++}>{count.value}</button>;
+});
+```
+
+### 3. Manual Mode (`mount`) — Explicit control with `renew()`
 
 ```tsx
 import { mount } from 'lithent';
@@ -113,116 +171,138 @@ const Counter = mount(renew => {
 });
 ```
 
-**Light API Mode** — Automatic reactivity
-
-```tsx
-import { lmount } from 'lithent';
-import { lstate } from 'lithent/helper';
-
-const Counter = lmount(() => {
-  const count = lstate(0);
-  return () => <button onClick={() => count.value++}>{count.value}</button>;
-});
-```
-
-> **[📚 Explore component patterns in detail](https://superlucky84.github.io/lithent/#/guide/mounter)**
-
-Component updates use `renew()` from `mount`, or `useRenew()` inside `lmount`.
-Upgrading from before 1.25.2? See the [props guide](https://superlucky84.github.io/lithent/#/guide/props).
+> **[🧬 2.0 Pipeline guide](https://superlucky84.github.io/lithent/#/guide/pipeline)** · **[📚 Component patterns (`mount` / `lmount`)](https://superlucky84.github.io/lithent/#/guide/mounter)**
 
 <br />
 
 ## Key features
 
-### Core
+### Zero-Runtime 3-Layer Scoped CSS
 
-- **mount / lmount** — Component initialization
-- **Portal** — Render outside parent DOM
-- **Hooks** — Lifecycle callbacks (`mountCallback`, `updateCallback`, `mountReadyCallback`)
-- **Ref** — Direct DOM access
+Standard CSS with build-time scoping and AI-inspectable design tokens — **0 bytes of style JS runtime** in Light DOM production builds:
 
-### Helpers (optional)
+1. **Layer 1 (`src/tokens.css`)**: Semantic CSS custom properties (`--color-*`, `--space-*`, `--radius-*`) that inherit naturally across Light DOM, Shadow DOM, and `lithent/live`.
+2. **Layer 2 (`src/ui/`)**: Copy-owned typed layout primitives (`<Stack>`, `<Row>`, `<Grid>`) living in your own repository.
+3. **Layer 3 (`*.scoped.css`)**: Side-effect `import './Card.scoped.css'` compiled with Lightning CSS to zero-specificity `:where([data-l-<hash>])`, with `:global(...)` escape hatches, Shadow DOM `adoptedStyleSheets` (`lithent/element/scoped`), Design System Manifest (`lithent-router routes --json` & Dev MCP `lithent_get_design_system`), `ax-dx` static CSS guardrails, and dev-only `layoutAudit` source reverse mapping.
 
-- **state / lstate** — Reactive state management
-- **computed** — Derived values
-- **effect** — Side effects
-- **store / lstore** — Global state
-- **context / lcontext** — Cross-component data sharing
-- **ErrorBoundary** — Render error recovery with automatic `resetKeys`
+```tsx
+import './Card.scoped.css';
+import { Stack } from '../ui/Layout';
 
-### Custom Elements (optional)
+export const Card = ({ title, body }: { title: string; body: string }) => (
+  <article class="card">
+    <Stack gap="sm">
+      <h2 class="title">{title}</h2>
+      <p>{body}</p>
+    </Stack>
+  </article>
+);
+```
 
-- **lithent/element** — Register a component as a standard Custom Element and embed it in any page (plain HTML, server templates, React, Vue) with a script and a tag. Shadow DOM style isolation, attribute/property props, DOM events. Under 1KB on top of the core.
+> **[🎨 3-Layer Scoped CSS guide](https://superlucky84.github.io/lithent/#/guide/scoped-css)**
+
+### Transactional AI Agents, Shared WebMCP Bridge & Generative UI
+
+- **Transactional Agent Drafts (`@lithent/fp`)**: Bind a `state-ref` store with `withStore('cart', watch, { agentDraft: true })` and declare `defineAction({ writes: ['cart.quantity'], run })`. Human UI clicks update live immediately; AI agent calls run inside an isolated `state-ref/draft` transaction with inline diff, conflict detection, automatic rollback on out-of-scope writes or `SideEffect`, and 1-click `Apply` / `Partial Apply` / `Discard` via `{draftReview(c)}`.
+- **Shared Bridge for Legacy Apps & Micro-Widgets (`lithent/agent/shared`, `lithent/element`)**: `getSharedAgentBridge({ document })` and `defineElement('my-widget', Comp, { agent: { webmcp: true } })` unify legacy non-Lithent pages and Shadow DOM widgets under one document-scoped WebMCP bridge.
+- **Sandboxed Generative UI (`lithent/live`)**: Run LLM-generated `{ code, styles }` widgets with no build step in a sandboxed iframe (`lithent/live/runtime` or 2.0 `lithent/live/runtime/fp`), and promote reviewed widgets directly to SSR routes + `*.scoped.css`.
+- **Bundled AI Skills**: Ships `dist/skills/lithent` and [`lithent-agent-addon.md`](./lithent-agent-addon.md) so coding agents follow 2.0 pipelines, 3-Layer CSS, and `ax-dx` guardrails automatically.
+
+```tsx
+import { pipe } from 'fp-pack';
+import { createStore } from 'state-ref';
+import {
+  component,
+  withStore,
+  withActions,
+  defineAction,
+  draftReview,
+  render,
+} from '@lithent/fp';
+
+const watch = createStore({ quantity: 1 });
+
+export const Cart = component(init =>
+  pipe(
+    init,
+    withStore('cart', watch, { agentDraft: true, agent: 'cart' }),
+    withActions(c => ({
+      add: defineAction({
+        description: 'Add items to the cart',
+        params: { amount: { type: Number, required: true } },
+        writes: ['cart.quantity'],
+        run: ({ amount }) => {
+          c.cart.quantity.value += amount;
+        },
+      }),
+    })),
+    render(c => (
+      <div>
+        <button onClick={() => c.actions.add({ amount: 1 })}>
+          Qty: {c.cart.quantity.value}
+        </button>
+        {draftReview(c)}
+      </div>
+    ))
+  )
+);
+```
+
+> **[🤖 Agent-Native guide](https://superlucky84.github.io/lithent/#/guide/agent-native)** · **[✨ Generative UI guide](https://superlucky84.github.io/lithent/#/guide/live)** · **[🧭 AI Agent Guide](https://superlucky84.github.io/lithent/#/guide/agent-guide)**
+
+### Full-Stack Routing & SSR Pipelines
+
+- **`@lithent/router` & `@lithent/router/fp`**: Nested routes, loaders, actions and forms, `useFetcher`, middleware, opt-in `requestPipeline` (`guardRedirect`, `guardStatus`, `parseSearchStep` powered by `fp-pack` `pipeAsyncSideEffect` + `pipeWithDeps`), route typegen (`+types`), per-route `*.scoped.css` chunking, `screenSize()` Brotli build budgets, `lithent-router routes --json` Design System Manifest, SSR, and SSG. Works on both cores.
+
+> **[🧭 Router guide](https://superlucky84.github.io/lithent/#/guide/router)**
+
+### Custom Elements (`lithent/element`)
+
+- Register any Lithent component as a standard Custom Element and embed it in plain HTML, server templates, React, or Vue. Supports Shadow DOM `adoptedStyleSheets` (`lithent/element/scoped`), attribute/property props, DOM events, and optional `agent` WebMCP wiring — **1KB** on top of core.
 
 ```js
-import { defineElement, emit } from 'lithent/element';
+import { defineElement } from 'lithent/element';
 
-defineElement('pay-button', PayButton, { props: { amount: Number } });
+defineElement('pay-button', PayButton, {
+  props: { amount: Number },
+  agent: { webmcp: true },
+});
 // <pay-button amount="1000"></pay-button>
 ```
 
 > **[🧩 Custom Elements guide](https://superlucky84.github.io/lithent/#/guide/element)**
 
-### AI agents and generative UI (optional)
+### Core, Helpers & Template Options
 
-- **lithent/agent** — Declare a component's actions and state once; people use them from the UI and AI agents call the same closures through a bridge with JSON Schema tools (in-app copilots, tests, browser WebMCP). About 2.3KB.
-- **lithent/live** — Run widget code an LLM wrote, with no build step, in a sandboxed iframe, and keep driving it through the same bridge after people use it. `<lithent-live>` puts it on any page.
+- **Core (`lithent`)**: `mount` / `lmount`, `portal`, lifecycle hooks (`mountCallback`, `updateCallback`, `mountReadyCallback`), `ref`, `Fragment`, `nextTick`.
+- **Helpers (`lithent/helper`)**: `state` / `lstate`, `computed`, `effect`, `store` / `lstore`, `context` / `lcontext`, `cacheUpdate`, `ErrorBoundary`.
+- **Templates**: **JSX/TSX** (Vite plugin), **FTags** (`lithent/ftags`, no build step), **HTM** (`lithent/tag`), or custom template strings.
 
-```js
-import { agentAction, agentState } from 'lithent/agent';
-import { mountLive } from 'lithent/live';
-import { sandboxRuntimeCode } from 'lithent/live/runtime';
-
-const widget = await mountLive({
-  code,
-  container,
-  runtimeCode: sandboxRuntimeCode,
-});
-await widget.bridge.callTool('set_filter', { status: 'done' });
-```
-
-> **[🤖 Agent-Native Components guide](https://superlucky84.github.io/lithent/#/guide/agent-native)** · **[✨ Generative UI guide](https://superlucky84.github.io/lithent/#/guide/live)**
-
-### Routing (optional)
-
-- **@lithent/router** — Nested routes, data loaders, actions and forms, `useFetcher`, route middleware, head management (`<Meta />`, `<Links />`), `<Scripts />` with CSP `nonce`, route typegen (`+types`), SSR, and static prerendering (SSG), modeled on React Router 8. Works on both cores.
-
-> **[🧭 Router guide](https://superlucky84.github.io/lithent/#/guide/router)**
-
-### Template options
-
-- **JSX** — Via Vite plugin
-- **FTags** — Function-style tags (no build step)
-- **HTM** — Tagged template literals
-- **Template Strings** — Custom templates
-
-> **[📖 View full API reference](https://superlucky84.github.io/lithent/#/)**
-
-Event props such as `onClick` register native listeners; see the
-[DOM event contract](skills/lithent/reference/events.md) for listener options.
+Event props such as `onClick` register native listeners directly; see the [DOM event contract](skills/lithent/reference/events.md) for listener options.
 
 <br />
 
 ## Ecosystem
 
-| Package                                                                             | Description                                                                                                                                       |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [lithent](https://www.npmjs.com/package/lithent)                                    | Core library (~4.9KB Brotli, minified UMD)                                                                                                        |
-| [lithent/helper](https://www.npmjs.com/package/lithent)                             | Reactive state helpers and `ErrorBoundary`                                                                                                        |
-| [lithent/ssr](./ssr/README.md)                                                      | Server‑side rendering                                                                                                                             |
-| [lithent/ftags](https://www.npmjs.com/package/lithent)                              | Function‑style tag API                                                                                                                            |
-| [lithent/tag](https://www.npmjs.com/package/lithent)                                | HTM template support                                                                                                                              |
-| [lithent/element](./element/README.md)                                              | Register components as Custom Elements, embeddable in any page ([guide](https://superlucky84.github.io/lithent/#/guide/element))                  |
-| [lithent/test](./test/README.md)                                                    | Render, wait for and clean up components in tests ([guide](https://superlucky84.github.io/lithent/#/guide/testing))                               |
-| [lithent/agent](./agent/README.md)                                                  | People and AI agents share component actions and state ([guide](https://superlucky84.github.io/lithent/#/guide/agent-native))                     |
-| [lithent/live](./live/README.md)                                                    | Run LLM-generated widgets in a sandbox, driven by agents ([guide](https://superlucky84.github.io/lithent/#/guide/live))                           |
-| [lithent-concurrent](./lithentConcurrent/README.md)                                 | Separate core with priority scheduling and interruptible low-priority builds                                                                      |
-| [lithent-concurrent/helper](./lithentConcurrent/README.md#lithent-concurrenthelper) | Deferred state and component-local pending queries                                                                                                |
-| [@lithent/router](./packages/router/README.md)                                      | Nested routes, loaders, actions/forms, fetchers, middleware, `+types`, SSR & SSG ([guide](https://superlucky84.github.io/lithent/#/guide/router)) |
-| [@lithent/lithent-vite](./packages/lithentVite/README.md)                           | Vite plugin with JSX/TSX and MDX component HMR                                                                                                    |
-| [@lithent/lithent-mdx](./packages/lithentMdx/README.md)                             | MDX plugin for Vite                                                                                                                               |
-| [@lithent/lithent-template-vite](./packages/lithentTemplateVite/README.md)          | `.ltsx` template syntax Vite plugin                                                                                                               |
-| [create-lithent](https://www.npmjs.com/package/create-lithent)                      | Project scaffolding tool (SPA, SSR, and Custom Element widget templates)                                                                          |
+| Package                                                                             | Description                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [lithent](https://www.npmjs.com/package/lithent)                                    | Core library (`4,894 B` Brotli, minified UMD, 0B growth in 2.0)                                                                                                                                   |
+| [@lithent/fp](./packages/fp/README.md)                                              | 2.0 Pipeline-first component authoring, `@lithent/fp/behaviors`, and transactional `state-ref/draft` agent guardrails                                                                             |
+| [lithent/helper](https://www.npmjs.com/package/lithent)                             | Reactive state helpers, stores, context, and `ErrorBoundary`                                                                                                                                      |
+| [lithent/ssr](./ssr/README.md)                                                      | Server-side rendering and hydration                                                                                                                                                               |
+| [lithent/ftags](https://www.npmjs.com/package/lithent)                              | Function-style tag API (no build step)                                                                                                                                                            |
+| [lithent/tag](https://www.npmjs.com/package/lithent)                                | HTM tagged template literal support                                                                                                                                                               |
+| [lithent/element](./element/README.md)                                              | Custom Elements with optional `agent` wiring & `lithent/element/scoped` Shadow DOM `adoptedStyleSheets` ([guide](https://superlucky84.github.io/lithent/#/guide/element))                         |
+| [lithent/test](./test/README.md)                                                    | Render, wait for, and clean up components in tests ([guide](https://superlucky84.github.io/lithent/#/guide/testing))                                                                              |
+| [lithent/agent](./agent/README.md)                                                  | Component agent bridge + `lithent/agent/shared` document-scoped WebMCP bridge ([guide](https://superlucky84.github.io/lithent/#/guide/agent-native))                                              |
+| [lithent/live](./live/README.md)                                                    | Sandboxed LLM-generated widgets (`lithent/live/runtime` & `lithent/live/runtime/fp`) ([guide](https://superlucky84.github.io/lithent/#/guide/live))                                               |
+| [lithent-concurrent](./lithentConcurrent/README.md)                                 | Separate core with priority scheduling and interruptible low-priority builds (`6,983 B` Brotli)                                                                                                   |
+| [lithent-concurrent/helper](./lithentConcurrent/README.md#lithent-concurrenthelper) | Deferred state and component-local pending queries                                                                                                                                                |
+| [@lithent/router](./packages/router/README.md)                                      | Nested routes, `@lithent/router/fp` SSR pipelines, Design System Manifest, `screenSize()`, `./axtape` reverse mapping, SSR & SSG ([guide](https://superlucky84.github.io/lithent/#/guide/router)) |
+| [@lithent/lithent-vite](./packages/lithentVite/README.md)                           | Vite plugin with JSX/TSX HMR, `*.scoped.css` compilation, Dev MCP (`lithent_get_design_system`), and `ax-dx` CSS guardrails                                                                       |
+| [@lithent/lithent-mdx](./packages/lithentMdx/README.md)                             | MDX plugin for Vite                                                                                                                                                                               |
+| [@lithent/lithent-template-vite](./packages/lithentTemplateVite/README.md)          | `.ltsx` template syntax Vite plugin                                                                                                                                                               |
+| [create-lithent](https://www.npmjs.com/package/create-lithent)                      | Project scaffolding CLI (`express`, `basic`, `widget`, `legacy-bridge`, `agent-app`)                                                                                                              |
 
 Low-level toolchain parsers published for custom integrations:
 [@lithent/hmr-parser](./packages/hmrParser/README.md) and
