@@ -2,7 +2,7 @@
 // file (docs/ax-dx DC-4, DC-5, #188). `lithent-router routes` and the MCP tool
 // of @lithent/lithent-vite both give what this returns. Runs in Node only.
 
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { searchForWorkspaceRoot } from 'vite';
 import type { ResolvedConfig } from 'vite';
 import { matchRoutes } from './match';
@@ -14,6 +14,8 @@ import type { AstNode } from './split-route';
 import { ROUTES_MODULE } from './source';
 import type { Gate, Link } from './source';
 import { DEFAULT_TYPEGEN_DIR, typesFileOf } from './typegen';
+import { extractDesignSystem } from './design-system';
+import type { DesignSystemManifest } from './design-system';
 
 /** One file of a route. Paths are relative to the project root. */
 export type RouteFileReport = {
@@ -59,6 +61,8 @@ export type RoutesReport = {
   }[];
   /** For a file: the tests that import it. */
   tests?: string[];
+  /** Compact Design System Manifest (`tokens.css` + Layer 2 `ui/` components), when present. */
+  designSystem?: DesignSystemManifest;
   /** What could not be followed, so that a file may be missing above. */
   gaps?: string[];
 };
@@ -333,7 +337,16 @@ export const describeRoutes = async ({
     for (const [i, { source, routes }] of routers.entries()) {
       reports.push({ source, routes: await reportTree(routes, ways[i]) });
     }
-    return finish({ routers: reports });
+    const resolvedAppDir =
+      appDirectory ??
+      (app?.appDir
+        ? relative(root, resolve(root, app.appDir)).replace(/\\/g, '/')
+        : undefined);
+    const designSystem = extractDesignSystem(root, resolvedAppDir);
+    return finish({
+      routers: reports,
+      ...(designSystem ? { designSystem } : {}),
+    });
   }
 
   // --- a file ------------------------------------------------------------------

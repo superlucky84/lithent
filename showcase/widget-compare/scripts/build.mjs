@@ -32,8 +32,11 @@ for (const framework of frameworks) {
     mode: 'production',
     logLevel: 'warn',
     // lithent: the template's plugin, which sets the JSX import source
-    // and, in a build, nothing else.
-    plugins: framework.id === 'lithent' ? [lithentVitePlugin()] : [],
+    // and adopts *.scoped.css into ShadowRoot via adoptedStyleSheets.
+    plugins:
+      framework.id === 'lithent'
+        ? [lithentVitePlugin({ scopedCss: { shadow: 'only' } })]
+        : [],
     ...(framework.jsx && {
       oxc: { jsx: { runtime: 'automatic', importSource: framework.jsx } },
     }),

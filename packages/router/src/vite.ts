@@ -46,9 +46,16 @@ export {
 };
 export { ROUTES_MODULE };
 export { describeRoutes } from './describe-routes';
+export { extractDesignSystem } from './design-system';
 export { screenSize } from './screen-size';
 export type { ScreenSizeOptions } from './screen-size';
 export { runCli } from './cli';
+export type {
+  DesignSystemComponentEntry,
+  DesignSystemManifest,
+  DesignSystemPropSpec,
+  DesignSystemTokensEntry,
+} from './design-system';
 export type {
   DescribeRoutesOptions,
   RouteFileReport,

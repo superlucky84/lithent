@@ -212,15 +212,18 @@ ${color.heading("Creating a new project")}:
 
 Lithent projects are created from templates. A template can be:
 
-- a built-in template: ssr (Express), spa (Vite), widget (Custom Element) or agent-app (SSR + Agent Router)
+- a built-in template: ssr (Express), spa (Vite), widget (Custom Element), legacy-bridge (Shared WebMCP + Widget) or agent-app (SSR + Agent Router)
 - a GitHub repo shorthand, :username/:repo or :username/:repo/:directory
 - the URL of a GitHub repo (or directory within it)
 - the URL of a tarball
 - a file path to a directory of files
 - a file path to a tarball
 ${[
-  "agent-app",
+  "ssr",
+  "spa",
   "widget",
+  "legacy-bridge",
+  "agent-app",
   ":username/:repo",
   ":username/:repo/:directory",
   "https://github.com/:username/:repo",
@@ -335,21 +338,24 @@ function validatePackageManager(pkgManager: string): PackageManager {
     : 'npm';
 }
 
-type TemplateName = 'ssr' | 'spa' | 'widget' | 'agent-app';
+type TemplateName = 'ssr' | 'spa' | 'widget' | 'legacy-bridge' | 'agent-app';
 
 const TEMPLATE_URLS: Record<TemplateName, string> = {
   ssr: 'https://github.com/superlucky84/lithent/tree/main/createLithent/express',
   spa: 'https://github.com/superlucky84/lithent/tree/main/createLithent/basic',
   widget:
     'https://github.com/superlucky84/lithent/tree/main/createLithent/widget',
+  'legacy-bridge':
+    'https://github.com/superlucky84/lithent/tree/main/createLithent/legacy-bridge',
   'agent-app':
     'https://github.com/superlucky84/lithent/tree/main/createLithent/agent-app',
 };
 
 const TEMPLATE_LABELS: Record<TemplateName, string> = {
-  ssr: 'SSR (Express)',
-  spa: 'SPA (Vite)',
-  widget: 'Widget (Custom Element)',
+  ssr: 'SSR (Express + 2.0 Pipeline + 3-Layer CSS)',
+  spa: 'SPA (Vite + 2.0 Pipeline + 3-Layer CSS)',
+  widget: 'Widget (Custom Element + Shadow Scoped CSS)',
+  'legacy-bridge': 'Legacy Bridge (Shared WebMCP + Drop-in Widget)',
   'agent-app': 'Agent App (SSR + Router + WebMCP + Copilot)',
 };
 

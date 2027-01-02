@@ -136,6 +136,10 @@ import { RenewerKo } from '@/pages/Renewer_ko';
 import { RenderKo } from '@/pages/Render_ko';
 import { PortalKo } from '@/pages/Portal_ko';
 import { InnerHTMLKo } from '@/pages/InnerHTML_ko';
+import { Pipeline } from '@/pages/Pipeline';
+import { PipelineKo } from '@/pages/Pipeline_ko';
+import { ScopedCss } from '@/pages/ScopedCss';
+import { ScopedCssKo } from '@/pages/ScopedCss_ko';
 
 type PageComponent =
   | ((...args: any[]) => ReturnType<typeof Introduction>)
@@ -156,6 +160,10 @@ const routes: Record<string, PageComponent> = {
   '/ko/guide/quick-start': QuickStartKo,
   '/guide/agent-guide': AgentGuide,
   '/ko/guide/agent-guide': AgentGuideKo,
+  '/guide/pipeline': Pipeline,
+  '/ko/guide/pipeline': PipelineKo,
+  '/guide/scoped-css': ScopedCss,
+  '/ko/guide/scoped-css': ScopedCssKo,
   '/guide/mounter': Mounter,
   '/ko/guide/mounter': MounterKo,
   '/guide/updater': Updater,

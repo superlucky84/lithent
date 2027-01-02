@@ -41,6 +41,7 @@ const directories = [
   'createLithent/basic/dist',
   'createLithent/express/dist',
   'createLithent/widget/dist',
+  'createLithent/legacy-bridge/dist',
   'createLithent/agent-app/dist',
   'showcase/widget-compare/dist',
   'showcase/ax-demo/dist',

@@ -73,6 +73,10 @@ export default defineConfig({
       template: {
         extensions: ['.ltsx'],
       },
+
+      // Auto-scoped *.scoped.css (default: true, Light DOM 0B runtime)
+      // Use { shadow: true | 'only' } for Shadow DOM (lithent/element/scoped)
+      scopedCss: true,
     }),
   ],
 });

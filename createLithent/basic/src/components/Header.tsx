@@ -1,25 +1,29 @@
-import { mount } from 'lithent';
+import { pipe } from 'fp-pack';
+import { component, render, withStore } from '@lithent/fp';
 import { Link } from '@lithent/router';
 import { favoriteStore } from '@/favorites';
+import { Row } from '@/ui';
+import './Header.scoped.css';
 
-export const Header = mount(renew => {
-  // Same store as the favorite button on the recipe page.
-  const favorites = favoriteStore(renew);
-
-  return () => (
-    <header class="border-b border-stone-200 bg-white">
-      <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-        <Link to="/" class="text-lg font-bold">
-          🍳 Lithent Recipes
-        </Link>
-        <span
-          class="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900"
-          title="Favorites are saved in this browser"
-        >
-          ★ {favorites.ids.length}{' '}
-          {favorites.ids.length === 1 ? 'favorite' : 'favorites'}
-        </span>
-      </div>
-    </header>
-  );
-});
+export const Header = component(init =>
+  pipe(
+    init,
+    // Same store as the favorite button on the recipe page.
+    withStore('favorites', favoriteStore),
+    render(c => (
+      <header class="header">
+        <div class="inner">
+          <Row justify="between" align="center">
+            <span class="brand">
+              <Link to="/">🍳 Lithent Recipes</Link>
+            </span>
+            <span class="badge" title="Favorites are saved in this browser">
+              ★ {c.favorites.ids.length}{' '}
+              {c.favorites.ids.length === 1 ? 'favorite' : 'favorites'}
+            </span>
+          </Row>
+        </div>
+      </header>
+    ))
+  )
+);

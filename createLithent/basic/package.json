@@ -1,7 +1,7 @@
 {
   "name": "boilerplate-spa-lithent",
   "private": true,
-  "sideEffects": false,
+  "sideEffects": ["*.css"],
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,15 +16,15 @@
   "license": "MIT",
   "devDependencies": {
     "@eslint/js": "^9.16.0",
+    "@lithent/fp": "^0.1.0",
     "@lithent/lithent-vite": "^0.7.0",
     "@lithent/router": "^0.11.0",
-    "@tailwindcss/vite": "4.3.4",
     "@types/node": "^22.12.0",
     "eslint": "^9.16.0",
     "eslint-config-prettier": "^9.1.0",
+    "fp-pack": "^0.25.0",
     "lithent": "^1.30.0",
     "prettier": "^3.4.2",
-    "tailwindcss": "4.3.4",
     "typescript": "^5.6.3",
     "typescript-eslint": "^8.17.0",
     "vite": "^8.3.6",

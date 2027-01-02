@@ -363,15 +363,15 @@ importers:
       '@eslint/js':
         specifier: ^9.16.0
         version: 9.16.0
+      '@lithent/fp':
+        specifier: ^0.1.0
+        version: link:../../packages/fp
       '@lithent/lithent-vite':
         specifier: ^0.7.0
         version: link:../../packages/lithentVite
       '@lithent/router':
         specifier: ^0.11.0
         version: link:../../packages/router
-      '@tailwindcss/vite':
-        specifier: 4.3.4
-        version: 4.3.4(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
       '@types/node':
         specifier: ^22.12.0
         version: 22.20.5
@@ -381,15 +381,15 @@ importers:
       eslint-config-prettier:
         specifier: ^9.1.0
         version: 9.1.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))
+      fp-pack:
+        specifier: ^0.25.0
+        version: 0.25.0
       lithent:
         specifier: ^1.30.0
         version: link:../..
       prettier:
         specifier: ^3.4.2
         version: 3.4.2
-      tailwindcss:
-        specifier: 4.3.4
-        version: 4.3.4
       typescript:
         specifier: ^5.6.3
         version: 5.7.2
@@ -405,6 +405,9 @@ importers:
 
   createLithent/express:
     dependencies:
+      '@lithent/fp':
+        specifier: ^0.1.0
+        version: link:../../packages/fp
       '@lithent/router':
         specifier: ^0.11.0
         version: link:../../packages/router
@@ -414,6 +417,9 @@ importers:
       express:
         specifier: ^4.21.1
         version: 4.21.1(supports-color@8.1.1)
+      fp-pack:
+        specifier: ^0.25.0
+        version: 0.25.0
       lithent:
         specifier: ^1.30.0
         version: link:../..
@@ -424,9 +430,6 @@ importers:
       '@lithent/lithent-vite':
         specifier: ^0.7.0
         version: link:../../packages/lithentVite
-      '@tailwindcss/vite':
-        specifier: 4.3.4
-        version: 4.3.4(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
       '@typescript-eslint/eslint-plugin':
         specifier: ^8.17.0
         version: 8.17.0(@typescript-eslint/parser@8.17.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.6.3))(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.6.3)
@@ -442,9 +445,6 @@ importers:
       prettier:
         specifier: ^3.4.2
         version: 3.4.2
-      tailwindcss:
-        specifier: 4.3.4
-        version: 4.3.4
       typescript:
         specifier: ^5.6.3
         version: 5.6.3
@@ -455,7 +455,20 @@ importers:
         specifier: ^0.8.0
         version: 0.8.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))(optionator@0.9.4)(typescript@5.6.3)(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
 
-  createLithent/widget:
+  createLithent/legacy-bridge:
+    dependencies:
+      '@lithent/fp':
+        specifier: ^0.1.0
+        version: link:../../packages/fp
+      fp-pack:
+        specifier: ^0.25.0
+        version: 0.25.0
+      lithent:
+        specifier: ^1.30.0
+        version: link:../..
+      state-ref:
+        specifier: ^3.6.0
+        version: 3.6.0
     devDependencies:
       '@eslint/js':
         specifier: ^9.16.0
@@ -472,8 +485,47 @@ importers:
       eslint-config-prettier:
         specifier: ^9.1.0
         version: 9.1.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))
+      prettier:
+        specifier: ^3.4.2
+        version: 3.4.2
+      typescript:
+        specifier: ^5.6.3
+        version: 5.7.2
+      typescript-eslint:
+        specifier: ^8.17.0
+        version: 8.48.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.7.2)
+      vite:
+        specifier: ^8.3.6
+        version: 8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
+      vite-plugin-checker:
+        specifier: ^0.8.0
+        version: 0.8.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))(optionator@0.9.4)(typescript@5.7.2)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))
+
+  createLithent/widget:
+    devDependencies:
+      '@eslint/js':
+        specifier: ^9.16.0
+        version: 9.16.0
+      '@lithent/fp':
+        specifier: ^0.1.0
+        version: link:../../packages/fp
+      '@lithent/lithent-vite':
+        specifier: ^0.7.0
+        version: link:../../packages/lithentVite
+      '@types/node':
+        specifier: ^22.12.0
+        version: 22.20.5
+      eslint:
+        specifier: ^9.16.0
+        version: 9.16.0(jiti@2.7.0)(supports-color@8.1.1)
+      eslint-config-prettier:
+        specifier: ^9.1.0
+        version: 9.1.0(eslint@9.16.0(jiti@2.7.0)(supports-color@8.1.1))
+      fp-pack:
+        specifier: ^0.25.0
+        version: 0.25.0
       lithent:
-        specifier: ^1.25.12
+        specifier: ^1.30.0
         version: link:../..
       prettier:
         specifier: ^3.4.2
@@ -703,12 +755,21 @@ importers:
 
   packages/lithentVite:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.26.2
+        version: 7.29.21
       '@lithent/hmr-parser':
         specifier: workspace:*
         version: link:../hmrParser
       '@lithent/lithent-template-vite':
         specifier: workspace:*
         version: link:../lithentTemplateVite
+      lightningcss:
+        specifier: ^1.33.0
+        version: 1.33.0
+      magic-string:
+        specifier: ^0.30.11
+        version: 0.30.21
     devDependencies:
       lithent:
         specifier: workspace:*
@@ -725,6 +786,9 @@ importers:
       '@lithent/fp':
         specifier: workspace:*
         version: link:../fp
+      '@lithent/lithent-vite':
+        specifier: workspace:*
+        version: link:../lithentVite
       fp-pack:
         specifier: ^0.25.0
         version: 0.25.0
@@ -933,11 +997,6 @@ packages:
 
   '@babel/parser@7.26.8':
     resolution: {integrity: sha512-TZIQ25pkSoaKEYYaHbbxkfL36GNsQ6iFiBbeuzAkLnXayKR1yP1zFe+NxuZWWsUyvt8icPU9CCq0sgWGXR1GEw==}
-    engines: {node: '>=6.0.0'}
-    hasBin: true
-
-  '@babel/parser@7.28.5':
-    resolution: {integrity: sha512-KKBU1VGYR7ORr3At5HAtUQ+TV3SzRCXmA/8OdDZiLDBIZxVyzXuztPjfLd3BV1PRAQGCMWWSHYhL0F8d5uHBDQ==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -4931,10 +4990,6 @@ snapshots:
     dependencies:
       '@babel/types': 7.28.5
 
-  '@babel/parser@7.28.5':
-    dependencies:
-      '@babel/types': 7.28.5
-
   '@babel/parser@7.29.21':
     dependencies:
       '@babel/types': 7.29.20
@@ -5548,13 +5603,6 @@ snapshots:
       '@tailwindcss/oxide-win32-arm64-msvc': 4.3.4
       '@tailwindcss/oxide-win32-x64-msvc': 4.3.4
 
-  '@tailwindcss/vite@4.3.4(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
-    dependencies:
-      '@tailwindcss/node': 4.3.4
-      '@tailwindcss/oxide': 4.3.4
-      tailwindcss: 4.3.4
-      vite: 8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
-
   '@tailwindcss/vite@4.3.4(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2))':
     dependencies:
       '@tailwindcss/node': 4.3.4
@@ -5928,7 +5976,7 @@ snapshots:
 
   '@vue/compiler-core@3.5.13':
     dependencies:
-      '@babel/parser': 7.28.5
+      '@babel/parser': 7.29.21
       '@vue/shared': 3.5.13
       entities: 4.5.0
       estree-walker: 2.0.2
@@ -8923,7 +8971,7 @@ snapshots:
       debug: 4.4.0(supports-color@8.1.1)
       kolorist: 1.8.0
       local-pkg: 1.2.1
-      magic-string: 0.30.19
+      magic-string: 0.30.21
       typescript: 5.6.3
     optionalDependencies:
       vite: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)
@@ -8942,7 +8990,7 @@ snapshots:
       debug: 4.4.0(supports-color@8.1.1)
       kolorist: 1.8.0
       local-pkg: 1.2.1
-      magic-string: 0.30.19
+      magic-string: 0.30.21
       typescript: 5.7.2
     optionalDependencies:
       vite: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.18.1)(yaml@2.4.2)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h, render as mountDom } from 'lithent';
 import { lstore, store } from 'lithent/helper';
 import type { Computed, LatestTask, OwnerScope, State } from 'lithent/helper';
+import { createStore } from 'state-ref';
 import { pipe, pipeSideEffect, runPipeResult } from 'fp-pack';
 import {
   component,
@@ -304,6 +305,47 @@ describe('@lithent/fp TypeScript inference & compile-time safety', () => {
       );
       // @ts-expect-error count must be number, not string
       h(TypedComp, { count: 'bad' });
+
+      // 11. DC-15: general withStore(..., { agent }) & { agentDraft: false } type safety
+      component(init =>
+        pipe(
+          init,
+          withStore('prefs', appStore, { agent: 'prefs', agentDraft: false }),
+          withStore('sess', sessionStore, { agent: 'sess' }),
+          render(c => {
+            type _CheckPrefs = Expect<
+              Equal<typeof c.prefs.theme, 'light' | 'dark'>
+            >;
+            type _CheckSess = Expect<Equal<typeof c.sess.userId, string>>;
+            const _ok: [_CheckPrefs, _CheckSess] = [true, true];
+            void _ok;
+            return (
+              <div>
+                {c.prefs.theme}:{c.sess.userId}
+              </div>
+            );
+          })
+        )
+      );
+
+      const draftWatch = createStore({ qty: 1 });
+      component(init =>
+        pipe(
+          init,
+          // @ts-expect-error 2-arg watch form requires { agentDraft: true }
+          withStore(draftWatch, { agentDraft: false }),
+          render(() => <div />)
+        )
+      );
+
+      component(init =>
+        pipe(
+          init,
+          // @ts-expect-error normal store cannot enable agentDraft: true
+          withStore('badDraft', appStore, { agentDraft: true }),
+          render(() => <div />)
+        )
+      );
     };
 
     expect(typeof _compileTimeChecks).toBe('function');

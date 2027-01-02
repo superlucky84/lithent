@@ -8,4 +8,7 @@ export type {
   FeedbackRateDetail,
   FeedbackSubmitDetail,
 } from '../../../../createLithent/widget/src/feedbackProps';
-export { default as styles } from '../../../../createLithent/widget/src/feedback-widget.css?inline';
+import tokensCss from '../../../../createLithent/widget/src/tokens.css?inline';
+import widgetCss from '../../../../createLithent/widget/src/FeedbackWidget.scoped.css?inline';
+
+export const styles = `${tokensCss}\n${widgetCss}`;

@@ -27,6 +27,19 @@ const menuData: MenuSection[] = [
     ],
   },
   {
+    text: { en: 'Lithent 2.0', ko: 'Lithent 2.0' },
+    items: [
+      {
+        text: { en: 'Pipeline (@lithent/fp)', ko: '파이프라인 (@lithent/fp)' },
+        link: '/guide/pipeline',
+      },
+      {
+        text: { en: '3-Layer Scoped CSS', ko: '3-Layer 스코프 CSS' },
+        link: '/guide/scoped-css',
+      },
+    ],
+  },
+  {
     text: { en: 'Essential Features', ko: '기본 기능' },
     items: [
       { text: { en: 'mount', ko: 'mount' }, link: '/guide/mounter' },

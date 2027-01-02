@@ -1,7 +1,8 @@
 import { render } from 'lithent';
 import { RouterProvider } from '@lithent/router';
 import { router } from '@/router';
-import '@/input.css';
+import '@/tokens.css';
+import '@/reset.css';
 
 // Draw once the first page's module has loaded.
 router.ready().then(() => {

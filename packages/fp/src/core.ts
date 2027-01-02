@@ -165,20 +165,33 @@ export function withStore<K extends string, T, C extends PipelineContextBase>(
   const options =
     typeof keyOrWatch === 'string' ? config : (input as DraftOptions);
   return (ctx: C) => {
-    metadata(ctx).stores.push(key);
-    if (options && 'agentDraft' in options) {
+    if (options && 'agentDraft' in options && options.agentDraft === true) {
+      metadata(ctx).stores.push(key);
       const watch = (
         typeof keyOrWatch === 'string' ? input : keyOrWatch
       ) as Watch<T>;
       return assignContext(ctx, { [key]: bindDraft(ctx, key, watch, options) });
     }
+    if (typeof keyOrWatch !== 'string') {
+      throw new TypeError(
+        'withStore(watch, options) requires { agentDraft: true } or a string key'
+      );
+    }
+    metadata(ctx).stores.push(key);
     const source = input as StoreSource<T>;
+    const storeOptions = options as WithStoreOptions<T> | undefined;
     const storeOption =
-      options?.cache !== undefined ? { cache: options.cache } : undefined;
+      storeOptions?.cache !== undefined
+        ? { cache: storeOptions.cache }
+        : undefined;
     const storeValue =
       typeof source === 'function'
-        ? source(ctx.renew, options?.observe ?? null, storeOption)
-        : source.watch(ctx.renew, options?.observe ?? null, storeOption);
+        ? source(ctx.renew, storeOptions?.observe ?? null, storeOption)
+        : source.watch(ctx.renew, storeOptions?.observe ?? null, storeOption);
+
+    if (storeOptions?.agent) {
+      agentState(storeOptions.agent, () => storeValue);
+    }
 
     return assignContext(ctx, {
       [key]: storeValue,

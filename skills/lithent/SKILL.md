@@ -17,12 +17,94 @@ This file provides AI agent skills for working with the Lithent library.
 
 ## Overview
 
-Lithent is a lightweight (~4.9KB Brotli, minified UMD) JSX-based virtual DOM library with closure-based state management. It offers two component modes:
+Lithent is a lightweight (~4.9KB Brotli, minified UMD) JSX-based virtual DOM library with closure-based state management.
 
-- **Manual Mode** (`mount`): Explicit control with `renew()` function
-- **Light API Mode** (`lmount`): Auto-reactive with `lstate`/`lstore`
+- **Lithent 2.0 Pipeline Golden Path (`@lithent/fp` + `fp-pack`)**: Linear vertical setup pipelines (*State → Behaviors → Derived → Effects → Actions → Guards → Render*) with zero manual parameter annotations, transactional AI drafts (`agentDraft` / `draftReview`), and 3-Layer AI-First CSS (`tokens.css` → `ui/` → `*.scoped.css`).
+- **1.x Core Modes (fully interoperable)**: **Manual Mode** (`mount` + `renew()`) and **Light API Mode** (`lmount` + `lstate`/`lstore`).
 
-## Component Creation
+## Lithent 2.0 Pipeline (Core-6 Golden Path)
+
+90% of components need only six primitives from `@lithent/fp`: `component`, `withState`, `withDerived`, `withActions`, `withEffect`, `render`.
+
+```tsx
+import { pipe } from 'fp-pack';
+import {
+  component,
+  withState,
+  withDerived,
+  withActions,
+  withEffect,
+  withGuard,
+  render,
+} from '@lithent/fp';
+import { withPagination, withDebounce } from '@lithent/fp/behaviors';
+
+const Catalog = component<{ items: string[] }>(init =>
+  pipe(
+    init,
+    withState('query', ''),
+    withDebounce('debouncedQuery', c => c.query.v, 150),
+    withDerived('filtered', c =>
+      c.props().items.filter(item =>
+        item.toLowerCase().includes(c.debouncedQuery.v.toLowerCase())
+      )
+    ),
+    withPagination({ items: c => c.filtered.v, pageSize: 10 }),
+    withActions(c => ({
+      setQuery: (next: string) => {
+        c.query.v = next;
+      },
+    })),
+    withEffect(
+      c => {
+        document.title = `Results (${c.filtered.v.length})`;
+      },
+      c => [c.filtered.v.length]
+    ),
+    withGuard(
+      c => c.filtered.v.length === 0,
+      () => <p>No matches.</p>
+    ),
+    render(c => (
+      <section>
+        <input
+          value={c.query.v}
+          onInput={(e: Event) =>
+            c.actions.setQuery((e.target as HTMLInputElement).value)
+          }
+        />
+        <ul>
+          {c.pagination.pageItems.v.map(item => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </section>
+    ))
+  )
+);
+```
+
+- Inside setup steps, read live props via `c.props()`; pass direct initial values to `withState('key', init.props().initial)`.
+- **Async boundary (`DC-7`)**: UI components use `withLatestTask('task')` + `c.task.run(signal => ..., { pending, success, error })` (no FIFO `queue` scheduler); server loaders/actions use `pipeAsyncSideEffect` + `pipeWithDeps` + `@lithent/router/fp` (`guardRedirect`, `guardStatus`, `parseSearchStep`, `requestPipeline`).
+- **Transactional AI Drafts & Agent State (Pillar A, `DC-15`)**: `withState('key', init, { agent })` / `withStore('key', store, { agent })` for read-only exposure; `withStore(store, { agentDraft: true })` + `defineAction({ writes, params, run })` + `draftReview(c)` + `withInspection('name')` for transactional drafts.
+- **Legacy Bridge (Pillar C)**: `getSharedAgentBridge({ document })` from `lithent/agent/shared` + `defineElement('my-el', Comp, { agent: { webmcp: true, exposeBridge: true, scopeId } })`.
+
+See `reference/fp.md` for full `@lithent/fp`, behaviors, server pipelines, and transactional draft patterns.
+
+## 3-Layer AI-First Styling (`*.scoped.css`)
+
+1. **Layer 1 (`src/tokens.css`, `src/reset.css`)**: `@layer tokens { :root, :host { --color-*, --space-*, --radius-*, ... } }`.
+2. **Layer 2 (`src/ui/`)**: Copy-owned typed layout primitives (`<Stack>`, `<Row>`, `<Grid>` + `Layout.scoped.css`).
+3. **Layer 3 (`*.scoped.css`)**: Component-local CSS compiled by `@lithent/lithent-vite` + Lightning CSS to `:where([data-l-<hash>])` with 0B JS style runtime in Light DOM production builds.
+
+- Attach scoped classes to intrinsic HTML elements in the importing file (not custom components like `<Stack>` or `<Link>`).
+- Anchor `:global(...)` inside a scoped selector (`.prose :global(h2)`) for `innerHTML` or external widgets; avoid bare `:global(...)`.
+- For Shadow DOM Custom Elements, set `lithentVitePlugin({ scopedCss: { shadow: 'only' | true } })` (`lithent/element/scoped`, strict CSP safe).
+- Inspect the Design System Manifest via `npx lithent-router routes --json` or Dev MCP `lithent_get_design_system`. In dev mode, `@lithent/router/axtape` exports `resolveScopedCssSource` / `enrichLayoutAudit`.
+
+See `reference/styling.md` for guardrails (`/* lithent-css-ignore */`), Shadow DOM adoption, and reverse mapping.
+
+## Component Creation (1.x Core Modes)
 
 ### Manual Mode (mount)
 
@@ -519,6 +601,36 @@ waits for.
 ## Import Reference
 
 ```tsx
+// 2.0 Pipeline & Behaviors
+import {
+  component,
+  withState,
+  withStore,
+  withDerived,
+  withActions,
+  withMount,
+  withEffect,
+  withLatestTask,
+  withCache,
+  withGuard,
+  defineAction,
+  withInspection,
+  draftReview,
+  render as renderPipeline,
+} from '@lithent/fp';
+import {
+  withPagination,
+  withDebounce,
+  withKeyboardShortcut,
+} from '@lithent/fp/behaviors';
+import {
+  pipe,
+  pipeAsyncSideEffect,
+  pipeWithDeps,
+  runPipeResult,
+  SideEffect,
+} from 'fp-pack';
+
 // Core
 import {
   mount,
@@ -560,10 +672,10 @@ import {
 // SSR
 import { renderToString, hydration } from 'lithent/ssr';
 
-// Custom Elements
+// Custom Elements & Shadow DOM Scoped CSS
 import { defineElement, emit } from 'lithent/element';
 
-// AI agents & dev-only axtape adapter
+// AI agents, Legacy Shared Bridge & Router FP/Axtape
 import {
   agentAction,
   agentState,
@@ -572,13 +684,26 @@ import {
   useAgentBridge,
   connectWebMCP,
 } from 'lithent/agent';
-import { LithentAxtape, connectLithentAxtape } from '@lithent/router/axtape';
+import { getSharedAgentBridge } from 'lithent/agent/shared';
+import {
+  guardRedirect,
+  guardStatus,
+  parseSearchStep,
+  requestPipeline,
+} from '@lithent/router/fp';
+import {
+  LithentAxtape,
+  connectLithentAxtape,
+  resolveScopedCssSource,
+  enrichLayoutAudit,
+} from '@lithent/router/axtape';
 // Records production bugs for axtape
 import { createLithentRecorder } from '@lithent/router/recorder';
 
 // Generative UI widgets
 import { mountLive, defineLiveElement } from 'lithent/live';
 import { sandboxRuntimeCode } from 'lithent/live/runtime';
+import { sandboxFpRuntimeCode } from 'lithent/live/runtime/fp';
 
 // Tests (with @testing-library/dom for queries and events)
 import { render, act, cleanup } from 'lithent/test';
@@ -593,5 +718,5 @@ import { lTag } from 'lithent/tag';
 ## Additional materials (optional)
 
 - `constraints/` (rules, mistakes, troubleshooting)
-- `reference/` (props types, children types, lstore inference, events, concurrent, element, agent, axtape, live, test, router)
+- `reference/` (fp, styling, props types, children types, lstore inference, events, concurrent, element, agent, axtape, live, test, router)
 - `examples/` (quick examples)

@@ -1,0 +1,32 @@
+.panel {
+  padding: var(--space-8) 0;
+  text-align: center;
+}
+
+.emoji {
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+}
+
+.message {
+  color: var(--color-text-muted);
+}
+
+.action {
+  display: inline-block;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.action:hover {
+  background: var(--color-accent-hover);
+}

@@ -147,6 +147,7 @@
   },
   "devDependencies": {
     "@lithent/fp": "workspace:*",
+    "@lithent/lithent-vite": "workspace:*",
     "fp-pack": "^0.25.0",
     "lithent": "workspace:*",
     "vite": "^8.3.6"

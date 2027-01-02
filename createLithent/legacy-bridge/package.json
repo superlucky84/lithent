@@ -1,0 +1,37 @@
+{
+  "name": "boilerplate-legacy-bridge-lithent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint \"src/**/*.{ts,tsx}\"",
+    "lint:fix": "eslint \"src/**/*.{ts,tsx}\" --fix",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
+    "type-check": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@lithent/fp": "^0.1.0",
+    "fp-pack": "^0.25.0",
+    "lithent": "^1.30.0",
+    "state-ref": "^3.6.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.16.0",
+    "@lithent/lithent-vite": "^0.7.0",
+    "@types/node": "^22.12.0",
+    "eslint": "^9.16.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.17.0",
+    "vite": "^8.3.6",
+    "vite-plugin-checker": "^0.8.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

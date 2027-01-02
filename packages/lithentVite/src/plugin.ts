@@ -10,6 +10,10 @@ import {
 } from '@lithent/hmr-parser';
 
 import { lithentAgentMcpPlugin, type LithentAgentMcpOptions } from './agentMcp';
+import {
+  lithentScopedCssPlugin,
+  type LithentScopedCssOptions,
+} from './scopedCss';
 
 export interface LithentVitePluginOptions {
   /**
@@ -25,6 +29,13 @@ export interface LithentVitePluginOptions {
   devtoolsInProd?: boolean;
   jsxImportSource?: string;
   template?: boolean | LithentTemplateViteOptions;
+  /**
+   * Enable automatic `*.scoped.css` scoping (`DC-8`–`DC-11`, `#226`).
+   * Enabled by default in Light DOM mode (0B JS style runtime in production).
+   * Pass `false` to disable, or `{ shadow: true | 'only' }` for Shadow DOM
+   * (`lithent/element/scoped`) lazy `adoptedStyleSheets` adoption.
+   */
+  scopedCss?: boolean | LithentScopedCssOptions;
   /**
    * Enable the dev-only MCP bridge exposing `lithent/agent` (and `#182`
    * `@lithent/router/axtape` causal traces) to local AI coding agents.
@@ -242,6 +253,15 @@ export const lithentVitePlugin = (
     },
   };
 
+  const scopedCssEnabled = options.scopedCss !== false;
+  const scopedCssOptions =
+    options.scopedCss !== null && typeof options.scopedCss === 'object'
+      ? options.scopedCss
+      : undefined;
+  const scopedCssPlugins = scopedCssEnabled
+    ? lithentScopedCssPlugin(scopedCssOptions)
+    : [];
+
   const agentMcpOptions =
     options.agentMcp !== null && typeof options.agentMcp === 'object'
       ? options.agentMcp
@@ -252,7 +272,7 @@ export const lithentVitePlugin = (
     ? lithentAgentMcpPlugin(agentMcpOptions)
     : null;
 
-  if (!templateEnabled && !agentMcpPlugin) {
+  if (!scopedCssEnabled && !templateEnabled && !agentMcpPlugin) {
     return plugin;
   }
 
@@ -264,6 +284,9 @@ export const lithentVitePlugin = (
     } else {
       plugins.push(templatePluginOption);
     }
+  }
+  if (scopedCssPlugins.length > 0) {
+    plugins.push(...scopedCssPlugins);
   }
   plugins.push(plugin);
   if (agentMcpPlugin) {

@@ -2,12 +2,14 @@
  * Demo data. Replace this module with your own data source (an API call,
  * a CMS, a database query on the server, ...).
  */
+export type CategoryTone = 'amber' | 'lime' | 'orange' | 'rose' | 'violet';
+
 export type Category = {
   id: string;
   name: string;
   emoji: string;
-  /** Static Tailwind classes, so Tailwind can find them in the source. */
-  color: string;
+  /** Semantic tone mapped via data-tone in route scoped CSS. */
+  tone: CategoryTone;
   blurb: string;
 };
 
@@ -31,35 +33,35 @@ export const categories: Category[] = [
     id: 'breakfast',
     name: 'Breakfast',
     emoji: '🥞',
-    color: 'bg-amber-100 text-amber-900',
+    tone: 'amber',
     blurb: 'Quick starts for slow mornings.',
   },
   {
     id: 'salads',
     name: 'Salads',
     emoji: '🥗',
-    color: 'bg-lime-100 text-lime-900',
+    tone: 'lime',
     blurb: 'Crunchy, bright and done in minutes.',
   },
   {
     id: 'soups',
     name: 'Soups',
     emoji: '🍲',
-    color: 'bg-orange-100 text-orange-900',
+    tone: 'orange',
     blurb: 'One pot, many bowls.',
   },
   {
     id: 'pasta',
     name: 'Pasta',
     emoji: '🍝',
-    color: 'bg-rose-100 text-rose-900',
+    tone: 'rose',
     blurb: 'Weeknight classics.',
   },
   {
     id: 'desserts',
     name: 'Desserts',
     emoji: '🍰',
-    color: 'bg-violet-100 text-violet-900',
+    tone: 'violet',
     blurb: 'Something sweet to finish.',
   },
 ];

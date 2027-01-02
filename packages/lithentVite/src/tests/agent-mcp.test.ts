@@ -1580,11 +1580,20 @@ describe('@lithent/lithent-vite dev-server MCP bridge (#179)', () => {
       expect(isAllowedOriginHeader('')).toBe(false);
       expect(isAllowedHostHeader('')).toBe(false);
 
-      // W-6: agentMcp: null does not crash in JS configs
+      // W-6: agentMcp: null does not crash in JS configs and omits MCP plugin
       const nullPlugin = lithentVitePlugin({
         agentMcp: null as unknown as boolean,
       });
-      expect(Array.isArray(nullPlugin)).toBe(false);
+      const nullPlugins = Array.isArray(nullPlugin) ? nullPlugin : [nullPlugin];
+      expect(
+        nullPlugins.some(
+          p =>
+            !!p &&
+            typeof p === 'object' &&
+            'name' in p &&
+            p.name === 'lithent:agent-mcp'
+        )
+      ).toBe(false);
 
       // W-5: mixed-case header & duplicate conflicting Host header array -> 403
       const hub = createAgentMcpHub({ callTimeoutMs: 120 });

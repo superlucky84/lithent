@@ -1,7 +1,6 @@
 import { resolve } from 'path';
 import { defineConfig } from 'vite';
 import checker from 'vite-plugin-checker';
-import tailwindcss from '@tailwindcss/vite';
 import lithentMdx from '@lithent/lithent-mdx';
 import lithentVitePlugin from '@lithent/lithent-vite';
 import lithentRouter from '@lithent/router/vite';
@@ -21,7 +20,6 @@ export default defineConfig({
     lithentRouter(),
     lithentMdx(),
     lithentVitePlugin(),
-    tailwindcss(),
   ],
   resolve: {
     alias: {

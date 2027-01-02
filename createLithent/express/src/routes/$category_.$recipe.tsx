@@ -1,4 +1,12 @@
-import { mount } from 'lithent';
+import { pipe } from 'fp-pack';
+import {
+  component,
+  render,
+  withActions,
+  withDerived,
+  withState,
+  withStore,
+} from '@lithent/fp';
 import { Link, data } from '@lithent/router';
 import type {
   LoaderFunctionArgs,
@@ -8,6 +16,8 @@ import type {
 import { favoriteStore, isFavorite, toggleFavorite } from '@/favorites';
 import { getCategory, getRecipe } from '@/data/recipes';
 import type { Category, Recipe } from '@/data/recipes';
+import { Row, Stack } from '@/ui';
+import './$category_.$recipe.scoped.css';
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   const category = getCategory(params.category!);
@@ -30,90 +40,91 @@ const formatAmount = (value: number) =>
  * Keyed by recipe: the servings start over on each recipe page, while the
  * page instance itself stays (React Router keeps it for new params too).
  */
-const RecipePage = mount<RouteProps<typeof loader>>(() => props => [
-  <RecipeView key={props.loaderData.recipe.id} {...props.loaderData} />,
-]);
+const RecipePage = component<RouteProps<typeof loader>>(init =>
+  pipe(
+    init,
+    render((_c, props) => [
+      <RecipeView key={props.loaderData.recipe.id} {...props.loaderData} />,
+    ])
+  )
+);
 
-const RecipeView = mount<{ category: Category; recipe: Recipe }>(
-  (renew, props) => {
-    const favorites = favoriteStore(renew);
+const RecipeView = component<{ category: Category; recipe: Recipe }>(init =>
+  pipe(
+    init,
+    withStore('favorites', favoriteStore),
+    withState('servings', init.props().recipe.servings),
+    withDerived('scale', c => c.servings.v / c.props().recipe.servings),
+    withDerived('favorite', c =>
+      isFavorite(c.favorites.ids, c.props().recipe.id)
+    ),
+    withActions(c => ({
+      changeServings: (delta: number) => {
+        c.servings.v = Math.min(12, Math.max(1, c.servings.v + delta));
+      },
+      toggleFav: () => {
+        toggleFavorite(c.props().recipe.id);
+      },
+    })),
+    render((c, { category, recipe }) => (
+      <article>
+        <Stack gap="6">
+          <span class="back-link">
+            <Link to={`/${category.id}`}>← {category.name}</Link>
+          </span>
 
-    let servings = props.recipe.servings;
-
-    const changeServings = (delta: number) => {
-      servings = Math.min(12, Math.max(1, servings + delta));
-      renew();
-    };
-
-    return ({ category, recipe }) => {
-      const scale = servings / recipe.servings;
-      const favorite = isFavorite(favorites.ids, recipe.id);
-
-      return (
-        <article>
-          <Link
-            to={`/${category.id}`}
-            class="text-sm text-stone-500 hover:text-stone-900"
-          >
-            ← {category.name}
-          </Link>
-
-          <div class="mt-2 flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 class="text-3xl font-bold">
+          <Row justify="between" align="start" gap="4" wrap>
+            <Stack gap="1">
+              <h1 class="title">
                 {recipe.emoji} {recipe.name}
               </h1>
-              <p class="text-stone-600">{recipe.summary}</p>
-              <p class="mt-1 text-sm text-stone-500">
+              <p class="summary">{recipe.summary}</p>
+              <p class="meta">
                 {recipe.minutes} min · {recipe.difficulty}
               </p>
-            </div>
+            </Stack>
             <button
               type="button"
-              aria-pressed={favorite ? 'true' : 'false'}
-              onClick={() => toggleFavorite(recipe.id)}
-              class={`rounded-lg px-4 py-2 text-sm font-semibold ${
-                favorite
-                  ? 'bg-amber-400 text-amber-950'
-                  : 'border border-stone-300 bg-white'
-              }`}
+              aria-pressed={c.favorite.v ? 'true' : 'false'}
+              onClick={c.actions.toggleFav}
+              class="save-button"
             >
-              {favorite ? '★ Saved' : '☆ Save'}
+              {c.favorite.v ? '★ Saved' : '☆ Save'}
             </button>
-          </div>
+          </Row>
 
-          <div class="mt-8 grid gap-8 md:grid-cols-[2fr_3fr]">
-            <section class="rounded-2xl border border-stone-200 bg-white p-5">
-              <div class="flex items-center justify-between">
-                <h2 class="text-lg font-semibold">Ingredients</h2>
-                <div class="flex items-center gap-2">
+          <div class="detail-grid">
+            <section class="ingredients-card">
+              <Row justify="between" align="center" gap="2">
+                <h2 class="section-heading">Ingredients</h2>
+                <Row align="center" gap="2">
                   <button
                     type="button"
                     aria-label="Fewer servings"
-                    onClick={() => changeServings(-1)}
-                    class="h-8 w-8 rounded-full border border-stone-300"
+                    onClick={() => c.actions.changeServings(-1)}
+                    class="stepper"
                   >
                     −
                   </button>
-                  <span class="w-20 text-center text-sm">
-                    {servings} {servings === 1 ? 'serving' : 'servings'}
+                  <span class="servings-label">
+                    {c.servings.v} {c.servings.v === 1 ? 'serving' : 'servings'}
                   </span>
                   <button
                     type="button"
                     aria-label="More servings"
-                    onClick={() => changeServings(1)}
-                    class="h-8 w-8 rounded-full border border-stone-300"
+                    onClick={() => c.actions.changeServings(1)}
+                    class="stepper"
                   >
                     +
                   </button>
-                </div>
-              </div>
-              <ul class="mt-4 space-y-2">
+                </Row>
+              </Row>
+              <ul class="ingredient-list">
                 {recipe.ingredients.map(item => (
-                  <li class="flex justify-between gap-4 text-sm">
+                  <li key={item.name} class="ingredient-row">
                     <span>{item.name}</span>
-                    <span class="text-stone-600">
-                      {formatAmount(item.amount * scale)} {item.unit}
+                    <span class="ingredient-amount">
+                      {formatAmount(item.amount * c.scale.v)} {item.unit}
                     </span>
                   </li>
                 ))}
@@ -121,18 +132,18 @@ const RecipeView = mount<{ category: Category; recipe: Recipe }>(
             </section>
 
             <section>
-              <h2 class="text-lg font-semibold">Steps</h2>
-              <ol class="mt-4 list-decimal space-y-3 pl-5">
+              <h2 class="section-heading">Steps</h2>
+              <ol class="steps-list">
                 {recipe.steps.map(step => (
-                  <li>{step}</li>
+                  <li key={step}>{step}</li>
                 ))}
               </ol>
             </section>
           </div>
-        </article>
-      );
-    };
-  }
+        </Stack>
+      </article>
+    ))
+  )
 );
 
 export default RecipePage;

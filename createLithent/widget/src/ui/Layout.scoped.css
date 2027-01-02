@@ -1,0 +1,125 @@
+/* Layer 2: Scoped layout primitives (DC-12, #226).
+ * Zero global utility classes; auto-scoped in Light DOM & Shadow DOM. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.row[data-wrap='true'] {
+  flex-wrap: wrap;
+}
+
+.grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.grid[data-cols='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.grid[data-cols='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid[data-cols='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.grid[data-cols='4'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.grid[data-cols='auto'][data-min='sm'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.grid[data-cols='auto'][data-min='md'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.grid[data-cols='auto'][data-min='lg'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+[data-gap='0'] {
+  gap: var(--space-0);
+}
+
+[data-gap='1'] {
+  gap: var(--space-1);
+}
+
+[data-gap='2'] {
+  gap: var(--space-2);
+}
+
+[data-gap='3'] {
+  gap: var(--space-3);
+}
+
+[data-gap='4'] {
+  gap: var(--space-4);
+}
+
+[data-gap='5'] {
+  gap: var(--space-5);
+}
+
+[data-gap='6'] {
+  gap: var(--space-6);
+}
+
+[data-gap='8'] {
+  gap: var(--space-8);
+}
+
+[data-align='start'] {
+  align-items: flex-start;
+}
+
+[data-align='center'] {
+  align-items: center;
+}
+
+[data-align='end'] {
+  align-items: flex-end;
+}
+
+[data-align='stretch'] {
+  align-items: stretch;
+}
+
+[data-align='baseline'] {
+  align-items: baseline;
+}
+
+[data-justify='start'] {
+  justify-content: flex-start;
+}
+
+[data-justify='center'] {
+  justify-content: center;
+}
+
+[data-justify='end'] {
+  justify-content: flex-end;
+}
+
+[data-justify='between'] {
+  justify-content: space-between;
+}
+
+[data-justify='around'] {
+  justify-content: space-around;
+}
