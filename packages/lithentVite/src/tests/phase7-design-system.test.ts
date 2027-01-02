@@ -796,12 +796,14 @@ describe('Phase 7 — Layer 2 primitives, Design System Manifest, ax-dx CSS guar
       'output' in r ? r.output : []
     );
     const jsBundle = outputs
-      .filter(o => o.type === 'chunk')
-      .map(o => o.code)
+      .flatMap(o => (o.type === 'chunk' ? [o.code] : []))
       .join('\n');
     const cssBundle = outputs
-      .filter(o => o.type === 'asset' && o.fileName.endsWith('.css'))
-      .map(o => String(o.source))
+      .flatMap(o =>
+        o.type === 'asset' && o.fileName.endsWith('.css')
+          ? [String(o.source)]
+          : []
+      )
       .join('\n');
 
     expect(cssBundle).toContain(':where([data-l-');
