@@ -1,5 +1,32 @@
 # 릴리스 절차
 
+## Lithent 2.0.0 공동 릴리스 (`lithent` 2.0.0 / `@lithent/router` 0.12.0 / `@lithent/lithent-vite` 0.8.0 / `create-lithent` 0.7.0 / `lithent-concurrent` 0.3.4 / `@lithent/lithent-mdx` 0.3.1 + `@lithent/fp` 0.1.0 등록)
+
+Lithent 2.0 로드맵([#216](https://github.com/superlucky84/lithent/issues/216), [#226](https://github.com/superlucky84/lithent/issues/226), [docs/v2](./docs/v2/REQUIREMENTS.md))의 Pillar A–D 전체 구현(PR `#221`·`#228`·`#229`·`#230`·`#231`)을 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2027-01-02)에 있다.
+
+| 패키지 | 이전 → 배포 버전 | 비고 |
+| --- | --- | --- |
+| `lithent` | 1.31.2 → **2.0.0** | `lithent/agent/shared`, `lithent/element/scoped`, `lithent/live/runtime/fp`, `defineElement` `agent` 옵션, 2.0 통합 스킬·애드온 (코어 `src/` 0B 무변경, 4,894 / 4,900B) |
+| `@lithent/router` | 0.11.0 → **0.12.0** | `./fp`, `requestPipeline`, Design System Manifest·Layer 2 역조회, `./axtape` `layoutAudit` 역매핑, `*.scoped.css` 분할, `peerDependencies.lithent: "^1.30.0 \|\| ^2.0.0"` |
+| `@lithent/lithent-vite` | 0.7.0 → **0.8.0** | `*.scoped.css` 자동 스코핑(Light DOM 0B / Shadow DOM `adoptedStyleSheets`), Design System Manifest·`lithent_get_design_system`, `ax-dx` CSS 가드레일, 개발 전용 역매핑, `SERVER_VERSION = 0.8.0`, `peerDependencies.lithent: "^1.25.0 \|\| ^2.0.0"` |
+| `create-lithent` | 0.6.0 → **0.7.0** | `--template legacy-bridge` 추가 및 2.0 Pipeline + 3-Layer CSS 템플릿 갱신 |
+| `lithent-concurrent` | 0.3.3 → **0.3.4** | `peerDependencies.lithent: "^1.25.0 \|\| ^2.0.0"` 호환 패치 (코어 0B 무변경) |
+| `@lithent/lithent-mdx` | 0.3.0 → **0.3.1** | `peerDependencies.lithent: "^1.21.3 \|\| ^2.0.0"` 호환 패치 (런타임 0B 무변경) |
+| `@lithent/fp` | 신규 (`0.1.0`, `bootstrap-baseline`) | `.github/release-policy.json`에 `baseline: "0.1.0"` 등록 및 `verify-release.mjs` 10개 패키지 검증 포함 (`peerDependencies.lithent: "^1.30.0 \|\| ^2.0.0"`). 아래 **새 패키지 첫 발행** 절차로 0.1.0 발행 |
+
+- **순서**: `lithent@2.0.0`이 먼저 발행되고, 이를 peer로 갖는 나머지 후보들이 의존 순서대로 자동 발행된다(`scripts/release-plan.mjs`).
+- **`@lithent/fp` 첫 발행 절차 (아래 "새 패키지의 첫 발행" 준수)**:
+  1. 이 PR 병합 후 관리자가 npm에 자리 표시 `0.0.0`을 한 번 수동 발행한다:
+     ```sh
+     node scripts/npm-placeholder.mjs @lithent/fp /tmp/fp-placeholder
+     cd /tmp/fp-placeholder
+     npm publish --access public
+     npm deprecate @lithent/fp@0.0.0 "Placeholder. Install 0.1.0 or later."
+     ```
+  2. npmjs.com의 `@lithent/fp` Settings → Trusted publishing에 `superlucky84` / `lithent` / `ci.yml` / environment `npm` (직접 publish 허용)을 설정한다.
+  3. 후속 PR에서 `.github/release-policy.json`의 `@lithent/fp` `baseline`을 `"0.1.0"` → `"0.0.0"`으로 내린 뒤 `main`에서 `Validate`를 수동 실행해 `@lithent/fp@0.1.0`을 발행한다(6개 기존 패키지 발행과 함께 진행해도 된다).
+- **템플릿 상향 (`DC-17`)**: `lithent@2.0.0`, `@lithent/fp@0.1.0`, `@lithent/router@0.12.0`, `@lithent/lithent-vite@0.8.0`, `@lithent/lithent-mdx@0.3.1` 발행을 확인한 뒤 후속 PR에서 `createLithent/*/package.json`의 의존성 범위를 상향하고 `scripts/check-templates-fresh.mjs`로 새 설치 빌드를 검증한다([MANUAL_TEST_CHECKLIST.md](./docs/v2/MANUAL_TEST_CHECKLIST.md) `M-7`).
+
 ## @lithent/router 0.11.0 / lithent 1.31.2 릴리스
 
 화면마다 받는 JS와 CSS의 크기에 한도를 두는 `screenSize()`(#188)를 배포한다. 변경 내용은 [CHANGELOG](./CHANGELOG.md#2026-12-25), 설계는 [ax-dx](./docs/ax-dx/DESIGN.md)의 DC-6, DC-9, DC-10에 있다.

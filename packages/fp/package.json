@@ -41,7 +41,7 @@
   },
   "peerDependencies": {
     "fp-pack": "^0.25.0",
-    "lithent": "^1.30.0"
+    "lithent": "^1.30.0 || ^2.0.0"
   },
   "devDependencies": {
     "@stateref/connect-react": "19.2.1",

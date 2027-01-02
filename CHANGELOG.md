@@ -1,5 +1,48 @@
 # Release notes
 
+## 2027-01-02
+
+### lithent 2.0.0
+
+- **Lithent 2.0 release (#216, #226)** — core bundles (`src/`, `lithentConcurrent/src/`) remain untouched at 0B growth (`4,894 / 4,900 B` brotli) with full 1.x `mount`/`lmount` interoperability.
+- **Document-scoped shared WebMCP bridge (`lithent/agent/shared`)**: `getSharedAgentBridge({ document })` unifies legacy host actions and `<lithent-element>` micro-widgets per `Document` without SSR singletons (`DC-5`, #230).
+- **Agent-wired Custom Elements (`lithent/element`)**: `defineElement(tag, Comp, { agent: { webmcp, exposeBridge, scopeId } })` manages mount/unmount/document-adoption lifecycle and confirmation overlays automatically (#230).
+- **Strict-CSP Shadow DOM scoped CSS helper (`lithent/element/scoped`)**: lazy `CSSStyleSheet` adoption into `adoptedStyleSheets` (`createScopeRef`, `mergeScopeRef`, `withScopeRef`), tree-shaken to 0B in Light DOM builds while keeping `lithent/element` at `1,000 / 1,000 B` brotli (#226, #231).
+- **Opt-in 2.0 Pipeline sandbox runtime (`lithent/live/runtime/fp`)**: exposes `sandboxFpRuntimeCode` alongside `{ code, styles }` promotion compatibility (#228, #231).
+- **Unified 2.0 skills & addon**: bundled `skills/lithent/` (`SKILL.md`, `reference/fp.md`, `reference/styling.md`) and `lithent-agent-addon.md` updated for the Core-6 Golden Path, `@lithent/fp`, transactional drafts, and 3-Layer CSS (#231).
+
+### @lithent/router 0.12.0
+
+- **New `./fp` entry point (`@lithent/router/fp`)**: `guardRedirect`, `guardStatus`, `parseSearchStep`, and opt-in `requestPipeline` for `createStaticHandler(routes, { pipeline })` using `fp-pack` `pipeAsyncSideEffect` + `pipeWithDeps` (#229).
+- **Design System Manifest & Layer 2 reverse lookup**: `lithent-router routes --json` / `describeRoutes()` expose `tokens.css` variables and `ui/` component prop metadata (`<Stack>`, `<Row>`, `<Grid>`), and map Layer 2 edits back to affected routes (#226, #231).
+- **Dev-only `layoutAudit` reverse mapping (`@lithent/router/axtape`)**: `resolveScopedCssSource` and `enrichLayoutAudit` map `data-l-<hash>` DOM nodes back to `.scoped.css` source files (dead-code-eliminated to 0B in production) (#226, #231).
+- **Per-route `*.scoped.css` chunking** integrated with `screenSize()` and SSR parity (#231).
+- `peerDependencies.lithent` widened to `^1.30.0 || ^2.0.0`.
+
+### @lithent/lithent-vite 0.8.0
+
+- **Auto-scoped `*.scoped.css` (Pillar D, #226)**: side-effect `import './Card.scoped.css'` compiles with Lightning CSS to `:where([data-l-<hash>])`, tags intrinsic HTML JSX/`fTags`/`h` elements, supports `:global(...)` escape hatches, ships 0B JS style runtime in Light DOM production builds, and supports `scopedCss: { shadow: true | 'only' }` for strict-CSP Shadow DOM adoption (#231).
+- **Design System Manifest & Dev MCP**: adds `lithent_get_design_system` (with `scopeAttr` reverse lookup) and dev-only `/@lithent-scoped-css/map` (`apply: 'serve'`, 0B in prod) (#231).
+- **`ax-dx` static CSS guardrails**: detects global CSS leaks, bare `:global(...)`, hardcoded color token bypasses (default `'warn'` when `src/tokens.css` exists, opt-in `'error'` via `guardrails: { tokens: 'error' }`), and static class mismatches with `/* lithent-css-ignore */` escape hatches (#231).
+- `peerDependencies.lithent` widened to `^1.25.0 || ^2.0.0`.
+
+### create-lithent 0.7.0
+
+- **New `legacy-bridge` template (`--template legacy-bridge`)**: plain non-Lithent host page + `<legacy-cart-widget>` Shadow DOM Custom Element sharing one `state-ref` store, `getSharedAgentBridge({ document })`, and `agentDraft`/`draftReview` (#231).
+- **2.0 Pipeline + 3-Layer CSS templates**: `express` (SSR), `basic` (SPA), and `widget` upgraded to `@lithent/fp` + 3-Layer CSS (`tokens.css`, copy-owned `ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`); Tailwind removed (#231).
+
+### lithent-concurrent 0.3.4
+
+- `peerDependencies.lithent` widened to `^1.25.0 || ^2.0.0` (0B runtime change).
+
+### @lithent/lithent-mdx 0.3.1
+
+- `peerDependencies.lithent` widened to `^1.21.3 || ^2.0.0` (0B runtime change).
+
+### @lithent/fp 0.1.0 (bootstrap registration)
+
+- Registered in `.github/release-policy.json` (`baseline: "0.1.0"`) and `scripts/verify-release.mjs` (`@lithent/fp` and `@lithent/fp/behaviors` ESM/CJS/Node16/NodeNext consumer checks) with `peerDependencies.lithent: "^1.30.0 || ^2.0.0"`. First npm publish follows the new-package placeholder + Trusted Publisher steps in [RELEASING.md](./RELEASING.md).
+
 ## 2026-12-25
 
 ### @lithent/router 0.11.0
