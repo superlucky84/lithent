@@ -25,7 +25,7 @@ Lithent 2.0 로드맵([#216](https://github.com/superlucky84/lithent/issues/216)
      ```
   2. npmjs.com의 `@lithent/fp` Settings → Trusted publishing에 `superlucky84` / `lithent` / `ci.yml` / environment `npm` (직접 publish 허용)을 설정한다.
   3. 후속 PR에서 `.github/release-policy.json`의 `@lithent/fp` `baseline`을 `"0.1.0"` → `"0.0.0"`으로 내린 뒤 `main`에서 `Validate`를 수동 실행해 `@lithent/fp@0.1.0`을 발행한다(6개 기존 패키지 발행과 함께 진행해도 된다).
-- **템플릿 상향 (`DC-17`)**: `lithent@2.0.0`, `@lithent/fp@0.1.0`, `@lithent/router@0.12.0`, `@lithent/lithent-vite@0.8.0`, `@lithent/lithent-mdx@0.3.1` 발행을 확인한 뒤 후속 PR에서 `createLithent/*/package.json`의 의존성 범위를 상향하고 `scripts/check-templates-fresh.mjs`로 새 설치 빌드를 검증한다([MANUAL_TEST_CHECKLIST.md](./docs/v2/MANUAL_TEST_CHECKLIST.md) `M-7`).
+- **템플릿 상향**: 2.0 템플릿(`express`/`basic`/`widget`/`legacy-bridge`/`agent-app`)과 `showcase/ax-demo/app`이 `lithent@2.0.0`(`lithent/agent/shared`, `lithent/element/scoped`) 및 `@lithent/lithent-vite@0.8.0`(`*.scoped.css`)에 직접 의존하므로 이 PR에서 의존성 범위를 함께 상향(`lithent ^2.0.0`, `@lithent/router ^0.12.0`, `@lithent/lithent-vite ^0.8.0`, `@lithent/lithent-mdx ^0.3.1`, `@lithent/fp ^0.1.0`)해 워크스페이스 링크를 유지한다. 모든 패키지 npm 발행 확인 직후 `scripts/check-templates-fresh.mjs`로 새 설치 빌드를 검증한다([MANUAL_TEST_CHECKLIST.md](./docs/v2/MANUAL_TEST_CHECKLIST.md) `M-7`).
 
 ## @lithent/router 0.11.0 / lithent 1.31.2 릴리스
 

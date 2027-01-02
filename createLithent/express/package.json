@@ -11,15 +11,15 @@
   },
   "dependencies": {
     "@lithent/fp": "^0.1.0",
-    "@lithent/router": "^0.11.0",
+    "@lithent/router": "^0.12.0",
     "cross-env": "^7.0.3",
     "express": "^4.21.1",
     "fp-pack": "^0.25.0",
-    "lithent": "^1.30.0"
+    "lithent": "^2.0.0"
   },
   "devDependencies": {
-    "@lithent/lithent-mdx": "^0.3.0",
-    "@lithent/lithent-vite": "^0.7.0",
+    "@lithent/lithent-mdx": "^0.3.1",
+    "@lithent/lithent-vite": "^0.8.0",
     "@typescript-eslint/eslint-plugin": "^8.17.0",
     "@typescript-eslint/parser": "^8.17.0",
     "eslint": "^9.16.0",
