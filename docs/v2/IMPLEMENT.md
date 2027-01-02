@@ -426,7 +426,7 @@ Files:
 - `packages/router/examples/live-views/views.test.mjs` (modified)
 - `packages/router/src/tests/split-route.test.ts` (modified)
 
-## Phase 10 — Integration Test & 2.0 Release Gate 검증: in_progress
+## Phase 10 — Integration Test & 2.0 Release Gate 검증: done
 
 Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, DC-14, M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8
 
@@ -436,28 +436,17 @@ Refs: RQ-1, RQ-2, RQ-3, RQ-4, RQ-5, RQ-6, RQ-7, RQ-8, RQ-9, RQ-10, RQ-11, DC-14,
 - [x] **Pillar C 실증**: 레거시 비-Lithent 페이지가 기존 레거시 액션 + `<legacy-cart-widget>` / `<lithent-element>` 위젯을 단일 공용 WebMCP 브리지와 `state-ref` 스토어로 연결함을 실제 Chrome 브라우저에서 확인(`e2e/templates.spec.ts` `legacy-bridge`, `e2e/element.spec.ts` 듀얼 코어 24/24, `M-4`).
 - [x] **Pillar D 실증 (2.0.0 필수 게이트, `DC-14`)**: `*.scoped.css` + `tokens.css` + `ui/` 컴포넌트가 Light DOM SSR에서 0B 런타임, `lithent/element` Shadow DOM strict CSP 자동 채택, 개발 모드 `layoutAudit` `.scoped.css` 역매핑을 만족함을 실제 Chrome 브라우저·번들 검증으로 확인(`e2e/templates.spec.ts`, `e2e/widget-template.spec.ts` 2/2, `phase7-design-system.test.ts` 75/75, `design-system-routes.test.ts`, `M-5`, `M-6`).
 - [x] **Phase 8–10 통합 코드 리뷰(`doc-driven-reviewer-v1`, `079e1bd..e1e8a2a`) 반영**: `H-1`(`Partial Apply` `change.before` 라이브 기준선 검증·비동결 딥클론·`commitDraft` 실패 복구 실증 테스트), `H-2`(`sandboxFpRuntimeCode`), `H-3`(`guardrails: { tokens: 'error' }`), `M-1`–`M-3`(`getSharedAgentBridge({ document })`, `promote.mjs` 스코프 분석·`--styles`/정확한 파일 스테이징, `createLithent/README.md` 2.0 갱신), `L-1`–`L-3`(`DC-15` `types.test.tsx` 가드, `docs/v2/` 동기화, 0B Light DOM 실 심볼 목), `N-1`–`N-4` 반영 및 재검증 완료.
-- [ ] [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md) `M-1`–`M-8` 사람 최종 수동 승인(실 GitHub `--pr` 발행·외부 `js-framework-benchmark` 실측 여부 확정·2.0 npm 배포 컷 시 `createLithent/*/package.json` 의존성 상향 포함) 및 GitHub 이슈 `#216`·`#226` 체크리스트·Progress Log 최종 동기화.
-- 기준 테스트 (2027-01-01 리뷰 반영 후 재검증 통과): `pnpm build:fp`, `pnpm test:fp` base+concurrent(각 7파일 32/32 + `tsc --noEmit`), `pnpm test:toolchain`, `node --test packages/router/examples/live-views/views.test.mjs`, `node scripts/build-skills.js`, `create-lithent` CLI/빌드, Playwright Chrome E2E(`fp`, `templates`, `widget-template`, `agent-router`, `release-docs`, `element`), `scripts/verify-release.mjs` **ALL PASS**, `scripts/size-report.js` 9/9.
+- [x] 2.0.0 공동 릴리스 완료(PR `#231` → `#232` → `#233`, merge commit `24413bc`, Validate run `53303068690`): 7개 패키지 npm 발행(SLSA v1 provenance)·Git 태그·Deploy docs(`53312358827`)·`node scripts/check-templates-fresh.mjs` 5/5 템플릿 검증(`M-7`) 및 GitHub 이슈 `#226`·`#216` 종료.
+- 기준 테스트 (2027-01-01 ~ 2027-01-02 통과): PR `#231` CI(`53231210401`), PR `#232` CI(`53239439057`), PR `#233` CI(`53301203951`), `main` 발행 run(`53303068690`), Deploy docs(`53312358827`), `node scripts/check-templates-fresh.mjs` 5/5 PASS.
 - 종료 조건: 수동 승인 항목 확인 및 `#216`·`#226` 최종 동기화가 끝나면 Lithent 2.0.0 출시 준비가 완료된다.
 
 ## Current Handoff
 
 - **완료**:
-  - Phase 0(TS 추론 PoC, `DC-1`–`DC-3`) 완료.
-  - Phase 1(`@lithent/fp` & `@lithent/fp/behaviors`, PR [#221](https://github.com/superlucky84/lithent/pull/221), `0fd3cde`) `main` 병합 완료.
-  - Phase 2(Pillar A: `withGuard`, `defineAction`, `agentDraft`, `draftReview`, `lithent/live/runtime/fp`, PR [#228](https://github.com/superlucky84/lithent/pull/228), `20382dc`) `main` 병합 완료.
-  - Phase 3(Pillar B: `@lithent/router/fp`, `requestPipeline`, `DC-4`, `examples/live-views` SQLite + `promote.mjs`, PR [#229](https://github.com/superlucky84/lithent/pull/229), `434efc1`) `main` 병합 완료.
-  - Phase 4(Pillar C: `lithent/agent/shared`, `DC-5`, `defineElement` `agent` 옵션, `examples/legacy` React/Vue 공유 + `axtape` 프로토타입, PR [#230](https://github.com/superlucky84/lithent/pull/230), `bfa2a85`) `main` 병합 완료.
-  - Phase 5(Styling Track RFC `DC-8`–`DC-13`, Pillar D 2.0.0 필수 게이트 포함 `DC-14`, 일반 `withStore(..., { agent })` 확장 `DC-15`) 확정 및 `docs/v2/`·GitHub 이슈 `#226` 동기화(`40984d7`) 완료.
-  - Phase 6(`@lithent/lithent-vite` `*.scoped.css` + Lightning CSS `:where([data-l-<hash>])` + `:global(...)`, SSR/라우터 청킹·`screenSize()` 연동·0B 운영 런타임, `lithent/element/scoped` Shadow DOM 지연 `adoptedStyleSheets`, `lithent/live` `{ code, styles }` 승격 이식성, 리뷰 반영 및 `verify-release` 통과, `81a3e7d`) 완료.
-  - Phase 7(Layer 1 `tokens.css` & Layer 2 `<Stack>`/`<Row>`/`<Grid>` + `Layout.scoped.css`, `lithent-router routes --json` & Dev MCP `lithent_get_design_system` 매니페스트 및 Layer 2 역조회, `ax-dx` 정적 CSS 가드레일, 개발 전용 `data-l-<hash>` 역매핑 및 `@lithent/router/axtape` `resolveScopedCssSource`/`enrichLayoutAudit`, 코드 리뷰 반영 및 `verify-release` 통과, `079e1bd`) 완료.
-  - Phase 8(복합 페이지 3종 dogfooding 및 `DC-7` `queue` 미추가 재평가 [`DOGFOODING.md`](./DOGFOODING.md), `create-lithent` 템플릿 `express`/`basic`/`widget`/`legacy-bridge` 2.0 Pipeline + 3-Layer CSS 업그레이드 및 E2E 검증, 2.0 통합 문서 `lithentDocs`·`lithent-agent-addon.md`·`skills/lithent/` 발행, `49ad367`) 완료.
-  - Phase 9(Test Hardening: `DC-15` 일반 `withStore(..., { agent })` + `{ agentDraft: false }` 방어, `draft.ts` `Partial Apply` 격리 복구, `promote.mjs` 자유 변수 추출·패키지 심볼 매니페스트·`--pr` 경계 테스트, `split-route.ts` FP 격리, Light DOM 0B 런타임 회귀, 전체 듀얼 코어·툴체인·번들 예산 검증, `e1e8a2a`) 완료.
-  - Phase 10 Pillar A–D 자동/브라우저 통합 검증 및 Phase 8–10 통합 코드 리뷰(`doc-driven-reviewer-v1`) 전 항목(`H-1`–`H-3`, `M-1`–`M-3`, `L-1`–`L-3`, `N-1`–`N-4`) 반영 완료.
+  - Phase 0–10 전체 구현·리뷰·CI 검증 완료 및 `main` 병합(PR [#221](https://github.com/superlucky84/lithent/pull/221)·[#228](https://github.com/superlucky84/lithent/pull/228)·[#229](https://github.com/superlucky84/lithent/pull/229)·[#230](https://github.com/superlucky84/lithent/pull/230)·[#231](https://github.com/superlucky84/lithent/pull/231)).
+  - **Lithent 2.0.0 공동 릴리스 발행 완료 (2027-01-02)** (PR [#232](https://github.com/superlucky84/lithent/pull/232), [#233](https://github.com/superlucky84/lithent/pull/233), commit `24413bc`, Validate run [53303068690](https://github.com/superlucky84/lithent/actions/runs/53303068690)): `lithent@2.0.0`, `lithent-concurrent@0.3.4`, `create-lithent@0.7.0`, `@lithent/lithent-mdx@0.3.1`, `@lithent/lithent-vite@0.8.0`, `@lithent/router@0.12.0`, `@lithent/fp@0.1.0` 전 7개 npm 발행(SLSA v1 provenance)·Git 태그·문서 배포([53312358827](https://github.com/superlucky84/lithent/actions/runs/53312358827))·`scripts/check-templates-fresh.mjs` 5/5 템플릿 검증 완료. 상세 기록은 [RELEASING.md](../../RELEASING.md) 참조.
 - **다음 순서**:
-  - 사람 수동 승인 확인([MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md) `M-1`–`M-8`) 및 GitHub 이슈 `#216`·`#226` 체크리스트·Progress Log 최종 동기화, PR 오픈.
-  - 2.0.0 npm 정식 배포 컷에서 `createLithent/*/package.json`의 `lithent`/`@lithent/*` 의존성 범위를 2.0 배포 버전으로 상향 후 `scripts/check-templates-fresh.mjs` 실행(`M-7`).
+  - 없음 (Lithent 2.0.0 로드맵 `#216`·`#226` 완료).
 - **막힌 것 / 주의 사항**:
-  - 자동/브라우저 검증 및 통합 코드 리뷰상 미해결 블로커는 없다.
-  - 외부 환경 의존 수동 항목 2건(`promote.mjs --pr` 실제 GitHub PR 발행, 외부 `js-framework-benchmark` 실측 — 단 코어 변경 0줄 확인)과 멀티유저 운영 배포용 인증 소유자 해석기는 `MANUAL_TEST_CHECKLIST.md`에 명시했다.
-- **작업 브랜치 및 기준 커밋**: `feat/v2-phase5` (Phase 5 `40984d7`, Phase 6 `81a3e7d`, Phase 7 `079e1bd`, Phase 8 `49ad367`, Phase 9+10 게이트 `e1e8a2a`, 기준 `main` 커밋 `bfa2a857019f8f077e91467427a573101b2e9bf7`).
+  - 외부 환경 의존 수동 참고 항목(`promote.mjs --pr` 실제 원격 PR 발행, 외부 `js-framework-benchmark` 실측 — 단 코어 변경 0줄 확인)은 [MANUAL_TEST_CHECKLIST.md](./MANUAL_TEST_CHECKLIST.md)에 기록돼 있다.
+- **기준 커밋**: `24413bce885375a18677b5dbd92f894db4136d07` (Lithent 2.0.0 릴리스 태그 커밋).
