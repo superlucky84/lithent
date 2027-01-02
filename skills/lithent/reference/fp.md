@@ -140,7 +140,7 @@ export const Cart = component(init =>
 
 - Human clicks invoke `c.actions.setQty(...)` directly on the live store.
 - AI agents calling `bridge.callTool('setQty', ...)` execute inside a `state-ref/draft` transaction: undeclared writes, thrown errors, or returned `SideEffect` values roll back with zero live mutation; valid proposals render inline diffs with `Apply` / `Partial Apply` / `Discard` and conflict detection.
-- `withState('key', initial, { agent: 'tool_state_name' })` exposes read-only state; `withInspection('name')` publishes structural metadata only.
+- `withState('key', initial, { agent: 'tool_state_name' })` and `withStore('key', store, { agent: 'store_state_name' })` (`DC-15`) expose read-only state; `withInspection('name')` publishes structural metadata only.
 
 ## Legacy Bridge & Drop-in Micro-Widgets (Pillar C)
 

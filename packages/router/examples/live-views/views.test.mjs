@@ -90,7 +90,7 @@ test('promotion verifies the exact source, regenerates types and never overwrite
     }),
     /types/
   );
-  const path = await promote(opts);
+  const { path } = await promote(opts);
   assert.ok(
     readFileSync(path, 'utf8').includes('fTags.p({}, String(deps.count))')
   );
@@ -126,7 +126,11 @@ test('promotion preserves live styles verbatim in *.scoped.css and rolls back on
     false
   );
 
-  const routePath = await promote({
+  const {
+    path: routePath,
+    cssPath,
+    files,
+  } = await promote({
     id: 'styled',
     name: 'styled-card',
     reviewed: styledSource,
@@ -137,9 +141,11 @@ test('promotion preserves live styles verbatim in *.scoped.css and rolls back on
     check: async (_, __, code) => code,
   });
   const routeCode = readFileSync(routePath, 'utf8');
-  const cssPath = join(appRoot, 'app/routes/styled-card.scoped.css');
+  const expectedCssPath = join(appRoot, 'app/routes/styled-card.scoped.css');
+  assert.equal(cssPath, expectedCssPath);
+  assert.deepEqual(files, [routePath, expectedCssPath]);
   assert.ok(routeCode.includes("import './styled-card.scoped.css';"));
-  assert.equal(readFileSync(cssPath, 'utf8'), `${css}\n`);
+  assert.equal(readFileSync(expectedCssPath, 'utf8'), `${css}\n`);
 });
 
 test('the checked-in SSR example matches the reviewed orders pipeline', async t => {
@@ -150,7 +156,7 @@ test('the checked-in SSR example matches the reviewed orders pipeline', async t 
     'utf8'
   );
   db.save('demo', 'orders', reviewed.trim(), ['readCount', 'increment']);
-  const path = await promote({
+  const { path } = await promote({
     id: 'orders',
     name: 'summary',
     reviewed,
@@ -195,7 +201,7 @@ test('real typegen and strict checking recover after failure and infer Live help
     ),
     false
   );
-  const path = await run(`(_input,deps)=>{
+  const { path } = await run(`(_input,deps)=>{
  const label=n=>'Orders '+n;
  return fTags.div({},fFragment(fTags.p({},label(deps.count))));
  }`);
@@ -223,7 +229,10 @@ test('viewImports extracts only free identifiers and matches live runtime symbol
   const shadowed = `(_input, deps) => {
     const state = deps.mount;
     const render = (effect) => ({ store: effect, fTags });
-    return render(state).fTags.p({}, String(deps.count));
+    const obj = { set x(lstate) { return lstate; } };
+    const C = class computed { constructor(withState) { this.v = withState; this.self = computed; } };
+    if (deps.count) { var lstore = 1; }
+    return render(state + lstore + (new C(obj)).v).fTags.p({}, String(deps.count));
   }`;
   const free = collectFreeIdentifiers(shadowed);
   assert.equal(free.has('fTags'), true);
@@ -232,6 +241,21 @@ test('viewImports extracts only free identifiers and matches live runtime symbol
   assert.equal(free.has('render'), false);
   assert.equal(free.has('effect'), false);
   assert.equal(free.has('store'), false);
+  assert.equal(free.has('lstate'), false);
+  assert.equal(free.has('computed'), false);
+  assert.equal(free.has('withState'), false);
+  assert.equal(free.has('lstore'), false);
+
+  // Outer references in default-param / const initializers MUST remain free even when shadowed in body/self
+  const outerInit = `(_input, deps, x = state) => {
+    const state = x;
+    const computed = computed(() => state);
+    return fTags.p({}, String(computed) + String(deps.count));
+  }`;
+  const freeOuter = collectFreeIdentifiers(outerInit);
+  assert.equal(freeOuter.has('state'), true);
+  assert.equal(freeOuter.has('computed'), true);
+  assert.equal(freeOuter.has('fTags'), true);
 
   const imports = viewImports(shadowed);
   assert.ok(imports.includes("import { fTags } from 'lithent/ftags';"));
@@ -240,6 +264,8 @@ test('viewImports extracts only free identifiers and matches live runtime symbol
   assert.ok(!imports.includes('render'));
   assert.ok(!imports.includes('effect'));
   assert.ok(!imports.includes('store'));
+  assert.ok(!imports.includes('computed'));
+  assert.ok(!imports.includes('withState'));
 
   // Verify LIVE_SYMBOL_MANIFEST stays synchronized with live/src/runtime/{fpSymbols,symbols}.ts
   const manifestSymbols = new Set(
@@ -268,12 +294,14 @@ test('viewImports extracts only free identifiers and matches live runtime symbol
   }
 });
 
-test('runPromoteCli enforces --pr git preconditions and stages both route and scoped CSS', async () => {
-  const mkDeps = (gitState, withScopedCss = false) => {
+test('runPromoteCli enforces --pr git preconditions and stages exact promoted files', async () => {
+  const mkDeps = gitState => {
     const calls = [];
+    const promotedOpts = [];
     let closed = false;
     return {
       calls,
+      promotedOpts,
       isClosed: () => closed,
       deps: {
         run: (cmd, ...args) => {
@@ -297,10 +325,20 @@ test('runPromoteCli enforces --pr git preconditions and stages both route and sc
             closed = true;
           },
         }),
-        readFile: () => source,
-        promoteFn: async () => '/tmp/app/routes/overview.tsx',
-        fileExists: p =>
-          withScopedCss && p === '/tmp/app/routes/overview.scoped.css',
+        readFile: f =>
+          f.endsWith('.css') ? '.card { gap: var(--space-2); }' : source,
+        promoteFn: async opts => {
+          promotedOpts.push(opts);
+          const path = '/tmp/app/routes/overview.tsx';
+          const cssPath = opts.styles?.length
+            ? '/tmp/app/routes/overview.scoped.css'
+            : null;
+          return {
+            path,
+            cssPath,
+            files: cssPath ? [path, cssPath] : [path],
+          };
+        },
         log: () => {},
       },
     };
@@ -343,16 +381,21 @@ test('runPromoteCli enforces --pr git preconditions and stages both route and sc
     /origin\/main/
   );
 
-  // Clean checkout with scoped CSS stages BOTH .tsx and .scoped.css, commits, pushes, opens PR
-  const ok = mkDeps(
-    { status: '', branch: 'promote/overview', head: 'abc', main: 'abc' },
-    true
-  );
+  // Clean checkout with --styles and --pr passes styles, stages BOTH files, commits, pushes, opens PR
+  const ok = mkDeps({
+    status: '',
+    branch: 'promote/overview',
+    head: 'abc',
+    main: 'abc',
+  });
   const result = await runPromoteCli(
-    ['orders', 'overview', 'orders.js.txt', '--pr'],
+    ['orders', 'overview', 'orders.js.txt', '--styles', 'orders.css', '--pr'],
     ok.deps
   );
   assert.equal(ok.isClosed(), true);
+  assert.deepEqual(ok.promotedOpts[0].styles, [
+    '.card { gap: var(--space-2); }',
+  ]);
   assert.deepEqual(result.files, [
     '/tmp/app/routes/overview.tsx',
     '/tmp/app/routes/overview.scoped.css',
@@ -369,4 +412,21 @@ test('runPromoteCli enforces --pr git preconditions and stages both route and sc
   assert.ok(
     ok.calls.some(c => c[0] === 'gh' && c[1] === 'pr' && c[2] === 'create')
   );
+
+  // Non-PR mode with --styles also returns exact created files (including .scoped.css)
+  const localOk = mkDeps({
+    status: '',
+    branch: 'main',
+    head: 'abc',
+    main: 'abc',
+  });
+  const localRes = await runPromoteCli(
+    ['orders', 'overview', 'orders.js.txt', '--styles', 'orders.css'],
+    localOk.deps
+  );
+  assert.equal(localRes.prUrl, null);
+  assert.deepEqual(localRes.files, [
+    '/tmp/app/routes/overview.tsx',
+    '/tmp/app/routes/overview.scoped.css',
+  ]);
 });

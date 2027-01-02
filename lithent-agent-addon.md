@@ -54,7 +54,7 @@ CODING GUIDELINES:
 4. UNIFIED AI / AGENT BRIDGE & TRANSACTIONAL DRAFTS (PILLAR A & C)
 
    - Share one closure between human UI and AI agents:
-     - `withState('query', '', { agent: 'search_query' })` exposes read-only state
+     - `withState('query', '', { agent: 'search_query' })` and `withStore('prefs', prefsStore, { agent: 'prefs' })` (`DC-15`) expose read-only state
      - `withStore(cartStore, { agentDraft: true })` isolates AI agent mutations in a per-component `state-ref/draft` transaction while human UI clicks update the live store directly
      - `defineAction({ description, writes: ['store.qty'], params, run })` enforces write scopes and rolls back automatically on out-of-scope writes, thrown errors, or returned `SideEffect`
      - Render `{draftReview(c)}` for inline field diff, conflict markers, and 1-click `Apply` / `Partial Apply` / `Discard`
@@ -105,7 +105,7 @@ IMPORT PATHS:
 - Custom Elements: `import { defineElement, emit } from 'lithent/element'` (scoped Shadow DOM helper injected automatically via `lithent/element/scoped`)
 - AI Agents: `import { agentAction, agentState, AgentScope, createAgentBridge, connectWebMCP } from 'lithent/agent'` and `import { getSharedAgentBridge } from 'lithent/agent/shared'`
 - Router & FP/Agent/Axtape: `import { Link, Form, Outlet, data, redirect } from '@lithent/router'`, `import { guardRedirect, guardStatus, parseSearchStep, requestPipeline } from '@lithent/router/fp'`, `import { defineRouteAgent } from '@lithent/router/agent'`, `import { resolveScopedCssSource, enrichLayoutAudit } from '@lithent/router/axtape'`
-- Generative UI: `import { mountLive, defineLiveElement } from 'lithent/live'`, `import { sandboxRuntimeCode } from 'lithent/live/runtime'`, `import { fpSandboxRuntimeCode } from 'lithent/live/runtime/fp'`
+- Generative UI: `import { mountLive, defineLiveElement } from 'lithent/live'`, `import { sandboxRuntimeCode } from 'lithent/live/runtime'`, `import { sandboxFpRuntimeCode } from 'lithent/live/runtime/fp'`
 - Tests: `import { render, act, cleanup } from 'lithent/test'`
 
 COMMON MISTAKES TO CATCH:

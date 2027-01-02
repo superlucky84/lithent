@@ -48,7 +48,7 @@
 - [ ] **M-7 Dogfooding, `create-lithent` 템플릿 및 2.0 통합 문서/스킬** (`RQ-10`, `DC-7`, `DC-12`, `DC-14`)
   1. 저장소 밖 임시 폴더에서 `create-lithent`의 SSR / SPA / Widget / Legacy Bridge 템플릿(2.0 Pipeline + 3-Layer `tokens.css`/`ui/`/`*.scoped.css`)을 생성해 설치·타입검사·빌드·개발 서버 실행이 경고 없이 통과하는지 확인한다.
   2. 2.0 통합 문서, `lithent-agent-addon.md`, `skills/lithent/SKILL.md`가 Core-6 Golden Path, UI vs 서버 비동기 경계, 표준 Behavior 계약, 3-Layer 스타일링 계약을 일관되게 안내하는지 검토한다.
-  - _자동/브라우저 검증 (2027-01-01)_: `create-lithent` CLI 4/4, 5개 템플릿 타입검사·빌드 0오류, `scripts/check-scaffold.mjs --check` base+concurrent 통과, `e2e/templates.spec.ts` 6/6 + `e2e/widget-template.spec.ts` 2/2 + `e2e/release-docs.spec.ts` 2/2 통과, `pnpm build:docs` 및 `scripts/build-skills.js` 0오류. **참고**: 저장소 밖 `npm install` fresh 실행(`scripts/check-templates-fresh.mjs`)은 2.0 패키지 npm 배포 후 최종 확인.
+  - _자동/브라우저 검증 (2027-01-01)_: `create-lithent` CLI 4/4, 5개 템플릿 타입검사·빌드 0오류, `scripts/check-scaffold.mjs --check` base+concurrent 통과, `e2e/templates.spec.ts` 6/6 + `e2e/widget-template.spec.ts` 2/2 + `e2e/release-docs.spec.ts` 2/2 통과, `pnpm build:docs` 및 `scripts/build-skills.js` 0오류. **참고 (2.0 배포 컷)**: `createLithent/*/package.json`의 `lithent`/`@lithent/*` 의존성 범위를 2.0 정식 배포 버전으로 일괄 상향한 뒤 저장소 밖 `npm install` fresh 실행(`scripts/check-templates-fresh.mjs`)을 최종 확인한다.
 
 - [ ] **M-8 코어 번들 예산, `js-framework-benchmark` 0 회귀 및 릴리스 검증** (`RQ-2`, `RQ-11`, `DC-14`)
   1. `lithent` 기본 코어(~5KB Brotli)와 `lithent-concurrent` 코어 크기가 1.x 기준 예산 이내이고 불필요한 런타임 의존성이 추가되지 않았는지 확인한다.

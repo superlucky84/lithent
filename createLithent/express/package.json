@@ -1,7 +1,7 @@
 {
   "name": "boilerplate-ssr-lithent",
   "private": true,
-  "sideEffects": false,
+  "sideEffects": ["*.css"],
   "type": "module",
   "scripts": {
     "build": "vite build && vite build --ssr src/entry.server.tsx --outDir dist/server",

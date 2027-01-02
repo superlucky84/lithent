@@ -28,7 +28,7 @@ The CLI will prompt you for:
    - **SSR (Express + 2.0 Pipeline + 3-Layer CSS)**: Server-side rendering with Express, `@lithent/router`, `@lithent/fp`, and 3-Layer CSS (`tokens.css` → `ui/` → `*.scoped.css`)
    - **SPA (Vite + 2.0 Pipeline + 3-Layer CSS)**: Client-side rendering with Vite, `@lithent/router`, `@lithent/fp`, and 3-Layer CSS
    - **Widget (Custom Element + Shadow Scoped CSS)**: A single-file `<script>` widget using `@lithent/fp` and automatic Shadow DOM `adoptedStyleSheets` (`lithent/element/scoped`)
-   - **Legacy Bridge (Shared WebMCP + Drop-in Widget)**: Plain non-Lithent host page + `<legacy-cart-widget>` sharing one `state-ref` store, `getSharedAgentBridge(document)`, and `agentDraft` inline diff review
+   - **Legacy Bridge (Shared WebMCP + Drop-in Widget)**: Plain non-Lithent host page + `<legacy-cart-widget>` sharing one `state-ref` store, `getSharedAgentBridge({ document })`, and `agentDraft` inline diff review
    - **Agent App (SSR + Router + WebMCP + Copilot)**: Full-stack `@lithent/router` SSR workspace wired with `@lithent/router/agent`, `lithent/agent`, WebMCP, confirmation modal, and a vendor-agnostic `Cmd+K` BYOK Copilot panel
 
 The SSR and SPA templates start with the same recipe catalog written on the Lithent 2.0 Pipeline (`@lithent/fp` + `fp-pack`) and 3-Layer CSS (`src/tokens.css`, `src/ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`) alongside a 1.x `mount` interop counter. The widget template starts with a strict-CSP Shadow DOM feedback card, the legacy-bridge template connects a vanilla host page and a drop-in Lithent widget on one WebMCP bridge, and agent-app starts with an SSR task workspace.
@@ -71,52 +71,34 @@ npm run start
 
 ## Template Features
 
-### SSR Template (Express)
+### SSR Template (Express + 2.0 Pipeline + 3-Layer CSS)
 
-- Server-side rendering with Express
-- File-based routing in `/src/pages/`
-- MDX support via `@lithent/lithent-mdx`
-- Hot Module Replacement (HMR)
-- Tailwind CSS pre-configured
-- State management with [state-ref](https://github.com/superlucky84/state-ref)
+- Server-side rendering with Express + `@lithent/router` file-based routes in `src/routes/` (`src/routes/index.tsx`, `src/routes/recipe.$id.tsx`, etc.)
+- Lithent 2.0 Pipeline (`@lithent/fp` + `fp-pack`) components alongside a 1.x `mount` interop counter
+- 3-Layer AI-First CSS (`src/tokens.css` → copy-owned `src/ui/` primitives → `*.scoped.css` compiled by `@lithent/lithent-vite` with 0B JS style runtime in production)
+- MDX support via `@lithent/lithent-mdx` and Hot Module Replacement (HMR)
 
-#### Routing Rules
+### SPA Template (Vite + 2.0 Pipeline + 3-Layer CSS)
 
-Routing is determined by filenames under `/src/pages/`:
-
-- `src/pages/index.tsx` → `http://localhost:3000/`
-- `src/pages/one.tsx` → `http://localhost:3000/one`
-- `src/pages/index._type.tsx` → `http://localhost:3000/:type`
-- `src/pages/one._type._name.tsx` → `http://localhost:3000/one/:type/:name`
-
-Dynamic segments use underscore (`_`) prefix.
-
-#### MDX Support
-
-Drop `.mdx` files in `src/pages/` and they compile automatically:
-
-```bash
-src/pages/docs.mdx → http://localhost:3000/docs
-```
-
-Hot reload works seamlessly with MDX files.
-
-### SPA Template (Vite)
-
-- Pure client-side rendering
-- Vite-powered development
+- Pure client-side rendering with Vite 8 and `@lithent/router`
+- Lithent 2.0 Pipeline (`@lithent/fp` + `fp-pack`) + 3-Layer CSS (`src/tokens.css`, `src/ui/`, `*.scoped.css`)
 - Fast HMR and build times
-- Tailwind CSS pre-configured
 - Static hosting (configure an SPA fallback so History API routes serve `index.html`)
 
-### Widget Template (Custom Element)
+### Widget Template (Custom Element + Shadow Scoped CSS)
 
-- A lithent component registered as a standard Custom Element with `lithent/element`
-- Shadow DOM styles: the host page's CSS does not break the widget, and the widget's CSS stays inside
-- Builds one self-contained `<script>` file (about 6 KB brotli for the demo, lithent included) and an ES module
-- A dev host page that uses the widget only through attributes, properties and DOM events
-- A size budget that fails the build when the bundle grows past it
-- Hot reload for components
+- A Lithent 2.0 Pipeline (`@lithent/fp`) component registered as a standard Custom Element with `lithent/element`
+- Strict-CSP Shadow DOM styling via `lithent/element/scoped` (`adoptedStyleSheets`, zero `<style>` tag injection) + 3-Layer CSS tokens and primitives
+- Builds one self-contained `<script>` file (~12 KB brotli for the 2.0 Pipeline + 3-Layer demo, lithent + `@lithent/fp` included; ~5.5 KB ES module)
+- A dev host page that interacts with the widget only through attributes, properties, and DOM events
+- A size budget (`scripts/size.mjs`) that fails the build when the bundle grows past it
+
+### Legacy Bridge Template (Shared WebMCP + Drop-in Widget)
+
+- Plain non-Lithent HTML/TypeScript host page + drop-in `<legacy-cart-widget>` Shadow DOM Custom Element
+- Shared `state-ref` store (`src/store.ts`) observed by both vanilla host DOM and Lithent widget
+- Document-scoped WebMCP bridge via `getSharedAgentBridge({ document })` from `lithent/agent/shared` unifying legacy actions (`legacy_add_item`) and widget tools (`cart__proposeCartUpdate`)
+- Transactional AI drafts (`withStore(cartStore, { agentDraft: true })` + `defineAction({ writes })` + `draftReview`) with inline diff and 1-click `Apply` / `Partial Apply` / `Discard`
 
 ### Agent App Template (SSR + Router + WebMCP + Copilot)
 

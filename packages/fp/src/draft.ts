@@ -34,14 +34,77 @@ function allowed(key: string, change: DraftChange, writes: readonly string[]) {
   });
 }
 
+const hasOwn = (obj: object, key: PropertyKey) =>
+  Object.prototype.hasOwnProperty.call(obj, key);
+
+function readPath(
+  root: unknown,
+  path: readonly PropertyKey[]
+): { exists: boolean; value: unknown } {
+  let cursor = root;
+  for (const segment of path) {
+    if (
+      cursor === null ||
+      typeof cursor !== 'object' ||
+      !hasOwn(cursor, segment)
+    ) {
+      return { exists: false, value: undefined };
+    }
+    cursor = Reflect.get(cursor, segment);
+  }
+  return { exists: true, value: cursor };
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (
+    a === null ||
+    b === null ||
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    Array.isArray(a) !== Array.isArray(b)
+  ) {
+    return false;
+  }
+  const aKeys = Reflect.ownKeys(a);
+  const bKeys = Reflect.ownKeys(b);
+  return (
+    aKeys.length === bKeys.length &&
+    aKeys.every(
+      key =>
+        hasOwn(b, key) && sameValue(Reflect.get(a, key), Reflect.get(b, key))
+    )
+  );
+}
+
+function sameDraftValue(
+  a: { exists: boolean; value: unknown },
+  b: { exists: boolean; value: unknown }
+): boolean {
+  return a.exists === b.exists && (!a.exists || sameValue(a.value, b.value));
+}
+
+function cloneDraftValue(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(cloneDraftValue);
+  const proto = Object.getPrototypeOf(value);
+  const copy: Record<PropertyKey, unknown> =
+    proto === null ? Object.create(null) : {};
+  for (const key of Reflect.ownKeys(value)) {
+    copy[key] = cloneDraftValue(Reflect.get(value, key));
+  }
+  return copy;
+}
+
 function replaySelectedChange(
   rootRef: { value: unknown },
   change: DraftChange
 ): boolean {
+  if (!change.after.exists) return false;
+  const nextValue = cloneDraftValue(change.after.value);
   const path = change.path;
   if (path.length === 0) {
-    if (!change.after.exists) return false;
-    rootRef.value = change.after.value;
+    rootRef.value = nextValue;
     return true;
   }
   let cursor: unknown = rootRef;
@@ -50,31 +113,13 @@ function replaySelectedChange(
     cursor = Reflect.get(cursor, path[i]);
   }
   if (cursor == null || typeof cursor !== 'object') return false;
-  const leafKey = path[path.length - 1];
-  if (!change.after.exists) {
-    const parentRef = cursor as { value: unknown };
-    const current = parentRef.value;
-    if (current == null || typeof current !== 'object') return false;
-    if (Array.isArray(current)) {
-      const nextArr = current.slice();
-      nextArr.splice(Number(leafKey), 1);
-      parentRef.value = nextArr;
-      return true;
-    }
-    const nextObj: Record<PropertyKey, unknown> = {
-      ...(current as Record<PropertyKey, unknown>),
-    };
-    Reflect.deleteProperty(nextObj, leafKey);
-    parentRef.value = nextObj;
-    return true;
-  }
-  const leafRef = Reflect.get(cursor, leafKey) as
+  const leafRef = Reflect.get(cursor, path[path.length - 1]) as
     | { value: unknown }
     | undefined;
   if (!leafRef || typeof leafRef !== 'object' || !('value' in leafRef)) {
     return false;
   }
-  leafRef.value = change.after.value;
+  leafRef.value = nextValue;
   return true;
 }
 
@@ -102,6 +147,9 @@ export function bindDraft<T>(
     writes: readonly string[];
   };
   let current: { phase: 'running'; draft: Transaction } | Proposal | undefined;
+  const renew = () => {
+    if (!ctx.scope.disposed) ctx.renew();
+  };
   function clear() {
     const previous = current;
     current = undefined;
@@ -118,7 +166,7 @@ export function bindDraft<T>(
   const discard = () => {
     if (current?.phase !== 'review') return;
     clear();
-    if (!ctx.scope.disposed) ctx.renew();
+    renew();
   };
   const session: DraftSession = {
     key,
@@ -137,7 +185,7 @@ export function bindDraft<T>(
           throw new Error('Draft exceeds declared writes');
         if (!changes.length) return value;
         current = { phase: 'review', draft, writes };
-        ctx.renew();
+        renew();
         return {
           pending: true,
           paths: changes.map(change => [key, ...change.path]),
@@ -162,16 +210,27 @@ export function bindDraft<T>(
         : changes;
       if (!chosen.length) return false;
       if (chosen.some(c => c.conflict)) {
-        ctx.renew();
+        renew();
         return false;
       }
       if (!selected || chosen.length === changes.length) {
         if (!pending.apply().ok) {
-          ctx.renew();
+          renew();
           return false;
         }
         discard();
         return true;
+      }
+      // Verify live baseline still matches each selected change's original `before`
+      // (catches unsynced live edits on manual-sync stores before opening commitDraft).
+      const liveSnapshot = source.value;
+      if (
+        chosen.some(
+          c => !sameDraftValue(readPath(liveSnapshot, c.path), c.before)
+        )
+      ) {
+        renew();
+        return false;
       }
       // Partial Apply: replay only selected changes into an isolated transaction
       // so any mid-apply failure leaves `review.draft` completely untouched.
@@ -186,7 +245,7 @@ export function bindDraft<T>(
               change
             )
           ) {
-            ctx.renew();
+            renew();
             return false;
           }
         }
@@ -197,11 +256,11 @@ export function bindDraft<T>(
           ) ||
           !commitDraft.apply().ok
         ) {
-          ctx.renew();
+          renew();
           return false;
         }
       } catch {
-        ctx.renew();
+        renew();
         return false;
       } finally {
         commitDraft.discard();

@@ -586,7 +586,6 @@ describe('Phase 8 dogfooding: complex 2.0 Pipeline pages', () => {
         withStore(triageStore, { agentDraft: true }),
         withState('search', ''),
         withState('detailNotes', 'Select a ticket to inspect'),
-        withState('submitting', false),
         withDerived('matching', c => {
           const q = c.search.v.trim().toLowerCase();
           return q

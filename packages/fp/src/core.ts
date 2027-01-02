@@ -165,8 +165,8 @@ export function withStore<K extends string, T, C extends PipelineContextBase>(
   const options =
     typeof keyOrWatch === 'string' ? config : (input as DraftOptions);
   return (ctx: C) => {
-    metadata(ctx).stores.push(key);
     if (options && 'agentDraft' in options && options.agentDraft === true) {
+      metadata(ctx).stores.push(key);
       const watch = (
         typeof keyOrWatch === 'string' ? input : keyOrWatch
       ) as Watch<T>;
@@ -177,6 +177,7 @@ export function withStore<K extends string, T, C extends PipelineContextBase>(
         'withStore(watch, options) requires { agentDraft: true } or a string key'
       );
     }
+    metadata(ctx).stores.push(key);
     const source = input as StoreSource<T>;
     const storeOptions = options as WithStoreOptions<T> | undefined;
     const storeOption =

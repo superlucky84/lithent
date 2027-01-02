@@ -755,8 +755,10 @@ describe('Phase 7 — Layer 2 primitives, Design System Manifest, ax-dx CSS guar
   it('guarantees 0B style JS runtime and 0B dev reverse-map in Light DOM production builds (Phase 9)', async () => {
     write(
       'node_modules/lithent/scoped.js',
-      `export const __SHOULD_NEVER_BE_IN_LIGHT_DOM_PROD__ = true;
-       export const registerShadowScopedStyle = () => {};`
+      `const MARKER = '__SHOULD_NEVER_BE_IN_LIGHT_DOM_PROD__';
+       export const createScopeRef = () => MARKER;
+       export const mergeScopeRef = () => MARKER;
+       export const withScopeRef = () => MARKER;`
     );
     write(
       'src/tokens.css',
@@ -805,7 +807,9 @@ describe('Phase 7 — Layer 2 primitives, Design System Manifest, ax-dx CSS guar
     expect(cssBundle).toContain(':where([data-l-');
     expect(jsBundle).toContain('data-l-');
     expect(jsBundle).not.toContain('__SHOULD_NEVER_BE_IN_LIGHT_DOM_PROD__');
-    expect(jsBundle).not.toContain('registerShadowScopedStyle');
+    expect(jsBundle).not.toContain('createScopeRef');
+    expect(jsBundle).not.toContain('mergeScopeRef');
+    expect(jsBundle).not.toContain('withScopeRef');
     expect(jsBundle).not.toContain('__LITHENT_SCOPED_CSS_MAP__');
     expect(jsBundle).not.toContain('/@lithent-scoped-css/');
   });

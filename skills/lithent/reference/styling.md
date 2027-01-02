@@ -60,7 +60,7 @@ Inspect tokens and Layer 2 `ui/` component prop variants in one compact JSON pay
 Active automatically in `@lithent/lithent-vite`:
 
 - **Global leak**: Warns on plain `.css` files outside `tokens.css`/`reset.css`/`normalize.css`/`fonts.css`/`global.css`/`globals.css` (skips `*.module.css` and `?inline`) and on unanchored bare `:global(...)`.
-- **Token bypass**: When `src/tokens.css` exists, warns on hardcoded hex/`rgb()`/`hsl()`/`oklch()` colors inside `*.scoped.css` (default `'warn'`; opt in to `'error'` via `scopedCss: { guardrails: { tokenBypass: 'error' } }`). Skips `tokens.css` itself, `var(--...)` relative colors, strings, and `url(...)`.
+- **Token bypass**: When `src/tokens.css` exists, warns on hardcoded hex/`rgb()`/`hsl()`/`oklch()` colors inside `*.scoped.css` (default `'warn'`; opt in to `'error'` via `scopedCss: { guardrails: { tokens: 'error' } }`). Skips `tokens.css` itself, `var(--...)` relative colors, strings, and `url(...)`.
 - **Static class mismatch**: Flags unknown or unused static classes in `*.scoped.css` (automatically skips files using dynamic class expressions, spreads, destructured `fTags`, or root `global.css`).
 - **Local escape hatch**: Add `/* lithent-css-ignore */` on the line (or standalone comment on the line above) or `/* lithent-css-ignore-file */` at the top of the file.
 

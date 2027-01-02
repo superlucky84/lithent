@@ -69,16 +69,37 @@ function collectBindingNames(binding, scope) {
   }
 }
 
-function collectBlockDeclarations(statements, scope) {
+function collectVarDeclarations(node, scope) {
+  if (!node) return;
+  if (
+    ts.isArrowFunction(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node) ||
+    ts.isConstructorDeclaration(node) ||
+    ts.isClassDeclaration(node) ||
+    ts.isClassExpression(node)
+  ) {
+    return;
+  }
+  if (
+    ts.isVariableDeclarationList(node) &&
+    !(node.flags & ts.NodeFlags.Let) &&
+    !(node.flags & ts.NodeFlags.Const)
+  ) {
+    for (const decl of node.declarations) {
+      collectBindingNames(decl.name, scope);
+    }
+    return;
+  }
+  ts.forEachChild(node, child => collectVarDeclarations(child, scope));
+}
+
+function collectHoistedFunctions(statements, scope) {
   for (const stmt of statements) {
-    if (ts.isVariableStatement(stmt)) {
-      for (const decl of stmt.declarationList.declarations) {
-        collectBindingNames(decl.name, scope);
-      }
-    } else if (
-      (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) &&
-      stmt.name
-    ) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name) {
       scope.add(stmt.name.text);
     }
   }
@@ -142,15 +163,129 @@ export function collectFreeIdentifiers(source) {
   const free = new Set();
   const scopes = [new Set()];
   const isBound = name => scopes.some(scope => scope.has(name));
+  const currentScope = () => scopes[scopes.length - 1];
+
+  function visitBindingPattern(binding, targetScope) {
+    if (!binding) return;
+    if (ts.isIdentifier(binding)) {
+      targetScope.add(binding.text);
+      return;
+    }
+    if (
+      ts.isObjectBindingPattern(binding) ||
+      ts.isArrayBindingPattern(binding)
+    ) {
+      for (const el of binding.elements) {
+        if (!ts.isBindingElement(el)) continue;
+        if (el.propertyName && ts.isComputedPropertyName(el.propertyName)) {
+          visit(el.propertyName.expression);
+        }
+        if (el.initializer) {
+          visit(el.initializer);
+        }
+        visitBindingPattern(el.name, targetScope);
+      }
+    }
+  }
+
+  function visitFunctionLike(node) {
+    // Visit computed method/accessor name in outer scope before entering function scope.
+    if ('name' in node && node.name && ts.isComputedPropertyName(node.name)) {
+      visit(node.name.expression);
+    }
+
+    const fnNameScope = new Set();
+    if (
+      ts.isFunctionExpression(node) &&
+      node.name &&
+      ts.isIdentifier(node.name)
+    ) {
+      fnNameScope.add(node.name.text);
+    }
+    scopes.push(fnNameScope);
+
+    const paramScope = new Set();
+    scopes.push(paramScope);
+    for (const param of node.parameters) {
+      if (param.initializer) {
+        visit(param.initializer);
+      }
+      visitBindingPattern(param.name, paramScope);
+    }
+
+    if (node.body) {
+      const bodyScope = new Set();
+      if (ts.isBlock(node.body)) {
+        collectVarDeclarations(node.body, bodyScope);
+        collectHoistedFunctions(node.body.statements, bodyScope);
+        scopes.push(bodyScope);
+        for (const stmt of node.body.statements) {
+          visit(stmt);
+        }
+        scopes.pop();
+      } else {
+        scopes.push(bodyScope);
+        visit(node.body);
+        scopes.pop();
+      }
+    }
+
+    scopes.pop(); // paramScope
+    scopes.pop(); // fnNameScope
+  }
 
   function visit(node) {
     if (ts.isTypeNode(node)) return;
 
     if (ts.isBlock(node)) {
       const scope = new Set();
-      collectBlockDeclarations(node.statements, scope);
+      collectHoistedFunctions(node.statements, scope);
       scopes.push(scope);
-      ts.forEachChild(node, visit);
+      for (const stmt of node.statements) {
+        visit(stmt);
+      }
+      scopes.pop();
+      return;
+    }
+
+    if (ts.isVariableStatement(node)) {
+      const list = node.declarationList;
+      const isLexical = Boolean(
+        list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)
+      );
+      for (const decl of list.declarations) {
+        if (decl.initializer) {
+          visit(decl.initializer);
+        }
+        if (isLexical) {
+          visitBindingPattern(decl.name, currentScope());
+        } else {
+          // `var` name is already hoisted; still visit any default initializers inside destructuring.
+          visitBindingPattern(decl.name, new Set());
+        }
+      }
+      return;
+    }
+
+    if (ts.isClassDeclaration(node)) {
+      if (node.heritageClauses) {
+        for (const clause of node.heritageClauses) visit(clause);
+      }
+      if (node.name) {
+        currentScope().add(node.name.text);
+      }
+      for (const member of node.members) visit(member);
+      return;
+    }
+
+    if (ts.isClassExpression(node)) {
+      if (node.heritageClauses) {
+        for (const clause of node.heritageClauses) visit(clause);
+      }
+      const classScope = new Set();
+      if (node.name) classScope.add(node.name.text);
+      scopes.push(classScope);
+      for (const member of node.members) visit(member);
       scopes.pop();
       return;
     }
@@ -159,49 +294,68 @@ export function collectFreeIdentifiers(source) {
       ts.isArrowFunction(node) ||
       ts.isFunctionExpression(node) ||
       ts.isFunctionDeclaration(node) ||
-      ts.isMethodDeclaration(node)
+      ts.isMethodDeclaration(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node) ||
+      ts.isConstructorDeclaration(node)
     ) {
-      const scope = new Set();
-      if ('name' in node && node.name && ts.isIdentifier(node.name)) {
-        scope.add(node.name.text);
-      }
-      for (const param of node.parameters) {
-        collectBindingNames(param.name, scope);
-      }
-      if (node.body && ts.isBlock(node.body)) {
-        collectBlockDeclarations(node.body.statements, scope);
-      }
-      scopes.push(scope);
-      ts.forEachChild(node, visit);
-      scopes.pop();
+      visitFunctionLike(node);
       return;
     }
 
     if (ts.isCatchClause(node)) {
       const scope = new Set();
-      if (node.variableDeclaration) {
-        collectBindingNames(node.variableDeclaration.name, scope);
-      }
       scopes.push(scope);
-      ts.forEachChild(node, visit);
+      if (node.variableDeclaration) {
+        visitBindingPattern(node.variableDeclaration.name, scope);
+      }
+      visit(node.block);
       scopes.pop();
       return;
     }
 
-    if (
-      ts.isForStatement(node) ||
-      ts.isForInStatement(node) ||
-      ts.isForOfStatement(node)
-    ) {
+    if (ts.isForStatement(node)) {
       const scope = new Set();
-      if (node.initializer && ts.isVariableDeclarationList(node.initializer)) {
-        for (const decl of node.initializer.declarations) {
-          collectBindingNames(decl.name, scope);
+      scopes.push(scope);
+      if (node.initializer) {
+        if (ts.isVariableDeclarationList(node.initializer)) {
+          const isLexical = Boolean(
+            node.initializer.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)
+          );
+          for (const decl of node.initializer.declarations) {
+            if (decl.initializer) visit(decl.initializer);
+            visitBindingPattern(decl.name, isLexical ? scope : new Set());
+          }
+        } else {
+          visit(node.initializer);
         }
       }
-      scopes.push(scope);
-      ts.forEachChild(node, visit);
+      if (node.condition) visit(node.condition);
+      if (node.incrementor) visit(node.incrementor);
+      visit(node.statement);
       scopes.pop();
+      return;
+    }
+
+    if (ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+      const scope = new Set();
+      if (ts.isVariableDeclarationList(node.initializer)) {
+        const isLexical = Boolean(
+          node.initializer.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)
+        );
+        // Visit RHS expression before binding loop variable.
+        visit(node.expression);
+        scopes.push(scope);
+        for (const decl of node.initializer.declarations) {
+          visitBindingPattern(decl.name, isLexical ? scope : new Set());
+        }
+        visit(node.statement);
+        scopes.pop();
+      } else {
+        visit(node.expression);
+        visit(node.initializer);
+        visit(node.statement);
+      }
       return;
     }
 
@@ -343,7 +497,8 @@ export async function promote({
     }
     throw error;
   }
-  return path;
+  const files = cssPath ? [path, cssPath] : [path];
+  return { path, cssPath, files };
 }
 
 export async function runPromoteCli(
@@ -354,17 +509,30 @@ export async function runPromoteCli(
     promoteFn = promote,
     openDb = openViews,
     readFile = file => readFileSync(file, 'utf8'),
-    fileExists = existsSync,
     log = console.log,
   } = {}
 ) {
-  const [id, name, file, mode] = argv;
-  if (!file || !valid(id) || !valid(name) || (mode && mode !== '--pr'))
-    throw new Error(
-      'Usage: node promote.mjs <view> <route> <reviewed-source> [--pr]'
-    );
+  const usage =
+    'Usage: node promote.mjs <view> <route> <reviewed-source> [--styles <css-file>] [--pr]';
+  const [id, name, file, ...rest] = argv;
+  let prMode = false;
+  let styleFile = null;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === '--pr') {
+      if (prMode) throw new Error(usage);
+      prMode = true;
+    } else if (arg === '--styles') {
+      const next = rest[++i];
+      if (!next || styleFile) throw new Error(usage);
+      styleFile = next;
+    } else {
+      throw new Error(usage);
+    }
+  }
+  if (!file || !valid(id) || !valid(name)) throw new Error(usage);
   const branch = 'promote/' + name;
-  if (mode) {
+  if (prMode) {
     if (run('git', 'status', '--porcelain').trim())
       throw new Error('Use a clean checkout');
     if (run('git', 'branch', '--show-current').trim() !== branch)
@@ -377,16 +545,18 @@ export async function runPromoteCli(
   }
   const db = openDb();
   try {
-    const path = await promoteFn({
+    const promoted = await promoteFn({
       id,
       name,
       reviewed: readFile(file),
+      ...(styleFile ? { styles: [readFile(styleFile)] } : {}),
       db,
     });
+    const path = typeof promoted === 'string' ? promoted : promoted.path;
+    const files =
+      typeof promoted === 'string' ? [promoted] : [...promoted.files];
     log(path);
-    if (mode) {
-      const cssPath = path.replace(/\.tsx$/, '.scoped.css');
-      const files = fileExists(cssPath) ? [path, cssPath] : [path];
+    if (prMode) {
       run('git', 'add', '--', ...files);
       run('git', 'commit', '-m', 'Add reviewed route /' + name, '--', ...files);
       run('git', 'push', 'origin', 'HEAD:refs/heads/' + branch);
@@ -408,7 +578,7 @@ export async function runPromoteCli(
       log(prUrl);
       return { path, files, prUrl };
     }
-    return { path, files: [path], prUrl: null };
+    return { path, files, prUrl: null };
   } finally {
     db.close();
   }

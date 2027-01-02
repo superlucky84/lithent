@@ -86,7 +86,7 @@ const Catalog = component<{ items: string[] }>(init =>
 
 - Inside setup steps, read live props via `c.props()`; pass direct initial values to `withState('key', init.props().initial)`.
 - **Async boundary (`DC-7`)**: UI components use `withLatestTask('task')` + `c.task.run(signal => ..., { pending, success, error })` (no FIFO `queue` scheduler); server loaders/actions use `pipeAsyncSideEffect` + `pipeWithDeps` + `@lithent/router/fp` (`guardRedirect`, `guardStatus`, `parseSearchStep`, `requestPipeline`).
-- **Transactional AI Drafts (Pillar A)**: `withStore(store, { agentDraft: true })` + `defineAction({ writes, params, run })` + `draftReview(c)` + `withInspection('name')`.
+- **Transactional AI Drafts & Agent State (Pillar A, `DC-15`)**: `withState('key', init, { agent })` / `withStore('key', store, { agent })` for read-only exposure; `withStore(store, { agentDraft: true })` + `defineAction({ writes, params, run })` + `draftReview(c)` + `withInspection('name')` for transactional drafts.
 - **Legacy Bridge (Pillar C)**: `getSharedAgentBridge({ document })` from `lithent/agent/shared` + `defineElement('my-el', Comp, { agent: { webmcp: true, exposeBridge: true, scopeId } })`.
 
 See `reference/fp.md` for full `@lithent/fp`, behaviors, server pipelines, and transactional draft patterns.
@@ -703,7 +703,7 @@ import { createLithentRecorder } from '@lithent/router/recorder';
 // Generative UI widgets
 import { mountLive, defineLiveElement } from 'lithent/live';
 import { sandboxRuntimeCode } from 'lithent/live/runtime';
-import { fpSandboxRuntimeCode } from 'lithent/live/runtime/fp';
+import { sandboxFpRuntimeCode } from 'lithent/live/runtime/fp';
 
 // Tests (with @testing-library/dom for queries and events)
 import { render, act, cleanup } from 'lithent/test';

@@ -49,11 +49,11 @@ const renderStatus = (items: number, note: string) => {
   }
 };
 
-// Subscribe with state-ref lens tracking by reading items/note on the tracked ref.
-const hostRef = cartStore(nextRef => {
+// Subscribe with state-ref lens tracking by reading items/note on the tracked ref
+// (state-ref invokes the callback synchronously on initial subscription).
+cartStore(nextRef => {
   renderStatus(nextRef.items.value, nextRef.note.value);
 });
-renderStatus(hostRef.items.value, hostRef.note.value);
 
 bridge.subscribe(() => {
   renderTools();
@@ -66,9 +66,12 @@ addBtn?.addEventListener('click', () => {
 });
 
 proposeBtn?.addEventListener('click', async () => {
-  await bridge.callTool('cart__proposeCartUpdate', {
+  const res = await bridge.callTool('cart__proposeCartUpdate', {
     add: 2,
     note: 'Express shipping (AI proposal)',
   });
   renderTools();
+  if (!res.ok && toolsEl) {
+    toolsEl.textContent = `${toolsEl.textContent} — ${res.error.message}`;
+  }
 });

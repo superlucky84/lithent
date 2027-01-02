@@ -59,9 +59,9 @@ Lithent 1.x의 이중 모드 드리프트(`mount` vs `lmount`, 여러 템플릿 
   - `create-lithent` 템플릿(SSR `express` / SPA `basic` / Widget `widget` / Legacy Bridge `legacy-bridge`, `#181`)을 2.0 Pipeline + 3-Layer CSS(`tokens.css`, `ui/` `<Stack>`/`<Row>`/`<Grid>`, `*.scoped.css`) Golden Path로 갱신했다(`DC-12`, `DC-14`).
   - **Core-6 Golden Path**(`component`, `withState`, `withDerived`, `withActions`, `withEffect`, `render`), UI(`withLatestTask`) vs 서버(`pipeAsyncSideEffect` + `pipeWithDeps`) 비동기 경계, 표준 Behavior 계약, 3-Layer 스타일링 계약을 중심으로 2.0 통합 문서(`lithentDocs/src/pages/Pipeline*.tsx`, `ScopedCss*.tsx`), `lithent-agent-addon.md`, `skills/lithent/SKILL.md` 및 `reference/{fp,styling}.md`를 발행했다(`DC-7`, `DC-8`–`DC-15`).
 
-### 계약 확정 / 미구현 범위 (Phase 9–10)
-- **RQ-11 (2.0 출시 게이트 검증, 계획 — `DC-14`)**:
-  - Zero-annotation TS 추론, 코어 ~5KB Brotli 및 `js-framework-benchmark` 0 회귀, `split-route.ts` 서버 코드 무유출, **Pillar A–D 4대 실증 조건 전부**를 2.0.0 필수 출시 게이트로 충족해야 2.0.0을 출시한다(`DC-14`).
+### 계약 확정 / 최종 수동 게이트 범위 (Phase 10)
+- **RQ-11 (2.0 출시 게이트 검증, 진행 중 — `DC-14`)**:
+  - Zero-annotation TS 추론, 코어 ~5KB Brotli 및 `js-framework-benchmark` 0 회귀, `split-route.ts` 서버 코드 무유출, **Pillar A–D 4대 실증 조건 전부**를 2.0.0 필수 출시 게이트로 충족해야 2.0.0을 출시한다(`DC-14`). (자동·브라우저 게이트 통과 완료, 최종 수동 승인 및 `#216`·`#226` 동기화 대기)
 
 ## 3. 제약 및 가정
 
