@@ -1,7 +1,7 @@
 {
   "type": "module",
   "name": "@lithent/router",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Nested routes, data loaders and code splitting for lithent, modeled on React Router's data and framework modes.",
   "sideEffects": [
     "./bin/**"
@@ -134,7 +134,7 @@
   },
   "peerDependencies": {
     "fp-pack": "^0.25.0",
-    "lithent": "^1.30.0",
+    "lithent": "^1.30.0 || ^2.0.0",
     "vite": "^8.0.0"
   },
   "peerDependenciesMeta": {

@@ -73,6 +73,9 @@ const overrides = Object.fromEntries(
   artifacts.map(p => [p.name, `file:${p.archive}`])
 );
 const vite = await readJson(resolve(repo, 'node_modules/vite/package.json'));
+const fpPack = await readJson(
+  resolve(repo, 'packages/fp/node_modules/fp-pack/package.json')
+);
 const nodeTypes = await readJson(
   resolve(repo, 'node_modules/@types/node/package.json')
 );
@@ -105,6 +108,7 @@ await writeFile(
       type: 'module',
       dependencies: {
         ...overrides,
+        'fp-pack': fpPack.version,
         vite: vite.version,
         '@types/node': nodeTypes.version,
       },
@@ -556,7 +560,12 @@ for (const resolution of ['Node16', 'NodeNext']) {
 }
 console.log(`Release tarballs: ${packs}`);
 const toolPaths = releasePackages
-  .filter(p => p.name.startsWith('@lithent/') && p.name !== '@lithent/router')
+  .filter(
+    p =>
+      p.name.startsWith('@lithent/') &&
+      p.name !== '@lithent/router' &&
+      p.name !== '@lithent/fp'
+  )
   .map(p => p.name);
 await writeFile(
   join(consumer, 'tools.mjs'),
@@ -681,6 +690,7 @@ const routerEntries = {
   devtools: '@lithent/router/devtools',
   agent: '@lithent/router/agent',
   recorder: '@lithent/router/recorder',
+  fp: '@lithent/router/fp',
 };
 const routerPaths = Object.values(routerEntries);
 const routerProbe = (load, lithent, ssr, agentLib) => `
@@ -1072,6 +1082,94 @@ execFileSync(
 console.log(
   'PASS installed router: README data mode example and the virtual routes type compile'
 );
+// @lithent/fp: verify both entry points in ESM and CommonJS, SSR render through
+// the installed lithent core, and strict Node16/NodeNext declarations.
+await writeFile(
+  join(consumer, 'fp.mjs'),
+  `
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { h } from 'lithent';
+import { renderToString } from 'lithent/ssr';
+import { pipe } from 'fp-pack';
+const require = createRequire(import.meta.url);
+for (const path of ['@lithent/fp', '@lithent/fp/behaviors']) {
+  const esm = await import(path);
+  const cjs = require(path);
+  assert(Object.keys(esm).length > 0, path + ' has no exports');
+  assert.deepEqual(Object.keys(cjs).sort(), Object.keys(esm).sort(), path);
+  for (const name of Object.keys(esm))
+    assert.equal(typeof cjs[name], typeof esm[name], path + ':' + name);
+}
+const { component, withState, render } = await import('@lithent/fp');
+const Counter = component(init =>
+  pipe(
+    init,
+    withState('count', 2),
+    render(c => h('p', {}, 'v' + c.count.v))
+  )
+);
+assert.equal(renderToString(h(Counter, {})), '<p>v2</p>');
+console.log('PASS installed @lithent/fp: ESM/CJS parity and SSR render');
+`
+);
+execFileSync(process.execPath, ['fp.mjs'], { cwd: consumer, stdio: 'inherit' });
+await writeFile(
+  join(consumer, 'fp.mts'),
+  `
+import { h } from 'lithent';
+import { pipe } from 'fp-pack';
+import { component, withState, withStore, withDerived, render } from '@lithent/fp';
+import { withPagination, withDebounce, withKeyboardShortcut } from '@lithent/fp/behaviors';
+const Demo = component(init =>
+  pipe(
+    init,
+    withState('n', 1),
+    withDerived('doubled', c => c.n.v * 2),
+    render(c => h('span', {}, String(c.doubled.v)))
+  )
+);
+export { Demo, withStore, withPagination, withDebounce, withKeyboardShortcut };
+`
+);
+await writeFile(
+  join(consumer, 'fp.cts'),
+  `
+import lithent = require('lithent');
+import fp = require('@lithent/fp');
+import behaviors = require('@lithent/fp/behaviors');
+export { lithent, fp, behaviors };
+`
+);
+for (const resolution of ['Node16', 'NodeNext']) {
+  const config = 'fp-' + resolution + '.json';
+  await writeFile(
+    join(consumer, config),
+    JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        lib: ['ES2022', 'DOM'],
+        module: resolution,
+        moduleResolution: resolution,
+        strict: true,
+        skipLibCheck: false,
+        noEmit: true,
+        types: ['node'],
+      },
+      files: ['fp.mts', 'fp.cts'],
+    })
+  );
+  execFileSync(
+    process.execPath,
+    [resolve(repo, 'node_modules/typescript/bin/tsc'), '-p', config],
+    { cwd: consumer, stdio: 'inherit' }
+  );
+  console.log(
+    'PASS installed @lithent/fp: ' +
+      resolution +
+      ' ESM/CJS declarations (skipLibCheck: false)'
+  );
+}
 // A manifest means every archive in this set passed runtime and type consumers.
 const packages = [];
 for (const artifact of artifacts)
