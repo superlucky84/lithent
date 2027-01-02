@@ -99,42 +99,42 @@ footer { margin-top: 56px; color: var(--muted); font-size: 0.9rem; }
     <thead><tr><th>버전</th><th class="opt">minify</th><th class="opt">gzip</th><th>brotli</th><th></th><th>brotli, lithent 대비</th><th class="wrap">window에 남기는 것</th></tr></thead>
     <tbody><tr class="lithent">
       <td><span class="name">lithent</span><br /><span class="small">lithent 1.31.2</span></td>
-      <td class="opt">23.71 KB</td>
-      <td class="opt">10.02 KB</td>
-      <td><strong>9.11 KB</strong></td>
-      <td class="bar"><div class="track"><div class="fill" style="width:15.6%"></div></div></td>
+      <td class="opt">34.52 KB</td>
+      <td class="opt">13.22 KB</td>
+      <td><strong>12.01 KB</strong></td>
+      <td class="bar"><div class="track"><div class="fill" style="width:20.4%"></div></div></td>
       <td>1.00×</td>
       <td class="wrap small">없음</td>
     </tr><tr class="react">
       <td><span class="name">React</span><br /><span class="small">react 19.3.1, react-dom 19.3.1</span></td>
-      <td class="opt">218.57 KB</td>
-      <td class="opt">68.02 KB</td>
-      <td><strong>58.56 KB</strong></td>
+      <td class="opt">219.83 KB</td>
+      <td class="opt">68.42 KB</td>
+      <td><strong>58.89 KB</strong></td>
       <td class="bar"><div class="track"><div class="fill" style="width:100.0%"></div></div></td>
-      <td>6.43×</td>
+      <td>4.91×</td>
       <td class="wrap small">없음</td>
     </tr><tr class="preact">
       <td><span class="name">Preact</span><br /><span class="small">preact 11.2.0</span></td>
-      <td class="opt">17.47 KB</td>
-      <td class="opt">7.46 KB</td>
-      <td><strong>6.73 KB</strong></td>
-      <td class="bar"><div class="track"><div class="fill" style="width:11.5%"></div></div></td>
-      <td>0.74×</td>
+      <td class="opt">18.74 KB</td>
+      <td class="opt">7.88 KB</td>
+      <td><strong>7.09 KB</strong></td>
+      <td class="bar"><div class="track"><div class="fill" style="width:12.0%"></div></div></td>
+      <td>0.59×</td>
       <td class="wrap small">없음</td>
     </tr><tr class="lit">
       <td><span class="name">Lit</span><br /><span class="small">lit 3.3.3</span></td>
-      <td class="opt">19.72 KB</td>
-      <td class="opt">7.47 KB</td>
-      <td><strong>6.67 KB</strong></td>
-      <td class="bar"><div class="track"><div class="fill" style="width:11.4%"></div></div></td>
-      <td>0.73×</td>
+      <td class="opt">20.99 KB</td>
+      <td class="opt">7.88 KB</td>
+      <td><strong>7.06 KB</strong></td>
+      <td class="bar"><div class="track"><div class="fill" style="width:12.0%"></div></div></td>
+      <td>0.59×</td>
       <td class="wrap small"><code>litPropertyMetadata</code> <code>reactiveElementVersions</code> <code>litHtmlVersions</code> <code>litElementVersions</code></td>
     </tr></tbody>
   </table></div>
 
   <h2>로딩 시간</h2>
   <p class="note"><strong>표시</strong>: 내비게이션 시작부터 위젯의 질문 문구가 shadow root에 들어갈 때까지. <strong>스크립트</strong>: <code>widget.js</code> 내려받기가 끝난 뒤의 시간(파싱, 실행, 첫 렌더). 버전·프로필마다 30번 불러온 중앙값이고, 매번 캐시가 빈 새 브라우저 컨텍스트입니다. 막대는 25~75 백분위 범위입니다.</p>
-    <p class="notice">측정 뒤 lithent 번들이 바뀌어, 이 시간은 이전 빌드의 값입니다. 크기 표는 항상 현재 빌드입니다.</p>
+    <p class="notice">측정 뒤 lithent, React, Preact, Lit 번들이 바뀌어, 이 시간은 이전 빌드의 값입니다. 크기 표는 항상 현재 빌드입니다.</p>
     <h3>모바일: CPU 4배 느리게, 왕복 150ms, 1.6Mbps</h3><div class="scroll"><table>
     <thead><tr><th>버전</th><th>표시</th><th class="bar">중간 50%</th><th>스크립트</th><th class="opt">전송량</th></tr></thead>
     <tbody><tr class="lithent">

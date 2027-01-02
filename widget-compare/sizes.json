@@ -1,37 +1,37 @@
 {
   "lithent": {
-    "raw": 24276,
-    "gzip": 10260,
-    "brotli": 9331,
-    "sha256": "815b5cb613baea8a2a02e386778d888800a4a1473c0eb0347127aa186a05b613",
+    "raw": 35348,
+    "gzip": 13534,
+    "brotli": 12294,
+    "sha256": "12762523f5eeab1baf4047987f071735595a257427474eaf68d68c22439c5d2f",
     "packages": {
       "lithent": "1.31.2"
     }
   },
   "react": {
-    "raw": 223815,
-    "gzip": 69648,
-    "brotli": 59967,
-    "sha256": "ba2ee29e9e36be27182c50c35cb1314e05d1dfe2833132d3e4947629e5d4b332",
+    "raw": 225111,
+    "gzip": 70062,
+    "brotli": 60305,
+    "sha256": "4f058a06fe7f641e2132bcc5264a985d0a6ee5e1b77dbc12648ad56ecdbf9e64",
     "packages": {
       "react": "19.3.1",
       "react-dom": "19.3.1"
     }
   },
   "preact": {
-    "raw": 17891,
-    "gzip": 7640,
-    "brotli": 6890,
-    "sha256": "f1cce725d984e4064bc22091084fe3ddac29ec8d4f6d3163970a38d545c02b20",
+    "raw": 19187,
+    "gzip": 8064,
+    "brotli": 7265,
+    "sha256": "79bece45e99ee26b53b29aa3fd597ed563bbc95de0de6b7598ae13a5063325a9",
     "packages": {
       "preact": "11.2.0"
     }
   },
   "lit": {
-    "raw": 20197,
-    "gzip": 7650,
-    "brotli": 6826,
-    "sha256": "74b111ec4e6f6bde3d0aaa617f4ce21efd1ba8b1638f9b07f178bc3324cbeca9",
+    "raw": 21493,
+    "gzip": 8068,
+    "brotli": 7231,
+    "sha256": "659009307d4e394633390c2dee85016a02a2113d0a40c3ee627076fc7055dcca",
     "packages": {
       "lit": "3.3.3"
     }
